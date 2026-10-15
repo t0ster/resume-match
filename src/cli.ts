@@ -1,12 +1,15 @@
 import { basename } from "node:path";
-import { extractCandidateProfile } from "@/packages/candidate-profile";
+
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
 import { pdfToMarkdown } from "@/packages/pdf-to-markdown";
+import { extractCandidateProfile } from "@/packages/structured-candidate";
+import { extractJobCriteria } from "@/packages/structured-job";
 
 const usage = `Usage:
   bun src/cli.ts pdf-to-markdown <file.pdf>
   bun src/cli.ts job-description-to-markdown <url>
   bun src/cli.ts djinni-job-urls <job-list-url>
+  bun src/cli.ts job-criteria <job.md>
   bun src/cli.ts candidate-profile <resume.md>`;
 
 const [command, path] = process.argv.slice(2);
@@ -26,6 +29,11 @@ switch (command) {
   }
   case "djinni-job-urls": {
     for (const jobUrl of await djinni.listJobUrls(new URL(path))) console.log(jobUrl.href);
+    break;
+  }
+  case "job-criteria": {
+    const criteria = await extractJobCriteria(await Bun.file(path).text());
+    console.log(JSON.stringify(criteria, null, 2));
     break;
   }
   case "candidate-profile": {
