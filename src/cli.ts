@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 
+import { extractCandidateResume } from "@/packages/candidate-resume";
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
 import { matchCandidateToJob } from "@/packages/matching";
 import { candidateFactsSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
@@ -12,6 +13,7 @@ const usage = `Usage:
   bun src/cli.ts djinni-job-urls <job-list-url>
   bun src/cli.ts structured-job <job.md>
   bun src/cli.ts structured-candidate <resume.md>
+  bun src/cli.ts candidate-resume <resume.md> <as-of-YYYY-MM>
   bun src/cli.ts match-raw <candidate.json> <job.json>`;
 
 const [command, path, secondPath] = process.argv.slice(2);
@@ -21,6 +23,18 @@ if (!path) {
 }
 
 switch (command) {
+  case "candidate-resume": {
+    if (!secondPath) {
+      console.error(usage);
+      process.exit(2);
+    }
+    const resume = await extractCandidateResume({
+      resume: await Bun.file(path).text(),
+      asOf: secondPath,
+    });
+    console.log(JSON.stringify(resume, null, 2));
+    break;
+  }
   case "pdf-to-markdown": {
     if (!secondPath) {
       console.error(usage);

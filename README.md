@@ -21,6 +21,16 @@ bun src/cli.ts match-raw candidate.json job.json > match.json
 
 View a match: `bun --cwd apps/viewer run dev`, open `http://localhost:3000/?path=/abs/path/match.json`.
 
+Prepare numbered resume lines and a role timeline (not yet accepted by `match-raw`):
+
+```bash
+bun src/cli.ts candidate-resume resume.md 2026-10 > resume-timeline.json
+```
+
+The reference month bounds duration calculations. Months are inclusive; overlapping roles count
+once in the total. Year-only ranges use approximate January–December bounds. Roles without a
+stated end date or explicit current status are omitted rather than assigned invented dates.
+
 ## Development
 
 `bun run check` (typecheck, lint, module boundaries) · `bun test` · evals: see [src/packages/README.md](src/packages/README.md).
