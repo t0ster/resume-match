@@ -45,12 +45,38 @@ export type CriterionMatchOutput = {
  * one required key per criterion ref (C1, C2, ...), and evidence limited to existing refs.
  * The per-criterion schema is emitted once as a JSON Schema definition that every criterion
  * key references, instead of being copied per criterion.
+ *
+ * @example
+ * matchOutputSchema(["C1", "C2"], ["E1", "E2", "E3"]) produces this JSON Schema:
+ * {
+ *   "type": "object",
+ *   "properties": {
+ *     "C1": { "$ref": "#/definitions/__schema0" },
+ *     "C2": { "$ref": "#/definitions/__schema0" }
+ *   },
+ *   "required": ["C1", "C2"],
+ *   "additionalProperties": false,
+ *   "definitions": {
+ *     "__schema0": {
+ *       "type": "object",
+ *       "properties": {
+ *         "assessment": { "type": "string", "enum": ["met", "not_met", "unknown"] },
+ *         "evidence": { "type": "array", "items": { "type": "string", "enum": ["E1", "E2", "E3"] } },
+ *         "reason": { "type": "string", "minLength": 1 },
+ *         "followUpQuestion": { "type": ["string", "null"] }
+ *       },
+ *       "required": ["assessment", "evidence", "reason", "followUpQuestion"],
+ *       "additionalProperties": false
+ *     }
+ *   }
+ * }
+ * and accepts a model answer such as:
+ * {
+ *   "C1": { "assessment": "met", "evidence": ["E2"], "reason": "…", "followUpQuestion": null },
+ *   "C2": { "assessment": "unknown", "evidence": [], "reason": "…", "followUpQuestion": "…?" }
+ * }
  */
 function matchOutputSchema(criterionRefs: string[], evidenceRefs: string[]) {
-  return zodSchema(matchOutputZodSchema(criterionRefs, evidenceRefs), { useReferences: true });
-}
-
-function matchOutputZodSchema(criterionRefs: string[], evidenceRefs: string[]) {
   const evidence = evidenceRefs.length
     ? z.array(z.enum(evidenceRefs as [string, ...string[]]))
     : z.array(z.string()).max(0);
@@ -61,9 +87,10 @@ function matchOutputZodSchema(criterionRefs: string[], evidenceRefs: string[]) {
     reason: z.string().min(1),
     followUpQuestion: z.string().nullable(),
   });
-  return z.strictObject(
+  const output = z.strictObject(
     Object.fromEntries(criterionRefs.map((ref) => [ref, criterionMatch])),
   ) as z.ZodType<Record<string, CriterionMatchOutput>>;
+  return zodSchema(output, { useReferences: true });
 }
 
 /** Assesses each job criterion against the candidate profile, citing candidate evidence. */
