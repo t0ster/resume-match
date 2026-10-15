@@ -1,6 +1,9 @@
 {
   "name": "resume-match",
   "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
   "type": "module",
   "module": "src/cli.ts",
   "scripts": {
