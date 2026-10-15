@@ -1,4 +1,6 @@
 {
+  // Apps under apps/ are workspaces with their own tsconfig.
+  "exclude": ["apps", "node_modules"],
   "compilerOptions": {
     // Environment setup & latest features
     "lib": ["ESNext"],
