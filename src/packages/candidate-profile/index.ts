@@ -1,5 +1,5 @@
 import { generateText } from "ai";
-import { modelSettings } from "../../lib/gateway";
+import { modelSettings } from "@/lib/gateway";
 
 export interface CandidateProfile {
   documentId: string;
