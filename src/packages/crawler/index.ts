@@ -1,7 +1,12 @@
 import { createScrapeSession, type ScrapeSession } from "./lib/common";
-import * as djinni from "./lib/djinni";
+import * as djinniModule from "./lib/djinni";
 import * as generic from "./lib/generic";
 export { createScrapeSession, type ScrapeSession } from "./lib/common";
+
+/** Djinni-specific operations. */
+export const djinni = {
+  listJobUrls: djinniModule.listJobUrls,
+};
 
 /**
  * Fetches a job description web page and converts it to Markdown, dispatching on hostname to a site module.
@@ -13,7 +18,7 @@ export async function jobDescriptionToMarkdown(
 ): Promise<string> {
   switch (url.hostname) {
     case "djinni.co":
-      return djinni.jobToMarkdown(url, session);
+      return djinniModule.jobToMarkdown(url, session);
     default:
       return generic.jobToMarkdown(url, session);
   }

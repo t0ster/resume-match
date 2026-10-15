@@ -54,11 +54,41 @@ const jobPostingSchema = z.object({
 /** Djinni's relative salary badge (tooltip: $ below average … $$$$ top range). */
 const salaryLevels: Record<string, 1 | 2 | 3 | 4> = { "$": 1, "$$": 2, "$$$": 3, "$$$$": 4 };
 
+/**
+ * Collects job page URLs from a Djinni job list (e.g. https://djinni.co/jobs/ or a search
+ * such as https://djinni.co/jobs/?primary_keyword=Fullstack), following pagination to the last page.
+ */
+export async function listJobUrls(listUrl: URL): Promise<URL[]> {
+  if (listUrl.hostname !== "djinni.co" || !listUrl.pathname.startsWith("/jobs/")) {
+    throw new Error(`Not a Djinni job list URL: ${listUrl.href}`);
+  }
+
+  const jobUrls = new Map<string, URL>();
+  const visitedPages = new Set<string>();
+  let pageUrl: URL | undefined = listUrl;
+  while (pageUrl && !visitedPages.has(pageUrl.href)) {
+    visitedPages.add(pageUrl.href);
+    const page = await fetchDjinniPage(pageUrl);
+
+    for (const link of page.querySelectorAll('a[href^="/jobs/"]')) {
+      const href = link.getAttribute("href");
+      if (!href || !/^\/jobs\/\d+-/.test(href)) continue;
+      const jobUrl = new URL(href, pageUrl);
+      jobUrl.search = "";
+      jobUrls.set(jobUrl.href, jobUrl);
+    }
+
+    const nextLink = page.querySelector('.pagination use[href$="#chevron-right"]')?.closest("a");
+    const nextHref = nextLink?.getAttribute("href");
+    pageUrl = nextHref && nextHref !== "#" ? new URL(nextHref, pageUrl) : undefined;
+  }
+
+  return [...jobUrls.values()];
+}
+
 /** Converts a djinni.co job page: frontmatter, title, company, summary facts, description and requirement sections. */
 export const jobToMarkdown: JobToMarkdown = async (url) => {
-  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`Djinni job page request failed: ${response.status} ${url.href}`);
-  const page = parse(await response.text());
+  const page = await fetchDjinniPage(url);
 
   const description = page.querySelector(".job-post__description");
   if (!description) throw new Error(`Djinni job page has no description: ${url.href}`);
@@ -120,6 +150,12 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     ...sections,
   ].filter(Boolean).join("\n\n"));
 };
+
+async function fetchDjinniPage(url: URL): Promise<HTMLElement> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`Djinni page request failed: ${response.status} ${url.href}`);
+  return parse(await response.text());
+}
 
 /** Djinni dates are Kyiv local time without an offset; DST-aware conversion to UTC. */
 function kyivToUtc(localDateTime: string): string {
