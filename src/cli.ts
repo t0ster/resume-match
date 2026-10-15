@@ -12,7 +12,7 @@ const usage = `Usage:
   bun src/cli.ts djinni-job-urls <job-list-url>
   bun src/cli.ts job-criterions <job.md>
   bun src/cli.ts candidate-profile <resume.md>
-  bun src/cli.ts match <candidate-profile.json> <job-criterions.json>`;
+  bun src/cli.ts match-raw <candidate-profile.json> <job-criterions.json>`;
 
 const [command, path, secondPath] = process.argv.slice(2);
 if (!path) {
@@ -46,7 +46,7 @@ switch (command) {
     console.log(JSON.stringify(profile, null, 2));
     break;
   }
-  case "match": {
+  case "match-raw": {
     if (!secondPath) {
       console.error(usage);
       process.exit(2);
