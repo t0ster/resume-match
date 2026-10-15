@@ -2,12 +2,12 @@ import { basename } from "node:path";
 
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
 import { matchCandidateToJob } from "@/packages/matching";
-import { pdfToMarkdown } from "@/packages/pdf-to-markdown";
+import { candidateFactsSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
 import { extractCandidateProfile } from "@/packages/structured-candidate";
 import { extractJobCriterions } from "@/packages/structured-job";
 
 const usage = `Usage:
-  bun src/cli.ts pdf-to-markdown <file.pdf>
+  bun src/cli.ts pdf-to-markdown <file.pdf> <candidate-facts-json>
   bun src/cli.ts job-description-to-markdown <url>
   bun src/cli.ts djinni-job-urls <job-list-url>
   bun src/cli.ts structured-job <job.md>
@@ -22,7 +22,12 @@ if (!path) {
 
 switch (command) {
   case "pdf-to-markdown": {
-    console.log(await pdfToMarkdown(await Bun.file(path).bytes()));
+    if (!secondPath) {
+      console.error(usage);
+      process.exit(2);
+    }
+    const candidateFacts = candidateFactsSchema.parse(JSON.parse(secondPath));
+    console.log(await pdfToMarkdown(await Bun.file(path).bytes(), candidateFacts));
     break;
   }
   case "job-description-to-markdown": {

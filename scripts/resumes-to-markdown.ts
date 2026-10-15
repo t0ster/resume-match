@@ -8,9 +8,17 @@ import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { resumeMarkdownDir, resumePdfDir } from "@/lib/eval-data";
-import { pdfToMarkdown } from "@/packages/pdf-to-markdown";
+import { type CandidateFacts, pdfToMarkdown } from "@/packages/pdf-to-markdown";
 
 const CONCURRENCY = 4;
+
+/** Placeholder: the sampled resumes come without candidate facts. */
+const PLACEHOLDER_CANDIDATE_FACTS: CandidateFacts = {
+  country: "UA",
+  employmentTypes: ["FULL_TIME"],
+  locationTypes: ["TELECOMMUTE"],
+  languages: { en: "B2" },
+};
 
 const inDir = resumePdfDir;
 const outDir = resumeMarkdownDir;
@@ -24,7 +32,10 @@ async function worker() {
     const out = Bun.file(join(outDir, name.replace(/\.pdf$/, ".md")));
     if (await out.exists()) continue;
     try {
-      await Bun.write(out, await pdfToMarkdown(await Bun.file(join(inDir, name)).bytes()));
+      await Bun.write(
+        out,
+        await pdfToMarkdown(await Bun.file(join(inDir, name)).bytes(), PLACEHOLDER_CANDIDATE_FACTS),
+      );
       console.log(`ok   ${name}`);
     } catch (error) {
       failed++;

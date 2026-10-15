@@ -1,4 +1,5 @@
 import { generateText, Output } from "ai";
+import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
@@ -19,11 +20,12 @@ export interface CandidateProfile {
     experienceIds: string[];
     evidenceIds: string[];
   }>;
-  evidence: Record<string, { quote: string }>; // key = evidence id
+  /** Key = evidence id. A quote is resume body text verbatim, or the resume's YAML header (candidate facts) as JSON. */
+  evidence: Record<string, { quote: string }>;
 }
 
 export interface ExtractCandidateProfileInput {
-  /** Resume as Markdown. */
+  /** Resume as Markdown, optionally starting with a YAML header of candidate facts. */
   resume: string;
   /** Caller-owned id; returned as `documentId`. */
   documentId: string;
@@ -52,12 +54,31 @@ export const candidateProfileOutputSchema = z.object({
 /** Candidate profile output inferred from the LLM structured output schema. */
 export type CandidateProfileOutput = z.infer<typeof candidateProfileOutputSchema>;
 
-/** Extracts a candidate profile from one resume. Every evidence quote is an exact substring of `resume`. */
+const YAML_HEADER = /^---\n([\s\S]*?)\n---\n/;
+
+/** Splits a resume into its YAML header (parsed; undefined when absent) and body. */
+function splitYamlHeader(resume: string): { header?: object; body: string } {
+  const match = YAML_HEADER.exec(resume);
+  if (!match) return { body: resume };
+  const header: unknown = parseYaml(match[1] ?? "");
+  if (typeof header !== "object" || header === null || Array.isArray(header)) {
+    throw new Error("Resume YAML header is not a mapping");
+  }
+  return { header, body: resume.slice(match[0].length) };
+}
+
+/**
+ * Extracts a candidate profile from one resume. The LLM sees only the body; every evidence
+ * quote is an exact substring of it, except one evidence item holding the YAML header as JSON.
+ */
 export async function extractCandidateProfile(
   input: ExtractCandidateProfileInput,
 ): Promise<CandidateProfile> {
-  const { resume, documentId } = input;
-  if (!resume.trim()) return { documentId, experience: [], skills: [], evidence: {} };
+  const { documentId } = input;
+  const { header, body: resume } = splitYamlHeader(input.resume);
+  const evidence: CandidateProfile["evidence"] = {};
+  if (header) evidence[crypto.randomUUID()] = { quote: JSON.stringify(header) };
+  if (!resume.trim()) return { documentId, experience: [], skills: [], evidence };
 
   const { output } = await generateText({
     ...modelSettings(),
@@ -90,7 +111,6 @@ never join separate passages into one quote.`,
     }
   }
 
-  const evidence: CandidateProfile["evidence"] = {};
   const evidenceIdsByQuote = new Map<string, string>();
   const evidenceIdsFor = (quotes: Array<{ quote: string }>) => [
     ...new Set(
