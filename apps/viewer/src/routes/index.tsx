@@ -1,17 +1,11 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { z } from 'zod'
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { z } from "zod";
 
-import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
-import { Badge } from '#/components/ui/badge'
-import { Button } from '#/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card'
-import { Input } from '#/components/ui/input'
+import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
+import { Badge } from "#/components/ui/badge";
+import { Button } from "#/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "#/components/ui/card";
+import { Input } from "#/components/ui/input";
 import {
   Table,
   TableBody,
@@ -19,40 +13,41 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '#/components/ui/table'
-import { cn } from '#/lib/utils'
-import { loadMatchResult } from '#/lib/match-result'
-import type { Assessment, MatchResult } from '#/lib/match-result'
+} from "#/components/ui/table";
+import { loadMatchResult } from "#/lib/match-result";
+import type { Assessment, MatchResult } from "#/lib/match-result";
+import { cn } from "#/lib/utils";
 
-export const Route = createFileRoute('/')({
+export const Route = createFileRoute("/")({
   validateSearch: z.object({ path: z.string().optional() }),
   loaderDeps: ({ search }) => ({ path: search.path }),
   loader: ({ deps }) => (deps.path ? loadMatchResult({ data: deps.path }) : null),
   component: MatchResultPage,
-})
+});
 
 const assessmentLabels: Record<Assessment, string> = {
-  met: 'Met',
-  not_met: 'Not met',
-  unknown: 'Unknown',
-}
+  met: "Met",
+  not_met: "Not met",
+  unknown: "Unknown",
+};
 
 const assessmentClasses: Record<Assessment, string> = {
-  met: 'border-transparent bg-emerald-600 text-white',
-  not_met: 'border-transparent bg-red-600 text-white',
-  unknown: 'border-transparent bg-amber-500 text-white',
-}
+  met: "border-transparent bg-emerald-600 text-white",
+  not_met: "border-transparent bg-red-600 text-white",
+  unknown: "border-transparent bg-amber-500 text-white",
+};
 
 function MatchResultPage() {
-  const { path } = Route.useSearch()
-  const result = Route.useLoaderData()
+  const { path } = Route.useSearch();
+  const result = Route.useLoaderData();
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl font-bold tracking-tight">Match result</h1>
         <p className="text-muted-foreground">
-          Each job criterion assessed against the candidate, with the job and resume text it relies on.
+          Each job criterion assessed against the candidate, with the job and resume text it relies
+          on.
         </p>
       </header>
 
@@ -63,9 +58,9 @@ function MatchResultPage() {
           <CardHeader>
             <CardTitle>No file selected</CardTitle>
             <CardDescription>
-              Enter an absolute path to a JSON file written by{' '}
-              <code>bun src/cli.ts match-raw &lt;candidate.json&gt; &lt;criterions.json&gt;</code>, or
-              open <code>/?path=/tmp/e2e/match.json</code>.
+              Enter an absolute path to a JSON file written by{" "}
+              <code>bun src/cli.ts match-raw &lt;candidate.json&gt; &lt;criterions.json&gt;</code>,
+              or open <code>/?path=/tmp/e2e/match.json</code>.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -80,19 +75,19 @@ function MatchResultPage() {
 
       {result?.ok && <Matches data={result.data} />}
     </main>
-  )
+  );
 }
 
 function PathForm({ path }: { path?: string }) {
-  const navigate = useNavigate({ from: Route.fullPath })
+  const navigate = useNavigate({ from: Route.fullPath });
 
   return (
     <form
       className="flex gap-2"
       onSubmit={(event) => {
-        event.preventDefault()
-        const value = new FormData(event.currentTarget).get('path')?.toString().trim()
-        navigate({ search: { path: value || undefined } })
+        event.preventDefault();
+        const value = new FormData(event.currentTarget).get("path")?.toString().trim();
+        navigate({ search: { path: value || undefined } });
       }}
     >
       <Input
@@ -105,14 +100,16 @@ function PathForm({ path }: { path?: string }) {
       />
       <Button type="submit">Open</Button>
     </form>
-  )
+  );
 }
 
 function Matches({ data }: { data: MatchResult }) {
-  const byImportance = (importance: 'required' | 'preferred') =>
-    data.matches.filter(({ criterionId }) => data.criterions[criterionId]?.importance === importance)
-  const required = byImportance('required')
-  const preferred = byImportance('preferred')
+  const byImportance = (importance: "required" | "preferred") =>
+    data.matches.filter(
+      ({ criterionId }) => data.criterions[criterionId]?.importance === importance,
+    );
+  const required = byImportance("required");
+  const preferred = byImportance("preferred");
 
   return (
     <>
@@ -123,12 +120,12 @@ function Matches({ data }: { data: MatchResult }) {
       <MatchesCard title="Required" matches={required} data={data} />
       <MatchesCard title="Preferred" matches={preferred} data={data} />
     </>
-  )
+  );
 }
 
-function SummaryCard({ title, matches }: { title: string; matches: MatchResult['matches'] }) {
+function SummaryCard({ title, matches }: { title: string; matches: MatchResult["matches"] }) {
   const count = (assessment: Assessment) =>
-    matches.filter((match) => match.assessment === assessment).length
+    matches.filter((match) => match.assessment === assessment).length;
 
   return (
     <Card>
@@ -137,14 +134,14 @@ function SummaryCard({ title, matches }: { title: string; matches: MatchResult['
         <CardDescription>{matches.length} criterions</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap gap-2">
-        {(['met', 'not_met', 'unknown'] as const).map((assessment) => (
+        {(["met", "not_met", "unknown"] as const).map((assessment) => (
           <AssessmentBadge key={assessment} assessment={assessment}>
             {count(assessment)} {assessmentLabels[assessment].toLowerCase()}
           </AssessmentBadge>
         ))}
       </CardContent>
     </Card>
-  )
+  );
 }
 
 function MatchesCard({
@@ -152,11 +149,11 @@ function MatchesCard({
   matches,
   data,
 }: {
-  title: string
-  matches: MatchResult['matches']
-  data: MatchResult
+  title: string;
+  matches: MatchResult["matches"];
+  data: MatchResult;
 }) {
-  if (!matches.length) return null
+  if (!matches.length) return null;
 
   return (
     <Card>
@@ -175,14 +172,18 @@ function MatchesCard({
           </TableHeader>
           <TableBody>
             {matches.map((match, index) => {
-              const criterion = data.criterions[match.criterionId]
+              const criterion = data.criterions[match.criterionId];
               return (
                 <TableRow key={match.criterionId} className="align-top">
                   <TableCell className="text-muted-foreground">{index + 1}</TableCell>
                   <TableCell className="whitespace-normal">
                     <div className="flex flex-col gap-2">
                       <span className="font-medium">{criterion?.description}</span>
-                      <Quotes ids={criterion?.evidenceIds ?? []} evidence={data.jobEvidence} label="Job" />
+                      <Quotes
+                        ids={criterion?.evidenceIds ?? []}
+                        evidence={data.jobEvidence}
+                        label="Job"
+                      />
                     </div>
                   </TableCell>
                   <TableCell>
@@ -207,13 +208,13 @@ function MatchesCard({
                     </div>
                   </TableCell>
                 </TableRow>
-              )
+              );
             })}
           </TableBody>
         </Table>
       </CardContent>
     </Card>
-  )
+  );
 }
 
 function Quotes({
@@ -221,30 +222,30 @@ function Quotes({
   evidence,
   label,
 }: {
-  ids: string[]
-  evidence: MatchResult['jobEvidence']
-  label: string
+  ids: string[];
+  evidence: MatchResult["jobEvidence"];
+  label: string;
 }) {
-  if (!ids.length) return null
+  if (!ids.length) return null;
 
   return (
     <div className="flex flex-col gap-1">
       {ids.map((id) => (
         <blockquote key={id} className="border-l-2 pl-3 text-sm text-muted-foreground">
           <span className="mr-1 text-xs font-medium uppercase">{label}</span>
-          {evidence[id]?.quote ?? 'Missing quote'}
+          {evidence[id]?.quote ?? "Missing quote"}
         </blockquote>
       ))}
     </div>
-  )
+  );
 }
 
 function AssessmentBadge({
   assessment,
   children,
 }: {
-  assessment: Assessment
-  children: React.ReactNode
+  assessment: Assessment;
+  children: React.ReactNode;
 }) {
-  return <Badge className={cn(assessmentClasses[assessment])}>{children}</Badge>
+  return <Badge className={cn(assessmentClasses[assessment])}>{children}</Badge>;
 }

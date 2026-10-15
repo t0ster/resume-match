@@ -77,7 +77,8 @@ module.exports = {
     },
     {
       name: "no-circular",
-      comment: "No dependency cycles. Scope to `^${R}/` if you want to allow cycles outside packages.",
+      comment:
+        "No dependency cycles. Scope to `^${R}/` if you want to allow cycles outside packages.",
       severity: "error",
       from: {},
       to: { circular: true },
@@ -89,8 +90,7 @@ module.exports = {
     // (see HIGHER_LAYER_PACKAGES). Package tests may import any package.
     {
       name: "packages-lower-layer",
-      comment:
-        "Lower-layer packages may not import other packages.",
+      comment: "Lower-layer packages may not import other packages.",
       severity: "error",
       from: { path: `^${R}/([^/]+)/`, pathNot: [HIGHER_LAYER, PACKAGE_TESTS] },
       to: { path: `^${R}/`, pathNot: `^${R}/$1/` },
@@ -105,8 +105,7 @@ module.exports = {
     },
     {
       name: "lib-is-bottom-layer",
-      comment:
-        "src/lib is infrastructure: it may not import packages or app code.",
+      comment: "src/lib is infrastructure: it may not import packages or app code.",
       severity: "error",
       from: { path: "^src/lib/" },
       to: { path: "^src/", pathNot: "^src/lib/" },
