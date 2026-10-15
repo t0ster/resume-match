@@ -1,7 +1,11 @@
 Grade completeness: find what the output is missing.
 - Roles: every job, internship or freelance role in the resume has an `experience` entry.
-- Skills: every skill, tool, technology or competency the resume states has a `skills` entry
-  (same skill under a slightly different spelling counts as present).
+- Skills: every skill the resume names has a `skills` entry. A skill is named when the resume
+  states it as a skill, tool, technology, method, language or qualification, e.g. "Excel",
+  "AutoCAD", "CPA", "Spanish", an entry of a skills list, or "contract negotiation" written as such.
+  Do not count skills you would infer from duties or achievements: "Negotiated contracts with
+  subcontractors" does not name the skill "contract negotiation".
+  The same skill under a slightly different spelling counts as present.
 
 Pass only if nothing is missing. Score = items in the output / (items in the output + missing items), counting roles and skills together.
 In the reason, list every missing role and skill.
