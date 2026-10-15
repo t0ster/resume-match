@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.94",
+    "@ai-sdk/typesafe-ai": "^3.0.20",
     "ai": "^7.0.141",
     "node-html-markdown": "^2.0.0",
     "node-html-parser": "^9.0.4",

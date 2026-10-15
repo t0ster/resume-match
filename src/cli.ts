@@ -1,6 +1,10 @@
 import { basename } from "node:path";
 
 import { extractCandidateResume } from "@/packages/candidate-resume";
+import {
+  rateJobDescriptionProfessionalism,
+  scoreJobDescriptionProfessionalism,
+} from "@/packages/classify";
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
 import { matchCandidateToJob } from "@/packages/matching";
 import { candidateFactsSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
@@ -12,6 +16,8 @@ const usage = `Usage:
   bun src/cli.ts job-description-to-markdown <url>
   bun src/cli.ts djinni-job-urls <job-list-url>
   bun src/cli.ts structured-job <job.md>
+  bun src/cli.ts rate-job-professionalism <job.md>
+  bun src/cli.ts score-job-professionalism <job.md>
   bun src/cli.ts structured-candidate <resume.md>
   bun src/cli.ts candidate-resume <resume.md> <as-of-YYYY-MM>
   bun src/cli.ts match-raw <candidate.json> <job.json>`;
@@ -23,6 +29,24 @@ if (!path) {
 }
 
 switch (command) {
+  case "rate-job-professionalism":
+  case "score-job-professionalism": {
+    try {
+      const description = await Bun.file(path).text();
+      const rating =
+        command === "score-job-professionalism"
+          ? await scoreJobDescriptionProfessionalism(description)
+          : await rateJobDescriptionProfessionalism(description);
+      console.log(JSON.stringify(rating, null, 2));
+    } catch (error) {
+      console.error(
+        "Job professionalism rating failed:",
+        error instanceof Error ? error.message : "Unknown error",
+      );
+      process.exitCode = 1;
+    }
+    break;
+  }
   case "candidate-resume": {
     if (!secondPath) {
       console.error(usage);

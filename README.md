@@ -21,6 +21,19 @@ bun src/cli.ts match-raw candidate.json job.json > match.json
 
 View a match: `bun --cwd apps/viewer run dev`, open `http://localhost:3000/?path=/abs/path/match.json`.
 
+Rate job description professionalism directly with Jev (`jev-latest` at
+`https://api.typesafe.ai/v1/systemone` via `@ai-sdk/typesafe-ai`; requires
+`TYPESAFE_AI_API_KEY` in `.env`):
+
+```bash
+bun src/cli.ts rate-job-professionalism job.md > professionalism.json
+bun src/cli.ts score-job-professionalism job.md   # one overall Jev judgment, returns 0–1
+```
+
+Ignores the YAML header. Returns seven aspect scores, plus their
+equal-weight mean; scores range from 0 to 1. Rubrics are based on
+[job-ad quality research](docs/research/job-description-quality.md), not a validated scale.
+
 Prepare numbered resume lines and a role timeline (not yet accepted by `match-raw`):
 
 ```bash
