@@ -7,7 +7,7 @@ import type { JobCriterions } from "@/packages/structured-job";
 
 // Replace the gateway model with a fake one before the package under test loads it.
 let model = new MockLanguageModelV4();
-mock.module("@/lib/gateway", () => ({ modelSettings: () => ({ model }) }));
+mock.module("@/lib/llm", () => ({ modelSettings: () => ({ model }) }));
 const { matchCandidateToJob } = await import("@/packages/matching");
 
 /** A model reply whose text is `output` as JSON. */

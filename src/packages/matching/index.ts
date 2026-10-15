@@ -1,7 +1,7 @@
 import { generateText, Output, zodSchema } from "ai";
 import { z } from "zod";
 
-import { modelSettings } from "@/lib/gateway";
+import { modelSettings } from "@/lib/llm";
 import type { CandidateProfile } from "@/packages/structured-candidate";
 import type { JobCriterion, JobCriterions } from "@/packages/structured-job";
 

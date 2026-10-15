@@ -1,6 +1,6 @@
 import { generateText } from "ai";
 
-import { modelSettings } from "@/lib/gateway";
+import { modelSettings } from "@/lib/llm";
 
 /** Converts a PDF document to Markdown, preserving its wording, headings, lists and tables. */
 export async function pdfToMarkdown(pdf: Uint8Array): Promise<string> {

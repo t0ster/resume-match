@@ -1,7 +1,7 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
 
-import { modelSettings } from "@/lib/gateway";
+import { modelSettings } from "@/lib/llm";
 
 export interface CandidateProfile {
   documentId: string;

@@ -1,7 +1,7 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
 
-import { modelSettings } from "@/lib/gateway";
+import { modelSettings } from "@/lib/llm";
 
 /** One job requirement, independently assessable against a candidate. */
 export interface JobCriterion {
