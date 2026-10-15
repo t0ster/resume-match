@@ -1,4 +1,5 @@
 import { generateText } from "ai";
+
 import { modelSettings } from "@/lib/gateway";
 
 /** Converts a PDF document to Markdown, preserving its wording, headings, lists and tables. */

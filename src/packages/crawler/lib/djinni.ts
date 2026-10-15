@@ -1,6 +1,7 @@
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { type HTMLElement, parse } from "node-html-parser";
 import { z } from "zod";
+
 import {
   employmentTypeSchema,
   type JobToMarkdown,
@@ -45,14 +46,16 @@ const jobPostingSchema = z.object({
   industry: z.string().optional(),
   hiringOrganization: z.object({ sameAs: z.string().optional() }).optional(),
   experienceRequirements: z.object({ monthsOfExperience: z.number().optional() }).optional(),
-  baseSalary: z.object({
-    currency: z.string().regex(/^[A-Z]{3}$/),
-    value: z.object({ minValue: z.number(), maxValue: z.number(), unitText: salaryPeriodSchema }),
-  }).optional(),
+  baseSalary: z
+    .object({
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      value: z.object({ minValue: z.number(), maxValue: z.number(), unitText: salaryPeriodSchema }),
+    })
+    .optional(),
 });
 
 /** Djinni's relative salary badge (tooltip: $ below average … $$$$ top range). */
-const salaryLevels: Record<string, 1 | 2 | 3 | 4> = { "$": 1, "$$": 2, "$$$": 3, "$$$$": 4 };
+const salaryLevels: Record<string, 1 | 2 | 3 | 4> = { $: 1, $$: 2, $$$: 3, $$$$: 4 };
 
 /**
  * Collects job page URLs from a Djinni job list (e.g. https://djinni.co/jobs/ or a search
@@ -95,7 +98,8 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
 
   const jsonLd = page.querySelector('script[type="application/ld+json"]')?.text;
   const posting = jsonLd ? jobPostingSchema.safeParse(JSON.parse(jsonLd)) : undefined;
-  if (!posting?.success) throw new Error(`Djinni job page has no valid JobPosting JSON-LD: ${url.href}`);
+  if (!posting?.success)
+    throw new Error(`Djinni job page has no valid JobPosting JSON-LD: ${url.href}`);
   const { data } = posting;
 
   const title = textOf(page.querySelector("h1"));
@@ -104,28 +108,40 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
   const company = textOf(companyLink);
   const salaryBadge = textOf(page.querySelector('span[title^="Salary level"]'));
   const salaryLevel = salaryLevels[salaryBadge];
-  if (salaryBadge && !salaryLevel) throw new Error(`Djinni job page has unknown salary level "${salaryBadge}": ${url.href}`);
+  if (salaryBadge && !salaryLevel)
+    throw new Error(`Djinni job page has unknown salary level "${salaryBadge}": ${url.href}`);
   const companyHref = companyLink?.getAttribute("href");
-  const facts = page.querySelectorAll("aside .card-body li:not(:has(li))").map(textOf).filter(Boolean);
+  const facts = page
+    .querySelectorAll("aside .card-body li:not(:has(li))")
+    .map(textOf)
+    .filter(Boolean);
 
   const sections = page.querySelectorAll("h2").flatMap((heading) => {
     const content = heading.nextElementSibling;
     if (!content) return [];
-    const rows = content.querySelectorAll(".detail-rows__line").map((row) =>
-      `- ${textOf(row.querySelector(".detail-rows__name"))}: ${textOf(row.querySelector(".detail-rows__value"))}`);
-    const body = rows.length ? rows.join("\n") : content.querySelectorAll("span").map(textOf).join(", ");
+    const rows = content
+      .querySelectorAll(".detail-rows__line")
+      .map(
+        (row) =>
+          `- ${textOf(row.querySelector(".detail-rows__name"))}: ${textOf(row.querySelector(".detail-rows__value"))}`,
+      );
+    const body = rows.length
+      ? rows.join("\n")
+      : content.querySelectorAll("span").map(textOf).join(", ");
     return body ? [`## ${textOf(heading)}\n\n${body}`] : [];
   });
 
   const published = data.baseSalary;
   const salary: DjinniSalary | undefined = published
     ? {
-      min: published.value.minValue,
-      max: published.value.maxValue,
-      currency: published.currency,
-      period: published.value.unitText,
-    }
-    : salaryLevel ? { level: salaryLevel, maxLevel: 4 } : undefined;
+        min: published.value.minValue,
+        max: published.value.maxValue,
+        currency: published.currency,
+        period: published.value.unitText,
+      }
+    : salaryLevel
+      ? { level: salaryLevel, maxLevel: 4 }
+      : undefined;
   const frontmatter: DjinniJobFrontmatter = {
     source: "djinni",
     url: url.href,
@@ -142,13 +158,18 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     datePosted: data.datePosted && kyivToUtc(data.datePosted),
   };
 
-  return withFrontmatter(frontmatter, [
-    `# ${title}`,
-    company,
-    facts.map((fact) => `- ${fact}`).join("\n"),
-    `## Description\n\n${NodeHtmlMarkdown.translate(description.innerHTML)}`,
-    ...sections,
-  ].filter(Boolean).join("\n\n"));
+  return withFrontmatter(
+    frontmatter,
+    [
+      `# ${title}`,
+      company,
+      facts.map((fact) => `- ${fact}`).join("\n"),
+      `## Description\n\n${NodeHtmlMarkdown.translate(description.innerHTML)}`,
+      ...sections,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+  );
 };
 
 async function fetchDjinniPage(url: URL): Promise<HTMLElement> {

@@ -1,5 +1,6 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
+
 import { modelSettings } from "@/lib/gateway";
 
 export interface CandidateProfile {
@@ -34,15 +35,17 @@ const skillSchema = z.object({ name: z.string().min(1), evidence: evidenceSchema
 
 /** LLM structured output: inline evidence quotes, role skills nested under their role, without generated IDs. */
 export const candidateProfileOutputSchema = z.object({
-  experience: z.array(z.object({
-    employer: z.string().min(1),
-    title: z.string().min(1),
-    startDate: dateSchema,
-    endDate: dateSchema.nullable(),
-    datePrecision: z.enum(["year", "month"]),
-    evidence: evidenceSchema,
-    skills: z.array(skillSchema),
-  })),
+  experience: z.array(
+    z.object({
+      employer: z.string().min(1),
+      title: z.string().min(1),
+      startDate: dateSchema,
+      endDate: dateSchema.nullable(),
+      datePrecision: z.enum(["year", "month"]),
+      evidence: evidenceSchema,
+      skills: z.array(skillSchema),
+    }),
+  ),
   unlinkedSkills: z.array(skillSchema),
 });
 
@@ -90,20 +93,24 @@ never join separate passages into one quote.`,
   const evidence: CandidateProfile["evidence"] = {};
   const evidenceIdsByQuote = new Map<string, string>();
   const evidenceIdsFor = (quotes: Array<{ quote: string }>) => [
-    ...new Set(quotes.map(({ quote }) => {
-      const existingId = evidenceIdsByQuote.get(quote);
-      if (existingId) return existingId;
-      const id = crypto.randomUUID();
-      evidenceIdsByQuote.set(quote, id);
-      evidence[id] = { quote };
-      return id;
-    })),
+    ...new Set(
+      quotes.map(({ quote }) => {
+        const existingId = evidenceIdsByQuote.get(quote);
+        if (existingId) return existingId;
+        const id = crypto.randomUUID();
+        evidenceIdsByQuote.set(quote, id);
+        evidence[id] = { quote };
+        return id;
+      }),
+    ),
   ];
 
   const skillsByName = new Map<string, { experienceIds: Set<string>; evidenceIds: Set<string> }>();
   const addSkill = (skill: z.infer<typeof skillSchema>, experienceId?: string) => {
-    const entry = skillsByName.get(skill.name)
-      ?? { experienceIds: new Set<string>(), evidenceIds: new Set<string>() };
+    const entry = skillsByName.get(skill.name) ?? {
+      experienceIds: new Set<string>(),
+      evidenceIds: new Set<string>(),
+    };
     skillsByName.set(skill.name, entry);
     if (experienceId) entry.experienceIds.add(experienceId);
     for (const id of evidenceIdsFor(skill.evidence)) entry.evidenceIds.add(id);
