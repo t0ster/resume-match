@@ -12,8 +12,7 @@ providers:
 tests: file://tests.ts
 
 defaultTest:
-  # A resume passes when its average score over the rubrics is at least 0.8.
-  threshold: 0.8
+  # A resume passes when roles, dates and skills all score 1.0; recall is reported, not required.
   options:
     # Judge prompt: resume + output + one rubric from rubrics/.
     rubricPrompt: file://rubric-prompt.json
@@ -30,12 +29,16 @@ defaultTest:
     - type: llm-rubric
       metric: roles
       value: file://rubrics/roles.txt
+      threshold: 1
     - type: llm-rubric
       metric: dates
       value: file://rubrics/dates.txt
+      threshold: 1
     - type: llm-rubric
       metric: skills
       value: file://rubrics/skills.txt
+      threshold: 1
     - type: llm-rubric
       metric: recall
       value: file://rubrics/recall.txt
+      threshold: 0
