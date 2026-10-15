@@ -25,6 +25,7 @@ function reply(output: unknown) {
 
 const candidate: CandidateProfile = {
   documentId: "resume.md",
+  facts: { country: "UA" },
   experience: [
     {
       id: "role-a",

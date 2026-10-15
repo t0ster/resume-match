@@ -2,6 +2,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
+import { splitYamlHeader } from "@/lib/utils";
 
 /** One job requirement, independently assessable against a candidate. */
 export interface JobCriterion {
@@ -33,8 +34,12 @@ export const jobCriterionsOutputSchema = z.object({
 /** Job criterions output inferred from the LLM structured output schema. */
 export type JobCriterionsOutput = z.infer<typeof jobCriterionsOutputSchema>;
 
-/** Extracts job criterions from a job description. Every evidence quote is an exact substring of `jobMarkdown`. */
-export async function extractJobCriterions(jobMarkdown: string): Promise<JobCriterions> {
+/**
+ * Extracts job criterions from a job description. A leading YAML header is ignored: the LLM sees
+ * only the body, and every evidence quote is an exact substring of it.
+ */
+export async function extractJobCriterions(jobDescription: string): Promise<JobCriterions> {
+  const jobMarkdown = splitYamlHeader(jobDescription).body;
   if (!jobMarkdown.trim()) return { criterions: [], evidence: {} };
 
   const { output } = await generateText({

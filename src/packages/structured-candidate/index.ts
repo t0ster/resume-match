@@ -3,9 +3,12 @@ import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
+import { splitYamlHeader } from "@/lib/utils";
 
 export interface CandidateProfile {
   documentId: string;
+  /** The resume's YAML header as parsed: candidate facts such as country or languages. */
+  facts: Record<string, unknown>;
   experience: Array<{
     id: string;
     employer: string;
@@ -20,12 +23,11 @@ export interface CandidateProfile {
     experienceIds: string[];
     evidenceIds: string[];
   }>;
-  /** Key = evidence id. A quote is resume body text verbatim, or the resume's YAML header (candidate facts) as JSON. */
-  evidence: Record<string, { quote: string }>;
+  evidence: Record<string, { quote: string }>; // key = evidence id
 }
 
 export interface ExtractCandidateProfileInput {
-  /** Resume as Markdown, optionally starting with a YAML header of candidate facts. */
+  /** Resume as Markdown, starting with a YAML header of candidate facts (as written by pdfToMarkdown). */
   resume: string;
   /** Caller-owned id; returned as `documentId`. */
   documentId: string;
@@ -54,31 +56,27 @@ export const candidateProfileOutputSchema = z.object({
 /** Candidate profile output inferred from the LLM structured output schema. */
 export type CandidateProfileOutput = z.infer<typeof candidateProfileOutputSchema>;
 
-const YAML_HEADER = /^---\n([\s\S]*?)\n---\n/;
-
-/** Splits a resume into its YAML header (parsed; undefined when absent) and body. */
-function splitYamlHeader(resume: string): { header?: object; body: string } {
-  const match = YAML_HEADER.exec(resume);
-  if (!match) return { body: resume };
-  const header: unknown = parseYaml(match[1] ?? "");
-  if (typeof header !== "object" || header === null || Array.isArray(header)) {
+/** Parses the resume's required YAML header. */
+function parseYamlHeader(header: string | undefined): Record<string, unknown> {
+  if (header === undefined) throw new Error("Resume has no YAML header");
+  const parsed: unknown = parseYaml(header);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error("Resume YAML header is not a mapping");
   }
-  return { header, body: resume.slice(match[0].length) };
+  return parsed as Record<string, unknown>;
 }
 
 /**
- * Extracts a candidate profile from one resume. The LLM sees only the body; every evidence
- * quote is an exact substring of it, except one evidence item holding the YAML header as JSON.
+ * Extracts a candidate profile from one resume. The leading YAML header becomes `facts`; the LLM
+ * sees only the body, and every evidence quote is an exact substring of it.
  */
 export async function extractCandidateProfile(
   input: ExtractCandidateProfileInput,
 ): Promise<CandidateProfile> {
   const { documentId } = input;
-  const { header, body: resume } = splitYamlHeader(input.resume);
-  const evidence: CandidateProfile["evidence"] = {};
-  if (header) evidence[crypto.randomUUID()] = { quote: JSON.stringify(header) };
-  if (!resume.trim()) return { documentId, experience: [], skills: [], evidence };
+  const { header: rawHeader, body: resume } = splitYamlHeader(input.resume);
+  const facts = parseYamlHeader(rawHeader);
+  if (!resume.trim()) return { documentId, facts, experience: [], skills: [], evidence: {} };
 
   const { output } = await generateText({
     ...modelSettings(),
@@ -111,6 +109,7 @@ never join separate passages into one quote.`,
     }
   }
 
+  const evidence: CandidateProfile["evidence"] = {};
   const evidenceIdsByQuote = new Map<string, string>();
   const evidenceIdsFor = (quotes: Array<{ quote: string }>) => [
     ...new Set(
@@ -149,5 +148,5 @@ never join separate passages into one quote.`,
     evidenceIds: [...entry.evidenceIds],
   }));
 
-  return { documentId, experience, skills, evidence };
+  return { documentId, facts, experience, skills, evidence };
 }
