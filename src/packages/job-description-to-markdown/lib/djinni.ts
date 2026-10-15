@@ -1,0 +1,134 @@
+import { NodeHtmlMarkdown } from "node-html-markdown";
+import { type HTMLElement, parse } from "node-html-parser";
+import { z } from "zod";
+import {
+  employmentTypeSchema,
+  type JobToMarkdown,
+  locationTypeSchema,
+  salaryPeriodSchema,
+  withFrontmatter,
+} from "./common";
+
+/**
+ * Published salary range, or, when unpublished, Djinni's level relative to other
+ * Djinni jobs (1 below average … 4 top range).
+ */
+type DjinniSalary =
+  | { min: number; max: number; currency: string; period: z.infer<typeof salaryPeriodSchema> }
+  | { level: 1 | 2 | 3 | 4; maxLevel: 4 };
+
+/** YAML frontmatter of a Djinni job page. */
+export interface DjinniJobFrontmatter {
+  source: "djinni";
+  url: string;
+  title: string;
+  company?: string;
+  companyProfileUrl?: string;
+  companyWebsite?: string;
+  salary?: DjinniSalary;
+  employmentType?: z.infer<typeof employmentTypeSchema>;
+  locationType?: z.infer<typeof locationTypeSchema>;
+  experienceMonths?: number;
+  category?: string;
+  industry?: string;
+  /** UTC, e.g. "2026-10-14T10:42:36Z". */
+  datePosted?: string;
+}
+
+/** Fields used from the page's schema.org JobPosting JSON-LD. */
+const jobPostingSchema = z.object({
+  /** Kyiv local time without offset, e.g. "2026-10-14T13:42:36.834988". */
+  datePosted: z.iso.datetime({ local: true }).optional(),
+  employmentType: employmentTypeSchema.optional(),
+  jobLocationType: locationTypeSchema.optional(),
+  category: z.string().optional(),
+  industry: z.string().optional(),
+  hiringOrganization: z.object({ sameAs: z.string().optional() }).optional(),
+  experienceRequirements: z.object({ monthsOfExperience: z.number().optional() }).optional(),
+  baseSalary: z.object({
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    value: z.object({ minValue: z.number(), maxValue: z.number(), unitText: salaryPeriodSchema }),
+  }).optional(),
+});
+
+/** Djinni's relative salary badge (tooltip: $ below average … $$$$ top range). */
+const salaryLevels: Record<string, 1 | 2 | 3 | 4> = { "$": 1, "$$": 2, "$$$": 3, "$$$$": 4 };
+
+/** Converts a djinni.co job page: frontmatter, title, company, summary facts, description and requirement sections. */
+export const jobToMarkdown: JobToMarkdown = async (url) => {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`Djinni job page request failed: ${response.status} ${url.href}`);
+  const page = parse(await response.text());
+
+  const description = page.querySelector(".job-post__description");
+  if (!description) throw new Error(`Djinni job page has no description: ${url.href}`);
+
+  const jsonLd = page.querySelector('script[type="application/ld+json"]')?.text;
+  const posting = jsonLd ? jobPostingSchema.safeParse(JSON.parse(jsonLd)) : undefined;
+  if (!posting?.success) throw new Error(`Djinni job page has no valid JobPosting JSON-LD: ${url.href}`);
+  const { data } = posting;
+
+  const title = textOf(page.querySelector("h1"));
+  if (!title) throw new Error(`Djinni job page has no title: ${url.href}`);
+  const companyLink = page.querySelector("h1")?.nextElementSibling?.querySelector("a");
+  const company = textOf(companyLink);
+  const salaryBadge = textOf(page.querySelector('span[title^="Salary level"]'));
+  const salaryLevel = salaryLevels[salaryBadge];
+  if (salaryBadge && !salaryLevel) throw new Error(`Djinni job page has unknown salary level "${salaryBadge}": ${url.href}`);
+  const companyHref = companyLink?.getAttribute("href");
+  const facts = page.querySelectorAll("aside .card-body li:not(:has(li))").map(textOf).filter(Boolean);
+
+  const sections = page.querySelectorAll("h2").flatMap((heading) => {
+    const content = heading.nextElementSibling;
+    if (!content) return [];
+    const rows = content.querySelectorAll(".detail-rows__line").map((row) =>
+      `- ${textOf(row.querySelector(".detail-rows__name"))}: ${textOf(row.querySelector(".detail-rows__value"))}`);
+    const body = rows.length ? rows.join("\n") : content.querySelectorAll("span").map(textOf).join(", ");
+    return body ? [`## ${textOf(heading)}\n\n${body}`] : [];
+  });
+
+  const published = data.baseSalary;
+  const salary: DjinniSalary | undefined = published
+    ? {
+      min: published.value.minValue,
+      max: published.value.maxValue,
+      currency: published.currency,
+      period: published.value.unitText,
+    }
+    : salaryLevel ? { level: salaryLevel, maxLevel: 4 } : undefined;
+  const frontmatter: DjinniJobFrontmatter = {
+    source: "djinni",
+    url: url.href,
+    title,
+    company: company || undefined,
+    companyProfileUrl: companyHref ? new URL(companyHref, url).href : undefined,
+    companyWebsite: data.hiringOrganization?.sameAs,
+    salary,
+    employmentType: data.employmentType,
+    locationType: data.jobLocationType,
+    experienceMonths: data.experienceRequirements?.monthsOfExperience,
+    category: data.category,
+    industry: data.industry,
+    datePosted: data.datePosted && kyivToUtc(data.datePosted),
+  };
+
+  return withFrontmatter(frontmatter, [
+    `# ${title}`,
+    company,
+    facts.map((fact) => `- ${fact}`).join("\n"),
+    `## Description\n\n${NodeHtmlMarkdown.translate(description.innerHTML)}`,
+    ...sections,
+  ].filter(Boolean).join("\n\n"));
+};
+
+/** Djinni dates are Kyiv local time without an offset; DST-aware conversion to UTC. */
+function kyivToUtc(localDateTime: string): string {
+  return Temporal.PlainDateTime.from(localDateTime)
+    .toZonedDateTime("Europe/Kyiv")
+    .toInstant()
+    .toString({ smallestUnit: "second" });
+}
+
+function textOf(element: HTMLElement | null | undefined): string {
+  return element?.text.replace(/\s+/g, " ").trim() ?? "";
+}
