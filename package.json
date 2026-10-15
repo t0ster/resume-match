@@ -1,6 +1,7 @@
 {
   "name": "resume-match",
   "private": true,
+  "license": "MIT",
   "workspaces": [
     "apps/*"
   ],

@@ -1,15 +1,30 @@
 # resume-match
 
-To install dependencies:
+LLM pipeline that matches resumes to job descriptions: PDF/URL → Markdown → structured candidate profile and job criteria → per-criterion match with evidence.
+
+## Setup
 
 ```bash
 bun install
+cp .env.example .env   # OpenAI-compatible gateway URL, key, models
 ```
 
-To run:
+## Usage
 
 ```bash
-bun run index.ts
+bun src/cli.ts pdf-to-markdown resume.pdf > resume.md
+bun src/cli.ts structured-candidate resume.md > candidate.json
+bun src/cli.ts job-description-to-markdown <url> > job.md   # djinni.co or generic page
+bun src/cli.ts structured-job job.md > job.json
+bun src/cli.ts match-raw candidate.json job.json > match.json
 ```
 
-This project was created using `bun init` in bun v1.4.2. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+View a match: `bun --cwd apps/viewer run dev`, open `http://localhost:3000/?path=/abs/path/match.json`.
+
+## Development
+
+`bun run check` (typecheck, lint, module boundaries) · `bun test` · evals: see [src/packages/README.md](src/packages/README.md).
+
+## License
+
+MIT

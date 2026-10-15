@@ -10,9 +10,9 @@ const usage = `Usage:
   bun src/cli.ts pdf-to-markdown <file.pdf>
   bun src/cli.ts job-description-to-markdown <url>
   bun src/cli.ts djinni-job-urls <job-list-url>
-  bun src/cli.ts job-criterions <job.md>
-  bun src/cli.ts candidate-profile <resume.md>
-  bun src/cli.ts match-raw <candidate-profile.json> <job-criterions.json>`;
+  bun src/cli.ts structured-job <job.md>
+  bun src/cli.ts structured-candidate <resume.md>
+  bun src/cli.ts match-raw <candidate.json> <job.json>`;
 
 const [command, path, secondPath] = process.argv.slice(2);
 if (!path) {
@@ -33,12 +33,12 @@ switch (command) {
     for (const jobUrl of await djinni.listJobUrls(new URL(path))) console.log(jobUrl.href);
     break;
   }
-  case "job-criterions": {
+  case "structured-job": {
     const criterions = await extractJobCriterions(await Bun.file(path).text());
     console.log(JSON.stringify(criterions, null, 2));
     break;
   }
-  case "candidate-profile": {
+  case "structured-candidate": {
     const profile = await extractCandidateProfile({
       resume: await Bun.file(path).text(),
       documentId: basename(path),
