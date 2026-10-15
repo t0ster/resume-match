@@ -23,21 +23,6 @@ const R = PACKAGES_ROOT;
  */
 const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
 
-/**
- * Explicit package dependency tree. Packages share one layer, so by default a
- * package may not import any other package. List a package here to let it
- * import the given packages (through their entry points), making it a higher
- * level than they are. Cycles stay forbidden by `no-circular`.
- *
- * @type {Record<string, string[]>}
- */
-const PACKAGE_DEPENDENCIES = {
-  // "matching": ["candidate-profile"],
-};
-
-const TESTS = `^${R}/[^/]+/tests/`;
-const listedPackages = Object.keys(PACKAGE_DEPENDENCIES);
-
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -90,31 +75,7 @@ module.exports = {
 
     // --- Layering ---------------------------------------------------------------
     // app (src/*.ts, e.g. cli.ts) → packages (src/packages/*) → lib (src/lib, infra)
-    // Dependencies point down only. Packages may import other packages only as
-    // listed in PACKAGE_DEPENDENCIES. Package tests may import any package.
-    {
-      name: "packages-same-layer",
-      comment:
-        "Packages share one layer: a package may not import another package unless PACKAGE_DEPENDENCIES allows it.",
-      severity: "error",
-      from: {
-        path: `^${R}/([^/]+)/`,
-        pathNot: [TESTS, ...listedPackages.map((name) => `^${R}/${name}/`)],
-      },
-      to: { path: `^${R}/`, pathNot: `^${R}/$1/` },
-    },
-    ...listedPackages.map((name) => ({
-      name: "packages-dependency-tree",
-      comment: `${name} may import only these packages: ${PACKAGE_DEPENDENCIES[name].join(", ") || "none"}.`,
-      severity: /** @type {const} */ ("error"),
-      from: { path: `^${R}/${name}/`, pathNot: TESTS },
-      to: {
-        path: `^${R}/`,
-        pathNot: [name, ...PACKAGE_DEPENDENCIES[name]].map(
-          (allowed) => `^${R}/${allowed}/`,
-        ),
-      },
-    })),
+    // Dependencies point down only. Packages may use each other via entry points.
     {
       name: "lib-is-bottom-layer",
       comment:

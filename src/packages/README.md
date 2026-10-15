@@ -21,6 +21,4 @@ src/packages/<name>/
 
 `src/*.ts` (app, e.g. `cli.ts`) → `src/packages/*` → `src/lib/` (infra). Dependencies point down only: `src/lib` imports no packages or app code; packages import no app code.
 
-Packages share one layer, so by default a package may not import another package. To make one package depend on others, list it in `PACKAGE_DEPENDENCIES` in `.dependency-cruiser.cjs` (e.g. `matching: ["candidate-profile"]`). Package tests may import any package's entry points.
-
 Check: `bun run lint:boundaries` (part of `bun run check`).
