@@ -2,7 +2,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
-import { splitYamlHeader } from "@/lib/utils";
+import { parseYamlMapping, splitYamlHeader } from "@/lib/utils";
 
 /** One job requirement, independently assessable against a candidate. */
 export interface JobCriterion {
@@ -10,12 +10,14 @@ export interface JobCriterion {
   /** One specific requirement, e.g. "4+ years of full-stack development". */
   description: string;
   importance: "required" | "preferred";
-  /** Keys into `JobCriterions.evidence`. */
+  /** Keys into `StructuredJob.evidence`. */
   evidenceIds: string[];
 }
 
 /** Requirements of one job. */
-export interface JobCriterions {
+export interface StructuredJob {
+  /** The job Markdown's YAML header as parsed; empty when absent. */
+  metadata: Record<string, unknown>;
   criterions: JobCriterion[];
   evidence: Record<string, { quote: string }>; // key = evidence id
 }
@@ -35,12 +37,13 @@ export const jobCriterionsOutputSchema = z.object({
 export type JobCriterionsOutput = z.infer<typeof jobCriterionsOutputSchema>;
 
 /**
- * Extracts job criterions from a job description. A leading YAML header is ignored: the LLM sees
- * only the body, and every evidence quote is an exact substring of it.
+ * Extracts job criterions from a job description. A leading YAML header becomes `metadata`; the
+ * LLM sees only the body, and every evidence quote is an exact substring of it.
  */
-export async function extractJobCriterions(jobDescription: string): Promise<JobCriterions> {
-  const jobMarkdown = splitYamlHeader(jobDescription).body;
-  if (!jobMarkdown.trim()) return { criterions: [], evidence: {} };
+export async function extractJobCriterions(jobDescription: string): Promise<StructuredJob> {
+  const { header, body: jobMarkdown } = splitYamlHeader(jobDescription);
+  const metadata = header === undefined ? {} : parseYamlMapping(header);
+  if (!jobMarkdown.trim()) return { metadata, criterions: [], evidence: {} };
 
   const { output } = await generateText({
     ...modelSettings(),
@@ -73,7 +76,7 @@ never join separate passages into one quote.`,
     }
   }
 
-  const evidence: JobCriterions["evidence"] = {};
+  const evidence: StructuredJob["evidence"] = {};
   const evidenceIdsByQuote = new Map<string, string>();
   const criterions = output.criterions.map((criterion) => ({
     id: crypto.randomUUID(),
@@ -93,5 +96,5 @@ never join separate passages into one quote.`,
     ],
   }));
 
-  return { criterions, evidence };
+  return { metadata, criterions, evidence };
 }

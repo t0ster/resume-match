@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { MockLanguageModelV4 } from "ai/test";
 
 import type { CandidateProfile } from "@/packages/structured-candidate";
-import type { JobCriterions } from "@/packages/structured-job";
+import type { StructuredJob } from "@/packages/structured-job";
 
 // Replace the gateway model with a fake one before the package under test loads it.
 let model = new MockLanguageModelV4();
@@ -45,7 +45,8 @@ const candidate: CandidateProfile = {
   },
 };
 
-const job: JobCriterions = {
+const job: StructuredJob = {
+  metadata: {},
   criterions: [
     {
       id: "crit-years",
@@ -156,7 +157,11 @@ describe("matchCandidateToJob", () => {
   });
 
   test("returns an empty result without calling the model when the job has no criterions", async () => {
-    const result = await matchCandidateToJob(candidate, { criterions: [], evidence: {} });
+    const result = await matchCandidateToJob(candidate, {
+      metadata: {},
+      criterions: [],
+      evidence: {},
+    });
 
     expect(result).toEqual({ matches: [], criterions: {}, jobEvidence: {}, candidateEvidence: {} });
     expect(model.doGenerateCalls).toHaveLength(0);

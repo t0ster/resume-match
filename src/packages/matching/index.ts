@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
 import type { CandidateProfile } from "@/packages/structured-candidate";
-import type { JobCriterion, JobCriterions } from "@/packages/structured-job";
+import type { JobCriterion, StructuredJob } from "@/packages/structured-job";
 
 /** Assessment of one job criterion against a candidate profile. Missing evidence is `unknown`, not `not_met`. */
 export interface CriterionMatch {
@@ -96,7 +96,7 @@ function matchOutputSchema(criterionRefs: string[], evidenceRefs: string[]) {
 /** Assesses each job criterion against the candidate profile, citing candidate evidence. */
 export async function matchCandidateToJob(
   candidate: CandidateProfile,
-  job: JobCriterions,
+  job: StructuredJob,
 ): Promise<MatchResult> {
   if (!job.criterions.length) {
     return { matches: [], criterions: {}, jobEvidence: {}, candidateEvidence: {} };

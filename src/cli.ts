@@ -39,8 +39,8 @@ switch (command) {
     break;
   }
   case "structured-job": {
-    const criterions = await extractJobCriterions(await Bun.file(path).text());
-    console.log(JSON.stringify(criterions, null, 2));
+    const job = await extractJobCriterions(await Bun.file(path).text());
+    console.log(JSON.stringify(job, null, 2));
     break;
   }
   case "structured-candidate": {
