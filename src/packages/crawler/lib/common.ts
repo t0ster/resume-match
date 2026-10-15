@@ -12,9 +12,6 @@ export const employmentTypeSchema = z.enum([
   "OTHER",
 ]);
 
-/** schema.org JobPosting `jobLocationType` values; absent means not stated. */
-export const locationTypeSchema = z.enum(["TELECOMMUTE"]);
-
 /** schema.org `unitText` values for salary periods. */
 export const salaryPeriodSchema = z.enum(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]);
 

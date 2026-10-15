@@ -5,18 +5,39 @@ import { z } from "zod";
 import {
   employmentTypeSchema,
   type JobToMarkdown,
-  locationTypeSchema,
   salaryPeriodSchema,
   withFrontmatter,
 } from "./common";
 
 /**
- * Published salary range, or, when unpublished, Djinni's level relative to other
- * Djinni jobs (1 below average … 4 top range).
+ * Published salary range (`consideredMax`: "Considering up to"), or, when unpublished, Djinni's
+ * level relative to other Djinni jobs (1 below average … 4 top range).
  */
 type DjinniSalary =
-  | { min: number; max: number; currency: string; period: z.infer<typeof salaryPeriodSchema> }
+  | {
+      min: number;
+      max: number;
+      consideredMax?: number;
+      currency: string;
+      period: z.infer<typeof salaryPeriodSchema>;
+    }
   | { level: 1 | 2 | 3 | 4; maxLevel: 4 };
+
+/** Work arrangement; same vocabulary as candidate facts `locationTypes`. */
+type LocationType = "TELECOMMUTE" | "ONSITE" | "HYBRID";
+
+/** CEFR level, or native speaker; same vocabulary as candidate facts `languages`. */
+type LanguageLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | "NATIVE";
+
+type CompanyType =
+  | "PRODUCT"
+  | "OUTSOURCE"
+  | "OUTSTAFF"
+  | "MIXED"
+  | "STARTUP"
+  | "AGENCY"
+  | "IN_HOUSE"
+  | "PUBLIC_SECTOR";
 
 /** YAML frontmatter of a Djinni job page. */
 export interface DjinniJobFrontmatter {
@@ -28,8 +49,24 @@ export interface DjinniJobFrontmatter {
   companyWebsite?: string;
   salary?: DjinniSalary;
   employmentType?: z.infer<typeof employmentTypeSchema>;
-  locationType?: z.infer<typeof locationTypeSchema>;
+  locationTypes?: LocationType[];
+  /** Where candidates are considered: ISO 3166-1 alpha-2 codes, or "EUROPE", "EU", "WORLDWIDE". */
+  candidateCountries?: string[];
+  /** Office locations: ISO 3166-1 alpha-2 country and cities, e.g. { country: "UA", cities: ["Lviv"] }. */
+  offices?: Array<{ country: string; cities: string[] }>;
+  /** Required level per ISO 639-1 code, e.g. { en: "B2", uk: "NATIVE" }. */
+  languages?: Record<string, LanguageLevel>;
   experienceMonths?: number;
+  /** Less experience the employer still considers ("Considering with 3 years"); 0 = no experience. */
+  consideredExperienceMonths?: number;
+  /** Djinni specializations, e.g. ["Fullstack", "Node.js"]; the first matches `category`. */
+  specializations?: string[];
+  /** Required experience in months per skill, e.g. { "C#": 60 }. */
+  skillExperienceMonths?: Record<string, number>;
+  /** Further skill requirements Djinni hides from the page ("+ 8 more"). */
+  hiddenSkillCount?: number;
+  companyType?: CompanyType;
+  testTask?: true;
   category?: string;
   industry?: string;
   /** UTC, e.g. "2026-10-14T10:42:36Z". */
@@ -41,7 +78,6 @@ const jobPostingSchema = z.object({
   /** Kyiv local time without offset, e.g. "2026-10-14T13:42:36.834988". */
   datePosted: z.iso.datetime({ local: true }).optional(),
   employmentType: employmentTypeSchema.optional(),
-  jobLocationType: locationTypeSchema.optional(),
   category: z.string().optional(),
   industry: z.string().optional(),
   hiringOrganization: z.object({ sameAs: z.string().optional() }).optional(),
@@ -56,6 +92,138 @@ const jobPostingSchema = z.object({
 
 /** Djinni's relative salary badge (tooltip: $ below average … $$$$ top range). */
 const salaryLevels: Record<string, 1 | 2 | 3 | 4> = { $: 1, $$: 2, $$$: 3, $$$$: 4 };
+
+const locationTypes: Record<string, LocationType> = {
+  "Full Remote": "TELECOMMUTE",
+  Remote: "TELECOMMUTE",
+  "Hybrid Remote": "HYBRID",
+  Office: "ONSITE",
+  "Office Work": "ONSITE",
+};
+
+const candidateRegions: Record<string, string> = {
+  Worldwide: "WORLDWIDE",
+  "Countries of Europe": "EUROPE",
+  EU: "EU",
+};
+
+const companyTypes: Record<string, CompanyType> = {
+  Product: "PRODUCT",
+  Outsource: "OUTSOURCE",
+  Outstaff: "OUTSTAFF",
+  Mixed: "MIXED",
+  Startup: "STARTUP",
+  Agency: "AGENCY",
+  "In-house IT in non-IT company": "IN_HOUSE",
+  "Government / Public sector": "PUBLIC_SECTOR",
+};
+
+/** English name → code, built from `Intl.DisplayNames` over every two-letter code. */
+function codesByEnglishName(type: "region" | "language", letters: string): Map<string, string> {
+  const names = new Intl.DisplayNames(["en"], { type, fallback: "none" });
+  const codes = new Map<string, string>();
+  for (const first of letters) {
+    for (const second of letters) {
+      const code = first + second;
+      const name = names.of(code);
+      if (name && !codes.has(name)) codes.set(name, code);
+    }
+  }
+  return codes;
+}
+const countryCodes = codesByEnglishName("region", "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+const languageCodes = codesByEnglishName("language", "abcdefghijklmnopqrstuvwxyz");
+
+function countryCode(name: string): string {
+  const code = countryCodes.get(name);
+  if (!code) throw new Error(`Unknown country "${name}"`);
+  return code;
+}
+
+/** "5 years", "1 year", "0.5 years", "6 months" → months. */
+function durationMonths(text: string): number {
+  const match = /^(\d+(?:\.\d+)?) (year|month)s?\b/.exec(text);
+  if (!match) throw new Error(`Unknown duration "${text}"`);
+  return Math.round(Number(match[1]) * (match[2] === "year" ? 12 : 1));
+}
+
+/** Fields Djinni shows only in the job page sidebar. */
+type SidebarFields = Pick<
+  DjinniJobFrontmatter,
+  | "locationTypes"
+  | "candidateCountries"
+  | "offices"
+  | "languages"
+  | "consideredExperienceMonths"
+  | "specializations"
+  | "skillExperienceMonths"
+  | "hiddenSkillCount"
+  | "companyType"
+  | "testTask"
+> & { consideredMaxSalary?: number };
+
+/**
+ * Parses the sidebar list. Every item must be recognized; items that repeat JSON-LD facts
+ * (employment type, domain, salary range, experience) contribute nothing new.
+ */
+function parseSidebar(items: HTMLElement[]): SidebarFields {
+  const fields: SidebarFields = {};
+  for (const item of items) {
+    const text = textOf(item);
+    const locationText = textOf(item.querySelector(".location-text"));
+    let match: RegExpExecArray | null;
+    if (text.endsWith("Countries where we consider candidates")) {
+      fields.candidateCountries = locationText
+        .split(/, | or /)
+        .map((name) => candidateRegions[name] ?? countryCode(name));
+    } else if (text.startsWith("Office: ")) {
+      fields.offices = locationText.split(/,\s*(?![^()]*\))/).map((office) => {
+        const [, country = "", cities] = /^(.+?)(?: \((.+)\))?$/.exec(office) ?? [];
+        return { country: countryCode(country), cities: cities ? cities.split(/,\s*/) : [] };
+      });
+    } else if (item.querySelector(".fw-medium")) {
+      fields.specializations = textOf(item.querySelector(".fw-medium")).split(", ");
+      if (!item.querySelector("table")) continue;
+      fields.skillExperienceMonths = Object.fromEntries(
+        item.querySelectorAll("tr").map((row) => {
+          const [skill, duration] = row.querySelectorAll("td").map(textOf);
+          return [skill ?? "", durationMonths(duration ?? "")];
+        }),
+      );
+      const more = /\+ (\d+) more$/.exec(text);
+      if (more) fields.hiddenSkillCount = Number(more[1]);
+    } else if (item.querySelector("strong.d-block")) {
+      fields.locationTypes = text.split(", ").map((name) => {
+        const type = locationTypes[name];
+        if (!type) throw new Error(`Unknown work arrangement "${name}"`);
+        return type;
+      });
+    } else if (/years? of experience|^No experience$/.test(text)) {
+      const considered = / Considering with (.+?)(?: of experience)?$/.exec(text)?.[1];
+      if (considered)
+        fields.consideredExperienceMonths =
+          considered === "no experience" ? 0 : durationMonths(considered);
+    } else if ((match = /^([A-Z][a-z]+) (?:(A1|A2|B1|B2|C1|C2) - .+|(Native))$/.exec(text))) {
+      const [, language = "", level, native] = match;
+      const code = languageCodes.get(language);
+      if (!code) throw new Error(`Unknown language "${language}"`);
+      fields.languages = {
+        ...fields.languages,
+        [code]: (level ?? native?.toUpperCase()) as LanguageLevel,
+      };
+    } else if (text.startsWith("$")) {
+      const consideredMax = /Considering up to \$(\d+)$/.exec(text)?.[1];
+      if (consideredMax) fields.consideredMaxSalary = Number(consideredMax);
+    } else if (companyTypes[text]) {
+      fields.companyType = companyTypes[text];
+    } else if (text === "Test task is needed") {
+      fields.testTask = true;
+    } else if (!/^(Employment|Domain): /.test(text)) {
+      throw new Error(`Unknown sidebar item "${text}"`);
+    }
+  }
+  return fields;
+}
 
 /**
  * Collects job page URLs from a Djinni job list (e.g. https://djinni.co/jobs/ or a search
@@ -111,10 +279,13 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
   if (salaryBadge && !salaryLevel)
     throw new Error(`Djinni job page has unknown salary level "${salaryBadge}": ${url.href}`);
   const companyHref = companyLink?.getAttribute("href");
-  const facts = page
-    .querySelectorAll("aside .card-body li:not(:has(li))")
-    .map(textOf)
-    .filter(Boolean);
+  let sidebar: SidebarFields;
+  try {
+    sidebar = parseSidebar(page.querySelectorAll("aside .card-body li:not(:has(li))"));
+  } catch (error) {
+    throw new Error(`Djinni job page sidebar: ${(error as Error).message}: ${url.href}`);
+  }
+  const { consideredMaxSalary, ...sidebarFields } = sidebar;
 
   const sections = page.querySelectorAll("h2").flatMap((heading) => {
     const content = heading.nextElementSibling;
@@ -136,6 +307,7 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     ? {
         min: published.value.minValue,
         max: published.value.maxValue,
+        consideredMax: consideredMaxSalary,
         currency: published.currency,
         period: published.value.unitText,
       }
@@ -151,8 +323,17 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     companyWebsite: data.hiringOrganization?.sameAs,
     salary,
     employmentType: data.employmentType,
-    locationType: data.jobLocationType,
+    locationTypes: sidebarFields.locationTypes,
+    candidateCountries: sidebarFields.candidateCountries,
+    offices: sidebarFields.offices,
+    languages: sidebarFields.languages,
     experienceMonths: data.experienceRequirements?.monthsOfExperience,
+    consideredExperienceMonths: sidebarFields.consideredExperienceMonths,
+    specializations: sidebarFields.specializations,
+    skillExperienceMonths: sidebarFields.skillExperienceMonths,
+    hiddenSkillCount: sidebarFields.hiddenSkillCount,
+    companyType: sidebarFields.companyType,
+    testTask: sidebarFields.testTask,
     category: data.category,
     industry: data.industry,
     datePosted: data.datePosted && kyivToUtc(data.datePosted),
@@ -163,7 +344,6 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     [
       `# ${title}`,
       company,
-      facts.map((fact) => `- ${fact}`).join("\n"),
       `## Description\n\n${NodeHtmlMarkdown.translate(description.innerHTML)}`,
       ...sections,
     ]
