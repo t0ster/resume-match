@@ -14,6 +14,14 @@
 /** Where packages live. One immediate child dir per package (flat, no nesting). */
 const PACKAGES_ROOT = "src/packages";
 
+/**
+ * Package layers. Higher-layer packages may import lower-layer packages (through
+ * their entry points). Lower-layer packages may not import other packages, and
+ * packages in the same layer may not import each other. Any package not listed
+ * in HIGHER_LAYER_PACKAGES is in the lower layer.
+ */
+const HIGHER_LAYER_PACKAGES = ["candidate-profile"];
+
 // --- derived patterns (no need to edit) -------------------------------------
 const R = PACKAGES_ROOT;
 /**
@@ -22,6 +30,8 @@ const R = PACKAGES_ROOT;
  * they stay importable from outside.
  */
 const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
+const PACKAGE_TESTS = `^${R}/[^/]+/tests/`;
+const HIGHER_LAYER = `^${R}/(${HIGHER_LAYER_PACKAGES.join("|")})/`;
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -75,7 +85,24 @@ module.exports = {
 
     // --- Layering ---------------------------------------------------------------
     // app (src/*.ts, e.g. cli.ts) → packages (src/packages/*) → lib (src/lib, infra)
-    // Dependencies point down only. Packages may use each other via entry points.
+    // Dependencies point down only. Within packages: higher → lower layer only
+    // (see HIGHER_LAYER_PACKAGES). Package tests may import any package.
+    {
+      name: "packages-lower-layer",
+      comment:
+        "Lower-layer packages may not import other packages.",
+      severity: "error",
+      from: { path: `^${R}/([^/]+)/`, pathNot: [HIGHER_LAYER, PACKAGE_TESTS] },
+      to: { path: `^${R}/`, pathNot: `^${R}/$1/` },
+    },
+    {
+      name: "packages-higher-layer",
+      comment:
+        "Higher-layer packages may import lower-layer packages, but not other higher-layer packages.",
+      severity: "error",
+      from: { path: HIGHER_LAYER, pathNot: PACKAGE_TESTS },
+      to: { path: HIGHER_LAYER, pathNot: `^${R}/$1/` },
+    },
     {
       name: "lib-is-bottom-layer",
       comment:
