@@ -3,14 +3,14 @@ import { z } from "zod";
 
 import { modelSettings } from "@/lib/gateway";
 import type { CandidateProfile } from "@/packages/structured-candidate";
-import type { JobCriteria } from "@/packages/structured-job";
+import type { JobCriterion, JobCriterions } from "@/packages/structured-job";
 
 /** Assessment of one job criterion against a candidate profile. Missing evidence is `unknown`, not `not_met`. */
 export interface CriterionMatch {
-  /** Key into `JobCriteria.criteria[].id`. */
+  /** Key into `MatchResult.criterions`. */
   criterionId: string;
   assessment: "met" | "not_met" | "unknown";
-  /** Keys into `CandidateProfile.evidence`; empty when nothing in the resume relates. */
+  /** Keys into `MatchResult.candidateEvidence`; empty when nothing in the resume relates. */
   candidateEvidenceIds: string[];
   /** Short justification grounded in the cited evidence. */
   reason: string;
@@ -18,14 +18,23 @@ export interface CriterionMatch {
   followUpQuestion?: string;
 }
 
-/** One candidate matched against one job: one entry per job criterion, no overall score. */
+/**
+ * One candidate matched against one job: one match per job criterion in job order, no overall
+ * score. Self-contained: includes the criterions and every quote they and the matches reference.
+ */
 export interface MatchResult {
-  criteria: CriterionMatch[];
+  matches: CriterionMatch[];
+  /** Job criterions; key = criterion id. `evidenceIds` are keys into `jobEvidence`. */
+  criterions: Record<string, Omit<JobCriterion, "id">>;
+  /** Job description quotes; key = job evidence id. */
+  jobEvidence: Record<string, { quote: string }>;
+  /** Resume quotes; key = candidate evidence id. */
+  candidateEvidence: Record<string, { quote: string }>;
 }
 
 /** LLM structured output: references use the short refs from the prompt (C1, E1), not IDs. */
 export const matchOutputSchema = z.object({
-  criteria: z.array(
+  criterions: z.array(
     z.object({
       criterion: z.string(),
       assessment: z.enum(["met", "not_met", "unknown"]),
@@ -42,9 +51,11 @@ export type MatchOutput = z.infer<typeof matchOutputSchema>;
 /** Assesses each job criterion against the candidate profile, citing candidate evidence. */
 export async function matchCandidateToJob(
   candidate: CandidateProfile,
-  job: JobCriteria,
+  job: JobCriterions,
 ): Promise<MatchResult> {
-  if (!job.criteria.length) return { criteria: [] };
+  if (!job.criterions.length) {
+    return { matches: [], criterions: {}, jobEvidence: {}, candidateEvidence: {} };
+  }
 
   // Short refs keep the prompt compact and avoid the model copying UUIDs.
   const evidenceRefs = refsFor(Object.keys(candidate.evidence), "E");
@@ -53,7 +64,7 @@ export async function matchCandidateToJob(
     "R",
   );
   const criterionRefs = refsFor(
-    job.criteria.map(({ id }) => id),
+    job.criterions.map(({ id }) => id),
     "C",
   );
 
@@ -64,6 +75,7 @@ export async function matchCandidateToJob(
       title: role.title,
       startDate: role.startDate,
       endDate: role.endDate ?? "present",
+      durationMonths: durationMonths(role),
       evidence: role.evidenceIds.map((id) => evidenceRefs.toRef.get(id)),
     })),
     skills: candidate.skills.map((skill) => ({
@@ -78,7 +90,7 @@ export async function matchCandidateToJob(
       ]),
     ),
   };
-  const criteriaData = job.criteria.map((criterion) => ({
+  const criterionsData = job.criterions.map((criterion) => ({
     ref: criterionRefs.toRef.get(criterion.id),
     description: criterion.description,
     importance: criterion.importance,
@@ -99,22 +111,29 @@ assessment:
 - "unknown": the evidence is missing, ambiguous, or insufficient. Absence of evidence is
   "unknown", never "not_met".
 Interpret equivalent terminology, but never assume experience the evidence does not show.
-For durations, compute from role dates; "present" means ${new Date().toISOString().slice(0, 10)}.
+For duration criterions, use the roles' durationMonths (approximate for year-only dates) and
+state which roles you counted and their total; never count overlapping periods twice.
 evidence: refs (E1, E2, ...) of the quotes the assessment relies on; empty if none.
 reason: one or two sentences grounded in the cited evidence.
-followUpQuestion: for "unknown", one question to ask the candidate; otherwise null.`,
-    prompt: JSON.stringify({ criteria: criteriaData, candidate: candidateData }),
+followUpQuestion: for "unknown", one question to ask the candidate; otherwise null.
+reason and followUpQuestion are read by people: name roles by title and employer, and never
+mention refs (C1, R1, E1).`,
+    prompt: JSON.stringify({ criterions: criterionsData, candidate: candidateData }),
   });
 
-  const criteria = output.criteria.map((match) => {
+  const matchesByCriterionId = new Map<string, CriterionMatch>();
+  for (const match of output.criterions) {
     const criterionId = criterionRefs.toId.get(match.criterion);
     if (!criterionId) throw new Error(`Match references unknown criterion: ${match.criterion}`);
+    if (matchesByCriterionId.has(criterionId)) {
+      throw new Error(`Match assesses criterion more than once: ${match.criterion}`);
+    }
     const candidateEvidenceIds = [...new Set(match.evidence)].map((ref) => {
       const id = evidenceRefs.toId.get(ref);
       if (!id) throw new Error(`Match references unknown candidate evidence: ${ref}`);
       return id;
     });
-    return {
+    matchesByCriterionId.set(criterionId, {
       criterionId,
       assessment: match.assessment,
       candidateEvidenceIds,
@@ -122,17 +141,51 @@ followUpQuestion: for "unknown", one question to ask the candidate; otherwise nu
       ...(match.assessment === "unknown" && match.followUpQuestion
         ? { followUpQuestion: match.followUpQuestion }
         : {}),
-    };
-  });
-
-  const assessed = new Set(criteria.map(({ criterionId }) => criterionId));
-  if (assessed.size !== criteria.length || assessed.size !== job.criteria.length) {
-    throw new Error(
-      `Match must assess each criterion once: ${criteria.length} results for ${job.criteria.length} criteria`,
-    );
+    });
   }
 
-  return { criteria };
+  const matches = job.criterions.map((criterion) => {
+    const match = matchesByCriterionId.get(criterion.id);
+    if (!match) throw new Error(`Match does not assess criterion: ${criterion.description}`);
+    return match;
+  });
+
+  return {
+    matches,
+    criterions: Object.fromEntries(job.criterions.map(({ id, ...criterion }) => [id, criterion])),
+    jobEvidence: pick(
+      job.evidence,
+      job.criterions.flatMap(({ evidenceIds }) => evidenceIds),
+    ),
+    candidateEvidence: pick(
+      candidate.evidence,
+      matches.flatMap(({ candidateEvidenceIds }) => candidateEvidenceIds),
+    ),
+  };
+}
+
+/**
+ * Role length in months, end inclusive for month precision; year-only ranges count whole
+ * years between the stated years (2021–2024 = 36). Current roles run to this month.
+ */
+function durationMonths(role: CandidateProfile["experience"][number]): number {
+  const now = new Date();
+  const [startYear = 0, startMonth = 1] = role.startDate.split("-").map(Number);
+  const [endYear = 0, endMonth = 1] = role.endDate
+    ? role.endDate.split("-").map(Number)
+    : [now.getFullYear(), now.getMonth() + 1];
+  const months = (endYear - startYear) * 12 + (endMonth - startMonth);
+  return Math.max(0, role.datePrecision === "month" ? months + 1 : months);
+}
+
+/** Subset of `evidence` with the given ids, in first-reference order. */
+function pick(
+  evidence: Record<string, { quote: string }>,
+  ids: string[],
+): Record<string, { quote: string }> {
+  return Object.fromEntries(
+    [...new Set(ids)].flatMap((id) => (evidence[id] ? [[id, evidence[id]]] : [])),
+  );
 }
 
 /** Maps IDs to short sequential refs (`E1`, `E2`, ...) and back. */

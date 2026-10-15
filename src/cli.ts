@@ -4,15 +4,15 @@ import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
 import { matchCandidateToJob } from "@/packages/matching";
 import { pdfToMarkdown } from "@/packages/pdf-to-markdown";
 import { extractCandidateProfile } from "@/packages/structured-candidate";
-import { extractJobCriteria } from "@/packages/structured-job";
+import { extractJobCriterions } from "@/packages/structured-job";
 
 const usage = `Usage:
   bun src/cli.ts pdf-to-markdown <file.pdf>
   bun src/cli.ts job-description-to-markdown <url>
   bun src/cli.ts djinni-job-urls <job-list-url>
-  bun src/cli.ts job-criteria <job.md>
+  bun src/cli.ts job-criterions <job.md>
   bun src/cli.ts candidate-profile <resume.md>
-  bun src/cli.ts match <candidate-profile.json> <job-criteria.json>`;
+  bun src/cli.ts match <candidate-profile.json> <job-criterions.json>`;
 
 const [command, path, secondPath] = process.argv.slice(2);
 if (!path) {
@@ -33,9 +33,9 @@ switch (command) {
     for (const jobUrl of await djinni.listJobUrls(new URL(path))) console.log(jobUrl.href);
     break;
   }
-  case "job-criteria": {
-    const criteria = await extractJobCriteria(await Bun.file(path).text());
-    console.log(JSON.stringify(criteria, null, 2));
+  case "job-criterions": {
+    const criterions = await extractJobCriterions(await Bun.file(path).text());
+    console.log(JSON.stringify(criterions, null, 2));
     break;
   }
   case "candidate-profile": {
