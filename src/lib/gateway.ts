@@ -18,8 +18,7 @@ export function modelSettings() {
     apiKey: GATEWAY_API_KEY,
   });
   return {
-    model: gateway.responses(GATEWAY_MODEL) satisfies LanguageModel,
-    // The gateway rejects stored responses.
-    providerOptions: { openai: { store: false, reasoningEffort: "low" } },
+    model: gateway.chat(GATEWAY_MODEL) satisfies LanguageModel,
+    providerOptions: { openai: { reasoningEffort: "low" } },
   };
 }
