@@ -63,8 +63,10 @@ export interface DjinniJobFrontmatter {
   specializations?: string[];
   /** Required experience in months per skill, e.g. { "C#": 60 }. */
   skillExperienceMonths?: Record<string, number>;
-  /** Further skill requirements Djinni hides from the page ("+ 8 more"). */
-  hiddenSkillCount?: number;
+  /** Required skills without a stated duration. */
+  requiredSkills?: string[];
+  /** Required experience in months per domain, e.g. { Fintech: 48 }. */
+  domainExperienceMonths?: Record<string, number>;
   companyType?: CompanyType;
   testTask?: true;
   category?: string;
@@ -147,24 +149,32 @@ function durationMonths(text: string): number {
   return Math.round(Number(match[1]) * (match[2] === "year" ? 12 : 1));
 }
 
-/** Fields Djinni shows only in the job page sidebar. */
+/** "English" and "B2 - Upper Intermediate" or "Native" → ["en", "B2"]. */
+function languageRequirement(language: string, level: string): [string, LanguageLevel] {
+  const code = languageCodes.get(language);
+  if (!code) throw new Error(`Unknown language "${language}"`);
+  const cefr = /^(A1|A2|B1|B2|C1|C2) - /.exec(level)?.[1];
+  if (cefr) return [code, cefr as LanguageLevel];
+  if (level === "Native") return [code, "NATIVE"];
+  throw new Error(`Unknown language level "${level}"`);
+}
+
+/** Fields Djinni shows in the job page sidebar. */
 type SidebarFields = Pick<
   DjinniJobFrontmatter,
   | "locationTypes"
   | "candidateCountries"
   | "offices"
-  | "languages"
   | "consideredExperienceMonths"
   | "specializations"
-  | "skillExperienceMonths"
-  | "hiddenSkillCount"
   | "companyType"
   | "testTask"
 > & { consideredMaxSalary?: number };
 
 /**
  * Parses the sidebar list. Every item must be recognized; items that repeat JSON-LD facts
- * (employment type, domain, salary range, experience) contribute nothing new.
+ * (employment type, domain, salary range, experience) or the requirement sections (languages,
+ * skill experience) contribute nothing new.
  */
 function parseSidebar(items: HTMLElement[]): SidebarFields {
   const fields: SidebarFields = {};
@@ -182,16 +192,8 @@ function parseSidebar(items: HTMLElement[]): SidebarFields {
         return { country: countryCode(country), cities: cities ? cities.split(/,\s*/) : [] };
       });
     } else if (item.querySelector(".fw-medium")) {
+      // The skill-experience table here is truncated ("+ 8 more"); its requirement section is complete.
       fields.specializations = textOf(item.querySelector(".fw-medium")).split(", ");
-      if (!item.querySelector("table")) continue;
-      fields.skillExperienceMonths = Object.fromEntries(
-        item.querySelectorAll("tr").map((row) => {
-          const [skill, duration] = row.querySelectorAll("td").map(textOf);
-          return [skill ?? "", durationMonths(duration ?? "")];
-        }),
-      );
-      const more = /\+ (\d+) more$/.exec(text);
-      if (more) fields.hiddenSkillCount = Number(more[1]);
     } else if (item.querySelector("strong.d-block")) {
       fields.locationTypes = text.split(", ").map((name) => {
         const type = locationTypes[name];
@@ -203,14 +205,8 @@ function parseSidebar(items: HTMLElement[]): SidebarFields {
       if (considered)
         fields.consideredExperienceMonths =
           considered === "no experience" ? 0 : durationMonths(considered);
-    } else if ((match = /^([A-Z][a-z]+) (?:(A1|A2|B1|B2|C1|C2) - .+|(Native))$/.exec(text))) {
-      const [, language = "", level, native] = match;
-      const code = languageCodes.get(language);
-      if (!code) throw new Error(`Unknown language "${language}"`);
-      fields.languages = {
-        ...fields.languages,
-        [code]: (level ?? native?.toUpperCase()) as LanguageLevel,
-      };
+    } else if ((match = /^([A-Z][a-z]+) ((?:A1|A2|B1|B2|C1|C2) - .+|Native)$/.exec(text))) {
+      languageRequirement(match[1] ?? "", match[2] ?? ""); // validates; values come from the section
     } else if (text.startsWith("$")) {
       const consideredMax = /Considering up to \$(\d+)$/.exec(text)?.[1];
       if (consideredMax) fields.consideredMaxSalary = Number(consideredMax);
@@ -220,6 +216,54 @@ function parseSidebar(items: HTMLElement[]): SidebarFields {
       fields.testTask = true;
     } else if (!/^(Employment|Domain): /.test(text)) {
       throw new Error(`Unknown sidebar item "${text}"`);
+    }
+  }
+  return fields;
+}
+
+/** Fields Djinni shows in the requirement sections (`h2` headings) below the description. */
+type RequirementFields = Pick<
+  DjinniJobFrontmatter,
+  "languages" | "skillExperienceMonths" | "requiredSkills" | "domainExperienceMonths"
+>;
+
+/** Parses the requirement sections. Every non-empty section heading must be recognized. */
+function parseRequirementSections(page: HTMLElement): RequirementFields {
+  const fields: RequirementFields = {};
+  for (const heading of page.querySelectorAll("h2")) {
+    const content = heading.nextElementSibling;
+    if (!content || !textOf(content)) continue;
+    const rows = content
+      .querySelectorAll(".detail-rows__line")
+      .map((row): [string, string] => [
+        textOf(row.querySelector(".detail-rows__name")),
+        textOf(row.querySelector(".detail-rows__value")),
+      ]);
+    const title = textOf(heading);
+    switch (title) {
+      case "Required languages":
+        fields.languages = Object.fromEntries(
+          rows.map(([language, level]) => languageRequirement(language, level)),
+        );
+        break;
+      case "Required skills experience":
+        fields.skillExperienceMonths = Object.fromEntries(
+          rows.map(([skill, duration]) => [skill, durationMonths(duration)]),
+        );
+        break;
+      case "Required domain experience":
+        fields.domainExperienceMonths = Object.fromEntries(
+          rows.map(([domain, duration]) => [domain, durationMonths(duration)]),
+        );
+        break;
+      case "Required skills":
+        fields.requiredSkills = content
+          .querySelectorAll("span")
+          .flatMap((span) => textOf(span).split(", "))
+          .filter(Boolean);
+        break;
+      default:
+        throw new Error(`Unknown requirement section "${title}"`);
     }
   }
   return fields;
@@ -257,7 +301,10 @@ export async function listJobUrls(listUrl: URL): Promise<URL[]> {
   return [...jobUrls.values()];
 }
 
-/** Converts a djinni.co job page: frontmatter, title, company, summary facts, description and requirement sections. */
+/**
+ * Converts a djinni.co job page: frontmatter (JSON-LD, sidebar and requirement sections), then
+ * title, company and description.
+ */
 export const jobToMarkdown: JobToMarkdown = async (url) => {
   const page = await fetchDjinniPage(url);
 
@@ -280,27 +327,14 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     throw new Error(`Djinni job page has unknown salary level "${salaryBadge}": ${url.href}`);
   const companyHref = companyLink?.getAttribute("href");
   let sidebar: SidebarFields;
+  let requirements: RequirementFields;
   try {
     sidebar = parseSidebar(page.querySelectorAll("aside .card-body li:not(:has(li))"));
+    requirements = parseRequirementSections(page);
   } catch (error) {
-    throw new Error(`Djinni job page sidebar: ${(error as Error).message}: ${url.href}`);
+    throw new Error(`Djinni job page: ${(error as Error).message}: ${url.href}`);
   }
   const { consideredMaxSalary, ...sidebarFields } = sidebar;
-
-  const sections = page.querySelectorAll("h2").flatMap((heading) => {
-    const content = heading.nextElementSibling;
-    if (!content) return [];
-    const rows = content
-      .querySelectorAll(".detail-rows__line")
-      .map(
-        (row) =>
-          `- ${textOf(row.querySelector(".detail-rows__name"))}: ${textOf(row.querySelector(".detail-rows__value"))}`,
-      );
-    const body = rows.length
-      ? rows.join("\n")
-      : content.querySelectorAll("span").map(textOf).join(", ");
-    return body ? [`## ${textOf(heading)}\n\n${body}`] : [];
-  });
 
   const published = data.baseSalary;
   const salary: DjinniSalary | undefined = published
@@ -326,12 +360,13 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     locationTypes: sidebarFields.locationTypes,
     candidateCountries: sidebarFields.candidateCountries,
     offices: sidebarFields.offices,
-    languages: sidebarFields.languages,
+    languages: requirements.languages,
     experienceMonths: data.experienceRequirements?.monthsOfExperience,
     consideredExperienceMonths: sidebarFields.consideredExperienceMonths,
     specializations: sidebarFields.specializations,
-    skillExperienceMonths: sidebarFields.skillExperienceMonths,
-    hiddenSkillCount: sidebarFields.hiddenSkillCount,
+    skillExperienceMonths: requirements.skillExperienceMonths,
+    requiredSkills: requirements.requiredSkills,
+    domainExperienceMonths: requirements.domainExperienceMonths,
     companyType: sidebarFields.companyType,
     testTask: sidebarFields.testTask,
     category: data.category,
@@ -345,7 +380,6 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
       `# ${title}`,
       company,
       `## Description\n\n${NodeHtmlMarkdown.translate(description.innerHTML)}`,
-      ...sections,
     ]
       .filter(Boolean)
       .join("\n\n"),
