@@ -15,6 +15,8 @@ src/packages/<name>/
 
 **Tests through entry points.** Files in `tests/` import package entry points and their own fixtures only, never internals.
 
+**Evals through entry points.** `evals/` (optional) holds a package's promptfoo eval: `promptfooconfig.yaml`, `provider.ts` (calls the package's entry point), `tests.ts` (loads inputs from `data/`, see `src/lib/eval-data.ts`) and judge rubrics. Eval files run in Node under promptfoo: no `Bun.*`. Run with `bun run eval:<package>`; view results with `bun run eval:view`.
+
 **No cycles.**
 
 ## Layers

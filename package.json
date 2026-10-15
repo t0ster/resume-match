@@ -1,17 +1,18 @@
 {
   "name": "resume-match",
-  "module": "src/cli.ts",
-  "type": "module",
   "private": true,
-  "devDependencies": {
-    "@swc/core": "^1.16.18",
-    "@types/bun": "latest",
-    "dependency-cruiser": "^18.6.0",
-    "oxfmt": "^0.73.0",
-    "oxlint": "^1.88.0"
-  },
-  "peerDependencies": {
-    "typescript": "^7"
+  "type": "module",
+  "module": "src/cli.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint src",
+    "lint:boundaries": "depcruise src",
+    "check": "bun run typecheck && bun run lint && bun run lint:boundaries",
+    "eval:resumes-to-markdown": "bun scripts/resumes-to-markdown.ts",
+    "eval:structured-candidate": "promptfoo eval --env-file .env -c src/packages/structured-candidate/evals/promptfooconfig.yaml",
+    "eval:view": "promptfoo view"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.94",
@@ -20,12 +21,15 @@
     "node-html-parser": "^9.0.4",
     "zod": "^4.6.7"
   },
-  "scripts": {
-    "typecheck": "tsc --noEmit",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
-    "lint": "oxlint src",
-    "lint:boundaries": "depcruise src",
-    "check": "bun run typecheck && bun run lint && bun run lint:boundaries"
+  "devDependencies": {
+    "@swc/core": "^1.16.18",
+    "@types/bun": "latest",
+    "dependency-cruiser": "^18.6.0",
+    "oxfmt": "^0.73.0",
+    "oxlint": "^1.88.0",
+    "promptfoo": "^0.124.1"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
   }
 }

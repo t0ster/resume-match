@@ -1,0 +1,10 @@
+Grade the `experience` roles you see in the output. A role is correct when:
+- it is a real role of the candidate in the resume (job, internship, freelance), not education, a project or a hobby;
+- `employer` is the organization of that role as the resume names it (a placeholder such as "Company Name" is correct when the resume uses it);
+- `title` is the role title as written in the resume;
+- it is not a duplicate of another role in the output;
+- its evidence quotes describe that role.
+
+Do not penalize roles missing from the output; another rubric covers that.
+Pass only if every role is correct. Score = correct roles / roles in the output (1 if there are no roles and the resume has none).
+In the reason, list each incorrect role and why.

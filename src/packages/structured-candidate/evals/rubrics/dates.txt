@@ -1,0 +1,8 @@
+Grade the dates of each role in `experience`:
+- `startDate` and `endDate` match the resume, as "YYYY-MM" when the resume gives a month and "YYYY" when it gives only a year;
+- `datePrecision` is "month" for "YYYY-MM" dates and "year" for "YYYY" dates;
+- `endDate` is null only when the resume marks the role as ongoing (e.g. "Present", "Current", "now");
+- when the resume gives no date for a role, any date in the output for it is wrong.
+
+Pass only if every role's dates are correct. Score = roles with correct dates / roles in the output (1 if there are no roles).
+In the reason, list each role with a wrong date, the output value and the resume value.

@@ -1,0 +1,11 @@
+Grade the `skills` in the output. A skill is correct when:
+- the resume states it (as a skill, tool, technology or competency); skills inferred from context are wrong;
+- `name` is the skill as written in the resume;
+- its evidence quotes show the skill;
+- each linked role (`experienceIds`) mentions the skill in that role's own text,
+  and roles whose text mentions the skill are linked;
+- a skill mentioned only outside roles (e.g. a skills list or summary) has no linked roles.
+
+Do not penalize skills missing from the output; another rubric covers that.
+Pass only if every skill is correct. Score = correct skills / skills in the output (1 if there are no skills and the resume has none).
+In the reason, list each incorrect skill and why.

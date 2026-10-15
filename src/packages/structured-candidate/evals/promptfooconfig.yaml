@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: structured-candidate (resume Markdown → candidate profile)
+
+# The provider reads vars directly; the prompt only labels the row.
+prompts:
+  - "{{documentId}}"
+
+providers:
+  - id: file://provider.ts
+    label: structured-candidate
+
+tests: file://tests.ts
+
+defaultTest:
+  # A resume passes when its average score over the rubrics is at least 0.8.
+  threshold: 0.8
+  options:
+    # Judge prompt: resume + output + one rubric from rubrics/.
+    rubricPrompt: file://rubric-prompt.json
+    # Judge: LLM behind the gateway (Responses API; the gateway rejects stored responses).
+    provider:
+      id: openai:responses:{{ env.JUDGE_MODEL }}
+      config:
+        apiBaseUrl: "{{ env.GATEWAY_BASE_URL }}"
+        apiKeyEnvar: GATEWAY_API_KEY
+        store: false
+        reasoning:
+          effort: medium
+  assert:
+    - type: llm-rubric
+      metric: roles
+      value: file://rubrics/roles.txt
+    - type: llm-rubric
+      metric: dates
+      value: file://rubrics/dates.txt
+    - type: llm-rubric
+      metric: skills
+      value: file://rubrics/skills.txt
+    - type: llm-rubric
+      metric: recall
+      value: file://rubrics/recall.txt
