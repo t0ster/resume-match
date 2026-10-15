@@ -20,7 +20,7 @@ const PACKAGES_ROOT = "src/packages";
  * packages in the same layer may not import each other. Any package not listed
  * in HIGHER_LAYER_PACKAGES is in the lower layer.
  */
-const HIGHER_LAYER_PACKAGES = ["structured-candidate"];
+const HIGHER_LAYER_PACKAGES = ["matching"];
 
 // --- derived patterns (no need to edit) -------------------------------------
 const R = PACKAGES_ROOT;
