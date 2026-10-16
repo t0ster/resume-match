@@ -158,7 +158,9 @@ async def write_job(
             f"Spec has {len(spec.criteria)} criteria ({actual_preferred} preferred), requested {criteria_count} ({preferred_count} preferred), for brief: {brief}"
         )
     posting = await model.a_generate(
-        spec.model_dump_json(indent=2), instructions=POSTING_INSTRUCTIONS
+        # Metadata goes to the front matter, not the posting body.
+        spec.model_dump_json(indent=2, exclude={"metadata"}),
+        instructions=POSTING_INSTRUCTIONS,
     )
     job_uuid = str(uuid.uuid4())
     job_dir = OUTPUT_DIR / category / job_uuid
