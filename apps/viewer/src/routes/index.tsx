@@ -255,9 +255,23 @@ function MatchesCard({
           <TableBody>
             {matches.map((match, index) => {
               const criterion = data.criterions[match.criterionId];
+              // Numbers restart per table, so anchors carry the table, e.g. #required-3.
+              const anchor = `${title.toLowerCase()}-${index + 1}`;
               return (
-                <TableRow key={match.criterionId} className="align-top">
-                  <TableCell className="text-muted-foreground">{index + 1}</TableCell>
+                <TableRow
+                  key={match.criterionId}
+                  id={anchor}
+                  className="scroll-mt-4 align-top target:bg-amber-100/60"
+                >
+                  <TableCell>
+                    <a
+                      href={`#${anchor}`}
+                      aria-label={`Link to ${title.toLowerCase()} criterion ${index + 1}`}
+                      className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                    >
+                      {index + 1}
+                    </a>
+                  </TableCell>
                   <TableCell className="whitespace-normal">
                     <div className="flex flex-col gap-2">
                       <span className="font-medium">{criterion?.description}</span>
