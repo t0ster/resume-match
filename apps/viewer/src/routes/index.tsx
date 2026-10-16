@@ -1,5 +1,5 @@
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { z } from "zod";
 
@@ -20,18 +20,40 @@ import { type ClassifierId, type ClassifierResult, classifiers } from "#/lib/cla
 import {
   type Assessment,
   type FolderJob,
+  type FolderJobSummary,
   type MatchResult,
+  type MetCount,
   type Outcome,
+  type Salary,
+  loadFolder,
   loadFolderJob,
   runClassifier,
   runMatch,
 } from "#/lib/job-folder";
 import { cn } from "#/lib/utils";
 
+const sortColumns = ["job", "salary", "required", "preferred", ...Object.keys(classifiers)] as [
+  "job",
+  "salary",
+  "required",
+  "preferred",
+  ...ClassifierId[],
+];
+type SortColumn = (typeof sortColumns)[number];
+
 export const Route = createFileRoute("/")({
-  validateSearch: z.object({ path: z.string().optional(), job: z.string().optional() }),
+  validateSearch: z.object({
+    path: z.string().optional(),
+    job: z.string().optional(),
+    sort: z.enum(sortColumns).optional(),
+    order: z.enum(["asc", "desc"]).optional(),
+  }),
   loaderDeps: ({ search }) => ({ path: search.path, job: search.job }),
-  loader: ({ deps: { path, job } }) => (path ? loadFolderJob({ data: { path, job } }) : null),
+  loader: async ({ deps: { path, job } }) => {
+    if (!path) return null;
+    if (job) return { view: "job" as const, result: await loadFolderJob({ data: { path, job } }) };
+    return { view: "folder" as const, result: await loadFolder({ data: { path } }) };
+  },
   component: MatchResultPage,
 });
 
@@ -49,32 +71,25 @@ const assessmentClasses: Record<Assessment, string> = {
 
 function MatchResultPage() {
   const { path } = Route.useSearch();
-  const result = Route.useLoaderData();
+  const loaded = Route.useLoaderData();
+  const result = loaded?.result;
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
       <header className="flex flex-col gap-1">
-        <h1 className="text-3xl font-bold tracking-tight">Match result</h1>
+        <h1 className="text-3xl font-bold tracking-tight">
+          {loaded?.view === "job" ? "Match result" : "Jobs"}
+        </h1>
         <p className="text-muted-foreground">
-          Each job criterion assessed against the candidate, with the job and resume text it relies
-          on.
+          {loaded?.view === "job"
+            ? "Each job criterion assessed against the candidate, with the job and resume text it relies on."
+            : "Every job in the folder with its met criterions and classifier scores."}
         </p>
       </header>
 
       <PathForm path={path} />
 
-      {path && result?.ok && <FolderNav path={path} folder={result.data} />}
-
-      {path && result?.ok && (
-        <Classifiers
-          key={result.data.job}
-          path={path}
-          job={result.data.job}
-          results={result.data.classifiers}
-        />
-      )}
-
-      {!result && (
+      {!loaded && (
         <Card>
           <CardHeader>
             <CardTitle>No folder selected</CardTitle>
@@ -88,19 +103,210 @@ function MatchResultPage() {
 
       {result && !result.ok && (
         <Alert variant="destructive">
-          <AlertTitle>Cannot show this match</AlertTitle>
+          <AlertTitle>Cannot show this {loaded?.view === "job" ? "match" : "folder"}</AlertTitle>
           <AlertDescription className="whitespace-pre-wrap">{result.error}</AlertDescription>
         </Alert>
       )}
 
-      {path &&
-        result?.ok &&
-        (result.data.match ? (
-          <Matches data={result.data.match} />
-        ) : (
-          <NotMatched key={result.data.job} path={path} job={result.data.job} />
-        ))}
+      {path && loaded?.view === "folder" && loaded.result.ok && (
+        <JobsTable path={path} jobs={loaded.result.data} />
+      )}
+
+      {path && loaded?.view === "job" && loaded.result.ok && (
+        <JobView path={path} folder={loaded.result.data} />
+      )}
     </main>
+  );
+}
+
+function JobView({ path, folder }: { path: string; folder: FolderJob }) {
+  return (
+    <>
+      <FolderNav path={path} folder={folder} />
+      <Classifiers key={folder.job} path={path} job={folder.job} results={folder.classifiers} />
+      {folder.match ? (
+        <Matches data={folder.match} />
+      ) : (
+        <NotMatched key={folder.job} path={path} job={folder.job} />
+      )}
+    </>
+  );
+}
+
+/** Missing values sort last in either order. */
+function sortValue(job: FolderJobSummary, column: SortColumn): string | number | undefined {
+  if (column === "job") return job.job;
+  if (column === "salary") {
+    const { salary } = job;
+    // Published ranges (by max) rank above relative levels, which share no scale with them.
+    return salary && ("level" in salary ? salary.level : 1e9 + salary.max);
+  }
+  if (column === "required" || column === "preferred") {
+    const count = job[column];
+    return count && (count.total ? count.met / count.total : 1);
+  }
+  return job.scores[column];
+}
+
+function JobsTable({ path, jobs }: { path: string; jobs: FolderJobSummary[] }) {
+  const { sort = "job", order = "asc" } = Route.useSearch();
+  const sorted = [...jobs].sort((a, b) => {
+    const x = sortValue(a, sort);
+    const y = sortValue(b, sort);
+    if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
+    const compared = x < y ? -1 : x > y ? 1 : 0;
+    return order === "asc" ? compared : -compared;
+  });
+  const matched = jobs.filter((job) => job.required).length;
+
+  const header = (column: SortColumn, label: string, className?: string) => {
+    const active = sort === column;
+    // Scores read best-first, so a fresh numeric sort starts descending.
+    const next = active ? (order === "asc" ? "desc" : "asc") : column === "job" ? "asc" : "desc";
+    return (
+      <TableHead
+        className={className}
+        aria-sort={active ? (order === "asc" ? "ascending" : "descending") : undefined}
+      >
+        <Link
+          from={Route.fullPath}
+          search={{ path, sort: column, order: next }}
+          className={cn(
+            "inline-flex items-center gap-1 hover:text-foreground",
+            active && "text-foreground",
+          )}
+        >
+          {label}
+          {active &&
+            (order === "asc" ? (
+              <ArrowUp className="size-3" aria-hidden="true" />
+            ) : (
+              <ArrowDown className="size-3" aria-hidden="true" />
+            ))}
+        </Link>
+      </TableHead>
+    );
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{jobs.length} jobs</CardTitle>
+        <CardDescription>
+          {matched} matched. Scores from 0 to 1; met columns count met criterions.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {header("job", "Job")}
+              {header("salary", "Salary", "w-32 text-right")}
+              {header("required", "Required met", "w-28 text-right")}
+              {header("preferred", "Preferred met", "w-28 text-right")}
+              {(Object.keys(classifiers) as ClassifierId[]).map((id) =>
+                header(id, classifiers[id].label, "w-28 whitespace-normal text-right"),
+              )}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sorted.map((job) => (
+              <TableRow key={job.job}>
+                <TableCell className="max-w-0 min-w-72 whitespace-normal">
+                  <Link
+                    from={Route.fullPath}
+                    search={{ path, job: job.job }}
+                    className="flex flex-col hover:underline"
+                  >
+                    <span className="font-medium">{job.title ?? job.job}</span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {job.company ? `${job.company} · ` : ""}
+                      {job.job}
+                    </span>
+                  </Link>
+                </TableCell>
+                <SalaryCell salary={job.salary} />
+                <MetCell count={job.required} />
+                <MetCell count={job.preferred} />
+                {(Object.keys(classifiers) as ClassifierId[]).map((id) => (
+                  <ScoreCell key={id} score={job.scores[id]} />
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+const periodLabels: Record<Extract<Salary, { period: string }>["period"], string> = {
+  HOUR: "h",
+  DAY: "day",
+  WEEK: "wk",
+  MONTH: "mo",
+  YEAR: "yr",
+};
+
+/** A published range as numbers, else Djinni's relative level as filled $ points. */
+function SalaryCell({ salary }: { salary?: Salary }) {
+  if (!salary) return <TableCell className="text-right text-muted-foreground">—</TableCell>;
+  if ("level" in salary) {
+    return (
+      <TableCell
+        className="text-right font-medium tabular-nums"
+        title={`Salary level ${salary.level} of ${salary.maxLevel} relative to other Djinni jobs`}
+      >
+        <span className="text-emerald-700">{"$".repeat(salary.level)}</span>
+        <span className="text-muted-foreground/40">
+          {"$".repeat(Math.max(0, salary.maxLevel - salary.level))}
+        </span>
+      </TableCell>
+    );
+  }
+  const { min, max, consideredMax, currency, period } = salary;
+  const prefix = currency === "USD" ? "$" : `${currency} `;
+  return (
+    <TableCell className="text-right tabular-nums">
+      <div>
+        {prefix}
+        {min === max ? min : `${min}–${max}`}
+        <span className="text-muted-foreground">/{periodLabels[period]}</span>
+      </div>
+      {consideredMax !== undefined && (
+        <div className="text-xs text-muted-foreground">
+          up to {prefix}
+          {consideredMax}
+        </div>
+      )}
+    </TableCell>
+  );
+}
+
+function MetCell({ count }: { count?: MetCount }) {
+  return (
+    <TableCell className="text-right tabular-nums">
+      {count ? `${count.met}/${count.total}` : <span className="text-muted-foreground">—</span>}
+    </TableCell>
+  );
+}
+
+/** Tinted by score so high and low scores stand out while scanning. */
+function ScoreCell({ score }: { score?: number }) {
+  if (score === undefined) {
+    return <TableCell className="text-right text-muted-foreground">—</TableCell>;
+  }
+  return (
+    <TableCell className="text-right tabular-nums">
+      <span
+        className="rounded px-1.5 py-0.5"
+        style={{
+          backgroundColor: `color-mix(in oklch, var(--color-emerald-500) ${Math.round(score * 45)}%, transparent)`,
+        }}
+      >
+        {score.toFixed(2)}
+      </span>
+    </TableCell>
   );
 }
 
@@ -267,6 +473,12 @@ function FolderNav({ path, folder }: { path: string; folder: FolderJob }) {
 
   return (
     <nav aria-label="Jobs in folder" className="flex items-center gap-3">
+      <Button variant="outline" size="sm" asChild>
+        <Link from={Route.fullPath} search={{ path }}>
+          <List aria-hidden="true" />
+          All jobs
+        </Link>
+      </Button>
       <NavButton path={path} job={folder.previous} label="Previous">
         <ChevronLeft aria-hidden="true" />
         Previous

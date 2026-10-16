@@ -49,30 +49,86 @@ export interface FolderJob {
   classifiers: Partial<Record<ClassifierId, ClassifierResult>>;
 }
 
+/** Met count out of all criterions of one importance in a match.json. */
+export interface MetCount {
+  met: number;
+  total: number;
+}
+
+/**
+ * job.md `salary` as the Djinni crawler writes it: a published range, or, when unpublished,
+ * Djinni's level relative to other Djinni jobs (1 below average … 4 top range).
+ */
+const salarySchema = z.union([
+  z.object({
+    min: z.number(),
+    max: z.number(),
+    consideredMax: z.number().optional(),
+    currency: z.string(),
+    period: z.enum(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]),
+  }),
+  z.object({ level: z.number(), maxLevel: z.number() }),
+]);
+export type Salary = z.infer<typeof salarySchema>;
+
+/** One row of the folder's job list. */
+export interface FolderJobSummary {
+  job: string;
+  title?: string;
+  company?: string;
+  salary?: Salary;
+  /** Absent while the job is not matched yet. */
+  required?: MetCount;
+  preferred?: MetCount;
+  /** Classifier scores present in the job folder. */
+  scores: Partial<Record<ClassifierId, number>>;
+}
+
 export type Outcome<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
-/** Loads one job of the folder (default: the first); the folder may still be in progress. */
+/** Lists every job of the folder with its classifier scores and met counts. */
+export const loadFolder = createServerFn({ method: "GET" })
+  .validator(z.object({ path: z.string() }))
+  .handler(({ data: { path } }) =>
+    outcome(async () => {
+      const exists = existsIn(path);
+      return Promise.all(
+        (await listJobs(path)).map(async (job): Promise<FolderJobSummary> => {
+          const { metadata } = await readMarkdown(path, job, "job.md");
+          const match = (await exists(job, "match.json"))
+            ? await readJson<MatchResult>(path, job, "match.json")
+            : undefined;
+          const results = await readClassifiers(path, job);
+          return {
+            job,
+            title: typeof metadata.title === "string" ? metadata.title : undefined,
+            company: typeof metadata.company === "string" ? metadata.company : undefined,
+            // Other job sources may write no or a differently shaped salary; show none then.
+            salary: salarySchema.safeParse(metadata.salary).data,
+            required: match && metCount(match, "required"),
+            preferred: match && metCount(match, "preferred"),
+            scores: Object.fromEntries(
+              Object.entries(results).map(([id, result]) => [id, result.score]),
+            ),
+          };
+        }),
+      );
+    }),
+  );
+
+/** Loads one job of the folder; the folder may still be in progress. */
 export const loadFolderJob = createServerFn({ method: "GET" })
-  .validator(z.object({ path: z.string(), job: z.string().optional() }))
+  .validator(z.object({ path: z.string(), job: z.string() }))
   .handler(({ data: { path, job } }) =>
     outcome(async () => {
-      const exists = (...parts: string[]) => stat(join(path, ...parts)).then(Boolean, () => false);
-      const jobs: string[] = [];
+      const exists = existsIn(path);
+      const jobs = await listJobs(path);
       let matched = 0;
-      for (const entry of await readdir(path, { withFileTypes: true })) {
-        if (!entry.isDirectory() || !(await exists(entry.name, "job.md"))) continue;
-        jobs.push(entry.name);
-        if (await exists(entry.name, "match.json")) matched++;
-      }
-      jobs.sort();
-      const index = job === undefined ? 0 : jobs.indexOf(job);
+      for (const name of jobs) if (await exists(name, "match.json")) matched++;
+      const index = jobs.indexOf(job);
       const name = jobs[index];
-      if (name === undefined) throw new Error(`Folder has no job folder with job.md: ${job ?? ""}`);
-      const results: FolderJob["classifiers"] = {};
-      for (const id of Object.keys(classifiers) as ClassifierId[]) {
-        if (await exists(name, `${id}.json`))
-          results[id] = await readJson(path, name, `${id}.json`);
-      }
+      if (name === undefined) throw new Error(`Folder has no job folder with job.md: ${job}`);
+      const results = await readClassifiers(path, name);
       return {
         job: name,
         index,
@@ -136,6 +192,37 @@ export const runClassifier = createServerFn({ method: "POST" })
       await writeJson(await run[classifier](), path, job, `${classifier}.json`);
     }),
   );
+
+function metCount(match: MatchResult, importance: "required" | "preferred"): MetCount {
+  const matches = match.matches.filter(
+    ({ criterionId }) => match.criterions[criterionId]?.importance === importance,
+  );
+  const met = matches.filter(({ assessment }) => assessment === "met").length;
+  return { met, total: matches.length };
+}
+
+function existsIn(path: string) {
+  return (...parts: string[]) => stat(join(path, ...parts)).then(Boolean, () => false);
+}
+
+/** Sorted job folder names, i.e. subfolders with a job.md. */
+async function listJobs(path: string): Promise<string[]> {
+  const exists = existsIn(path);
+  const jobs: string[] = [];
+  for (const entry of await readdir(path, { withFileTypes: true })) {
+    if (entry.isDirectory() && (await exists(entry.name, "job.md"))) jobs.push(entry.name);
+  }
+  return jobs.sort();
+}
+
+async function readClassifiers(path: string, job: string): Promise<FolderJob["classifiers"]> {
+  const exists = existsIn(path);
+  const results: FolderJob["classifiers"] = {};
+  for (const id of Object.keys(classifiers) as ClassifierId[]) {
+    if (await exists(job, `${id}.json`)) results[id] = await readJson(path, job, `${id}.json`);
+  }
+  return results;
+}
 
 /** Server function results cross the network, so failures become values instead of throws. */
 async function outcome<T>(body: () => Promise<T>): Promise<Outcome<T>> {
