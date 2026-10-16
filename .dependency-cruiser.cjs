@@ -86,7 +86,7 @@ module.exports = {
     },
 
     // --- Layering ---------------------------------------------------------------
-    // app (src/*.ts, e.g. cli.ts) → packages (src/packages/*) → lib (src/lib, infra)
+    // app (src/<app>/, e.g. src/cli/) → packages (src/packages/*) → lib (src/lib, infra)
     // Dependencies point down only: higher → middle → layer 0; skipping layers is allowed.
     // Package tests may import any package.
     {
@@ -123,10 +123,10 @@ module.exports = {
     },
     {
       name: "packages-not-to-app",
-      comment: "Packages may not import app code (root files under src/).",
+      comment: "Packages may not import app code (anything under src/ but packages and lib).",
       severity: "error",
       from: { path: `^${R}/` },
-      to: { path: "^src/[^/]+$" },
+      to: { path: "^src/", pathNot: [`^${R}/`, "^src/lib/"] },
     },
   ],
   options: {

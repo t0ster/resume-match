@@ -11,19 +11,28 @@ import { candidateMetadataSchema, pdfToMarkdown } from "@/packages/pdf-to-markdo
 import { extractCandidateProfile } from "@/packages/structured-candidate";
 import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
 
-const usage = `Usage:
-  bun src/cli.ts pdf-to-markdown <file.pdf> <candidate-metadata-json>
-  bun src/cli.ts job-description-to-markdown <url>
-  bun src/cli.ts djinni-job-urls <job-list-url>
-  bun src/cli.ts structured-job <job.md>
-  bun src/cli.ts rate-job-professionalism <job.md>
-  bun src/cli.ts score-job-professionalism <job.md>
-  bun src/cli.ts score-candidate-job-match <resume.md> <job.md>
-  bun src/cli.ts structured-candidate <resume.md>
-  bun src/cli.ts candidate-resume <resume.md> <as-of-YYYY-MM>
-  bun src/cli.ts match-raw <candidate.json> <job.json>`;
+import { matchJobsFolder } from "./lib/match-jobs";
 
-const [command, path, secondPath] = process.argv.slice(2);
+const usage = `Usage:
+  bun src/cli pdf-to-markdown <file.pdf> <candidate-metadata-json>
+  bun src/cli job-description-to-markdown <url>
+  bun src/cli djinni-job-urls <job-list-url>
+  bun src/cli structured-job <job.md>
+  bun src/cli rate-job-professionalism <job.md>
+  bun src/cli score-job-professionalism <job.md>
+  bun src/cli score-candidate-job-match <resume.md> <job.md>
+  bun src/cli structured-candidate <resume.md>
+  bun src/cli candidate-resume <resume.md> <as-of-YYYY-MM>
+  bun src/cli match-raw <candidate.json> <job.json>
+  bun src/cli match <jobs-dir> <resume.md> <out-dir> [--as-of YYYY-MM] [--concurrency N]`;
+
+const [command, path, secondPath, thirdPath] = process.argv.slice(2);
+
+/** Value of a `--name value` option, if given. */
+function option(name: string): string | undefined {
+  const index = process.argv.indexOf(`--${name}`);
+  return index === -1 ? undefined : process.argv[index + 1];
+}
 if (!path) {
   console.error(usage);
   process.exit(2);
@@ -127,6 +136,22 @@ switch (command) {
       await Bun.file(secondPath).json(),
     );
     console.log(JSON.stringify(match, null, 2));
+    break;
+  }
+  case "match": {
+    const concurrency = Number(option("concurrency") ?? 4);
+    if (!secondPath || !thirdPath || thirdPath.startsWith("--") || !(concurrency >= 1)) {
+      console.error(usage);
+      process.exit(2);
+    }
+    const failures = await matchJobsFolder({
+      jobsDir: path,
+      resumePath: secondPath,
+      outDir: thirdPath,
+      asOf: option("as-of") ?? Temporal.Now.plainDateISO().toPlainYearMonth().toString(),
+      concurrency: Math.floor(concurrency),
+    });
+    if (failures) process.exitCode = 1;
     break;
   }
   default: {

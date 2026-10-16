@@ -12,11 +12,11 @@ cp .env.example .env   # OpenAI-compatible gateway URL, key, models
 ## Usage
 
 ```bash
-bun src/cli.ts pdf-to-markdown resume.pdf '{"country":"UA","employmentTypes":["FULL_TIME"],"locationTypes":["TELECOMMUTE"],"languages":{"en":"C1"}}' > resume.md
-bun src/cli.ts candidate-resume resume.md 2026-10 > candidate.json
-bun src/cli.ts job-description-to-markdown <url> > job.md   # djinni.co or generic page
-bun src/cli.ts structured-job job.md > job.json
-bun src/cli.ts match-raw candidate.json job.json > match.json
+bun src/cli pdf-to-markdown resume.pdf '{"country":"UA","employmentTypes":["FULL_TIME"],"locationTypes":["TELECOMMUTE"],"languages":{"en":"C1"}}' > resume.md
+bun src/cli candidate-resume resume.md 2026-10 > candidate.json
+bun src/cli job-description-to-markdown <url> > job.md   # djinni.co or generic page
+bun src/cli structured-job job.md > job.json
+bun src/cli match-raw candidate.json job.json > match.json
 ```
 
 Job Markdown must include a nonempty string `id` in YAML frontmatter. The Djinni crawler
@@ -34,8 +34,8 @@ Rate job description professionalism directly with Jev (`jev-latest` at
 `TYPESAFE_AI_API_KEY` in `.env`):
 
 ```bash
-bun src/cli.ts rate-job-professionalism job.md > professionalism.json
-bun src/cli.ts score-job-professionalism job.md   # one overall Jev judgment, returns 0–1
+bun src/cli rate-job-professionalism job.md > professionalism.json
+bun src/cli score-job-professionalism job.md   # one overall Jev judgment, returns 0–1
 ```
 
 Ignores the YAML header. Returns seven aspect scores, plus their
@@ -45,7 +45,7 @@ equal-weight mean; scores range from 0 to 1. Rubrics are based on
 Prepare numbered resume lines and a role timeline for `match-raw`:
 
 ```bash
-bun src/cli.ts candidate-resume resume.md 2026-10 > resume-timeline.json
+bun src/cli candidate-resume resume.md 2026-10 > resume-timeline.json
 ```
 
 The reference month bounds duration calculations. Months are inclusive; overlapping roles count
@@ -53,7 +53,7 @@ once in the total. Year-only ranges use approximate January–December bounds. R
 stated end date or explicit current status are omitted rather than assigned invented dates.
 
 The older profile extraction command remains available separately:
-`bun src/cli.ts structured-candidate resume.md > profile.json`.
+`bun src/cli structured-candidate resume.md > profile.json`.
 Its output is not accepted by `match-raw`.
 
 ## Development
