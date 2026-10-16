@@ -19,10 +19,13 @@ export interface ResumeRole {
   titleLineId: ResumeLineId;
   /** Line with the role's date range; equals `titleLineId` when both are on one line. */
   dateLineId: ResumeLineId;
-  startDate: string; // "YYYY-MM" or "YYYY", per datePrecision
-  endDate: string | null; // null = current role
+  /** Effective start month, YYYY-MM; January for year-only dates. */
+  startDate: string;
+  /** Effective end month, YYYY-MM, bounded by the extraction reference month. */
+  endDate: string;
+  /** Precision of the source dates; resolved bounds remain YYYY-MM even for year precision. */
   datePrecision: "year" | "month";
-  /** Inclusive calendar months, capped at asOf; year-only dates use January–December bounds. */
+  /** Inclusive calendar months between the effective bounds; approximate for year precision. */
   months: number;
 }
 
@@ -31,14 +34,12 @@ export interface ResumeTimeline {
   roles: ResumeRole[];
   /** Months covered by any role, overlapping periods counted once. */
   totalMonths: number;
-  /** Month that current roles run to, "YYYY-MM". */
-  asOf: string;
 }
 
-/** A resume prepared for matching: facts, numbered body lines and the role timeline. */
+/** A resume prepared for matching: metadata, numbered body lines and the role timeline. */
 export interface CandidateResume {
   /** The resume's YAML header as parsed: candidate facts such as country or languages. */
-  facts: Record<string, unknown>;
+  metadata: Record<string, unknown>;
   /** Every non-empty body line in order; over-long lines are split into sentences. */
   lines: ResumeLine[];
   timeline: ResumeTimeline;
@@ -53,7 +54,7 @@ export interface ExtractCandidateResumeInput {
 }
 
 /**
- * Prepares one resume for matching. The YAML header becomes `facts` and the body is split into
+ * Prepares one resume for matching. The YAML header becomes `metadata` and the body is split into
  * numbered lines in code; one LLM call locates the roles and their dates by line id, and code
  * computes the role and total months.
  */
@@ -63,7 +64,7 @@ export async function extractCandidateResume(
   const asOf = monthSchema.parse(input.asOf);
   const { header, body } = splitYamlHeader(input.resume);
   if (header === undefined) throw new Error("Candidate resume has no YAML header");
-  const facts = parseYamlMapping(header);
+  const metadata = parseYamlMapping(header);
   const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
   const texts = body
     .split(/\r?\n/)
@@ -73,7 +74,7 @@ export async function extractCandidateResume(
     );
   const lines: ResumeLine[] = texts.map((text, index) => ({ id: `L${index + 1}`, text }));
   if (!lines.length) {
-    return { facts, lines, timeline: { roles: [], totalMonths: 0, asOf } };
+    return { metadata, lines, timeline: { roles: [], totalMonths: 0 } };
   }
 
   const lineIds = lines.map(({ id }) => id);
@@ -123,7 +124,12 @@ Omit roles without a supported start and end/current status. A lone date is not 
     if (start > monthIndex(asOf)) throw new Error("Candidate resume role starts after asOf");
     const end = Math.min(statedEnd, monthIndex(asOf));
     ranges.push({ start, end });
-    return { ...role, months: end - start + 1 };
+    return {
+      ...role,
+      startDate: formatMonth(start),
+      endDate: formatMonth(end),
+      months: end - start + 1,
+    };
   });
   let totalMonths = 0;
   let coveredEnd = -1;
@@ -131,7 +137,7 @@ Omit roles without a supported start and end/current status. A lone date is not 
     totalMonths += Math.max(0, end - Math.max(start, coveredEnd + 1) + 1);
     coveredEnd = Math.max(coveredEnd, end);
   }
-  return { facts, lines, timeline: { roles, totalMonths, asOf } };
+  return { metadata, lines, timeline: { roles, totalMonths } };
 }
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -141,4 +147,10 @@ function monthIndex(date: string): number {
   const year = Number(date.slice(0, 4));
   const month = date.length === 4 ? 1 : Number(date.slice(5, 7));
   return year * 12 + month - 1;
+}
+
+function formatMonth(index: number): string {
+  return `${Math.floor(index / 12)
+    .toString()
+    .padStart(4, "0")}-${((index % 12) + 1).toString().padStart(2, "0")}`;
 }

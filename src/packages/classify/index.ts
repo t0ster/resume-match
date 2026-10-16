@@ -9,7 +9,10 @@ import {
   type ProfessionalismAspect,
   professionalismQuestions,
 } from "./lib/aspects";
+import { type CandidateJobMatchInput, candidateJobMatchQuestion } from "./lib/match";
 import { overallProfessionalismQuestion } from "./lib/overall";
+
+export type { CandidateJobMatchInput } from "./lib/match";
 
 export type {
   AspectRating,
@@ -67,4 +70,25 @@ export async function scoreJobDescriptionProfessionalism(jobDescription: string)
     result.answers.professionalism.score /
     (overallProfessionalismQuestion.professionalism.criteria.length - 1)
   );
+}
+
+/**
+ * Scores documented candidate–job CV relevance on 0–1, not actual ability or success probability.
+ * Leading YAML headers are excluded from both documents; empty bodies are rejected.
+ */
+export async function scoreCandidateJobMatch(input: CandidateJobMatchInput): Promise<number> {
+  const resume = splitYamlHeader(input.resume).body.trim();
+  const jobDescription = splitYamlHeader(input.jobDescription).body.trim();
+  if (!resume) throw new Error("Candidate job match scoring requires a nonempty resume body");
+  if (!jobDescription) {
+    throw new Error("Candidate job match scoring requires a nonempty job description body");
+  }
+  const result = await experimental_decide({
+    model: typeSafeAi.decisionModel("jev-latest"),
+    state: { resume, jobDescription },
+    questions: candidateJobMatchQuestion,
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(60_000),
+  });
+  return result.answers.match.score / (candidateJobMatchQuestion.match.criteria.length - 1);
 }

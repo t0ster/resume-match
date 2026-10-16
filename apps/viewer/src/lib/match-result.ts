@@ -8,6 +8,13 @@ const evidenceSchema = z.record(z.string(), z.object({ quote: z.string() }));
 
 /** Shape written by `bun src/cli.ts match-raw ...` (MatchResult in the matching package). */
 const matchResultSchema = z.object({
+  jobMetadata: z
+    .object({
+      url: z.url({ protocol: /^https?$/ }).optional(),
+      title: z.string().trim().optional(),
+    })
+    .catchall(z.json()),
+  candidateMetadata: z.record(z.string(), z.json()),
   matches: z.array(
     z.object({
       criterionId: z.string(),

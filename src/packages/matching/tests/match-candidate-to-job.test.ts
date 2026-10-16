@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { MockLanguageModelV4 } from "ai/test";
 
-import type { CandidateProfile } from "@/packages/structured-candidate";
+import type { CandidateResume } from "@/packages/candidate-resume";
 import type { StructuredJob } from "@/packages/structured-job";
 
 // Replace the gateway model with a fake one before the package under test loads it.
@@ -23,30 +23,30 @@ function reply(output: unknown) {
   };
 }
 
-const candidate: CandidateProfile = {
-  documentId: "resume.md",
-  facts: { country: "UA" },
-  experience: [
-    {
-      id: "role-a",
-      employer: "Acme",
-      title: "Software Engineer",
-      startDate: "2021",
-      endDate: "2024",
-      datePrecision: "year",
-      evidenceIds: ["ev-role"],
-    },
+const candidate: CandidateResume = {
+  metadata: { country: "UA", languages: [{ language: "English", level: "B2" }] },
+  lines: [
+    { id: "L1", text: "Software Engineer, Acme, 2021–2024" },
+    { id: "L2", text: "Built APIs in Python" },
+    { id: "L3", text: "Enjoys chess" },
   ],
-  skills: [{ name: "Python", experienceIds: ["role-a"], evidenceIds: ["ev-python"] }],
-  evidence: {
-    "ev-role": { quote: "Software Engineer, Acme, 2021–2024" },
-    "ev-python": { quote: "Built APIs in Python" },
-    "ev-unused": { quote: "Enjoys chess" },
+  timeline: {
+    totalMonths: 48,
+    roles: [
+      {
+        titleLineId: "L1",
+        dateLineId: "L1",
+        startDate: "2021-01",
+        endDate: "2024-12",
+        datePrecision: "year",
+        months: 48,
+      },
+    ],
   },
 };
 
 const job: StructuredJob = {
-  metadata: {},
+  metadata: { title: "Software Engineer", remote: true },
   criterions: [
     {
       id: "crit-years",
@@ -67,12 +67,12 @@ const job: StructuredJob = {
   },
 };
 
-// Prompt refs follow input order: C1 = crit-years, C2 = crit-russian; E1 = ev-role, E2 = ev-python.
+// Job refs follow input order: C1 = crit-years, C2 = crit-russian; line ids are unchanged.
 const validReply = {
   C1: {
     assessment: "met",
-    evidence: ["E1", "E2"],
-    reason: "Software Engineer at Acme for 36 months.",
+    evidence: ["L1", "L2"],
+    reason: "Software Engineer at Acme for approximately 48 months.",
     followUpQuestion: null,
   },
   C2: {
@@ -96,26 +96,45 @@ describe("matchCandidateToJob", () => {
     const schema = JSON.stringify(format.schema);
     expect(format.schema?.required).toEqual(["C1", "C2"]);
     expect(format.schema?.additionalProperties).toBe(false);
-    expect(schema).toContain('"enum":["E1","E2","E3"]');
-    expect(schema.match(/"enum":\["E1"/g)).toHaveLength(1);
+    expect(schema).toContain('"enum":["L1","L2","L3"]');
+    expect(schema.match(/"enum":\["L1"/g)).toHaveLength(1);
   });
 
-  test("sends role durations in months", async () => {
+  test("sends the full resume and precomputed timeline, but not candidate or job metadata", async () => {
     await matchCandidateToJob(candidate, job);
 
-    expect(JSON.stringify(model.doGenerateCalls[0]?.prompt)).toContain('\\"durationMonths\\":36');
+    const prompt = model.doGenerateCalls[0]?.prompt;
+    const message = prompt?.find((message) => message.role === "user");
+    if (!message || typeof message.content === "string") throw new Error("expected user parts");
+    const part = message.content.find((part) => part.type === "text");
+    if (part?.type !== "text") throw new Error("expected text part");
+    const [criteriaSection, timelineSection, resumeSection] = part.text.split("\n\n");
+    expect(criteriaSection).toStartWith("## Job criteria\n");
+    expect(JSON.parse(timelineSection?.replace("## Candidate timeline\n", "") ?? "")).toEqual(
+      candidate.timeline,
+    );
+    expect(resumeSection).toBe(
+      "## Resume\n[L1] Software Engineer, Acme, 2021–2024\n[L2] Built APIs in Python\n[L3] Enjoys chess",
+    );
+    expect(part.text).not.toContain('"facts"');
+    expect(part.text).not.toContain('"metadata"');
+    expect(part.text).not.toContain('"country"');
+    expect(part.text).not.toContain('"remote"');
+    expect(part.text).not.toContain('"asOf"');
   });
 
   test("maps refs back to IDs and returns a self-contained result", async () => {
     const result = await matchCandidateToJob(candidate, job);
 
     expect(result).toEqual({
+      jobMetadata: job.metadata,
+      candidateMetadata: candidate.metadata,
       matches: [
         {
           criterionId: "crit-years",
           assessment: "met",
-          candidateEvidenceIds: ["ev-role", "ev-python"],
-          reason: "Software Engineer at Acme for 36 months.",
+          candidateEvidenceIds: ["L1", "L2"],
+          reason: "Software Engineer at Acme for approximately 48 months.",
         },
         {
           criterionId: "crit-russian",
@@ -139,8 +158,8 @@ describe("matchCandidateToJob", () => {
       },
       jobEvidence: job.evidence,
       candidateEvidence: {
-        "ev-role": { quote: "Software Engineer, Acme, 2021–2024" },
-        "ev-python": { quote: "Built APIs in Python" },
+        L1: { quote: "Software Engineer, Acme, 2021–2024" },
+        L2: { quote: "Built APIs in Python" },
       },
     });
   });
@@ -158,12 +177,19 @@ describe("matchCandidateToJob", () => {
 
   test("returns an empty result without calling the model when the job has no criterions", async () => {
     const result = await matchCandidateToJob(candidate, {
-      metadata: {},
+      metadata: job.metadata,
       criterions: [],
       evidence: {},
     });
 
-    expect(result).toEqual({ matches: [], criterions: {}, jobEvidence: {}, candidateEvidence: {} });
+    expect(result).toEqual({
+      jobMetadata: job.metadata,
+      candidateMetadata: candidate.metadata,
+      matches: [],
+      criterions: {},
+      jobEvidence: {},
+      candidateEvidence: {},
+    });
     expect(model.doGenerateCalls).toHaveLength(0);
   });
 });

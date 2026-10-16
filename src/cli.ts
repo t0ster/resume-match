@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { extractCandidateResume } from "@/packages/candidate-resume";
 import {
   rateJobDescriptionProfessionalism,
+  scoreCandidateJobMatch,
   scoreJobDescriptionProfessionalism,
 } from "@/packages/classify";
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
@@ -18,6 +19,7 @@ const usage = `Usage:
   bun src/cli.ts structured-job <job.md>
   bun src/cli.ts rate-job-professionalism <job.md>
   bun src/cli.ts score-job-professionalism <job.md>
+  bun src/cli.ts score-candidate-job-match <resume.md> <job.md>
   bun src/cli.ts structured-candidate <resume.md>
   bun src/cli.ts candidate-resume <resume.md> <as-of-YYYY-MM>
   bun src/cli.ts match-raw <candidate.json> <job.json>`;
@@ -29,6 +31,26 @@ if (!path) {
 }
 
 switch (command) {
+  case "score-candidate-job-match": {
+    if (!secondPath) {
+      console.error(usage);
+      process.exit(2);
+    }
+    try {
+      const score = await scoreCandidateJobMatch({
+        resume: await Bun.file(path).text(),
+        jobDescription: await Bun.file(secondPath).text(),
+      });
+      console.log(JSON.stringify(score));
+    } catch (error) {
+      console.error(
+        "Candidate job match scoring failed:",
+        error instanceof Error ? error.message : "Unknown error",
+      );
+      process.exitCode = 1;
+    }
+    break;
+  }
   case "rate-job-professionalism":
   case "score-job-professionalism": {
     try {

@@ -113,6 +113,19 @@ function Matches({ data }: { data: MatchResult }) {
 
   return (
     <>
+      {data.jobMetadata.title && (
+        <h2 className="text-2xl font-semibold tracking-tight">{data.jobMetadata.title}</h2>
+      )}
+      {data.jobMetadata.url && (
+        <a
+          href={data.jobMetadata.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-fit break-all text-primary underline underline-offset-4 hover:no-underline"
+        >
+          View job posting (opens in new tab)
+        </a>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <SummaryCard title="Required" matches={required} />
         <SummaryCard title="Preferred" matches={preferred} />
