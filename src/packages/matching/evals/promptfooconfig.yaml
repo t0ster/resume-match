@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: matching (job + resume → criterion matches)
+
+# promptfoo requires a prompt; the provider ignores it and reads vars directly.
+prompts:
+  - matching
+
+providers:
+  - id: file://provider.ts
+    label: matching
+
+# One folder per case: job.md, resume.md and test.yaml (vars + metadata).
+tests: file://cases/*/test.yaml
+
+defaultTest:
+  assert:
+    # Judge (JUDGE_MODEL) labels each criterion independently; emits per-label tp/fp/fn counts.
+    - type: javascript
+      value: file://judge-agreement.ts
+    # Judge checks each reason against the cited resume lines; emits faithful/judged counts.
+    - type: javascript
+      value: file://reason-faithfulness.ts
+
+# Capitalized names sort before the lowercase count_* inputs in promptfoo's UI.
+# Named scores sum over tests, so these are dataset-level: F1 per label, then the mean over labels
+# that occur in either the matcher's or the judge's labels (scikit-learn macro-F1 semantics).
+derivedMetrics:
+  - name: F1_met
+    value: "(2 * count_met_tp + count_met_fp + count_met_fn) > 0 ? 2 * count_met_tp / (2 * count_met_tp + count_met_fp + count_met_fn) : 0"
+  - name: F1_not_met
+    value: "(2 * count_not_met_tp + count_not_met_fp + count_not_met_fn) > 0 ? 2 * count_not_met_tp / (2 * count_not_met_tp + count_not_met_fp + count_not_met_fn) : 0"
+  - name: F1_unknown
+    value: "(2 * count_unknown_tp + count_unknown_fp + count_unknown_fn) > 0 ? 2 * count_unknown_tp / (2 * count_unknown_tp + count_unknown_fp + count_unknown_fn) : 0"
+  - name: Macro_F1
+    value: "(F1_met + F1_not_met + F1_unknown) / max(1, ((2 * count_met_tp + count_met_fp + count_met_fn) > 0 ? 1 : 0) + ((2 * count_not_met_tp + count_not_met_fp + count_not_met_fn) > 0 ? 1 : 0) + ((2 * count_unknown_tp + count_unknown_fp + count_unknown_fn) > 0 ? 1 : 0))"
+  # Of the matcher's met labels, the share the judge agrees with: claimed but unsupported qualifications.
+  - name: Met_precision
+    value: "(count_met_tp + count_met_fp) > 0 ? count_met_tp / (count_met_tp + count_met_fp) : 0"
+  # Of the judge's met labels, the share the matcher found: missed qualifications.
+  - name: Met_recall
+    value: "(count_met_tp + count_met_fn) > 0 ? count_met_tp / (count_met_tp + count_met_fn) : 0"
+  # Share of reasons the judge found supported by the resume.
+  - name: Reason_faithfulness
+    value: "count_reasons_judged > 0 ? count_reasons_faithful / count_reasons_judged : 0"

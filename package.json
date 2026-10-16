@@ -17,6 +17,7 @@
     "check": "bun run typecheck && bun run lint && bun run lint:boundaries",
     "eval:resumes-to-markdown": "bun scripts/resumes-to-markdown.ts",
     "eval:structured-candidate": "promptfoo eval --env-file .env -c src/packages/structured-candidate/evals/promptfooconfig.yaml",
+    "eval:matching": "promptfoo eval --env-file .env -c src/packages/matching/evals/promptfooconfig.yaml",
     "eval:view": "promptfoo view"
   },
   "dependencies": {

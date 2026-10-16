@@ -1,0 +1,10 @@
+# Synthetic: remote-only Porto candidate vs hybrid Lisbon junior frontend job (synthetic:7a54f32b-…).
+description: 00001-junior-frontend-remote-only
+vars:
+  # Paths are relative to promptfooconfig.yaml.
+  job: file://cases/00001-junior-frontend-remote-only/job.md
+  resume: file://cases/00001-junior-frontend-remote-only/resume.md
+  # Reference month for resume durations.
+  asOf: "2026-10"
+metadata:
+  source: synthetic
