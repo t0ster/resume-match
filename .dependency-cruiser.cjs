@@ -9,7 +9,7 @@
 // points (index.ts, client.ts, server.ts, …); prefer that over one giant
 // barrel index.
 //
-// Configure PACKAGES_ROOT, HIGHER_LAYER_PACKAGES and LAYER_0_PACKAGES below.
+// Configure PACKAGES_ROOT, HIGHEST_LAYER_PACKAGES and LAYER_0_PACKAGES below.
 
 /** Where packages live. One immediate child dir per package (flat, no nesting). */
 const PACKAGES_ROOT = "src/packages";
@@ -19,7 +19,7 @@ const PACKAGES_ROOT = "src/packages";
  * Imports may skip layers, but never go upward or between peers.
  * A package may always import itself; cross-package imports use public entry points.
  */
-const HIGHER_LAYER_PACKAGES = ["matching"];
+const HIGHEST_LAYER_PACKAGES = ["matching"];
 const LAYER_0_PACKAGES = ["candidate-resume"];
 
 // --- derived patterns (no need to edit) -------------------------------------
@@ -31,7 +31,7 @@ const R = PACKAGES_ROOT;
  */
 const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
 const PACKAGE_TESTS = `^${R}/[^/]+/tests/`;
-const HIGHER_LAYER = `^${R}/(${HIGHER_LAYER_PACKAGES.join("|")})/`;
+const HIGHER_LAYER = `^${R}/(${HIGHEST_LAYER_PACKAGES.join("|")})/`;
 const LAYER_0 = `^${R}/(${LAYER_0_PACKAGES.join("|")})/`;
 
 /** @type {import('dependency-cruiser').IConfiguration} */
