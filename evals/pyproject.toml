@@ -1,0 +1,11 @@
+[project]
+name = "evals"
+version = "0.1.0"
+description = "DeepEval evals and synthetic data generation for resume-match"
+requires-python = ">=3.13"
+dependencies = [
+    "deepeval>=4.3.0",
+    "openai>=3.31.0",
+    "pydantic>=2.14.1",
+    "python-dotenv>=1.2.4",
+]
