@@ -1,4 +1,6 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect } from "react";
 import { z } from "zod";
 
 import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
@@ -15,13 +17,13 @@ import {
   TableRow,
 } from "#/components/ui/table";
 import { loadMatchResult } from "#/lib/match-result";
-import type { Assessment, MatchResult } from "#/lib/match-result";
+import type { Assessment, FolderPosition, MatchResult } from "#/lib/match-result";
 import { cn } from "#/lib/utils";
 
 export const Route = createFileRoute("/")({
-  validateSearch: z.object({ path: z.string().optional() }),
-  loaderDeps: ({ search }) => ({ path: search.path }),
-  loader: ({ deps }) => (deps.path ? loadMatchResult({ data: deps.path }) : null),
+  validateSearch: z.object({ path: z.string().optional(), job: z.string().optional() }),
+  loaderDeps: ({ search }) => ({ path: search.path, job: search.job }),
+  loader: ({ deps: { path, job } }) => (path ? loadMatchResult({ data: { path, job } }) : null),
   component: MatchResultPage,
 });
 
@@ -53,14 +55,15 @@ function MatchResultPage() {
 
       <PathForm path={path} />
 
+      {path && result?.folder && <FolderNav path={path} folder={result.folder} />}
+
       {!result && (
         <Card>
           <CardHeader>
             <CardTitle>No file selected</CardTitle>
             <CardDescription>
-              Enter an absolute path to a JSON file written by{" "}
-              <code>bun src/cli.ts match-raw &lt;candidate.json&gt; &lt;criterions.json&gt;</code>,
-              or open <code>/?path=/tmp/e2e/match.json</code>.
+              Enter an absolute path to a <code>match.json</code> file or to a folder written by{" "}
+              <code>bun src/cli match &lt;jobs-dir&gt; &lt;resume.md&gt; &lt;out-dir&gt;</code>.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -94,12 +97,78 @@ function PathForm({ path }: { path?: string }) {
         name="path"
         defaultValue={path}
         key={path}
-        placeholder="/private/tmp/e2e/match.json"
-        aria-label="JSON file path"
+        placeholder="/path/to/match.json or match output folder"
+        aria-label="Match JSON file or folder path"
         className="font-mono"
       />
       <Button type="submit">Open</Button>
     </form>
+  );
+}
+
+/** Previous/next job in a match output folder; ← and → keys navigate too. */
+function FolderNav({ path, folder }: { path: string; folder: FolderPosition }) {
+  const navigate = useNavigate({ from: Route.fullPath });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      if (target.closest("input, textarea, [contenteditable]")) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const job =
+        event.key === "ArrowLeft"
+          ? folder.previous
+          : event.key === "ArrowRight"
+            ? folder.next
+            : undefined;
+      if (job) navigate({ search: { path, job } });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [folder, navigate, path]);
+
+  return (
+    <nav aria-label="Jobs in folder" className="flex items-center gap-3">
+      <NavButton path={path} job={folder.previous} label="Previous">
+        <ChevronLeft aria-hidden="true" />
+        Previous
+      </NavButton>
+      <span className="text-sm text-muted-foreground tabular-nums">
+        {folder.index + 1} / {folder.total}
+      </span>
+      <NavButton path={path} job={folder.next} label="Next">
+        Next
+        <ChevronRight aria-hidden="true" />
+      </NavButton>
+      <code className="min-w-0 truncate text-sm text-muted-foreground">{folder.job}</code>
+    </nav>
+  );
+}
+
+function NavButton({
+  path,
+  job,
+  label,
+  children,
+}: {
+  path: string;
+  job?: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  if (!job) {
+    return (
+      <Button variant="outline" size="sm" disabled aria-label={`${label} (none)`}>
+        {children}
+      </Button>
+    );
+  }
+  return (
+    <Button variant="outline" size="sm" asChild>
+      <Link from={Route.fullPath} search={{ path, job }}>
+        {children}
+      </Link>
+    </Button>
   );
 }
 
