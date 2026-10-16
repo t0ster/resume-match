@@ -1,5 +1,5 @@
 import { readFile, readdir, stat } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -52,25 +52,18 @@ export interface FolderPosition {
 }
 
 export type LoadMatchResult =
-  | { ok: true; data: MatchResult; folder?: FolderPosition }
+  | { ok: true; data: MatchResult; folder: FolderPosition }
   | { ok: false; error: string; folder?: FolderPosition };
 
 /**
- * Reads and validates a match result from the local file system. `path` is either a match JSON
- * file or a `bun src/cli match` output folder; for a folder, `job` picks the job subfolder
- * (default: the first) and the result carries the previous and next jobs.
+ * Reads and validates one job's match result from a `bun src/cli match` output folder. `job`
+ * picks the job subfolder (default: the first); the result carries the previous and next jobs.
  */
 export const loadMatchResult = createServerFn({ method: "GET" })
   .validator(z.object({ path: z.string(), job: z.string().optional() }))
   .handler(async ({ data: { path, job } }): Promise<LoadMatchResult> => {
-    if (!isAbsolute(path)) return { ok: false, error: "Path must be absolute." };
-    const isFolder = await stat(path).then(
-      (stats) => stats.isDirectory(),
-      () => false,
-    );
-    if (!isFolder) return readMatchResult(path);
-
-    const entries = await readdir(path, { withFileTypes: true });
+    const entries = await readdir(path, { withFileTypes: true }).catch(() => undefined);
+    if (!entries) return { ok: false, error: `Not a readable folder: ${path}` };
     const jobs: string[] = [];
     for (const entry of entries.filter((entry) => entry.isDirectory())) {
       if (await stat(join(path, entry.name, "match.json")).catch(() => undefined)) {
@@ -88,24 +81,18 @@ export const loadMatchResult = createServerFn({ method: "GET" })
       previous: jobs[index - 1],
       next: jobs[index + 1],
     };
-    return { ...(await readMatchResult(join(path, folder.job, "match.json"))), folder };
+    const result = await readMatchResult(join(path, folder.job, "match.json"));
+    return result.ok ? { ok: true, data: result.data, folder } : { ...result, folder };
   });
 
-async function readMatchResult(path: string): Promise<LoadMatchResult> {
-  if (!path.endsWith(".json")) {
-    return { ok: false, error: "Path must be a .json file or a match output folder." };
-  }
-  let text: string;
-  try {
-    text = await readFile(path, "utf8");
-  } catch (error) {
-    return { ok: false, error: `Cannot read file: ${(error as Error).message}` };
-  }
+async function readMatchResult(
+  path: string,
+): Promise<{ ok: true; data: MatchResult } | { ok: false; error: string }> {
   let json: unknown;
   try {
-    json = JSON.parse(text);
-  } catch {
-    return { ok: false, error: "File is not valid JSON." };
+    json = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    return { ok: false, error: `Cannot read ${path}: ${(error as Error).message}` };
   }
   const parsed = matchResultSchema.safeParse(json);
   if (!parsed.success) {

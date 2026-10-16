@@ -60,9 +60,9 @@ function MatchResultPage() {
       {!result && (
         <Card>
           <CardHeader>
-            <CardTitle>No file selected</CardTitle>
+            <CardTitle>No folder selected</CardTitle>
             <CardDescription>
-              Enter an absolute path to a <code>match.json</code> file or to a folder written by{" "}
+              Enter the path of a folder written by{" "}
               <code>bun src/cli match &lt;jobs-dir&gt; &lt;resume.md&gt; &lt;out-dir&gt;</code>.
             </CardDescription>
           </CardHeader>
@@ -71,7 +71,7 @@ function MatchResultPage() {
 
       {result && !result.ok && (
         <Alert variant="destructive">
-          <AlertTitle>Cannot show this file</AlertTitle>
+          <AlertTitle>Cannot show this match</AlertTitle>
           <AlertDescription className="whitespace-pre-wrap">{result.error}</AlertDescription>
         </Alert>
       )}
@@ -97,8 +97,8 @@ function PathForm({ path }: { path?: string }) {
         name="path"
         defaultValue={path}
         key={path}
-        placeholder="/path/to/match.json or match output folder"
-        aria-label="Match JSON file or folder path"
+        placeholder="/path/to/match-output-folder"
+        aria-label="Match output folder path"
         className="font-mono"
       />
       <Button type="submit">Open</Button>
