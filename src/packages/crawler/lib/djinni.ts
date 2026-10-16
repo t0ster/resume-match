@@ -70,6 +70,8 @@ export interface DjinniJobFrontmatter {
   industry?: string;
   /** UTC, e.g. "2026-10-14T10:42:36Z". */
   datePosted?: string;
+  /** When the crawler last fetched the job page, UTC, e.g. "2026-10-16T01:31:32Z". */
+  lastFetchedAt: string;
 }
 
 /** Fields used from the page's schema.org JobPosting JSON-LD. */
@@ -305,6 +307,7 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
   const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
   if (!listingId) throw new Error(`Djinni job URL has no valid listing ID: ${url.href}`);
   const page = await fetchDjinniPage(url);
+  const lastFetchedAt = Temporal.Now.instant().toString({ smallestUnit: "second" });
 
   const description = page.querySelector(".job-post__description");
   if (!description) throw new Error(`Djinni job page has no description: ${url.href}`);
@@ -371,6 +374,7 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     category: data.category,
     industry: data.industry,
     datePosted: data.datePosted && kyivToUtc(data.datePosted),
+    lastFetchedAt,
   };
 
   return {
