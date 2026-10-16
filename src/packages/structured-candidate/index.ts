@@ -1,6 +1,8 @@
 /**
  * Legacy candidate profile extraction; not used by the current matching flow.
  * Matching uses candidate-resume's full numbered Markdown and computed role timeline instead.
+ *
+ * @packageDocumentation
  */
 import { generateText, Output } from "ai";
 import { z } from "zod";

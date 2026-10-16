@@ -8,6 +8,7 @@
   "type": "module",
   "module": "src/cli.ts",
   "scripts": {
+    "docs:api": "bun scripts/generate-api-docs.ts",
     "typecheck": "tsc --noEmit",
     "format": "oxfmt",
     "format:check": "oxfmt --check",

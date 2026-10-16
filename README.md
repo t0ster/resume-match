@@ -58,6 +58,13 @@ Its output is not accepted by `match-raw`.
 
 ## Development
 
+Generate a single-page public API reference: `bun run docs:api`, then open `.scratch/packages.html`.
+It reads package-root exports and JSDoc, including re-exported definitions, without executing package code.
+Top-of-file JSDoc marked `@packageDocumentation` appears as the package overview.
+Basecoat styling and TypeScript syntax highlighting load from pinned CDN assets.
+Package navigation and layer labels are generated from `.dependency-cruiser.cjs`.
+Each package lists its direct package dependencies from dependency-cruiser, including type-only imports.
+
 `bun run check` (typecheck, lint, module boundaries) · `bun test` · evals: see [src/packages/README.md](src/packages/README.md).
 
 ## License
