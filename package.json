@@ -18,6 +18,8 @@
     "eval:resumes-to-markdown": "bun scripts/resumes-to-markdown.ts",
     "eval:structured-candidate": "promptfoo eval --env-file .env -c src/packages/structured-candidate/evals/promptfooconfig.yaml",
     "eval:matching": "promptfoo eval --env-file .env -c src/packages/matching/evals/promptfooconfig.yaml",
+    "eval:classify:professionalism": "promptfoo eval --env-file .env -c src/packages/classify/evals/professionalism/promptfooconfig.yaml",
+    "eval:classify:cv-relevance": "promptfoo eval --env-file .env -c src/packages/classify/evals/cv-relevance/promptfooconfig.yaml",
     "eval:view": "promptfoo view"
   },
   "dependencies": {

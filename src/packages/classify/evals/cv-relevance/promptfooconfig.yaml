@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: cv-relevance (job + resume Markdown → 0–1 CV relevance score)
+
+# The provider reads vars directly; the prompt only labels the row.
+prompts:
+  - "{{jobId}}"
+
+providers:
+  - id: file://provider.ts
+    label: cv-relevance
+
+# Jobs and resume.md from the folder hardcoded in ../cases.ts. No assertions yet.
+tests: file://../cases.ts
