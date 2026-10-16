@@ -1,4 +1,4 @@
-import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
+import type { MarkdownWithMeta } from "@/lib/markdown";
 
 /** Markdown documents for candidate–job relevance scoring; metadata is not assessed. */
 export interface CandidateJobMatchInput {

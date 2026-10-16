@@ -2,7 +2,7 @@ import { generateText } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
-import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
+import type { MarkdownWithMeta } from "@/lib/markdown";
 
 /** Candidate metadata a CV usually omits; answers recurring match follow-up questions. */
 export const candidateMetadataSchema = z.object({

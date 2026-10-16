@@ -6,7 +6,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
-import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
+import type { MarkdownWithMeta } from "@/lib/markdown";
 import type { CandidateMetadata } from "@/packages/candidate-resume";
 
 export interface CandidateProfile {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
+import type { MarkdownWithMeta } from "@/lib/markdown";
 
 /** schema.org JobPosting `employmentType` values. */
 export const employmentTypeSchema = z.enum([

@@ -1,4 +1,4 @@
-import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
+import type { MarkdownWithMeta } from "@/lib/markdown";
 
 import { createScrapeSession, type ScrapeSession } from "./lib/common";
 import * as djinniModule from "./lib/djinni";

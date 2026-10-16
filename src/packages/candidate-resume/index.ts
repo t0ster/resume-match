@@ -2,7 +2,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
-import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
+import type { MarkdownWithMeta } from "@/lib/markdown";
 
 /** Id of one resume segment: "L" + its 1-based position after splitting ("L1", "L2", ...). */
 export type ResumeLineId = `L${number}`;

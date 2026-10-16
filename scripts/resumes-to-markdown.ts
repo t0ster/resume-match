@@ -8,7 +8,7 @@ import { mkdir, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { resumeMarkdownDir, resumePdfDir } from "@/lib/eval-data";
-import { serializeMarkdownWithMeta } from "@/lib/markdown-with-meta";
+import { serializeMarkdownWithMeta } from "@/lib/markdown";
 import { type PdfCandidateMetadata, pdfToMarkdown } from "@/packages/pdf-to-markdown";
 
 const CONCURRENCY = 4;

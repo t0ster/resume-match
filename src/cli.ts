@@ -1,4 +1,4 @@
-import { parseMarkdownWithMeta, serializeMarkdownWithMeta } from "@/lib/markdown-with-meta";
+import { parseMarkdownWithMeta, serializeMarkdownWithMeta } from "@/lib/markdown";
 import { extractCandidateResume } from "@/packages/candidate-resume";
 import {
   rateJobDescriptionProfessionalism,
