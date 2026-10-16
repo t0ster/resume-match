@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
+
 /** schema.org JobPosting `employmentType` values. */
 export const employmentTypeSchema = z.enum([
   "FULL_TIME",
@@ -25,10 +27,5 @@ export function createScrapeSession(): ScrapeSession {
   return {};
 }
 
-/** Prepends `frontmatter` as YAML; omits undefined fields. Each site module defines its own shape. */
-export function withFrontmatter(frontmatter: object, markdown: string): string {
-  return `---\n${Bun.YAML.stringify(frontmatter, null, 2)}\n---\n\n${markdown}`;
-}
-
 /** Signature of every site module's `jobToMarkdown`. */
-export type JobToMarkdown = (url: URL, session: ScrapeSession) => Promise<string>;
+export type JobToMarkdown = (url: URL, session: ScrapeSession) => Promise<MarkdownWithMeta>;

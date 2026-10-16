@@ -1,7 +1,9 @@
-/** Full Markdown documents for candidate–job relevance scoring; leading YAML headers are ignored. */
+import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
+
+/** Markdown documents for candidate–job relevance scoring; metadata is not assessed. */
 export interface CandidateJobMatchInput {
-  resume: string;
-  jobDescription: string;
+  resume: MarkdownWithMeta;
+  jobDescription: MarkdownWithMeta;
 }
 
 /** One candidate–job match question, with documented relevance levels ordered worst to best. */

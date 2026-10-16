@@ -2,7 +2,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
-import { parseYamlMapping, splitYamlHeader } from "@/lib/utils";
+import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
 
 /** Id of one resume segment: "L" + its 1-based position after splitting ("L1", "L2", ...). */
 export type ResumeLineId = `L${number}`;
@@ -36,10 +36,13 @@ export interface ResumeTimeline {
   totalMonths: number;
 }
 
+/** Caller-supplied candidate metadata; source-specific fields are preserved. */
+export type CandidateMetadata = Record<string, unknown>;
+
 /** A resume prepared for matching: metadata, numbered body lines and the role timeline. */
 export interface CandidateResume {
-  /** The resume's YAML header as parsed: candidate facts such as country or languages. */
-  metadata: Record<string, unknown>;
+  /** Candidate metadata such as country or languages, passed through unchanged. */
+  metadata: CandidateMetadata;
   /** Every non-empty body line in order; over-long lines are split into sentences. */
   lines: ResumeLine[];
   timeline: ResumeTimeline;
@@ -47,14 +50,14 @@ export interface CandidateResume {
 
 /** Resume Markdown and the reference month used for duration calculations. */
 export interface ExtractCandidateResumeInput {
-  /** Resume as Markdown, starting with a YAML header of candidate facts (as written by pdfToMarkdown). */
-  resume: string;
+  /** Resume Markdown and separate candidate metadata. */
+  resume: MarkdownWithMeta<CandidateMetadata>;
   /** Month that current roles run to, "YYYY-MM"; usually the current month. */
   asOf: string;
 }
 
 /**
- * Prepares one resume for matching. The YAML header becomes `metadata` and the body is split into
+ * Prepares one resume for matching. Metadata is passed through and Markdown is split into
  * numbered lines in code; one LLM call locates the roles and their dates by line id, and code
  * computes the role and total months.
  */
@@ -62,9 +65,7 @@ export async function extractCandidateResume(
   input: ExtractCandidateResumeInput,
 ): Promise<CandidateResume> {
   const asOf = monthSchema.parse(input.asOf);
-  const { header, body } = splitYamlHeader(input.resume);
-  if (header === undefined) throw new Error("Candidate resume has no YAML header");
-  const metadata = parseYamlMapping(header);
+  const { markdown: body, metadata } = input.resume;
   const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
   const texts = body
     .split(/\r?\n/)

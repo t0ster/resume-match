@@ -2,9 +2,10 @@ import { generateText } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
+import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
 
-/** Candidate facts a CV usually omits; answers recurring match follow-up questions. */
-export const candidateFactsSchema = z.object({
+/** Candidate metadata a CV usually omits; answers recurring match follow-up questions. */
+export const candidateMetadataSchema = z.object({
   /** ISO 3166-1 alpha-2, e.g. "UA". */
   country: z.string().length(2),
   /** Employment types the candidate accepts; schema.org JobPosting `employmentType` vocabulary, same as job frontmatter. */
@@ -26,17 +27,17 @@ export const candidateFactsSchema = z.object({
   languages: z.record(z.string().length(2), z.enum(["A1", "A2", "B1", "B2", "C1", "C2", "NATIVE"])),
 });
 
-/** Candidate facts inferred from `candidateFactsSchema`. */
-export type CandidateFacts = z.infer<typeof candidateFactsSchema>;
+/** Candidate metadata inferred from `candidateMetadataSchema`. */
+export type PdfCandidateMetadata = z.infer<typeof candidateMetadataSchema>;
 
 /**
  * Converts a PDF document to Markdown, preserving its wording, headings, lists and tables.
- * Prepends `candidateFacts` as YAML frontmatter.
+ * Returns candidate metadata separately as metadata.
  */
 export async function pdfToMarkdown(
   pdf: Uint8Array,
-  candidateFacts: CandidateFacts,
-): Promise<string> {
+  candidateMetadata: PdfCandidateMetadata,
+): Promise<MarkdownWithMeta<PdfCandidateMetadata>> {
   const { text } = await generateText({
     abortSignal: AbortSignal.timeout(300_000),
     maxRetries: 0,
@@ -54,5 +55,5 @@ export async function pdfToMarkdown(
       },
     ],
   });
-  return `---\n${Bun.YAML.stringify(candidateFacts, null, 2)}\n---\n\n${text}`;
+  return { markdown: text, metadata: candidateMetadata };
 }

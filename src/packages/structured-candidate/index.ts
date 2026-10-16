@@ -1,13 +1,17 @@
+/**
+ * Legacy candidate profile extraction; not used by the current matching flow.
+ * Matching uses candidate-resume's full numbered Markdown and computed role timeline instead.
+ */
 import { generateText, Output } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
-import { parseYamlMapping, splitYamlHeader } from "@/lib/utils";
+import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
+import type { CandidateMetadata } from "@/packages/candidate-resume";
 
 export interface CandidateProfile {
-  documentId: string;
-  /** The resume's YAML header as parsed: candidate facts such as country or languages. */
-  facts: Record<string, unknown>;
+  /** Caller-supplied candidate metadata such as country or languages. */
+  metadata: CandidateMetadata;
   experience: Array<{
     id: string;
     employer: string;
@@ -26,10 +30,8 @@ export interface CandidateProfile {
 }
 
 export interface ExtractCandidateProfileInput {
-  /** Resume as Markdown, starting with a YAML header of candidate facts (as written by pdfToMarkdown). */
-  resume: string;
-  /** Caller-owned id; returned as `documentId`. */
-  documentId: string;
+  /** Resume Markdown and separate candidate metadata. */
+  resume: MarkdownWithMeta<CandidateMetadata>;
 }
 
 const dateSchema = z.string().regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/);
@@ -56,17 +58,14 @@ export const candidateProfileOutputSchema = z.object({
 export type CandidateProfileOutput = z.infer<typeof candidateProfileOutputSchema>;
 
 /**
- * Extracts a candidate profile from one resume. The leading YAML header becomes `facts`; the LLM
- * sees only the body, and every evidence quote is an exact substring of it.
+ * Extracts a candidate profile from one resume, preserving metadata. The LLM sees
+ * only Markdown, and every evidence quote is an exact substring of it.
  */
 export async function extractCandidateProfile(
   input: ExtractCandidateProfileInput,
 ): Promise<CandidateProfile> {
-  const { documentId } = input;
-  const { header: rawHeader, body: resume } = splitYamlHeader(input.resume);
-  if (rawHeader === undefined) throw new Error("Resume has no YAML header");
-  const facts = parseYamlMapping(rawHeader);
-  if (!resume.trim()) return { documentId, facts, experience: [], skills: [], evidence: {} };
+  const { markdown: resume, metadata } = input.resume;
+  if (!resume.trim()) return { metadata, experience: [], skills: [], evidence: {} };
 
   const { output } = await generateText({
     ...modelSettings(),
@@ -138,5 +137,5 @@ never join separate passages into one quote.`,
     evidenceIds: [...entry.evidenceIds],
   }));
 
-  return { documentId, facts, experience, skills, evidence };
+  return { metadata, experience, skills, evidence };
 }

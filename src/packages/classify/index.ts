@@ -1,7 +1,7 @@
 import { typeSafeAi } from "@ai-sdk/typesafe-ai";
 import { experimental_decide } from "ai";
 
-import { splitYamlHeader } from "@/lib/utils";
+import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
 
 import {
   type AspectRating,
@@ -22,12 +22,12 @@ export type {
 
 /**
  * Rates the description body on seven Jev aspects and returns their equal-weight average.
- * A leading YAML header is excluded.
+ * Metadata is not assessed.
  */
 export async function rateJobDescriptionProfessionalism(
-  jobDescription: string,
+  jobDescription: MarkdownWithMeta,
 ): Promise<JobDescriptionProfessionalism> {
-  const body = splitYamlHeader(jobDescription).body.trim();
+  const body = jobDescription.markdown.trim();
   if (!body) throw new Error("Job professionalism rating requires a nonempty description body");
   const result = await experimental_decide({
     model: typeSafeAi.decisionModel("jev-latest"),
@@ -55,9 +55,11 @@ export async function rateJobDescriptionProfessionalism(
   };
 }
 
-/** Returns one holistic Jev score, normalized to 0–1; a leading YAML header is excluded. */
-export async function scoreJobDescriptionProfessionalism(jobDescription: string): Promise<number> {
-  const body = splitYamlHeader(jobDescription).body.trim();
+/** Returns one holistic Jev score, normalized to 0–1; metadata is not assessed. */
+export async function scoreJobDescriptionProfessionalism(
+  jobDescription: MarkdownWithMeta,
+): Promise<number> {
+  const body = jobDescription.markdown.trim();
   if (!body) throw new Error("Job professionalism rating requires a nonempty description body");
   const result = await experimental_decide({
     model: typeSafeAi.decisionModel("jev-latest"),
@@ -74,11 +76,11 @@ export async function scoreJobDescriptionProfessionalism(jobDescription: string)
 
 /**
  * Scores documented candidate–job CV relevance on 0–1, not actual ability or success probability.
- * Leading YAML headers are excluded from both documents; empty bodies are rejected.
+ * Metadata is not assessed; empty Markdown bodies are rejected.
  */
 export async function scoreCandidateJobMatch(input: CandidateJobMatchInput): Promise<number> {
-  const resume = splitYamlHeader(input.resume).body.trim();
-  const jobDescription = splitYamlHeader(input.jobDescription).body.trim();
+  const resume = input.resume.markdown.trim();
+  const jobDescription = input.jobDescription.markdown.trim();
   if (!resume) throw new Error("Candidate job match scoring requires a nonempty resume body");
   if (!jobDescription) {
     throw new Error("Candidate job match scoring requires a nonempty job description body");

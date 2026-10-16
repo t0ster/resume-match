@@ -1,3 +1,5 @@
+import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
+
 import { createScrapeSession, type ScrapeSession } from "./lib/common";
 import * as djinniModule from "./lib/djinni";
 import * as generic from "./lib/generic";
@@ -15,7 +17,7 @@ export const djinni = {
 export async function jobDescriptionToMarkdown(
   url: URL,
   session: ScrapeSession = createScrapeSession(),
-): Promise<string> {
+): Promise<MarkdownWithMeta> {
   switch (url.hostname) {
     case "djinni.co":
       return djinniModule.jobToMarkdown(url, session);

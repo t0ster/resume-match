@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 
 import { extractCandidateResume } from "@/packages/candidate-resume";
 
-test("returns the YAML header as metadata for an empty resume body", async () => {
+test("preserves metadata for an empty resume body", async () => {
   const result = await extractCandidateResume({
-    resume: "---\ncountry: UA\nlanguages:\n  - English\n---\n",
+    resume: { markdown: "", metadata: { country: "UA", languages: ["English"] } },
     asOf: "2026-01",
   });
 

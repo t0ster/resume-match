@@ -2,12 +2,7 @@ import { NodeHtmlMarkdown } from "node-html-markdown";
 import { type HTMLElement, parse } from "node-html-parser";
 import { z } from "zod";
 
-import {
-  employmentTypeSchema,
-  type JobToMarkdown,
-  salaryPeriodSchema,
-  withFrontmatter,
-} from "./common";
+import { employmentTypeSchema, type JobToMarkdown, salaryPeriodSchema } from "./common";
 
 /**
  * Published salary range (`consideredMax`: "Considering up to"), or, when unpublished, Djinni's
@@ -23,10 +18,10 @@ type DjinniSalary =
     }
   | { level: 1 | 2 | 3 | 4; maxLevel: 4 };
 
-/** Work arrangement; same vocabulary as candidate facts `locationTypes`. */
+/** Work arrangement; same vocabulary as candidate metadata `locationTypes`. */
 type LocationType = "TELECOMMUTE" | "ONSITE" | "HYBRID";
 
-/** CEFR level, or native speaker; same vocabulary as candidate facts `languages`. */
+/** CEFR level, or native speaker; same vocabulary as candidate metadata `languages`. */
 type LanguageLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | "NATIVE";
 
 type CompanyType =
@@ -41,6 +36,8 @@ type CompanyType =
 
 /** YAML frontmatter of a Djinni job page. */
 export interface DjinniJobFrontmatter {
+  /** Stable source listing ID, independent of the URL slug, e.g. "djinni:853571". */
+  id: string;
   source: "djinni";
   url: string;
   title: string;
@@ -302,10 +299,11 @@ export async function listJobUrls(listUrl: URL): Promise<URL[]> {
 }
 
 /**
- * Converts a djinni.co job page: frontmatter (JSON-LD, sidebar and requirement sections), then
- * title, company and description.
+ * Converts a djinni.co job page to separate metadata and Markdown title, company and description.
  */
 export const jobToMarkdown: JobToMarkdown = async (url) => {
+  const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
+  if (!listingId) throw new Error(`Djinni job URL has no valid listing ID: ${url.href}`);
   const page = await fetchDjinniPage(url);
 
   const description = page.querySelector(".job-post__description");
@@ -349,6 +347,7 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
       ? { level: salaryLevel, maxLevel: 4 }
       : undefined;
   const frontmatter: DjinniJobFrontmatter = {
+    id: `djinni:${listingId}`,
     source: "djinni",
     url: url.href,
     title,
@@ -374,16 +373,16 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     datePosted: data.datePosted && kyivToUtc(data.datePosted),
   };
 
-  return withFrontmatter(
-    frontmatter,
-    [
+  return {
+    metadata: { ...frontmatter },
+    markdown: [
       `# ${title}`,
       company,
       `## Description\n\n${NodeHtmlMarkdown.translate(description.innerHTML)}`,
     ]
       .filter(Boolean)
       .join("\n\n"),
-  );
+  };
 };
 
 async function fetchDjinniPage(url: URL): Promise<HTMLElement> {

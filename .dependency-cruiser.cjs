@@ -9,18 +9,18 @@
 // points (index.ts, client.ts, server.ts, …); prefer that over one giant
 // barrel index.
 //
-// The only thing you should ever need to edit here is PACKAGES_ROOT.
+// Configure PACKAGES_ROOT, HIGHER_LAYER_PACKAGES and LAYER_0_PACKAGES below.
 
 /** Where packages live. One immediate child dir per package (flat, no nesting). */
 const PACKAGES_ROOT = "src/packages";
 
 /**
- * Package layers. Higher-layer packages may import lower-layer packages (through
- * their entry points). Lower-layer packages may not import other packages, and
- * packages in the same layer may not import each other. Any package not listed
- * in HIGHER_LAYER_PACKAGES is in the lower layer.
+ * Three package layers: higher → middle (unlisted packages) → layer 0.
+ * Imports may skip layers, but never go upward or between peers.
+ * A package may always import itself; cross-package imports use public entry points.
  */
 const HIGHER_LAYER_PACKAGES = ["matching"];
+const LAYER_0_PACKAGES = ["candidate-resume"];
 
 // --- derived patterns (no need to edit) -------------------------------------
 const R = PACKAGES_ROOT;
@@ -32,6 +32,7 @@ const R = PACKAGES_ROOT;
 const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
 const PACKAGE_TESTS = `^${R}/[^/]+/tests/`;
 const HIGHER_LAYER = `^${R}/(${HIGHER_LAYER_PACKAGES.join("|")})/`;
+const LAYER_0 = `^${R}/(${LAYER_0_PACKAGES.join("|")})/`;
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -86,19 +87,29 @@ module.exports = {
 
     // --- Layering ---------------------------------------------------------------
     // app (src/*.ts, e.g. cli.ts) → packages (src/packages/*) → lib (src/lib, infra)
-    // Dependencies point down only. Within packages: higher → lower layer only
-    // (see HIGHER_LAYER_PACKAGES). Package tests may import any package.
+    // Dependencies point down only: higher → middle → layer 0; skipping layers is allowed.
+    // Package tests may import any package.
     {
-      name: "packages-lower-layer",
-      comment: "Lower-layer packages may not import other packages.",
+      name: "packages-layer-0",
+      comment: "Layer 0 packages may not import other packages.",
       severity: "error",
-      from: { path: `^${R}/([^/]+)/`, pathNot: [HIGHER_LAYER, PACKAGE_TESTS] },
+      from: { path: LAYER_0, pathNot: PACKAGE_TESTS },
       to: { path: `^${R}/`, pathNot: `^${R}/$1/` },
+    },
+    {
+      name: "packages-middle-layer",
+      comment: "Unlisted packages may import layer 0 packages, but not peers or higher layers.",
+      severity: "error",
+      from: {
+        path: `^${R}/([^/]+)/`,
+        pathNot: [HIGHER_LAYER, LAYER_0, PACKAGE_TESTS],
+      },
+      to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_0] },
     },
     {
       name: "packages-higher-layer",
       comment:
-        "Higher-layer packages may import lower-layer packages, but not other higher-layer packages.",
+        "Higher-layer packages may import middle and layer 0 packages, but not higher-layer peers.",
       severity: "error",
       from: { path: HIGHER_LAYER, pathNot: PACKAGE_TESTS },
       to: { path: HIGHER_LAYER, pathNot: `^${R}/$1/` },

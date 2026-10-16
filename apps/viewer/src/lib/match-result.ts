@@ -10,6 +10,7 @@ const evidenceSchema = z.record(z.string(), z.object({ quote: z.string() }));
 const matchResultSchema = z.object({
   jobMetadata: z
     .object({
+      id: z.string().min(1).regex(/\S/),
       url: z.url({ protocol: /^https?$/ }).optional(),
       title: z.string().trim().optional(),
     })

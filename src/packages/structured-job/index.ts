@@ -2,7 +2,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
-import { parseYamlMapping, splitYamlHeader } from "@/lib/utils";
+import type { MarkdownWithMeta } from "@/lib/markdown-with-meta";
 
 /** One job requirement, independently assessable against a candidate. */
 export interface JobCriterion {
@@ -14,10 +14,18 @@ export interface JobCriterion {
   evidenceIds: string[];
 }
 
+/** Parses job metadata with a required nonblank ID, preserving additional source fields. */
+export const jobMetadataSchema = z
+  .object({ id: z.string().min(1).regex(/\S/) })
+  .catchall(z.unknown());
+
+/** Job metadata with a required stable job ID; additional source fields are preserved. */
+export type JobMetadata = z.infer<typeof jobMetadataSchema>;
+
 /** Requirements of one job. */
 export interface StructuredJob {
-  /** The job Markdown's YAML header as parsed; empty when absent. */
-  metadata: Record<string, unknown>;
+  /** Caller-supplied job metadata, including its required job ID. */
+  metadata: JobMetadata;
   criterions: JobCriterion[];
   evidence: Record<string, { quote: string }>; // key = evidence id
 }
@@ -37,12 +45,18 @@ export const jobCriterionsOutputSchema = z.object({
 export type JobCriterionsOutput = z.infer<typeof jobCriterionsOutputSchema>;
 
 /**
- * Extracts job criterions from a job description. A leading YAML header becomes `metadata`; the
- * LLM sees only the body, and every evidence quote is an exact substring of it.
+ * Extracts job criterions from Markdown with separate metadata containing a nonempty string `id`.
+ * The LLM sees only Markdown, and every evidence quote is an exact substring of it.
  */
-export async function extractJobCriterions(jobDescription: string): Promise<StructuredJob> {
-  const { header, body: jobMarkdown } = splitYamlHeader(jobDescription);
-  const metadata = header === undefined ? {} : parseYamlMapping(header);
+export async function extractJobCriterions(
+  jobDescription: MarkdownWithMeta<JobMetadata>,
+): Promise<StructuredJob> {
+  const { markdown: jobMarkdown } = jobDescription;
+  const parsedMetadata = jobMetadataSchema.safeParse(jobDescription.metadata);
+  if (!parsedMetadata.success) {
+    throw new Error("Job metadata requires a nonempty string id");
+  }
+  const metadata = parsedMetadata.data;
   if (!jobMarkdown.trim()) return { metadata, criterions: [], evidence: {} };
 
   const { output } = await generateText({

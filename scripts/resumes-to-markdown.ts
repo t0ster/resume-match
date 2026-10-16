@@ -8,12 +8,13 @@ import { mkdir, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { resumeMarkdownDir, resumePdfDir } from "@/lib/eval-data";
-import { type CandidateFacts, pdfToMarkdown } from "@/packages/pdf-to-markdown";
+import { serializeMarkdownWithMeta } from "@/lib/markdown-with-meta";
+import { type PdfCandidateMetadata, pdfToMarkdown } from "@/packages/pdf-to-markdown";
 
 const CONCURRENCY = 4;
 
-/** Placeholder: the sampled resumes come without candidate facts. */
-const PLACEHOLDER_CANDIDATE_FACTS: CandidateFacts = {
+/** Placeholder: the sampled resumes come without candidate metadata. */
+const PLACEHOLDER_CANDIDATE_METADATA: PdfCandidateMetadata = {
   country: "UA",
   employmentTypes: ["FULL_TIME"],
   locationTypes: ["TELECOMMUTE"],
@@ -38,7 +39,12 @@ async function worker() {
       await mkdir(dirname(outPath), { recursive: true });
       await Bun.write(
         out,
-        await pdfToMarkdown(await Bun.file(join(inDir, name)).bytes(), PLACEHOLDER_CANDIDATE_FACTS),
+        serializeMarkdownWithMeta(
+          await pdfToMarkdown(
+            await Bun.file(join(inDir, name)).bytes(),
+            PLACEHOLDER_CANDIDATE_METADATA,
+          ),
+        ),
       );
       console.log(`ok   ${name}`);
     } catch (error) {

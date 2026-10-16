@@ -19,6 +19,14 @@ bun src/cli.ts structured-job job.md > job.json
 bun src/cli.ts match-raw candidate.json job.json > match.json
 ```
 
+Job Markdown must include a nonempty string `id` in YAML frontmatter. The Djinni crawler
+generates stable source-qualified IDs such as `djinni:853571`; extraction preserves them in
+`metadata.id`, and matching carries them into `jobMetadata.id`. Add an ID to older files before
+running `structured-job`.
+
+Package APIs exchange `MarkdownWithMeta<M>` (`{ markdown, metadata }`), not YAML-bearing strings.
+CLI and file adapters parse/serialize frontmatter; job and resume packages receive separate metadata.
+
 View a match: `bun --cwd apps/viewer run dev`, open `http://localhost:3000/?path=/abs/path/match.json`.
 
 Rate job description professionalism directly with Jev (`jev-latest` at

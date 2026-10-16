@@ -1,5 +1,4 @@
-import { basename } from "node:path";
-
+import { parseMarkdownWithMeta, serializeMarkdownWithMeta } from "@/lib/markdown-with-meta";
 import { extractCandidateResume } from "@/packages/candidate-resume";
 import {
   rateJobDescriptionProfessionalism,
@@ -8,12 +7,12 @@ import {
 } from "@/packages/classify";
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
 import { matchCandidateToJob } from "@/packages/matching";
-import { candidateFactsSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
+import { candidateMetadataSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
 import { extractCandidateProfile } from "@/packages/structured-candidate";
-import { extractJobCriterions } from "@/packages/structured-job";
+import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
 
 const usage = `Usage:
-  bun src/cli.ts pdf-to-markdown <file.pdf> <candidate-facts-json>
+  bun src/cli.ts pdf-to-markdown <file.pdf> <candidate-metadata-json>
   bun src/cli.ts job-description-to-markdown <url>
   bun src/cli.ts djinni-job-urls <job-list-url>
   bun src/cli.ts structured-job <job.md>
@@ -38,8 +37,8 @@ switch (command) {
     }
     try {
       const score = await scoreCandidateJobMatch({
-        resume: await Bun.file(path).text(),
-        jobDescription: await Bun.file(secondPath).text(),
+        resume: parseMarkdownWithMeta(await Bun.file(path).text()),
+        jobDescription: parseMarkdownWithMeta(await Bun.file(secondPath).text()),
       });
       console.log(JSON.stringify(score));
     } catch (error) {
@@ -54,7 +53,7 @@ switch (command) {
   case "rate-job-professionalism":
   case "score-job-professionalism": {
     try {
-      const description = await Bun.file(path).text();
+      const description = parseMarkdownWithMeta(await Bun.file(path).text());
       const rating =
         command === "score-job-professionalism"
           ? await scoreJobDescriptionProfessionalism(description)
@@ -75,7 +74,7 @@ switch (command) {
       process.exit(2);
     }
     const resume = await extractCandidateResume({
-      resume: await Bun.file(path).text(),
+      resume: parseMarkdownWithMeta(await Bun.file(path).text()),
       asOf: secondPath,
     });
     console.log(JSON.stringify(resume, null, 2));
@@ -86,12 +85,16 @@ switch (command) {
       console.error(usage);
       process.exit(2);
     }
-    const candidateFacts = candidateFactsSchema.parse(JSON.parse(secondPath));
-    console.log(await pdfToMarkdown(await Bun.file(path).bytes(), candidateFacts));
+    const candidateMetadata = candidateMetadataSchema.parse(JSON.parse(secondPath));
+    console.log(
+      serializeMarkdownWithMeta(
+        await pdfToMarkdown(await Bun.file(path).bytes(), candidateMetadata),
+      ),
+    );
     break;
   }
   case "job-description-to-markdown": {
-    console.log(await jobDescriptionToMarkdown(new URL(path)));
+    console.log(serializeMarkdownWithMeta(await jobDescriptionToMarkdown(new URL(path))));
     break;
   }
   case "djinni-job-urls": {
@@ -99,14 +102,17 @@ switch (command) {
     break;
   }
   case "structured-job": {
-    const job = await extractJobCriterions(await Bun.file(path).text());
+    const document = parseMarkdownWithMeta(await Bun.file(path).text());
+    const job = await extractJobCriterions({
+      markdown: document.markdown,
+      metadata: jobMetadataSchema.parse(document.metadata),
+    });
     console.log(JSON.stringify(job, null, 2));
     break;
   }
   case "structured-candidate": {
     const profile = await extractCandidateProfile({
-      resume: await Bun.file(path).text(),
-      documentId: basename(path),
+      resume: parseMarkdownWithMeta(await Bun.file(path).text()),
     });
     console.log(JSON.stringify(profile, null, 2));
     break;

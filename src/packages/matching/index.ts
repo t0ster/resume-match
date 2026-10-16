@@ -2,8 +2,8 @@ import { generateText, Output, zodSchema } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
-import type { CandidateResume } from "@/packages/candidate-resume";
-import type { JobCriterion, StructuredJob } from "@/packages/structured-job";
+import type { CandidateMetadata, CandidateResume } from "@/packages/candidate-resume";
+import type { JobCriterion, JobMetadata, StructuredJob } from "@/packages/structured-job";
 
 /** Assessment of one job criterion against a candidate resume. Missing evidence is `unknown`, not `not_met`. */
 export interface CriterionMatch {
@@ -23,10 +23,10 @@ export interface CriterionMatch {
  * score. Self-contained: includes the criterions and every quote they and the matches reference.
  */
 export interface MatchResult {
-  /** Job YAML header, passed through unchanged. */
-  jobMetadata: StructuredJob["metadata"];
-  /** Resume YAML header, passed through unchanged. */
-  candidateMetadata: CandidateResume["metadata"];
+  /** Job metadata, passed through unchanged. */
+  jobMetadata: JobMetadata;
+  /** Candidate metadata, passed through unchanged. */
+  candidateMetadata: CandidateMetadata;
   matches: CriterionMatch[];
   /** Job criterions; key = criterion id. `evidenceIds` are keys into `jobEvidence`. */
   criterions: Record<string, Omit<JobCriterion, "id">>;

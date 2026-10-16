@@ -46,7 +46,7 @@ const candidate: CandidateResume = {
 };
 
 const job: StructuredJob = {
-  metadata: { title: "Software Engineer", remote: true },
+  metadata: { id: "djinni:853571", title: "Software Engineer", remote: true },
   criterions: [
     {
       id: "crit-years",
