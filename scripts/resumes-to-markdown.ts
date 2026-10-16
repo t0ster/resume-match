@@ -5,7 +5,7 @@
  *   bun scripts/resumes-to-markdown.ts
  */
 import { mkdir, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { resumeMarkdownDir, resumePdfDir } from "@/lib/eval-data";
 import { type CandidateFacts, pdfToMarkdown } from "@/packages/pdf-to-markdown";
@@ -24,14 +24,18 @@ const inDir = resumePdfDir;
 const outDir = resumeMarkdownDir;
 await mkdir(outDir, { recursive: true });
 
-const queue = (await readdir(inDir)).filter((name) => name.endsWith(".pdf"));
+const queue = (await readdir(inDir, { recursive: true }))
+  .filter((name) => name.endsWith(".pdf"))
+  .sort();
 let failed = 0;
 
 async function worker() {
   for (let name = queue.shift(); name; name = queue.shift()) {
-    const out = Bun.file(join(outDir, name.replace(/\.pdf$/, ".md")));
+    const outPath = join(outDir, name.replace(/\.pdf$/, ".md"));
+    const out = Bun.file(outPath);
     if (await out.exists()) continue;
     try {
+      await mkdir(dirname(outPath), { recursive: true });
       await Bun.write(
         out,
         await pdfToMarkdown(await Bun.file(join(inDir, name)).bytes(), PLACEHOLDER_CANDIDATE_FACTS),
