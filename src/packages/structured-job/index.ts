@@ -31,7 +31,7 @@ export interface StructuredJob {
 }
 
 /** LLM structured output: inline evidence quotes, without generated IDs. */
-export const jobCriterionsOutputSchema = z.object({
+const jobCriterionsOutputSchema = z.object({
   criterions: z.array(
     z.object({
       description: z.string().min(1),
@@ -41,9 +41,6 @@ export const jobCriterionsOutputSchema = z.object({
   ),
 });
 
-/** Job criterions output inferred from the LLM structured output schema. */
-export type JobCriterionsOutput = z.infer<typeof jobCriterionsOutputSchema>;
-
 /**
  * Extracts job criterions from Markdown with separate metadata containing a nonempty string `id`.
  * The LLM sees only Markdown, and every evidence quote is an exact substring of it.
@@ -51,12 +48,7 @@ export type JobCriterionsOutput = z.infer<typeof jobCriterionsOutputSchema>;
 export async function extractJobCriterions(
   jobDescription: MarkdownWithMeta<JobMetadata>,
 ): Promise<StructuredJob> {
-  const { markdown: jobMarkdown } = jobDescription;
-  const parsedMetadata = jobMetadataSchema.safeParse(jobDescription.metadata);
-  if (!parsedMetadata.success) {
-    throw new Error("Job metadata requires a nonempty string id");
-  }
-  const metadata = parsedMetadata.data;
+  const { markdown: jobMarkdown, metadata } = jobDescription;
   if (!jobMarkdown.trim()) return { metadata, criterions: [], evidence: {} };
 
   const { output } = await generateText({
