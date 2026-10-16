@@ -1,6 +1,6 @@
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { z } from "zod";
 
 import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
@@ -16,14 +16,22 @@ import {
   TableHeader,
   TableRow,
 } from "#/components/ui/table";
-import { loadMatchResult } from "#/lib/match-result";
-import type { Assessment, FolderPosition, MatchResult } from "#/lib/match-result";
+import { type ClassifierId, type ClassifierResult, classifiers } from "#/lib/classifiers";
+import {
+  type Assessment,
+  type FolderJob,
+  type MatchResult,
+  type Outcome,
+  loadFolderJob,
+  runClassifier,
+  runMatch,
+} from "#/lib/job-folder";
 import { cn } from "#/lib/utils";
 
 export const Route = createFileRoute("/")({
   validateSearch: z.object({ path: z.string().optional(), job: z.string().optional() }),
   loaderDeps: ({ search }) => ({ path: search.path, job: search.job }),
-  loader: ({ deps: { path, job } }) => (path ? loadMatchResult({ data: { path, job } }) : null),
+  loader: ({ deps: { path, job } }) => (path ? loadFolderJob({ data: { path, job } }) : null),
   component: MatchResultPage,
 });
 
@@ -55,7 +63,16 @@ function MatchResultPage() {
 
       <PathForm path={path} />
 
-      {path && result?.folder && <FolderNav path={path} folder={result.folder} />}
+      {path && result?.ok && <FolderNav path={path} folder={result.data} />}
+
+      {path && result?.ok && (
+        <Classifiers
+          key={result.data.job}
+          path={path}
+          job={result.data.job}
+          results={result.data.classifiers}
+        />
+      )}
 
       {!result && (
         <Card>
@@ -76,7 +93,13 @@ function MatchResultPage() {
         </Alert>
       )}
 
-      {result?.ok && <Matches data={result.data} />}
+      {path &&
+        result?.ok &&
+        (result.data.match ? (
+          <Matches data={result.data.match} />
+        ) : (
+          <NotMatched key={result.data.job} path={path} job={result.data.job} />
+        ))}
     </main>
   );
 }
@@ -106,8 +129,123 @@ function PathForm({ path }: { path?: string }) {
   );
 }
 
+/** Runs a server action that writes job outputs, then reloads the route to show them. */
+function useJobAction(action: () => Promise<Outcome<unknown>>) {
+  const router = useRouter();
+  const [state, setState] = useState<{ running: boolean; error?: string }>({ running: false });
+  const run = async () => {
+    setState({ running: true });
+    const result = await action().catch((error: Error) => ({
+      ok: false as const,
+      error: error.message,
+    }));
+    if (result.ok) await router.invalidate();
+    setState({ running: false, error: result.ok ? undefined : result.error });
+  };
+  return { ...state, run };
+}
+
+function ActionError({ title, error }: { title: string; error?: string }) {
+  if (!error) return null;
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription className="whitespace-pre-wrap">{error}</AlertDescription>
+    </Alert>
+  );
+}
+
+function Classifiers({
+  path,
+  job,
+  results,
+}: {
+  path: string;
+  job: string;
+  results: Partial<Record<ClassifierId, ClassifierResult>>;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Classifiers</CardTitle>
+        <CardDescription>Scores from 0 to 1.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col divide-y">
+        {(Object.keys(classifiers) as ClassifierId[]).map((id) => (
+          <ClassifierRow key={id} path={path} job={job} id={id} result={results[id]} />
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ClassifierRow({
+  path,
+  job,
+  id,
+  result,
+}: {
+  path: string;
+  job: string;
+  id: ClassifierId;
+  result?: ClassifierResult;
+}) {
+  const { running, error, run } = useJobAction(() =>
+    runClassifier({ data: { path, job, classifier: id } }),
+  );
+
+  return (
+    <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
+      <div className="flex items-center gap-4">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="font-medium">{classifiers[id].label}</span>
+          <span className="text-sm text-muted-foreground">{classifiers[id].description}</span>
+        </div>
+        {result && (
+          <span className="text-lg font-semibold tabular-nums">{result.score.toFixed(2)}</span>
+        )}
+        <Button variant="outline" size="sm" disabled={running} onClick={run}>
+          {running ? "Running…" : result ? "Rerun" : "Run"}
+        </Button>
+      </div>
+      {result?.aspects && (
+        <dl className="grid grid-cols-[1fr_auto] gap-x-4 text-sm text-muted-foreground sm:w-1/2">
+          {Object.entries(result.aspects).map(([aspect, { score }]) => (
+            <Fragment key={aspect}>
+              <dt>{aspect}</dt>
+              <dd className="tabular-nums">{score.toFixed(2)}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
+      <ActionError title="Classifier failed" error={error} />
+    </div>
+  );
+}
+
+function NotMatched({ path, job }: { path: string; job: string }) {
+  const { running, error, run } = useJobAction(() => runMatch({ data: { path, job } }));
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Not matched yet</CardTitle>
+        <CardDescription>
+          This job has no <code>match.json</code>. Matching takes about a minute.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <Button className="w-fit" disabled={running} onClick={run}>
+          {running ? "Matching…" : "Run match"}
+        </Button>
+        <ActionError title="Matching failed" error={error} />
+      </CardContent>
+    </Card>
+  );
+}
+
 /** Previous/next job in a match output folder; ← and → keys navigate too. */
-function FolderNav({ path, folder }: { path: string; folder: FolderPosition }) {
+function FolderNav({ path, folder }: { path: string; folder: FolderJob }) {
   const navigate = useNavigate({ from: Route.fullPath });
 
   useEffect(() => {
@@ -134,7 +272,7 @@ function FolderNav({ path, folder }: { path: string; folder: FolderPosition }) {
         Previous
       </NavButton>
       <span className="text-sm text-muted-foreground tabular-nums">
-        {folder.index + 1} / {folder.total}
+        {folder.index + 1} / {folder.total} ({folder.matched} matched)
       </span>
       <NavButton path={path} job={folder.next} label="Next">
         Next
@@ -173,6 +311,7 @@ function NavButton({
 }
 
 function Matches({ data }: { data: MatchResult }) {
+  const { title, url } = data.jobMetadata;
   const byImportance = (importance: "required" | "preferred") =>
     data.matches.filter(
       ({ criterionId }) => data.criterions[criterionId]?.importance === importance,
@@ -182,12 +321,12 @@ function Matches({ data }: { data: MatchResult }) {
 
   return (
     <>
-      {data.jobMetadata.title && (
-        <h2 className="text-2xl font-semibold tracking-tight">{data.jobMetadata.title}</h2>
+      {typeof title === "string" && (
+        <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
       )}
-      {data.jobMetadata.url && (
+      {typeof url === "string" && /^https?:\/\//.test(url) && (
         <a
-          href={data.jobMetadata.url}
+          href={url}
           target="_blank"
           rel="noopener noreferrer"
           className="w-fit break-all text-primary underline underline-offset-4 hover:no-underline"
