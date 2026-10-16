@@ -23,4 +23,6 @@ src/packages/<name>/
 
 `src/*.ts` (app, e.g. `cli.ts`) → `src/packages/*` → `src/lib/` (infra). Dependencies point down only: `src/lib` imports no packages or app code; packages import no app code.
 
+Packages may also have dependency layers; `.dependency-cruiser.cjs` is the source of truth.
+
 Check: `bun run lint:boundaries` (part of `bun run check`).
