@@ -201,9 +201,7 @@ async function readClassifierResults(jobFolder: JobFolder): Promise<FolderJob["c
   for (const id of classifierIds) {
     const result = await jobFolder.readIfExists(id);
     if (!result) continue;
-    // Files written before results carried `classifier` lack it; the file name is the classifier.
-    // SAFETY: `<job>/<id>.json` holds the result of classifier `id`.
-    results[id] = { ...result, classifier: id } as ClassifierResult;
+    results[id] = result;
   }
   return results;
 }
