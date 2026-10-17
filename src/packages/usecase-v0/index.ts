@@ -1,17 +1,16 @@
 /**
  * Match folder use cases: one resume matched and classified against a folder of jobs, stored as
  * `<folder>/{resume.md,candidate.json}` plus one `<folder>/<job>/` per job with `job.md`,
- * `job.json`, `match.json` and `<classifier>.json`. Every derived file is rebuilt only when
- * missing or older than its inputs, like `make`.
+ * `job.json`, `match.json` and `<classifier>.json`. Derived files are rebuilt only when stale.
  *
  * @packageDocumentation
  */
-import { mkdir, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { z } from "zod";
 
-import { type CandidateResume, extractCandidateResume } from "@/packages/candidate-resume";
+import { extractCandidateResume } from "@/packages/candidate-resume";
 import {
   type ClassifierId,
   type ClassifierResult,
@@ -19,23 +18,9 @@ import {
   classify,
 } from "@/packages/classify";
 import { type MatchResult, matchCandidateToJob } from "@/packages/matching";
-import {
-  extractJobCriterions,
-  jobMetadataSchema,
-  type StructuredJob,
-} from "@/packages/structured-job";
+import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
 
-import {
-  copyIfStale,
-  exists,
-  isStale,
-  jobFolderPaths,
-  listJobFolders,
-  matchFolderPaths,
-  readJson,
-  readMarkdown,
-  writeJsonAtomically,
-} from "./lib/folder";
+import { type JobFolder, openMatchFolder } from "./lib/match-folder";
 
 export type { MatchResult } from "@/packages/matching";
 export type Assessment = MatchResult["matches"][number]["assessment"];
@@ -94,8 +79,8 @@ export interface FolderJob {
   classifiers: Partial<Record<ClassifierId, ClassifierResult>>;
 }
 
-/** Inputs of {@link matchJobsFolder}. */
-export interface MatchJobsFolderInput {
+/** Inputs of {@link createMatchFolder}. */
+export interface CreateMatchFolderInput {
   /** Folder of job Markdown files; each `<slug>.md` gets the job folder `<folder>/<slug>/`. */
   jobsDir: string;
   resumePath: string;
@@ -103,87 +88,77 @@ export interface MatchJobsFolderInput {
   folder: string;
   /** Month that current resume roles run to, "YYYY-MM". */
   asOf: string;
-  /** Jobs matched in parallel. */
-  concurrency: number;
-  /** Progress lines, e.g. `OK <job>` and `FAIL <job>: <error>`. */
-  log?: (message: string) => void;
 }
 
 /**
- * Creates or updates a match folder from a resume and a folder of job Markdown files, then
- * matches every job. Reruns resume after failures. Returns the failed job count.
+ * Creates or updates a match folder: copies in the resume and every job Markdown file, then
+ * builds candidate.json. Safe to rerun; only changed inputs are copied and rebuilt. Returns
+ * the folder's job names.
  */
-export async function matchJobsFolder(input: MatchJobsFolderInput): Promise<number> {
-  const { jobsDir, resumePath, folder, asOf, log = () => {} } = input;
-  const jobs = (await readdir(jobsDir))
+export async function createMatchFolder(input: CreateMatchFolderInput): Promise<string[]> {
+  const folder = openMatchFolder(input.folder);
+  const jobs = (await readdir(input.jobsDir))
     .filter((name) => name.endsWith(".md"))
     .map((name) => basename(name, ".md"))
     .sort();
-  const paths = matchFolderPaths(folder);
-  await mkdir(folder, { recursive: true });
   // Copy inputs before any LLM call, so an interrupted run's folder lists all its jobs.
-  await copyIfStale(resumePath, paths.resume);
+  await folder.copyIn("resume", input.resumePath);
   for (const job of jobs) {
-    await copyIfStale(join(jobsDir, `${job}.md`), jobFolderPaths(folder, job).jobMarkdown);
+    await folder.job(job).copyIn("jobDescription", join(input.jobsDir, `${job}.md`));
   }
-
-  if (await isStale(paths.candidate, [paths.resume])) {
-    log(`Preparing candidate resume; reference month ${asOf}`);
-    const candidate = await extractCandidateResume({
-      resume: await readMarkdown(paths.resume),
-      asOf,
-    });
-    await writeJsonAtomically(paths.candidate, candidate);
+  if (await folder.isStale("candidate")) {
+    const resume = await folder.read("resume");
+    await folder.write("candidate", await extractCandidateResume({ resume, asOf: input.asOf }));
   }
-  const candidate = await readJson<CandidateResume>(paths.candidate);
-
-  let failures = 0;
-  let next = 0;
-  const worker = async () => {
-    while (next < jobs.length) {
-      const job = jobs[next++]!;
-      try {
-        await buildJobMatch(folder, job, candidate);
-        log(`OK ${job}`);
-      } catch (error) {
-        failures++;
-        log(`FAIL ${job}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: input.concurrency }, worker));
-  log(`Done: ${jobs.length - failures} ok, ${failures} failed`);
-  return failures;
+  return jobs;
 }
 
-/** Matches one job of the folder against its candidate.json, extracting job.json first. */
-export async function matchFolderJob(folder: string, job: string): Promise<void> {
-  const candidate = await readJson<CandidateResume>(matchFolderPaths(folder).candidate);
-  await buildJobMatch(folder, job, candidate);
+/** Builds a job's stale job.json and match.json against the folder's candidate.json. */
+export async function matchFolderJob(path: string, job: string): Promise<void> {
+  const folder = openMatchFolder(path);
+  const jobFolder = folder.job(job);
+  if (await jobFolder.isStale("structuredJob")) {
+    const document = await jobFolder.read("jobDescription");
+    const structuredJob = await extractJobCriterions({
+      markdown: document.markdown,
+      metadata: jobMetadataSchema.parse(document.metadata),
+    });
+    await jobFolder.write("structuredJob", structuredJob);
+  }
+  if (await jobFolder.isStale("match")) {
+    const [candidate, structuredJob] = await Promise.all([
+      folder.read("candidate"),
+      jobFolder.read("structuredJob"),
+    ]);
+    await jobFolder.write("match", await matchCandidateToJob(candidate, structuredJob));
+  }
 }
 
 /** Runs one classifier on a job and writes `<job>/<classifier>.json`. */
 export async function classifyFolderJob(
-  folder: string,
+  path: string,
   job: string,
   classifier: ClassifierId,
 ): Promise<void> {
-  const paths = jobFolderPaths(folder, job);
+  const folder = openMatchFolder(path);
+  const jobFolder = folder.job(job);
   const result = await classify({
     classifier,
-    jobDescription: await readMarkdown(paths.jobMarkdown),
-    resume: await readMarkdown(matchFolderPaths(folder).resume),
+    jobDescription: await jobFolder.read("jobDescription"),
+    resume: await folder.read("resume"),
   });
-  await writeJsonAtomically(paths.classifier(classifier), result);
+  await jobFolder.write(classifier, result);
 }
 
 /** Lists every job of the folder with its classifier scores and met counts. */
-export async function listFolderJobs(folder: string): Promise<FolderJobSummary[]> {
+export async function listFolderJobs(path: string): Promise<FolderJobSummary[]> {
+  const folder = openMatchFolder(path);
   return Promise.all(
-    (await listJobFolders(folder)).map(async (job): Promise<FolderJobSummary> => {
-      const { metadata } = await readMarkdown(jobFolderPaths(folder, job).jobMarkdown);
-      const match = await readMatch(folder, job);
-      const results = await readClassifierResults(folder, job);
+    (await folder.jobs()).map(async (job): Promise<FolderJobSummary> => {
+      const jobFolder = folder.job(job);
+      const { metadata } = await jobFolder.read("jobDescription");
+      const match = await jobFolder.readIfExists("match");
+      const results = await readClassifierResults(jobFolder);
       return {
         job,
         title: typeof metadata.title === "string" ? metadata.title : undefined,
@@ -201,12 +176,14 @@ export async function listFolderJobs(folder: string): Promise<FolderJobSummary[]
 }
 
 /** Loads one job of the folder; the folder may still be in progress. */
-export async function loadFolderJob(folder: string, job: string): Promise<FolderJob> {
-  const jobs = await listJobFolders(folder);
+export async function loadFolderJob(path: string, job: string): Promise<FolderJob> {
+  const folder = openMatchFolder(path);
+  const jobs = await folder.jobs();
   let matched = 0;
-  for (const name of jobs) if (await exists(jobFolderPaths(folder, name).match)) matched++;
+  for (const name of jobs) if (await folder.job(name).has("match")) matched++;
   const index = jobs.indexOf(job);
   if (index === -1) throw new Error(`Folder has no job folder with job.md: ${job}`);
+  const jobFolder = folder.job(job);
   return {
     job,
     index,
@@ -214,49 +191,19 @@ export async function loadFolderJob(folder: string, job: string): Promise<Folder
     matched,
     previous: jobs[index - 1],
     next: jobs[index + 1],
-    match: await readMatch(folder, job),
-    classifiers: await readClassifierResults(folder, job),
+    match: await jobFolder.readIfExists("match"),
+    classifiers: await readClassifierResults(jobFolder),
   };
 }
 
-/** Builds stale job.json and match.json of one job. */
-async function buildJobMatch(
-  folder: string,
-  job: string,
-  candidate: CandidateResume,
-): Promise<void> {
-  const paths = jobFolderPaths(folder, job);
-  if (await isStale(paths.structuredJob, [paths.jobMarkdown])) {
-    const document = await readMarkdown(paths.jobMarkdown);
-    const structuredJob = await extractJobCriterions({
-      markdown: document.markdown,
-      metadata: jobMetadataSchema.parse(document.metadata),
-    });
-    await writeJsonAtomically(paths.structuredJob, structuredJob);
-  }
-  if (await isStale(paths.match, [paths.structuredJob, matchFolderPaths(folder).candidate])) {
-    const structuredJob = await readJson<StructuredJob>(paths.structuredJob);
-    await writeJsonAtomically(paths.match, await matchCandidateToJob(candidate, structuredJob));
-  }
-}
-
-async function readMatch(folder: string, job: string): Promise<MatchResult | undefined> {
-  const path = jobFolderPaths(folder, job).match;
-  return (await exists(path)) ? readJson<MatchResult>(path) : undefined;
-}
-
-async function readClassifierResults(
-  folder: string,
-  job: string,
-): Promise<FolderJob["classifiers"]> {
-  const paths = jobFolderPaths(folder, job);
+async function readClassifierResults(jobFolder: JobFolder): Promise<FolderJob["classifiers"]> {
   const results: FolderJob["classifiers"] = {};
   for (const id of classifierIds) {
-    if (!(await exists(paths.classifier(id)))) continue;
+    const result = await jobFolder.readIfExists(id);
+    if (!result) continue;
     // Files written before results carried `classifier` lack it; the file name is the classifier.
-    const result = { ...(await readJson<ClassifierResult>(paths.classifier(id))), classifier: id };
     // SAFETY: `<job>/<id>.json` holds the result of classifier `id`.
-    results[id] = result as ClassifierResult;
+    results[id] = { ...result, classifier: id } as ClassifierResult;
   }
   return results;
 }

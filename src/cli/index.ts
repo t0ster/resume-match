@@ -6,7 +6,7 @@ import { matchCandidateToJob } from "@/packages/matching";
 import { candidateMetadataSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
 import { extractCandidateProfile } from "@/packages/structured-candidate";
 import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
-import { matchJobsFolder } from "@/packages/usecase-v0";
+import { createMatchFolder, matchFolderJob } from "@/packages/usecase-v0";
 
 const usage = `Usage:
   bun src/cli pdf-to-markdown <file.pdf> <candidate-metadata-json>
@@ -140,14 +140,30 @@ switch (command) {
       console.error(usage);
       process.exit(2);
     }
-    const failures = await matchJobsFolder({
+    const asOf = option("as-of") ?? Temporal.Now.plainDateISO().toPlainYearMonth().toString();
+    console.error(`Preparing match folder; reference month ${asOf}`);
+    const jobs = await createMatchFolder({
       jobsDir: path,
       resumePath: secondPath,
       folder: thirdPath,
-      asOf: option("as-of") ?? Temporal.Now.plainDateISO().toPlainYearMonth().toString(),
-      concurrency: Math.floor(concurrency),
-      log: (message) => console.error(message),
+      asOf,
     });
+    let failures = 0;
+    let next = 0;
+    const worker = async () => {
+      while (next < jobs.length) {
+        const job = jobs[next++]!;
+        try {
+          await matchFolderJob(thirdPath, job);
+          console.error(`OK ${job}`);
+        } catch (error) {
+          failures++;
+          console.error(`FAIL ${job}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.floor(concurrency) }, worker));
+    console.error(`Done: ${jobs.length - failures} ok, ${failures} failed`);
     if (failures) process.exitCode = 1;
     break;
   }
