@@ -48,7 +48,7 @@ switch (command) {
       console.log(JSON.stringify(score));
     } catch (error) {
       console.error(
-        "Candidate job match scoring failed:",
+        "CV relevance scoring failed:",
         error instanceof Error ? error.message : "Unknown error",
       );
       process.exitCode = 1;

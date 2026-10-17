@@ -1,3 +1,10 @@
+/**
+ * Jev classifiers of job descriptions and candidate–job relevance; every result has a 0–1 score.
+ * Metadata is not assessed; empty Markdown bodies are rejected.
+ *
+ * @packageDocumentation
+ */
+
 import {
   type CvRelevanceInput,
   type CvRelevanceResult,
@@ -8,12 +15,6 @@ import {
   type ProfessionalismResult,
   scoreProfessionalism,
 } from "./lib/professionalism";
-/**
- * Jev classifiers of job descriptions and candidate–job relevance; every result has a 0–1 score.
- * Metadata is not assessed; empty Markdown bodies are rejected.
- *
- * @packageDocumentation
- */
 import {
   type ProfessionalismAspectsInput,
   type ProfessionalismAspectsResult,
@@ -24,15 +25,30 @@ export type {
   ProfessionalismAspectsInput,
   ProfessionalismAspectsResult,
 } from "./lib/professionalism-aspects";
-export type { CvRelevanceInput, CvRelevanceResult } from "./lib/cv-relevance";
 export type { ProfessionalismInput, ProfessionalismResult } from "./lib/professionalism";
+export type { CvRelevanceInput, CvRelevanceResult } from "./lib/cv-relevance";
 
-export type ClassifierInput = ProfessionalismAspectsInput | ProfessionalismInput | CvRelevanceInput;
-export type ClassifierResult =
-  | ProfessionalismAspectsResult
-  | ProfessionalismResult
-  | CvRelevanceResult;
-export type ClassifierId = ClassifierInput["classifier"];
+/** Input and result of each classifier, by classifier id. */
+interface Classifiers {
+  "professionalism-aspects": {
+    input: ProfessionalismAspectsInput;
+    result: ProfessionalismAspectsResult;
+  };
+  professionalism: { input: ProfessionalismInput; result: ProfessionalismResult };
+  "cv-relevance": { input: CvRelevanceInput; result: CvRelevanceResult };
+}
+
+export type ClassifierId = keyof Classifiers;
+
+/** Input of classifier `K`, tagged with its id; a discriminated union when `K` is a union. */
+export type ClassifierInput<K extends ClassifierId = ClassifierId> = {
+  [P in K]: { classifier: P } & Classifiers[P]["input"];
+}[K];
+
+/** Result of classifier `K`, tagged with its id; a discriminated union when `K` is a union. */
+export type ClassifierResult<K extends ClassifierId = ClassifierId> = {
+  [P in K]: { classifier: P } & Classifiers[P]["result"];
+}[K];
 
 export const classifierIds: ClassifierId[] = [
   "professionalism-aspects",
@@ -41,13 +57,19 @@ export const classifierIds: ClassifierId[] = [
 ];
 
 /** Runs the classifier named by `input.classifier`. */
-export function classify(input: ClassifierInput): Promise<ClassifierResult> {
-  switch (input.classifier) {
-    case "professionalism-aspects":
-      return rateProfessionalismAspects(input);
-    case "professionalism":
-      return scoreProfessionalism(input);
-    case "cv-relevance":
-      return scoreCvRelevance(input);
-  }
+export async function classify<K extends ClassifierId>(
+  input: ClassifierInput<K>,
+): Promise<ClassifierResult<K>> {
+  const classifier: K = input.classifier;
+  const result = await classifiers[classifier](input);
+  return { classifier, ...result };
 }
+
+/** Classifier function by id. */
+const classifiers: {
+  [K in ClassifierId]: (input: Classifiers[K]["input"]) => Promise<Classifiers[K]["result"]>;
+} = {
+  "professionalism-aspects": rateProfessionalismAspects,
+  professionalism: scoreProfessionalism,
+  "cv-relevance": scoreCvRelevance,
+};

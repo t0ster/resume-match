@@ -37,9 +37,10 @@ export default class ProfessionalismProvider implements ApiProvider {
       if (this.variant === "overall") {
         return { output: await classify({ classifier: "professionalism", jobDescription }) };
       }
-      const result = await classify({ classifier: "professionalism-aspects", jobDescription });
-      if (result.classifier !== "professionalism-aspects") throw new Error("Unexpected result");
-      const { score, aspects } = result;
+      const { score, aspects } = await classify({
+        classifier: "professionalism-aspects",
+        jobDescription,
+      });
       return {
         output: {
           score,
