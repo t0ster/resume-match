@@ -22,7 +22,7 @@ import { cn } from "#/lib/utils";
 import type {
   Assessment,
   ClassifierId,
-  ClassifierResult,
+  ClassifierResults,
   FolderJob,
   FolderJobSummary,
   MatchResult,
@@ -366,7 +366,7 @@ function Classifiers({
 }: {
   path: string;
   job: string;
-  results: Partial<Record<ClassifierId, ClassifierResult>>;
+  results: Partial<ClassifierResults>;
 }) {
   return (
     <Card>
@@ -376,7 +376,14 @@ function Classifiers({
       </CardHeader>
       <CardContent className="flex flex-col divide-y">
         {(Object.keys(classifiers) as ClassifierId[]).map((id) => (
-          <ClassifierRow key={id} path={path} job={job} id={id} result={results[id]} />
+          <ClassifierRow
+            key={id}
+            path={path}
+            job={job}
+            id={id}
+            score={results[id]?.score}
+            aspects={id === "professionalism-aspects" ? results[id]?.aspects : undefined}
+          />
         ))}
       </CardContent>
     </Card>
@@ -387,12 +394,14 @@ function ClassifierRow({
   path,
   job,
   id,
-  result,
+  score,
+  aspects,
 }: {
   path: string;
   job: string;
   id: ClassifierId;
-  result?: ClassifierResult;
+  score?: number;
+  aspects?: ClassifierResults["professionalism-aspects"]["aspects"];
 }) {
   const { running, error, run } = useJobAction(() =>
     runClassifier({ data: { path, job, classifier: id } }),
@@ -405,16 +414,16 @@ function ClassifierRow({
           <span className="font-medium">{classifiers[id].label}</span>
           <span className="text-sm text-muted-foreground">{classifiers[id].description}</span>
         </div>
-        {result && (
-          <span className="text-lg font-semibold tabular-nums">{result.score.toFixed(2)}</span>
+        {score !== undefined && (
+          <span className="text-lg font-semibold tabular-nums">{score.toFixed(2)}</span>
         )}
         <Button variant="outline" size="sm" disabled={running} onClick={run}>
-          {running ? "Running…" : result ? "Rerun" : "Run"}
+          {running ? "Running…" : score !== undefined ? "Rerun" : "Run"}
         </Button>
       </div>
-      {result?.aspects && (
+      {aspects && (
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 text-sm text-muted-foreground sm:w-1/2">
-          {Object.entries(result.aspects).map(([aspect, { score }]) => (
+          {Object.entries(aspects).map(([aspect, { score }]) => (
             <Fragment key={aspect}>
               <dt>{aspect}</dt>
               <dd className="tabular-nums">{score.toFixed(2)}</dd>

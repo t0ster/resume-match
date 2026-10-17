@@ -2,7 +2,7 @@ import type { ApiProvider, CallApiContextParams, ProviderResponse } from "prompt
 
 import { parseMarkdownWithMeta } from "@/lib/markdown";
 
-import { scoreCandidateJobMatch } from "../../index";
+import { classify } from "../../index";
 
 /** promptfoo provider: scores CV relevance of `vars.resume` to `vars.job`; `output` is the 0–1 score. */
 export default class CvRelevanceProvider implements ApiProvider {
@@ -14,11 +14,12 @@ export default class CvRelevanceProvider implements ApiProvider {
       return { error: "vars.job and vars.resume must be strings" };
     }
     try {
-      const score = await scoreCandidateJobMatch({
+      const output = await classify({
+        classifier: "cv-relevance",
         resume: parseMarkdownWithMeta(resume),
         jobDescription: parseMarkdownWithMeta(job),
       });
-      return { output: { score } };
+      return { output };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }

@@ -7,7 +7,7 @@ import type {
 
 import { parseMarkdownWithMeta } from "@/lib/markdown";
 
-import { rateJobDescriptionProfessionalism, scoreJobDescriptionProfessionalism } from "../../index";
+import { classify } from "../../index";
 
 type Variant = "overall" | "aspects";
 
@@ -35,9 +35,12 @@ export default class ProfessionalismProvider implements ApiProvider {
     try {
       const jobDescription = parseMarkdownWithMeta(job);
       if (this.variant === "overall") {
-        return { output: { score: await scoreJobDescriptionProfessionalism(jobDescription) } };
+        return { output: await classify({ classifier: "professionalism", jobDescription }) };
       }
-      const { score, aspects } = await rateJobDescriptionProfessionalism(jobDescription);
+      const { score, aspects } = await classify({
+        classifier: "professionalism-aspects",
+        jobDescription,
+      });
       return {
         output: {
           score,

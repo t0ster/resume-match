@@ -1,10 +1,6 @@
 import { parseMarkdownWithMeta, serializeMarkdownWithMeta } from "@/lib/markdown";
 import { extractCandidateResume } from "@/packages/candidate-resume";
-import {
-  rateJobDescriptionProfessionalism,
-  scoreCandidateJobMatch,
-  scoreJobDescriptionProfessionalism,
-} from "@/packages/classify";
+import { classify } from "@/packages/classify";
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
 import { matchCandidateToJob } from "@/packages/matching";
 import { candidateMetadataSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
@@ -44,7 +40,8 @@ switch (command) {
       process.exit(2);
     }
     try {
-      const score = await scoreCandidateJobMatch({
+      const { score } = await classify({
+        classifier: "cv-relevance",
         resume: parseMarkdownWithMeta(await Bun.file(path).text()),
         jobDescription: parseMarkdownWithMeta(await Bun.file(secondPath).text()),
       });
@@ -64,8 +61,8 @@ switch (command) {
       const description = parseMarkdownWithMeta(await Bun.file(path).text());
       const rating =
         command === "score-job-professionalism"
-          ? await scoreJobDescriptionProfessionalism(description)
-          : await rateJobDescriptionProfessionalism(description);
+          ? (await classify({ classifier: "professionalism", jobDescription: description })).score
+          : await classify({ classifier: "professionalism-aspects", jobDescription: description });
       console.log(JSON.stringify(rating, null, 2));
     } catch (error) {
       console.error(

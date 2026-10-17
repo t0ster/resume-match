@@ -13,11 +13,12 @@ import { z } from "zod";
 
 import { type CandidateResume, extractCandidateResume } from "@/packages/candidate-resume";
 import {
-  rateJobDescriptionProfessionalism,
-  scoreCandidateJobMatch,
-  scoreJobDescriptionProfessionalism,
+  type ClassifierId,
+  type ClassifierResults,
+  classifierIds,
+  classify,
 } from "@/packages/classify";
-import { type MatchResult as PackageMatchResult, matchCandidateToJob } from "@/packages/matching";
+import { type MatchResult, matchCandidateToJob } from "@/packages/matching";
 import {
   extractJobCriterions,
   jobMetadataSchema,
@@ -36,28 +37,10 @@ import {
   writeJsonAtomically,
 } from "./lib/folder";
 
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-
-/** A match.json file: the matching package's result, with metadata typed as the JSON it is. */
-export type MatchResult = Omit<PackageMatchResult, "jobMetadata" | "candidateMetadata"> & {
-  jobMetadata: { id: string } & { [key: string]: Json };
-  candidateMetadata: { [key: string]: Json };
-};
+export type { MatchResult } from "@/packages/matching";
 export type Assessment = MatchResult["matches"][number]["assessment"];
 
-/** Classifiers runnable per job; each writes `<job>/<id>.json`. */
-export const classifierIds = [
-  "professionalism-aspects",
-  "professionalism",
-  "cv-relevance",
-] as const;
-export type ClassifierId = (typeof classifierIds)[number];
-
-/** Content of `<job>/<classifier>.json`: a 0–1 score, plus per-aspect scores when rated. */
-export interface ClassifierResult {
-  score: number;
-  aspects?: Record<string, { score: number }>;
-}
+export type { ClassifierId, ClassifierResults } from "@/packages/classify";
 
 /** Met count out of all criterions of one importance in a match.json. */
 export interface MetCount {
@@ -108,7 +91,7 @@ export interface FolderJob {
   /** Absent while the job is not matched yet. */
   match?: MatchResult;
   /** Classifier results present in the job folder. */
-  classifiers: Partial<Record<ClassifierId, ClassifierResult>>;
+  classifiers: Partial<ClassifierResults>;
 }
 
 /** Inputs of {@link matchJobsFolder}. */
@@ -186,20 +169,12 @@ export async function classifyFolderJob(
   classifier: ClassifierId,
 ): Promise<void> {
   const paths = jobFolderPaths(folder, job);
-  const jobDescription = await readMarkdown(paths.jobMarkdown);
-  const run: Record<ClassifierId, () => Promise<ClassifierResult>> = {
-    "professionalism-aspects": () => rateJobDescriptionProfessionalism(jobDescription),
-    professionalism: async () => ({
-      score: await scoreJobDescriptionProfessionalism(jobDescription),
-    }),
-    "cv-relevance": async () => ({
-      score: await scoreCandidateJobMatch({
-        resume: await readMarkdown(matchFolderPaths(folder).resume),
-        jobDescription,
-      }),
-    }),
-  };
-  await writeJsonAtomically(paths.classifier(classifier), await run[classifier]());
+  const result = await classify({
+    classifier,
+    jobDescription: await readMarkdown(paths.jobMarkdown),
+    resume: await readMarkdown(matchFolderPaths(folder).resume),
+  });
+  await writeJsonAtomically(paths.classifier(classifier), result);
 }
 
 /** Lists every job of the folder with its classifier scores and met counts. */
@@ -273,9 +248,9 @@ async function readMatch(folder: string, job: string): Promise<MatchResult | und
 async function readClassifierResults(
   folder: string,
   job: string,
-): Promise<FolderJob["classifiers"]> {
+): Promise<Partial<ClassifierResults>> {
   const paths = jobFolderPaths(folder, job);
-  const results: FolderJob["classifiers"] = {};
+  const results: Partial<ClassifierResults> = {};
   for (const id of classifierIds) {
     if (await exists(paths.classifier(id))) results[id] = await readJson(paths.classifier(id));
   }
