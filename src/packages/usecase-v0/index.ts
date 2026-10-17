@@ -10,13 +10,16 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { z } from "zod";
-
 import { parseMarkdownWithMeta } from "@/lib/markdown";
 import { candidateMetadataSchema, extractCandidateResume } from "@/packages/candidate-resume";
 import { type ClassifierId, type ClassifierResult, classify } from "@/packages/classify";
 import { type MatchResult, matchCandidateToJob } from "@/packages/matching";
-import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
+import {
+  extractJobCriterions,
+  type JobSalary,
+  jobMetadataSchema,
+  jobSalarySchema,
+} from "@/packages/structured-job";
 
 import { type MatchStore, openMatchStore } from "./lib/match-store";
 
@@ -31,21 +34,7 @@ export interface MetCount {
   total: number;
 }
 
-/**
- * job.md `salary` as the Djinni crawler writes it: a published range, or, when unpublished,
- * Djinni's level relative to other Djinni jobs (1 below average … 4 top range).
- */
-const salarySchema = z.union([
-  z.object({
-    min: z.number(),
-    max: z.number(),
-    consideredMax: z.number().optional(),
-    currency: z.string(),
-    period: z.enum(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]),
-  }),
-  z.object({ level: z.number(), maxLevel: z.number() }),
-]);
-export type Salary = z.infer<typeof salarySchema>;
+export type Salary = JobSalary;
 
 /** One row of a candidate's job list. */
 export interface JobSummary {
@@ -193,7 +182,7 @@ export async function listCandidateJobs(path: string, candidateId: string): Prom
         title: typeof metadata.title === "string" ? metadata.title : undefined,
         company: typeof metadata.company === "string" ? metadata.company : undefined,
         // Other job sources may write no or a differently shaped salary; show none then.
-        salary: salarySchema.safeParse(metadata.salary).data,
+        salary: jobSalarySchema.safeParse(metadata.salary).data,
         required: match && metCount(match, "required"),
         preferred: match && metCount(match, "preferred"),
         scores: Object.fromEntries(

@@ -1,6 +1,7 @@
 ---
 id: "synthetic:7a54f32b-c9bb-4d68-9bff-64c3fb4c17ca"
 source: "synthetic"
+url: "https://example.com/jobs/7a54f32b-c9bb-4d68-9bff-64c3fb4c17ca"
 title: "Junior Frontend Engineer"
 company: "LumeLedger"
 employmentType: "FULL_TIME"
@@ -13,6 +14,7 @@ companyType: "STARTUP"
 category: "Frontend"
 industry: "fintech"
 datePosted: "2026-10-16T19:13:05Z"
+lastFetchedAt: "2026-10-16T19:13:05Z"
 corpusCategory: "engineering-technology"
 brief: "Junior frontend engineer, Lisbon fintech startup; hybrid; React/TypeScript, WCAG-compliant PSD2/SCA interfaces; web portfolio required."
 evolutions: ["In-Breadth"]

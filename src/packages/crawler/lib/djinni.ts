@@ -41,7 +41,7 @@ export interface DjinniJobFrontmatter {
   source: "djinni";
   url: string;
   title: string;
-  company?: string;
+  company: string;
   companyProfileUrl?: string;
   companyWebsite?: string;
   salary?: DjinniSalary;
@@ -69,7 +69,7 @@ export interface DjinniJobFrontmatter {
   category?: string;
   industry?: string;
   /** UTC, e.g. "2026-10-14T10:42:36Z". */
-  datePosted?: string;
+  datePosted: string;
   /** When the crawler last fetched the job page, UTC, e.g. "2026-10-16T01:31:32Z". */
   lastFetchedAt: string;
 }
@@ -77,7 +77,7 @@ export interface DjinniJobFrontmatter {
 /** Fields used from the page's schema.org JobPosting JSON-LD. */
 const jobPostingSchema = z.object({
   /** Kyiv local time without offset, e.g. "2026-10-14T13:42:36.834988". */
-  datePosted: z.iso.datetime({ local: true }).optional(),
+  datePosted: z.iso.datetime({ local: true }),
   employmentType: employmentTypeSchema.optional(),
   category: z.string().optional(),
   industry: z.string().optional(),
@@ -322,6 +322,7 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
   if (!title) throw new Error(`Djinni job page has no title: ${url.href}`);
   const companyLink = page.querySelector("h1")?.nextElementSibling?.querySelector("a");
   const company = textOf(companyLink);
+  if (!company) throw new Error(`Djinni job page has no company: ${url.href}`);
   const salaryBadge = textOf(page.querySelector('span[title^="Salary level"]'));
   const salaryLevel = salaryLevels[salaryBadge];
   if (salaryBadge && !salaryLevel)
@@ -354,7 +355,7 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     source: "djinni",
     url: url.href,
     title,
-    company: company || undefined,
+    company,
     companyProfileUrl: companyHref ? new URL(companyHref, url).href : undefined,
     companyWebsite: data.hiringOrganization?.sameAs,
     salary,
@@ -373,7 +374,7 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     testTask: sidebarFields.testTask,
     category: data.category,
     industry: data.industry,
-    datePosted: data.datePosted && kyivToUtc(data.datePosted),
+    datePosted: kyivToUtc(data.datePosted),
     lastFetchedAt,
   };
 

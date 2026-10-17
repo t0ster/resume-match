@@ -39,8 +39,9 @@ class Criterion(BaseModel):
     importance: Literal["required", "preferred"]
 
 
-# Vocabularies match `DjinniJobFrontmatter` (src/packages/crawler/lib/djinni.ts), so synthetic
-# and crawled jobs share one front matter shape.
+# Vocabularies match `JobMetadata` (src/packages/structured-job/index.ts) and
+# `DjinniJobFrontmatter` (src/packages/crawler/lib/djinni.ts), so synthetic and crawled jobs
+# share one front matter shape.
 EmploymentType = Literal[
     "FULL_TIME",
     "PART_TIME",
@@ -176,9 +177,12 @@ def frontmatter(
 ) -> dict[str, object]:
     """Djinni-shaped front matter (same keys and order), plus synthetic provenance fields."""
     metadata = spec.metadata
+    generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     fields: dict[str, object] = {
         "id": job_id,
         "source": "synthetic",
+        # Synthetic jobs have no posting page; a placeholder satisfies the required `url`.
+        "url": f"https://example.com/jobs/{job_id.removeprefix('synthetic:')}",
         "title": spec.title,
         "company": spec.company,
         "employmentType": metadata.employmentType,
@@ -192,7 +196,9 @@ def frontmatter(
         # Djinni's `category` is the first specialization, not the resume corpus category.
         "category": metadata.specializations[0] if metadata.specializations else None,
         "industry": metadata.industry,
-        "datePosted": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "datePosted": generated_at,
+        # Synthetic jobs are never fetched; generation time stands in for the required field.
+        "lastFetchedAt": generated_at,
         "corpusCategory": category,
         "brief": brief,
         "evolutions": evolutions,

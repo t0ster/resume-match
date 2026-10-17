@@ -14,12 +14,87 @@ export interface JobCriterion {
   evidenceIds: string[];
 }
 
-/** Parses job metadata with a required nonblank ID, preserving additional source fields. */
-export const jobMetadataSchema = z
-  .object({ id: z.string().min(1).regex(/\S/) })
-  .catchall(z.unknown());
+/**
+ * Salary: a published range (`consideredMax`: the employer still considers up to this), or, when
+ * unpublished, the source's level relative to its other jobs (e.g. Djinni: 1 below average … 4
+ * top range).
+ */
+export const jobSalarySchema = z.union([
+  z.object({
+    min: z.number(),
+    max: z.number(),
+    consideredMax: z.number().optional(),
+    currency: z.string(),
+    period: z.enum(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]),
+  }),
+  z.object({ level: z.number(), maxLevel: z.number() }),
+]);
 
-/** Job metadata with a required stable job ID; additional source fields are preserved. */
+/** Job salary inferred from `jobSalarySchema`. */
+export type JobSalary = z.infer<typeof jobSalarySchema>;
+
+/**
+ * Parses job metadata: required ID, title, company, url, datePosted and lastFetchedAt, plus optional
+ * source-independent fields; source-specific fields are stripped. Vocabularies (schema.org `employmentType`, ISO codes,
+ * CEFR levels) are shared with candidate metadata and job sources such as the crawler.
+ */
+export const jobMetadataSchema = z.object({
+  /** Stable job ID, e.g. "djinni:853571". */
+  id: z.string().min(1).regex(/\S/),
+  title: z.string().regex(/\S/),
+  company: z.string().regex(/\S/),
+  /** Job posting page. */
+  url: z.url(),
+  /** UTC, e.g. "2026-10-14T10:42:36Z". */
+  datePosted: z.iso.datetime(),
+  /** When the posting page was last fetched, UTC; generation time for synthetic jobs. */
+  lastFetchedAt: z.iso.datetime(),
+  salary: jobSalarySchema.optional(),
+  /** schema.org JobPosting `employmentType`. */
+  employmentType: z
+    .enum([
+      "FULL_TIME",
+      "PART_TIME",
+      "CONTRACTOR",
+      "TEMPORARY",
+      "INTERN",
+      "VOLUNTEER",
+      "PER_DIEM",
+      "OTHER",
+    ])
+    .optional(),
+  /** Work arrangements; "TELECOMMUTE" is remote. */
+  locationTypes: z.array(z.enum(["TELECOMMUTE", "ONSITE", "HYBRID"])).optional(),
+  /** Where candidates are considered: ISO 3166-1 alpha-2 codes, or "EUROPE", "EU", "WORLDWIDE". */
+  candidateCountries: z.array(z.string()).optional(),
+  /** Office locations: ISO 3166-1 alpha-2 country and cities, e.g. { country: "UA", cities: ["Lviv"] }. */
+  offices: z
+    .array(z.object({ country: z.string().length(2), cities: z.array(z.string()) }))
+    .optional(),
+  /** Required level per ISO 639-1 code, e.g. { en: "B2", uk: "NATIVE" }. */
+  languages: z
+    .record(z.string().length(2), z.enum(["A1", "A2", "B1", "B2", "C1", "C2", "NATIVE"]))
+    .optional(),
+  /** Required overall experience. */
+  experienceMonths: z.number().optional(),
+  /** Job specializations, e.g. ["Fullstack", "Node.js"]. */
+  specializations: z.array(z.string()).optional(),
+  companyType: z
+    .enum([
+      "PRODUCT",
+      "OUTSOURCE",
+      "OUTSTAFF",
+      "MIXED",
+      "STARTUP",
+      "AGENCY",
+      "IN_HOUSE",
+      "PUBLIC_SECTOR",
+    ])
+    .optional(),
+  industry: z.string().optional(),
+});
+
+/** Job metadata inferred from `jobMetadataSchema`. */
 export type JobMetadata = z.infer<typeof jobMetadataSchema>;
 
 /** Requirements of one job. */
