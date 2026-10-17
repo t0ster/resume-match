@@ -23,18 +23,11 @@ import {
 
 import { type MatchStore, openMatchStore } from "./lib/match-store";
 
-export type { MatchResult } from "@/packages/matching";
-export type Assessment = MatchResult["matches"][number]["assessment"];
-
-export type { ClassifierId, ClassifierResult } from "@/packages/classify";
-
 /** Met count out of all criterions of one importance in a match.json. */
 export interface MetCount {
   met: number;
   total: number;
 }
-
-export type Salary = JobSalary;
 
 /** One row of a candidate's job list. */
 export interface JobSummary {
@@ -42,7 +35,7 @@ export interface JobSummary {
   job: string;
   title?: string;
   company?: string;
-  salary?: Salary;
+  salary?: JobSalary;
   /** Absent while the job is not matched yet. */
   required?: MetCount;
   preferred?: MetCount;

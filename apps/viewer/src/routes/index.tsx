@@ -26,16 +26,10 @@ import {
   runMatch,
 } from "#/lib/match-store";
 import { cn } from "#/lib/utils";
-import type {
-  Assessment,
-  ClassifierId,
-  ClassifierResult,
-  CandidateJob,
-  JobSummary,
-  MatchResult,
-  MetCount,
-  Salary,
-} from "@/packages/usecase-v0";
+import type { ClassifierId, ClassifierResult } from "@/packages/classify";
+import type { Assessment, CriterionMatch, MatchResult } from "@/packages/matching";
+import type { JobSalary, SalaryPeriod } from "@/packages/structured-job";
+import type { CandidateJob, JobSummary, MetCount } from "@/packages/usecase-v0";
 
 const sortColumns = ["job", "salary", "required", "preferred", ...Object.keys(classifiers)] as [
   "job",
@@ -302,7 +296,7 @@ function JobsTable({ scope, jobs }: { scope: Scope; jobs: JobSummary[] }) {
   );
 }
 
-const periodLabels: Record<Extract<Salary, { period: string }>["period"], string> = {
+const periodLabels: Record<SalaryPeriod, string> = {
   HOUR: "h",
   DAY: "day",
   WEEK: "wk",
@@ -311,7 +305,7 @@ const periodLabels: Record<Extract<Salary, { period: string }>["period"], string
 };
 
 /** A published range as numbers, else Djinni's relative level as filled $ points. */
-function SalaryCell({ salary }: { salary?: Salary }) {
+function SalaryCell({ salary }: { salary?: JobSalary }) {
   if (!salary) return <TableCell className="text-right text-muted-foreground">—</TableCell>;
   if ("level" in salary) {
     return (
@@ -618,7 +612,7 @@ function Matches({ data }: { data: MatchResult }) {
   );
 }
 
-function SummaryCard({ title, matches }: { title: string; matches: MatchResult["matches"] }) {
+function SummaryCard({ title, matches }: { title: string; matches: CriterionMatch[] }) {
   const count = (assessment: Assessment) =>
     matches.filter((match) => match.assessment === assessment).length;
 
@@ -645,7 +639,7 @@ function MatchesCard({
   data,
 }: {
   title: string;
-  matches: MatchResult["matches"];
+  matches: CriterionMatch[];
   data: MatchResult;
 }) {
   if (!matches.length) return null;

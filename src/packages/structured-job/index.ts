@@ -14,6 +14,12 @@ export interface JobCriterion {
   evidenceIds: string[];
 }
 
+/** schema.org `unitText` values for salary periods. */
+export const salaryPeriodSchema = z.enum(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]);
+
+/** Salary period inferred from `salaryPeriodSchema`. */
+export type SalaryPeriod = z.infer<typeof salaryPeriodSchema>;
+
 /**
  * Salary: a published range (`consideredMax`: the employer still considers up to this), or, when
  * unpublished, the source's level relative to its other jobs (e.g. Djinni: 1 below average … 4
@@ -25,7 +31,7 @@ export const jobSalarySchema = z.union([
     max: z.number(),
     consideredMax: z.number().optional(),
     currency: z.string(),
-    period: z.enum(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]),
+    period: salaryPeriodSchema,
   }),
   z.object({ level: z.number(), maxLevel: z.number() }),
 ]);

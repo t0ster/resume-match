@@ -5,11 +5,16 @@ import { modelSettings } from "@/lib/llm";
 import type { CandidateMetadata, CandidateResume } from "@/packages/candidate-resume";
 import type { JobCriterion, JobMetadata, StructuredJob } from "@/packages/structured-job";
 
+const assessmentSchema = z.enum(["met", "not_met", "unknown"]);
+
+/** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
+export type Assessment = z.infer<typeof assessmentSchema>;
+
 /** Assessment of one job criterion against a candidate resume. Missing evidence is `unknown`, not `not_met`. */
 export interface CriterionMatch {
   /** Key into `MatchResult.criterions`. */
   criterionId: string;
-  assessment: "met" | "not_met" | "unknown";
+  assessment: Assessment;
   /** Keys into `MatchResult.candidateEvidence`; empty when nothing in the resume relates. */
   candidateEvidenceIds: string[];
   /** Short justification grounded in the cited evidence. */
@@ -38,7 +43,7 @@ export interface MatchResult {
 
 /** LLM answer for one criterion; `evidence` holds resume line ids (L1, L2, ...). */
 export type CriterionMatchOutput = {
-  assessment: CriterionMatch["assessment"];
+  assessment: Assessment;
   evidence: string[];
   reason: string;
   followUpQuestion: string | null;
@@ -86,7 +91,7 @@ function matchOutputSchema(criterionRefs: string[], evidenceRefs: string[]) {
     : z.array(z.string()).max(0);
   // Strict objects reject unknown keys when validating, matching `additionalProperties: false`.
   const criterionMatch = z.strictObject({
-    assessment: z.enum(["met", "not_met", "unknown"]),
+    assessment: assessmentSchema,
     evidence,
     reason: z.string().min(1),
     followUpQuestion: z.string().nullable(),

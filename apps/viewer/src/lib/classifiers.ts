@@ -1,4 +1,4 @@
-import type { ClassifierId } from "@/packages/usecase-v0";
+import type { ClassifierId } from "@/packages/classify";
 
 /** Labels of the classifiers the viewer can run per job; each writes `<job>/<id>.json`. */
 export const classifiers = {

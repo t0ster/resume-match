@@ -2,8 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { classifiers } from "#/lib/classifiers";
+import type { ClassifierId } from "@/packages/classify";
 import {
-  type ClassifierId,
   classifyJob,
   listCandidateJobs,
   listCandidates,
