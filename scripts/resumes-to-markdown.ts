@@ -13,8 +13,8 @@ import { type PdfCandidateMetadata, pdfToMarkdown } from "@/packages/pdf-to-mark
 
 const CONCURRENCY = 4;
 
-/** Placeholder: the sampled resumes come without candidate metadata. */
-const PLACEHOLDER_CANDIDATE_METADATA: PdfCandidateMetadata = {
+/** Placeholder: the sampled resumes come without candidate metadata; the id is per file. */
+const PLACEHOLDER_CANDIDATE_METADATA: Omit<PdfCandidateMetadata, "id"> = {
   country: "UA",
   employmentTypes: ["FULL_TIME"],
   locationTypes: ["TELECOMMUTE"],
@@ -40,10 +40,10 @@ async function worker() {
       await Bun.write(
         out,
         serializeMarkdownWithMeta(
-          await pdfToMarkdown(
-            await Bun.file(join(inDir, name)).bytes(),
-            PLACEHOLDER_CANDIDATE_METADATA,
-          ),
+          await pdfToMarkdown(await Bun.file(join(inDir, name)).bytes(), {
+            id: `corpus:${name.replace(/\.pdf$/, "")}`,
+            ...PLACEHOLDER_CANDIDATE_METADATA,
+          }),
         ),
       );
       console.log(`ok   ${name}`);

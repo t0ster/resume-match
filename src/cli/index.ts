@@ -1,12 +1,12 @@
 import { parseMarkdownWithMeta, serializeMarkdownWithMeta } from "@/lib/markdown";
-import { extractCandidateResume } from "@/packages/candidate-resume";
+import { candidateMetadataSchema, extractCandidateResume } from "@/packages/candidate-resume";
 import { classify } from "@/packages/classify";
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
 import { matchCandidateToJob } from "@/packages/matching";
-import { candidateMetadataSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
+import { pdfCandidateMetadataSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
 import { extractCandidateProfile } from "@/packages/structured-candidate";
 import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
-import { createMatchFolder, matchFolderJob } from "@/packages/usecase-v0";
+import { importToMatchStore, matchJob } from "@/packages/usecase-v0";
 
 const usage = `Usage:
   bun src/cli pdf-to-markdown <file.pdf> <candidate-metadata-json>
@@ -19,7 +19,7 @@ const usage = `Usage:
   bun src/cli structured-candidate <resume.md>
   bun src/cli candidate-resume <resume.md> <as-of-YYYY-MM>
   bun src/cli match-raw <candidate.json> <job.json>
-  bun src/cli match <jobs-dir> <resume.md> <out-dir> [--as-of YYYY-MM] [--concurrency N]`;
+  bun src/cli match <jobs-dir> <resume.md> <store-dir> [--as-of YYYY-MM] [--concurrency N]`;
 
 const [command, path, secondPath, thirdPath] = process.argv.slice(2);
 
@@ -78,8 +78,12 @@ switch (command) {
       console.error(usage);
       process.exit(2);
     }
+    const document = parseMarkdownWithMeta(await Bun.file(path).text());
     const resume = await extractCandidateResume({
-      resume: parseMarkdownWithMeta(await Bun.file(path).text()),
+      resume: {
+        markdown: document.markdown,
+        metadata: candidateMetadataSchema.parse(document.metadata),
+      },
       asOf: secondPath,
     });
     console.log(JSON.stringify(resume, null, 2));
@@ -90,7 +94,7 @@ switch (command) {
       console.error(usage);
       process.exit(2);
     }
-    const candidateMetadata = candidateMetadataSchema.parse(JSON.parse(secondPath));
+    const candidateMetadata = pdfCandidateMetadataSchema.parse(JSON.parse(secondPath));
     console.log(
       serializeMarkdownWithMeta(
         await pdfToMarkdown(await Bun.file(path).bytes(), candidateMetadata),
@@ -141,11 +145,11 @@ switch (command) {
       process.exit(2);
     }
     const asOf = option("as-of") ?? Temporal.Now.plainDateISO().toPlainYearMonth().toString();
-    console.error(`Preparing match folder; reference month ${asOf}`);
-    const jobs = await createMatchFolder({
+    console.error(`Importing into match store; reference month ${asOf}`);
+    const { candidateId, jobIds: jobs } = await importToMatchStore({
       jobsDir: path,
       resumePath: secondPath,
-      folder: thirdPath,
+      store: thirdPath,
       asOf,
     });
     let failures = 0;
@@ -154,7 +158,7 @@ switch (command) {
       while (next < jobs.length) {
         const job = jobs[next++]!;
         try {
-          await matchFolderJob(thirdPath, job);
+          await matchJob(thirdPath, candidateId, job);
           console.error(`OK ${job}`);
         } catch (error) {
           failures++;

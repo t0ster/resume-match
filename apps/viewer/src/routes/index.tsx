@@ -1,4 +1,4 @@
-import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { z } from "zod";
@@ -17,14 +17,21 @@ import {
   TableRow,
 } from "#/components/ui/table";
 import { classifiers } from "#/lib/classifiers";
-import { type Outcome, loadFolder, loadFolderJob, runClassifier, runMatch } from "#/lib/job-folder";
+import {
+  type Outcome,
+  loadCandidateJob,
+  loadCandidateJobs,
+  loadCandidates,
+  runClassifier,
+  runMatch,
+} from "#/lib/match-store";
 import { cn } from "#/lib/utils";
 import type {
   Assessment,
   ClassifierId,
   ClassifierResult,
-  FolderJob,
-  FolderJobSummary,
+  CandidateJob,
+  JobSummary,
   MatchResult,
   MetCount,
   Salary,
@@ -39,18 +46,40 @@ const sortColumns = ["job", "salary", "required", "preferred", ...Object.keys(cl
 ];
 type SortColumn = (typeof sortColumns)[number];
 
+/** A store and one of its candidates; every job view and action is scoped to both. */
+interface Scope {
+  store: string;
+  candidate: string;
+}
+
 export const Route = createFileRoute("/")({
   validateSearch: z.object({
-    path: z.string().optional(),
+    store: z.string().optional(),
+    candidate: z.string().optional(),
     job: z.string().optional(),
     sort: z.enum(sortColumns).optional(),
     order: z.enum(["asc", "desc"]).optional(),
   }),
-  loaderDeps: ({ search }) => ({ path: search.path, job: search.job }),
-  loader: async ({ deps: { path, job } }) => {
-    if (!path) return null;
-    if (job) return { view: "job" as const, result: await loadFolderJob({ data: { path, job } }) };
-    return { view: "folder" as const, result: await loadFolder({ data: { path } }) };
+  loaderDeps: ({ search: { store, candidate, job } }) => ({ store, candidate, job }),
+  loader: async ({ deps: { store, candidate, job } }) => {
+    if (!store) return null;
+    if (!candidate) {
+      const result = await loadCandidates({ data: { store } });
+      if (result.ok && result.data.length === 1) {
+        throw redirect({ to: "/", search: { store, candidate: result.data[0] } });
+      }
+      return { view: "candidates" as const, result };
+    }
+    if (job) {
+      return {
+        view: "job" as const,
+        result: await loadCandidateJob({ data: { store, candidate, job } }),
+      };
+    }
+    return {
+      view: "jobs" as const,
+      result: await loadCandidateJobs({ data: { store, candidate } }),
+    };
   },
   component: MatchResultPage,
 });
@@ -68,32 +97,39 @@ const assessmentClasses: Record<Assessment, string> = {
 };
 
 function MatchResultPage() {
-  const { path } = Route.useSearch();
+  const { store, candidate } = Route.useSearch();
   const loaded = Route.useLoaderData();
   const result = loaded?.result;
+  const scope = store && candidate ? { store, candidate } : undefined;
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl font-bold tracking-tight">
-          {loaded?.view === "job" ? "Match result" : "Jobs"}
+          {loaded?.view === "job"
+            ? "Match result"
+            : loaded?.view === "candidates"
+              ? "Candidates"
+              : "Jobs"}
         </h1>
         <p className="text-muted-foreground">
           {loaded?.view === "job"
             ? "Each job criterion assessed against the candidate, with the job and resume text it relies on."
-            : "Every job in the folder with its met criterions and classifier scores."}
+            : loaded?.view === "candidates"
+              ? "Every candidate in the store."
+              : "Every job in the store with its met criterions and classifier scores."}
         </p>
       </header>
 
-      <PathForm path={path} />
+      <StoreForm store={store} />
 
       {!loaded && (
         <Card>
           <CardHeader>
-            <CardTitle>No folder selected</CardTitle>
+            <CardTitle>No store selected</CardTitle>
             <CardDescription>
-              Enter the path of a folder written by{" "}
-              <code>bun src/cli match &lt;jobs-dir&gt; &lt;resume.md&gt; &lt;out-dir&gt;</code>.
+              Enter the path of a store written by{" "}
+              <code>bun src/cli match &lt;jobs-dir&gt; &lt;resume.md&gt; &lt;store-dir&gt;</code>.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -101,39 +137,65 @@ function MatchResultPage() {
 
       {result && !result.ok && (
         <Alert variant="destructive">
-          <AlertTitle>Cannot show this {loaded?.view === "job" ? "match" : "folder"}</AlertTitle>
+          <AlertTitle>Cannot show this {loaded?.view === "job" ? "match" : "store"}</AlertTitle>
           <AlertDescription className="whitespace-pre-wrap">{result.error}</AlertDescription>
         </Alert>
       )}
 
-      {path && loaded?.view === "folder" && loaded.result.ok && (
-        <JobsTable path={path} jobs={loaded.result.data} />
+      {store && loaded?.view === "candidates" && loaded.result.ok && (
+        <CandidateList store={store} candidates={loaded.result.data} />
       )}
 
-      {path && loaded?.view === "job" && loaded.result.ok && (
-        <JobView path={path} folder={loaded.result.data} />
+      {scope && loaded?.view === "jobs" && loaded.result.ok && (
+        <JobsTable scope={scope} jobs={loaded.result.data} />
+      )}
+
+      {scope && loaded?.view === "job" && loaded.result.ok && (
+        <JobView scope={scope} job={loaded.result.data} />
       )}
     </main>
   );
 }
 
-function JobView({ path, folder }: { path: string; folder: FolderJob }) {
+function CandidateList({ store, candidates }: { store: string; candidates: string[] }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{candidates.length} candidates</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-1">
+        {candidates.map((candidate) => (
+          <Link
+            key={candidate}
+            from={Route.fullPath}
+            search={{ store, candidate }}
+            className="font-mono hover:underline"
+          >
+            {candidate}
+          </Link>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+function JobView({ scope, job }: { scope: Scope; job: CandidateJob }) {
   return (
     <>
-      <FolderNav path={path} folder={folder} />
-      <Classifiers key={folder.job} path={path} job={folder.job} results={folder.classifiers} />
-      {folder.match ? (
-        <Matches data={folder.match} />
+      <JobNav scope={scope} job={job} />
+      <Classifiers key={job.job} scope={scope} job={job.job} results={job.classifiers} />
+      {job.match ? (
+        <Matches data={job.match} />
       ) : (
-        <NotMatched key={folder.job} path={path} job={folder.job} />
+        <NotMatched key={job.job} scope={scope} job={job.job} />
       )}
     </>
   );
 }
 
 /** Missing values sort last in either order. */
-function sortValue(job: FolderJobSummary, column: SortColumn): string | number | undefined {
-  if (column === "job") return job.job;
+function sortValue(job: JobSummary, column: SortColumn): string | number | undefined {
+  if (column === "job") return job.title ?? job.job;
   if (column === "salary") {
     const { salary } = job;
     // Published ranges (by max) rank above relative levels, which share no scale with them.
@@ -146,9 +208,11 @@ function sortValue(job: FolderJobSummary, column: SortColumn): string | number |
   return job.scores[column];
 }
 
-function JobsTable({ path, jobs }: { path: string; jobs: FolderJobSummary[] }) {
-  const { sort = "job", order = "asc" } = Route.useSearch();
+/** Jobs in store order (newest posting first) until a column header sets a sort. */
+function JobsTable({ scope, jobs }: { scope: Scope; jobs: JobSummary[] }) {
+  const { sort, order = "asc" } = Route.useSearch();
   const sorted = [...jobs].sort((a, b) => {
+    if (!sort) return 0;
     const x = sortValue(a, sort);
     const y = sortValue(b, sort);
     if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
@@ -168,7 +232,7 @@ function JobsTable({ path, jobs }: { path: string; jobs: FolderJobSummary[] }) {
       >
         <Link
           from={Route.fullPath}
-          search={{ path, sort: column, order: next }}
+          search={{ ...scope, sort: column, order: next }}
           className={cn(
             "inline-flex items-center gap-1 hover:text-foreground",
             active && "text-foreground",
@@ -213,7 +277,7 @@ function JobsTable({ path, jobs }: { path: string; jobs: FolderJobSummary[] }) {
                 <TableCell className="max-w-0 min-w-72 whitespace-normal">
                   <Link
                     from={Route.fullPath}
-                    search={{ path, job: job.job }}
+                    search={{ ...scope, job: job.job }}
                     className="flex flex-col hover:underline"
                   >
                     <span className="font-medium">{job.title ?? job.job}</span>
@@ -308,7 +372,7 @@ function ScoreCell({ score }: { score?: number }) {
   );
 }
 
-function PathForm({ path }: { path?: string }) {
+function StoreForm({ store }: { store?: string }) {
   const navigate = useNavigate({ from: Route.fullPath });
 
   return (
@@ -316,16 +380,16 @@ function PathForm({ path }: { path?: string }) {
       className="flex gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        const value = new FormData(event.currentTarget).get("path")?.toString().trim();
-        navigate({ search: { path: value || undefined } });
+        const value = new FormData(event.currentTarget).get("store")?.toString().trim();
+        navigate({ search: { store: value || undefined } });
       }}
     >
       <Input
-        name="path"
-        defaultValue={path}
-        key={path}
-        placeholder="/path/to/match-output-folder"
-        aria-label="Match output folder path"
+        name="store"
+        defaultValue={store}
+        key={store}
+        placeholder="/path/to/match-store"
+        aria-label="Match store path"
         className="font-mono"
       />
       <Button type="submit">Open</Button>
@@ -360,11 +424,11 @@ function ActionError({ title, error }: { title: string; error?: string }) {
 }
 
 function Classifiers({
-  path,
+  scope,
   job,
   results,
 }: {
-  path: string;
+  scope: Scope;
   job: string;
   results: Partial<Record<ClassifierId, ClassifierResult>>;
 }) {
@@ -376,7 +440,7 @@ function Classifiers({
       </CardHeader>
       <CardContent className="flex flex-col divide-y">
         {(Object.keys(classifiers) as ClassifierId[]).map((id) => (
-          <ClassifierRow key={id} path={path} job={job} id={id} result={results[id]} />
+          <ClassifierRow key={id} scope={scope} job={job} id={id} result={results[id]} />
         ))}
       </CardContent>
     </Card>
@@ -384,18 +448,18 @@ function Classifiers({
 }
 
 function ClassifierRow({
-  path,
+  scope,
   job,
   id,
   result,
 }: {
-  path: string;
+  scope: Scope;
   job: string;
   id: ClassifierId;
   result?: ClassifierResult;
 }) {
   const { running, error, run } = useJobAction(() =>
-    runClassifier({ data: { path, job, classifier: id } }),
+    runClassifier({ data: { ...scope, job, classifier: id } }),
   );
 
   return (
@@ -427,8 +491,8 @@ function ClassifierRow({
   );
 }
 
-function NotMatched({ path, job }: { path: string; job: string }) {
-  const { running, error, run } = useJobAction(() => runMatch({ data: { path, job } }));
+function NotMatched({ scope, job }: { scope: Scope; job: string }) {
+  const { running, error, run } = useJobAction(() => runMatch({ data: { ...scope, job } }));
 
   return (
     <Card>
@@ -448,8 +512,8 @@ function NotMatched({ path, job }: { path: string; job: string }) {
   );
 }
 
-/** Previous/next job in a match output folder; ← and → keys navigate too. */
-function FolderNav({ path, folder }: { path: string; folder: FolderJob }) {
+/** Previous/next job in the candidate's job list; ← and → keys navigate too. */
+function JobNav({ scope, job: current }: { scope: Scope; job: CandidateJob }) {
   const navigate = useNavigate({ from: Route.fullPath });
 
   useEffect(() => {
@@ -459,47 +523,47 @@ function FolderNav({ path, folder }: { path: string; folder: FolderJob }) {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const job =
         event.key === "ArrowLeft"
-          ? folder.previous
+          ? current.previous
           : event.key === "ArrowRight"
-            ? folder.next
+            ? current.next
             : undefined;
-      if (job) navigate({ search: { path, job } });
+      if (job) navigate({ search: { ...scope, job } });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [folder, navigate, path]);
+  }, [current, navigate, scope]);
 
   return (
-    <nav aria-label="Jobs in folder" className="flex items-center gap-3">
+    <nav aria-label="Jobs of the candidate" className="flex items-center gap-3">
       <Button variant="outline" size="sm" asChild>
-        <Link from={Route.fullPath} search={{ path }}>
+        <Link from={Route.fullPath} search={{ ...scope }}>
           <List aria-hidden="true" />
           All jobs
         </Link>
       </Button>
-      <NavButton path={path} job={folder.previous} label="Previous">
+      <NavButton scope={scope} job={current.previous} label="Previous">
         <ChevronLeft aria-hidden="true" />
         Previous
       </NavButton>
       <span className="text-sm text-muted-foreground tabular-nums">
-        {folder.index + 1} / {folder.total} ({folder.matched} matched)
+        {current.index + 1} / {current.total} ({current.matched} matched)
       </span>
-      <NavButton path={path} job={folder.next} label="Next">
+      <NavButton scope={scope} job={current.next} label="Next">
         Next
         <ChevronRight aria-hidden="true" />
       </NavButton>
-      <code className="min-w-0 truncate text-sm text-muted-foreground">{folder.job}</code>
+      <code className="min-w-0 truncate text-sm text-muted-foreground">{current.job}</code>
     </nav>
   );
 }
 
 function NavButton({
-  path,
+  scope,
   job,
   label,
   children,
 }: {
-  path: string;
+  scope: Scope;
   job?: string;
   label: string;
   children: React.ReactNode;
@@ -513,7 +577,7 @@ function NavButton({
   }
   return (
     <Button variant="outline" size="sm" asChild>
-      <Link from={Route.fullPath} search={{ path, job }}>
+      <Link from={Route.fullPath} search={{ ...scope, job }}>
         {children}
       </Link>
     </Button>

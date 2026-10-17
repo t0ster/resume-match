@@ -6,7 +6,7 @@ import type {
 } from "promptfoo";
 
 import { parseMarkdownWithMeta } from "@/lib/markdown";
-import { extractCandidateResume } from "@/packages/candidate-resume";
+import { candidateMetadataSchema, extractCandidateResume } from "@/packages/candidate-resume";
 import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
 
 import { matchCandidateToJob, type MatchResult } from "../index";
@@ -26,12 +26,19 @@ export default class MatchingProvider implements ApiProvider {
     }
     try {
       const jobDocument = parseMarkdownWithMeta(job);
+      const resumeDocument = parseMarkdownWithMeta(resume);
       const [structuredJob, candidate] = await Promise.all([
         extractJobCriterions({
           markdown: jobDocument.markdown,
           metadata: jobMetadataSchema.parse(jobDocument.metadata),
         }),
-        extractCandidateResume({ resume: parseMarkdownWithMeta(resume), asOf }),
+        extractCandidateResume({
+          resume: {
+            markdown: resumeDocument.markdown,
+            metadata: candidateMetadataSchema.parse(resumeDocument.metadata),
+          },
+          asOf,
+        }),
       ]);
       const match = await matchCandidateToJob(candidate, structuredJob);
       return { output: formatMatch(match), metadata: { match } };

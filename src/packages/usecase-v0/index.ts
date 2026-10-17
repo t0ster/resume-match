@@ -1,26 +1,24 @@
 /**
- * Match folder use cases: one resume matched and classified against a folder of jobs, stored as
- * `<folder>/{resume.md,candidate.json}` plus one `<folder>/<job>/` per job with `job.md`,
- * `job.json`, `match.json` and `<classifier>.json`. Derived files are rebuilt only when stale.
+ * Match store use cases: candidates matched and classified against jobs, keyed by their metadata
+ * ids. The store holds `candidates/<candidateId>/{resume.md,candidate.json}`,
+ * `jobs/<jobId>/{job.md,job.json,<job classifier>.json}` and
+ * `matches/<candidateId>/<jobId>/{match.json,cv-relevance.json}`, ids percent-encoded. Derived
+ * files are rebuilt only when stale.
  *
  * @packageDocumentation
  */
-import { readdir } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
 
 import { z } from "zod";
 
-import { extractCandidateResume } from "@/packages/candidate-resume";
-import {
-  type ClassifierId,
-  type ClassifierResult,
-  classifierIds,
-  classify,
-} from "@/packages/classify";
+import { parseMarkdownWithMeta } from "@/lib/markdown";
+import { candidateMetadataSchema, extractCandidateResume } from "@/packages/candidate-resume";
+import { type ClassifierId, type ClassifierResult, classify } from "@/packages/classify";
 import { type MatchResult, matchCandidateToJob } from "@/packages/matching";
 import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
 
-import { type JobFolder, openMatchFolder } from "./lib/match-folder";
+import { type MatchStore, openMatchStore } from "./lib/match-store";
 
 export type { MatchResult } from "@/packages/matching";
 export type Assessment = MatchResult["matches"][number]["assessment"];
@@ -49,8 +47,9 @@ const salarySchema = z.union([
 ]);
 export type Salary = z.infer<typeof salarySchema>;
 
-/** One row of the folder's job list. */
-export interface FolderJobSummary {
+/** One row of a candidate's job list. */
+export interface JobSummary {
+  /** Job id from job.md metadata, e.g. "djinni:853533". */
   job: string;
   title?: string;
   company?: string;
@@ -58,109 +57,139 @@ export interface FolderJobSummary {
   /** Absent while the job is not matched yet. */
   required?: MetCount;
   preferred?: MetCount;
-  /** Classifier scores present in the job folder. */
+  /** Classifier scores present for the job and candidate. */
   scores: Partial<Record<ClassifierId, number>>;
 }
 
-/** One job of the folder, with its position for previous/next navigation. */
-export interface FolderJob {
-  /** Job folder name, e.g. "0005-creatio-developer-angular-net". */
+/** One job for a candidate, with its position in the job list for previous/next navigation. */
+export interface CandidateJob {
+  /** Job id from job.md metadata, e.g. "djinni:853533". */
   job: string;
-  /** 0-based index among job folders, i.e. subfolders with a job.md. */
+  /** 0-based index in the job list, newest posting first. */
   index: number;
   total: number;
-  /** Job folders that already have a match.json. */
+  /** Jobs already matched against the candidate. */
   matched: number;
   previous?: string;
   next?: string;
   /** Absent while the job is not matched yet. */
   match?: MatchResult;
-  /** Classifier results present in the job folder. */
+  /** Classifier results present for the job and candidate. */
   classifiers: Partial<Record<ClassifierId, ClassifierResult>>;
 }
 
-/** Inputs of {@link createMatchFolder}. */
-export interface CreateMatchFolderInput {
-  /** Folder of job Markdown files; each `<slug>.md` gets the job folder `<folder>/<slug>/`. */
+/** Inputs of {@link importToMatchStore}. */
+export interface ImportToMatchStoreInput {
+  /** Folder of job Markdown files, each with a metadata `id`. */
   jobsDir: string;
+  /** Resume Markdown with a metadata `id`. */
   resumePath: string;
-  /** Match folder to create or update. */
-  folder: string;
+  /** Match store to create or update. */
+  store: string;
   /** Month that current resume roles run to, "YYYY-MM". */
   asOf: string;
 }
 
 /**
- * Creates or updates a match folder: copies in the resume and every job Markdown file, then
- * builds candidate.json. Safe to rerun; only changed inputs are copied and rebuilt. Returns
- * the folder's job names.
+ * Copies a resume and every job Markdown file into the store under their metadata ids, then
+ * builds the candidate's candidate.json. Safe to rerun; only changed inputs are copied and
+ * rebuilt. Rejects files without an id and duplicate job ids.
  */
-export async function createMatchFolder(input: CreateMatchFolderInput): Promise<string[]> {
-  const folder = openMatchFolder(input.folder);
-  const jobs = (await readdir(input.jobsDir))
-    .filter((name) => name.endsWith(".md"))
-    .map((name) => basename(name, ".md"))
-    .sort();
-  // Copy inputs before any LLM call, so an interrupted run's folder lists all its jobs.
-  await folder.copyIn("resume", input.resumePath);
-  for (const job of jobs) {
-    await folder.job(job).copyIn("jobDescription", join(input.jobsDir, `${job}.md`));
+export async function importToMatchStore(
+  input: ImportToMatchStoreInput,
+): Promise<{ candidateId: string; jobIds: string[] }> {
+  const store = openMatchStore(input.store);
+  const resumeDocument = parseMarkdownWithMeta(await readFile(input.resumePath, "utf8"));
+  const candidateId = candidateMetadataSchema.parse(resumeDocument.metadata).id;
+  const jobFiles = new Map<string, string>();
+  for (const name of (await readdir(input.jobsDir)).filter((n) => n.endsWith(".md")).sort()) {
+    const path = join(input.jobsDir, name);
+    const { id } = jobMetadataSchema.parse(
+      parseMarkdownWithMeta(await readFile(path, "utf8")).metadata,
+    );
+    const other = jobFiles.get(id);
+    if (other) throw new Error(`Job id ${id} is in both ${other} and ${path}`);
+    jobFiles.set(id, path);
   }
-  if (await folder.isStale("candidate")) {
-    const resume = await folder.read("resume");
-    await folder.write("candidate", await extractCandidateResume({ resume, asOf: input.asOf }));
+  // Copy inputs before any LLM call, so an interrupted import lists all its jobs.
+  await store.candidate(candidateId).copyIn(input.resumePath);
+  for (const [id, path] of jobFiles) await store.job(id).copyIn(path);
+
+  const candidateFolder = store.candidate(candidateId);
+  if (await candidateFolder.isStale("candidate")) {
+    const { markdown, metadata } = await candidateFolder.read("resume");
+    const candidate = await extractCandidateResume({
+      resume: { markdown, metadata: candidateMetadataSchema.parse(metadata) },
+      asOf: input.asOf,
+    });
+    await candidateFolder.write("candidate", candidate);
   }
-  return jobs;
+  return { candidateId, jobIds: [...jobFiles.keys()] };
 }
 
-/** Builds a job's stale job.json and match.json against the folder's candidate.json. */
-export async function matchFolderJob(path: string, job: string): Promise<void> {
-  const folder = openMatchFolder(path);
-  const jobFolder = folder.job(job);
-  if (await jobFolder.isStale("structuredJob")) {
-    const document = await jobFolder.read("jobDescription");
+/** Builds a job's stale job.json, then the candidate–job match.json when stale. */
+export async function matchJob(path: string, candidateId: string, jobId: string): Promise<void> {
+  const store = openMatchStore(path);
+  const job = store.job(jobId);
+  if (await job.isStale("structuredJob")) {
+    const document = await job.read("jobDescription");
     const structuredJob = await extractJobCriterions({
       markdown: document.markdown,
       metadata: jobMetadataSchema.parse(document.metadata),
     });
-    await jobFolder.write("structuredJob", structuredJob);
+    await job.write("structuredJob", structuredJob);
   }
-  if (await jobFolder.isStale("match")) {
+  const match = store.match(candidateId, jobId);
+  if (await match.isStale("match")) {
     const [candidate, structuredJob] = await Promise.all([
-      folder.read("candidate"),
-      jobFolder.read("structuredJob"),
+      store.candidate(candidateId).read("candidate"),
+      job.read("structuredJob"),
     ]);
-    await jobFolder.write("match", await matchCandidateToJob(candidate, structuredJob));
+    await match.write("match", await matchCandidateToJob(candidate, structuredJob));
   }
 }
 
-/** Runs one classifier on a job and writes `<job>/<classifier>.json`. */
-export async function classifyFolderJob(
+/**
+ * Runs one classifier. Job classifiers write to the job, shared by all candidates; cv-relevance
+ * writes to the candidate–job pair.
+ */
+export async function classifyJob(
   path: string,
-  job: string,
+  candidateId: string,
+  jobId: string,
   classifier: ClassifierId,
 ): Promise<void> {
-  const folder = openMatchFolder(path);
-  const jobFolder = folder.job(job);
-  const result = await classify({
-    classifier,
-    jobDescription: await jobFolder.read("jobDescription"),
-    resume: await folder.read("resume"),
-  });
-  await jobFolder.write(classifier, result);
+  const store = openMatchStore(path);
+  const job = store.job(jobId);
+  const jobDescription = await job.read("jobDescription");
+  switch (classifier) {
+    case "professionalism-aspects":
+    case "professionalism":
+      await job.write(classifier, await classify({ classifier, jobDescription }));
+      return;
+    case "cv-relevance": {
+      const resume = await store.candidate(candidateId).read("resume");
+      const result = await classify({ classifier, jobDescription, resume });
+      await store.match(candidateId, jobId).write(classifier, result);
+      return;
+    }
+  }
 }
 
-/** Lists every job of the folder with its classifier scores and met counts. */
-export async function listFolderJobs(path: string): Promise<FolderJobSummary[]> {
-  const folder = openMatchFolder(path);
+/** Ids of the store's candidates, sorted. */
+export function listCandidates(path: string): Promise<string[]> {
+  return openMatchStore(path).candidates();
+}
+
+/** Every job of the store for one candidate, newest posting first. */
+export async function listCandidateJobs(path: string, candidateId: string): Promise<JobSummary[]> {
+  const store = openMatchStore(path);
   return Promise.all(
-    (await folder.jobs()).map(async (job): Promise<FolderJobSummary> => {
-      const jobFolder = folder.job(job);
-      const { metadata } = await jobFolder.read("jobDescription");
-      const match = await jobFolder.readIfExists("match");
-      const results = await readClassifierResults(jobFolder);
+    (await orderedJobs(store)).map(async ({ id, metadata }): Promise<JobSummary> => {
+      const match = await store.match(candidateId, id).readIfExists("match");
+      const results = await readClassifierResults(store, candidateId, id);
       return {
-        job,
+        job: id,
         title: typeof metadata.title === "string" ? metadata.title : undefined,
         company: typeof metadata.company === "string" ? metadata.company : undefined,
         // Other job sources may write no or a differently shaped salary; show none then.
@@ -168,42 +197,71 @@ export async function listFolderJobs(path: string): Promise<FolderJobSummary[]> 
         required: match && metCount(match, "required"),
         preferred: match && metCount(match, "preferred"),
         scores: Object.fromEntries(
-          Object.entries(results).map(([id, result]) => [id, result.score]),
+          Object.entries(results).map(([classifier, result]) => [classifier, result.score]),
         ),
       };
     }),
   );
 }
 
-/** Loads one job of the folder; the folder may still be in progress. */
-export async function loadFolderJob(path: string, job: string): Promise<FolderJob> {
-  const folder = openMatchFolder(path);
-  const jobs = await folder.jobs();
+/** Loads one job for a candidate; matching may still be in progress. */
+export async function loadCandidateJob(
+  path: string,
+  candidateId: string,
+  jobId: string,
+): Promise<CandidateJob> {
+  const store = openMatchStore(path);
+  const jobs = (await orderedJobs(store)).map(({ id }) => id);
+  const index = jobs.indexOf(jobId);
+  if (index === -1) throw new Error(`Store has no job ${jobId}`);
   let matched = 0;
-  for (const name of jobs) if (await folder.job(name).has("match")) matched++;
-  const index = jobs.indexOf(job);
-  if (index === -1) throw new Error(`Folder has no job folder with job.md: ${job}`);
-  const jobFolder = folder.job(job);
+  for (const id of jobs) if (await store.match(candidateId, id).has("match")) matched++;
   return {
-    job,
+    job: jobId,
     index,
     total: jobs.length,
     matched,
     previous: jobs[index - 1],
     next: jobs[index + 1],
-    match: await jobFolder.readIfExists("match"),
-    classifiers: await readClassifierResults(jobFolder),
+    match: await store.match(candidateId, jobId).readIfExists("match"),
+    classifiers: await readClassifierResults(store, candidateId, jobId),
   };
 }
 
-async function readClassifierResults(jobFolder: JobFolder): Promise<FolderJob["classifiers"]> {
-  const results: FolderJob["classifiers"] = {};
-  for (const id of classifierIds) {
-    const result = await jobFolder.readIfExists(id);
-    if (!result) continue;
-    results[id] = result;
-  }
-  return results;
+/** The store's jobs with their job.md metadata, newest `datePosted` first, then by id. */
+async function orderedJobs(store: MatchStore) {
+  const jobs = await Promise.all(
+    (await store.jobs()).map(async (id) => ({
+      id,
+      metadata: (await store.job(id).read("jobDescription")).metadata,
+    })),
+  );
+  const posted = (metadata: Record<string, unknown>) =>
+    typeof metadata.datePosted === "string" ? metadata.datePosted : "";
+  return jobs.sort(
+    (a, b) => posted(b.metadata).localeCompare(posted(a.metadata)) || a.id.localeCompare(b.id),
+  );
+}
+
+async function readClassifierResults(
+  store: MatchStore,
+  candidateId: string,
+  jobId: string,
+): Promise<CandidateJob["classifiers"]> {
+  const job = store.job(jobId);
+  const [aspects, overall, cvRelevance] = await Promise.all([
+    job.readIfExists("professionalism-aspects"),
+    job.readIfExists("professionalism"),
+    store.match(candidateId, jobId).readIfExists("cv-relevance"),
+  ]);
+  // Files written before results carried `classifier` lack it; the file name is the classifier.
+  return {
+    ...(aspects && {
+      "professionalism-aspects": { ...aspects, classifier: "professionalism-aspects" },
+    }),
+    ...(overall && { professionalism: { ...overall, classifier: "professionalism" } }),
+    ...(cvRelevance && { "cv-relevance": { ...cvRelevance, classifier: "cv-relevance" } }),
+  };
 }
 
 function metCount(match: MatchResult, importance: "required" | "preferred"): MetCount {

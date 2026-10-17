@@ -36,12 +36,17 @@ export interface ResumeTimeline {
   totalMonths: number;
 }
 
-/** Caller-supplied candidate metadata; source-specific fields are preserved. */
-export type CandidateMetadata = Record<string, unknown>;
+/** Parses candidate metadata with a required nonblank ID, preserving additional source fields. */
+export const candidateMetadataSchema = z
+  .object({ id: z.string().min(1).regex(/\S/) })
+  .catchall(z.unknown());
+
+/** Candidate metadata with a required stable candidate ID; additional source fields are preserved. */
+export type CandidateMetadata = z.infer<typeof candidateMetadataSchema>;
 
 /** A resume prepared for matching: metadata, numbered body lines and the role timeline. */
 export interface CandidateResume {
-  /** Candidate metadata such as country or languages, passed through unchanged. */
+  /** Candidate metadata, including its required candidate ID, passed through unchanged. */
   metadata: CandidateMetadata;
   /** Every non-empty body line in order; over-long lines are split into sentences. */
   lines: ResumeLine[];

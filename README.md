@@ -12,7 +12,7 @@ cp .env.example .env   # OpenAI-compatible gateway URL, key, models
 ## Usage
 
 ```bash
-bun src/cli pdf-to-markdown resume.pdf '{"country":"UA","employmentTypes":["FULL_TIME"],"locationTypes":["TELECOMMUTE"],"languages":{"en":"C1"}}' > resume.md
+bun src/cli pdf-to-markdown resume.pdf '{"id":"local:jane-doe","country":"UA","employmentTypes":["FULL_TIME"],"locationTypes":["TELECOMMUTE"],"languages":{"en":"C1"}}' > resume.md
 bun src/cli candidate-resume resume.md 2026-10 > candidate.json
 bun src/cli job-description-to-markdown <url> > job.md   # djinni.co or generic page
 bun src/cli structured-job job.md > job.json
