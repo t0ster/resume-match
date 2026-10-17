@@ -19,8 +19,15 @@ const PACKAGES_ROOT = "src/packages";
  * Imports may skip layers, but never go upward or between peers.
  * A package may always import itself; cross-package imports use public entry points.
  */
-const HIGHEST_LAYER_PACKAGES = ["matching"];
-const LAYER_0_PACKAGES = ["candidate-resume"];
+const HIGHEST_LAYER_PACKAGES = ["usecase-v0"];
+const LAYER_0_PACKAGES = [
+  "candidate-resume",
+  "classify",
+  "crawler",
+  "pdf-to-markdown",
+  "structured-candidate",
+  "structured-job",
+];
 
 // --- derived patterns (no need to edit) -------------------------------------
 const R = PACKAGES_ROOT;

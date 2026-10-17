@@ -9,7 +9,9 @@ import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
 import type { MarkdownWithMeta } from "@/lib/markdown";
-import type { CandidateMetadata } from "@/packages/candidate-resume";
+
+/** Caller-supplied candidate metadata; source-specific fields are preserved. */
+export type CandidateMetadata = Record<string, unknown>;
 
 export interface CandidateProfile {
   /** Caller-supplied candidate metadata such as country or languages. */
