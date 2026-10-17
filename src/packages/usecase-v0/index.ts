@@ -3,7 +3,7 @@
  * ids. The store holds `candidates/<candidateId>/{resume.md,candidate.json}`,
  * `jobs/<jobId>/{job.md,job.json,<job classifier>.json}` and
  * `matches/<candidateId>/<jobId>/{match.json,cv-relevance.json}`, ids percent-encoded. Derived
- * files are rebuilt only when stale.
+ * files are built when missing and never checked for freshness; delete one to rebuild it.
  *
  * @packageDocumentation
  */
@@ -68,14 +68,14 @@ export interface ImportToMatchStoreInput {
   resumePath: string;
   /** Match store to create or update. */
   store: string;
-  /** Month that current resume roles run to, "YYYY-MM". */
+  /** Month that current resume roles run to, "YYYY-MM"; used only when candidate.json is built. */
   asOf: string;
 }
 
 /**
  * Copies a resume and every job Markdown file into the store under their metadata ids, then
- * builds the candidate's candidate.json. Safe to rerun; only changed inputs are copied and
- * rebuilt. Rejects files without an id and duplicate job ids.
+ * builds the candidate's candidate.json when missing. Safe to rerun: inputs are overwritten and
+ * an existing candidate.json is kept. Rejects files without an id and duplicate job ids.
  */
 export async function importToMatchStore(
   input: ImportToMatchStoreInput,
@@ -98,7 +98,7 @@ export async function importToMatchStore(
   for (const [id, path] of jobFiles) await store.job(id).copyIn(path);
 
   const candidateFolder = store.candidate(candidateId);
-  if (await candidateFolder.isStale("candidate")) {
+  if (!(await candidateFolder.has("candidate"))) {
     const { markdown, metadata } = await candidateFolder.read("resume");
     const candidate = await extractCandidateResume({
       resume: { markdown, metadata: candidateMetadataSchema.parse(metadata) },
@@ -109,11 +109,11 @@ export async function importToMatchStore(
   return { candidateId, jobIds: [...jobFiles.keys()] };
 }
 
-/** Builds a job's stale job.json, then the candidate–job match.json when stale. */
+/** Builds a job's job.json, then the candidate–job match.json, each only when missing. */
 export async function matchJob(path: string, candidateId: string, jobId: string): Promise<void> {
   const store = openMatchStore(path);
   const job = store.job(jobId);
-  if (await job.isStale("structuredJob")) {
+  if (!(await job.has("structuredJob"))) {
     const document = await job.read("jobDescription");
     const structuredJob = await extractJobCriterions({
       markdown: document.markdown,
@@ -122,7 +122,7 @@ export async function matchJob(path: string, candidateId: string, jobId: string)
     await job.write("structuredJob", structuredJob);
   }
   const match = store.match(candidateId, jobId);
-  if (await match.isStale("match")) {
+  if (!(await match.has("match"))) {
     const [candidate, structuredJob] = await Promise.all([
       store.candidate(candidateId).read("candidate"),
       job.read("structuredJob"),
@@ -236,13 +236,10 @@ async function readClassifierResults(
     job.readIfExists("professionalism"),
     store.match(candidateId, jobId).readIfExists("cv-relevance"),
   ]);
-  // Files written before results carried `classifier` lack it; the file name is the classifier.
   return {
-    ...(aspects && {
-      "professionalism-aspects": { ...aspects, classifier: "professionalism-aspects" },
-    }),
-    ...(overall && { professionalism: { ...overall, classifier: "professionalism" } }),
-    ...(cvRelevance && { "cv-relevance": { ...cvRelevance, classifier: "cv-relevance" } }),
+    ...(aspects && { "professionalism-aspects": aspects }),
+    ...(overall && { professionalism: overall }),
+    ...(cvRelevance && { "cv-relevance": cvRelevance }),
   };
 }
 

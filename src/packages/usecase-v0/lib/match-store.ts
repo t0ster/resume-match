@@ -1,13 +1,4 @@
-import {
-  copyFile,
-  mkdir,
-  readFile,
-  readdir,
-  rename,
-  stat,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { type MarkdownWithMeta, parseMarkdownWithMeta } from "@/lib/markdown";
@@ -55,9 +46,8 @@ const fileNames: Record<
 
 /**
  * A match store: candidates and jobs keyed by their metadata ids, and one folder per
- * candidate–job pair. Ids are percent-encoded into folder names. Knows every file's path and
- * which files each derived file is built from; a derived file is stale when missing or older
- * than any of them, like `make`.
+ * candidate–job pair. Ids are percent-encoded into folder names. Files carry no freshness:
+ * callers build a derived file when it is missing, and a rerun overwrites it.
  */
 export function openMatchStore(root: string) {
   const candidateDir = (id: string) => join(root, "candidates", folderName(id));
@@ -73,39 +63,20 @@ export function openMatchStore(root: string) {
 
     candidate(id: string) {
       const files = artifactFiles<CandidateArtifacts>(candidateDir(id));
-      return {
-        ...files,
-        /** Copies an outside resume in when it is newer, keeping its mtime. */
-        copyIn: (source: string) => copyIfStale(source, files.path("resume")),
-        /** candidate.json is built from resume.md. */
-        isStale: (artifact: "candidate") => isStale(files.path(artifact), [files.path("resume")]),
-      };
+      /** Copies an outside resume in, overwriting the stored one. */
+      const copyIn = (source: string) => copyInto(source, files.path("resume"));
+      return { ...files, copyIn };
     },
 
     job(id: string) {
       const files = artifactFiles<JobArtifacts>(jobDir(id));
-      return {
-        ...files,
-        /** Copies an outside job description in when it is newer, keeping its mtime. */
-        copyIn: (source: string) => copyIfStale(source, files.path("jobDescription")),
-        /** job.json is built from job.md. */
-        isStale: (artifact: "structuredJob") =>
-          isStale(files.path(artifact), [files.path("jobDescription")]),
-      };
+      /** Copies an outside job description in, overwriting the stored one. */
+      const copyIn = (source: string) => copyInto(source, files.path("jobDescription"));
+      return { ...files, copyIn };
     },
 
-    match(candidateId: string, jobId: string) {
-      const files = artifactFiles<MatchArtifacts>(matchDir(candidateId, jobId));
-      return {
-        ...files,
-        /** match.json is built from the job's job.json and the candidate's candidate.json. */
-        isStale: (artifact: "match") =>
-          isStale(files.path(artifact), [
-            join(jobDir(jobId), fileNames.structuredJob),
-            join(candidateDir(candidateId), fileNames.candidate),
-          ]),
-      };
-    },
+    match: (candidateId: string, jobId: string) =>
+      artifactFiles<MatchArtifacts>(matchDir(candidateId, jobId)),
   };
 }
 
@@ -135,7 +106,7 @@ function artifactFiles<A>(dir: string) {
       value: A[K],
     ) => {
       await mkdir(dir, { recursive: true });
-      await writeJsonAtomically(path(artifact), value);
+      await writeFile(path(artifact), `${JSON.stringify(value, null, 2)}\n`);
     },
   };
 }
@@ -156,22 +127,9 @@ function exists(path: string): Promise<boolean> {
   return stat(path).then(Boolean, () => false);
 }
 
-/** True when `output` is missing or older than any input. */
-async function isStale(output: string, inputs: string[]): Promise<boolean> {
-  const outputStat = await stat(output).catch(() => undefined);
-  if (!outputStat) return true;
-  for (const input of inputs) {
-    if ((await stat(input)).mtimeMs > outputStat.mtimeMs) return true;
-  }
-  return false;
-}
-
-async function copyIfStale(source: string, destination: string): Promise<void> {
-  if (!(await isStale(destination, [source]))) return;
+async function copyInto(source: string, destination: string): Promise<void> {
   await mkdir(dirname(destination), { recursive: true });
   await copyFile(source, destination);
-  const { atime, mtime } = await stat(source);
-  await utimes(destination, atime, mtime);
 }
 
 async function readArtifact<T>(path: string): Promise<T> {
@@ -179,11 +137,4 @@ async function readArtifact<T>(path: string): Promise<T> {
   // SAFETY: Markdown artifacts are MarkdownWithMeta; JSON artifacts are written by this module
   // as the artifact's type.
   return (path.endsWith(".md") ? parseMarkdownWithMeta(text) : JSON.parse(text)) as T;
-}
-
-/** Writes via a temporary file so readers never see a partial file. */
-async function writeJsonAtomically(path: string, value: unknown): Promise<void> {
-  const temporaryPath = `${path}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(value, null, 2)}\n`);
-  await rename(temporaryPath, path);
 }
