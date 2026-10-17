@@ -16,21 +16,19 @@ import {
   TableHeader,
   TableRow,
 } from "#/components/ui/table";
-import { type ClassifierId, type ClassifierResult, classifiers } from "#/lib/classifiers";
-import {
-  type Assessment,
-  type FolderJob,
-  type FolderJobSummary,
-  type MatchResult,
-  type MetCount,
-  type Outcome,
-  type Salary,
-  loadFolder,
-  loadFolderJob,
-  runClassifier,
-  runMatch,
-} from "#/lib/job-folder";
+import { classifiers } from "#/lib/classifiers";
+import { type Outcome, loadFolder, loadFolderJob, runClassifier, runMatch } from "#/lib/job-folder";
 import { cn } from "#/lib/utils";
+import type {
+  Assessment,
+  ClassifierId,
+  ClassifierResult,
+  FolderJob,
+  FolderJobSummary,
+  MatchResult,
+  MetCount,
+  Salary,
+} from "@/packages/usecase-v0";
 
 const sortColumns = ["job", "salary", "required", "preferred", ...Object.keys(classifiers)] as [
   "job",

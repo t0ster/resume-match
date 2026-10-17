@@ -1,4 +1,6 @@
-/** Classifiers the viewer can run per job; each writes `<job>/<id>.json`. */
+import type { ClassifierId } from "@/packages/usecase-v0";
+
+/** Labels of the classifiers the viewer can run per job; each writes `<job>/<id>.json`. */
 export const classifiers = {
   "professionalism-aspects": {
     label: "Professionalism (7 aspects)",
@@ -12,12 +14,4 @@ export const classifiers = {
     label: "CV relevance",
     description: "Documented relevance of resume.md to the job",
   },
-} as const;
-
-export type ClassifierId = keyof typeof classifiers;
-
-/** Content of `<job>/<classifier>.json`: a 0–1 score, plus per-aspect scores when rated. */
-export interface ClassifierResult {
-  score: number;
-  aspects?: Record<string, { score: number }>;
-}
+} as const satisfies Record<ClassifierId, { label: string; description: string }>;

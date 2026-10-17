@@ -10,8 +10,7 @@ import { matchCandidateToJob } from "@/packages/matching";
 import { candidateMetadataSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
 import { extractCandidateProfile } from "@/packages/structured-candidate";
 import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
-
-import { matchJobsFolder } from "./lib/match-jobs";
+import { matchJobsFolder } from "@/packages/usecase-v0";
 
 const usage = `Usage:
   bun src/cli pdf-to-markdown <file.pdf> <candidate-metadata-json>
@@ -147,9 +146,10 @@ switch (command) {
     const failures = await matchJobsFolder({
       jobsDir: path,
       resumePath: secondPath,
-      outDir: thirdPath,
+      folder: thirdPath,
       asOf: option("as-of") ?? Temporal.Now.plainDateISO().toPlainYearMonth().toString(),
       concurrency: Math.floor(concurrency),
+      log: (message) => console.error(message),
     });
     if (failures) process.exitCode = 1;
     break;
