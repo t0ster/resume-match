@@ -1,10 +1,7 @@
-import type { MarkdownWithMeta } from "@/lib/markdown";
+import { typeSafeAi } from "@ai-sdk/typesafe-ai";
+import { experimental_decide } from "ai";
 
-/** Markdown documents for candidate–job relevance scoring; metadata is not assessed. */
-export interface CandidateJobMatchInput {
-  resume: MarkdownWithMeta;
-  jobDescription: MarkdownWithMeta;
-}
+import type { MarkdownWithMeta } from "@/lib/markdown";
 
 /** One candidate–job match question, with documented relevance levels ordered worst to best. */
 export const candidateJobMatchQuestion = {
@@ -21,3 +18,36 @@ export const candidateJobMatchQuestion = {
     ],
   },
 } satisfies Record<string, { type: "score"; instructions: string; criteria: string[] }>;
+
+export interface CvRelevanceInput {
+  classifier: "cv-relevance";
+  jobDescription: MarkdownWithMeta;
+  resume: MarkdownWithMeta;
+}
+
+export interface CvRelevanceResult {
+  classifier: "cv-relevance";
+  /** Documented CV relevance, 0 … 1; not actual ability or success probability. */
+  score: number;
+}
+
+/** Scores documented relevance of the resume body to the job description body. */
+export async function scoreCvRelevance(input: CvRelevanceInput): Promise<CvRelevanceResult> {
+  const resume = input.resume.markdown.trim();
+  const jobDescription = input.jobDescription.markdown.trim();
+  if (!resume) throw new Error("Candidate job match scoring requires a nonempty resume body");
+  if (!jobDescription) {
+    throw new Error("Candidate job match scoring requires a nonempty job description body");
+  }
+  const result = await experimental_decide({
+    model: typeSafeAi.decisionModel("jev-latest"),
+    state: { resume, jobDescription },
+    questions: candidateJobMatchQuestion,
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(60_000),
+  });
+  return {
+    classifier: input.classifier,
+    score: result.answers.match.score / (candidateJobMatchQuestion.match.criteria.length - 1),
+  };
+}

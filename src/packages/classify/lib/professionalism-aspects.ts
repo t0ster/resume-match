@@ -1,3 +1,8 @@
+import { typeSafeAi } from "@ai-sdk/typesafe-ai";
+import { experimental_decide } from "ai";
+
+import type { MarkdownWithMeta } from "@/lib/markdown";
+
 // Operational rubrics, not a validated scale. Sources and limitations:
 // docs/research/job-description-quality.md. Each question measures one dimension.
 const scope =
@@ -89,9 +94,48 @@ export interface AspectRating {
   score: number;
 }
 
+export interface ProfessionalismAspectsInput {
+  classifier: "professionalism-aspects";
+  jobDescription: MarkdownWithMeta;
+}
+
 /** Professionalism of one job description, judged by the Jev evaluation model alone. */
-export interface JobDescriptionProfessionalism {
+export interface ProfessionalismAspectsResult {
+  classifier: "professionalism-aspects";
   /** Equal-weight mean of the seven aspect scores, 0 … 1; weights are policy, not research estimates. */
   score: number;
   aspects: Record<ProfessionalismAspect, AspectRating>;
+}
+
+/** Rates the description body on seven Jev aspects and returns their equal-weight average. */
+export async function rateProfessionalismAspects(
+  input: ProfessionalismAspectsInput,
+): Promise<ProfessionalismAspectsResult> {
+  const body = input.jobDescription.markdown.trim();
+  if (!body) throw new Error("Job professionalism rating requires a nonempty description body");
+  const result = await experimental_decide({
+    model: typeSafeAi.decisionModel("jev-latest"),
+    state: { jobDescription: body },
+    questions: professionalismQuestions,
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(60_000),
+  });
+  const rating = (aspect: ProfessionalismAspect): AspectRating => ({
+    score: result.answers[aspect].score / (professionalismQuestions[aspect].criteria.length - 1),
+  });
+  const aspects = {
+    roleSpecificity: rating("roleSpecificity"),
+    requirementAssessability: rating("requirementAssessability"),
+    requirementPriority: rating("requirementPriority"),
+    requirementRelevance: rating("requirementRelevance"),
+    organizationalContext: rating("organizationalContext"),
+    realisticExpectationDisclosure: rating("realisticExpectationDisclosure"),
+    internalConsistency: rating("internalConsistency"),
+  };
+  const ratings = Object.values(aspects);
+  return {
+    classifier: input.classifier,
+    score: ratings.reduce((total, aspect) => total + aspect.score, 0) / ratings.length,
+    aspects,
+  };
 }

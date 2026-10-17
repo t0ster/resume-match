@@ -14,7 +14,7 @@ import { z } from "zod";
 import { type CandidateResume, extractCandidateResume } from "@/packages/candidate-resume";
 import {
   type ClassifierId,
-  type ClassifierResults,
+  type ClassifierResult,
   classifierIds,
   classify,
 } from "@/packages/classify";
@@ -40,7 +40,7 @@ import {
 export type { MatchResult } from "@/packages/matching";
 export type Assessment = MatchResult["matches"][number]["assessment"];
 
-export type { ClassifierId, ClassifierResults } from "@/packages/classify";
+export type { ClassifierId, ClassifierResult } from "@/packages/classify";
 
 /** Met count out of all criterions of one importance in a match.json. */
 export interface MetCount {
@@ -91,7 +91,7 @@ export interface FolderJob {
   /** Absent while the job is not matched yet. */
   match?: MatchResult;
   /** Classifier results present in the job folder. */
-  classifiers: Partial<ClassifierResults>;
+  classifiers: Partial<Record<ClassifierId, ClassifierResult>>;
 }
 
 /** Inputs of {@link matchJobsFolder}. */
@@ -248,11 +248,15 @@ async function readMatch(folder: string, job: string): Promise<MatchResult | und
 async function readClassifierResults(
   folder: string,
   job: string,
-): Promise<Partial<ClassifierResults>> {
+): Promise<FolderJob["classifiers"]> {
   const paths = jobFolderPaths(folder, job);
-  const results: Partial<ClassifierResults> = {};
+  const results: FolderJob["classifiers"] = {};
   for (const id of classifierIds) {
-    if (await exists(paths.classifier(id))) results[id] = await readJson(paths.classifier(id));
+    if (!(await exists(paths.classifier(id)))) continue;
+    // Files written before results carried `classifier` lack it; the file name is the classifier.
+    const result = { ...(await readJson<ClassifierResult>(paths.classifier(id))), classifier: id };
+    // SAFETY: `<job>/<id>.json` holds the result of classifier `id`.
+    results[id] = result as ClassifierResult;
   }
   return results;
 }
