@@ -33,7 +33,6 @@ import {
 } from "@/packages/structured-job";
 
 import { readClassifierResults } from "./lib/classifiers";
-import { requireStored } from "./lib/require-stored";
 
 export { runAllClassifiers, runClassifier } from "./lib/classifiers";
 
@@ -176,7 +175,10 @@ export async function rematchJob(
 }
 
 async function extractStoredJob(store: MatchStore, jobId: string): Promise<StructuredJob> {
-  const document = requireStored(await store.getJobDocument(jobId), `job document ${jobId}`);
+  const document = await store.getJobDocument(jobId);
+  if (document === undefined) {
+    throw new Error(`Job document ${jobId} not found`);
+  }
   return extractJobCriterions({
     markdown: document.markdown,
     metadata: jobMetadataSchema.parse(document.metadata),
@@ -188,10 +190,10 @@ async function matchStoredCandidate(
   candidateId: string,
   job: StructuredJob,
 ): Promise<MatchResult> {
-  const candidate = requireStored(
-    await store.getStructuredCandidate(candidateId),
-    `structured candidate ${candidateId}`,
-  );
+  const candidate = await store.getStructuredCandidate(candidateId);
+  if (candidate === undefined) {
+    throw new Error(`Structured candidate ${candidateId} not found`);
+  }
   return matchCandidateToJob(candidate, job);
 }
 
@@ -218,7 +220,10 @@ export async function listCandidateJobs(
     (await orderedJobs(store)).map(async ({ id, metadata }): Promise<JobSummary> => {
       const match = await store.getMatch(candidateId, id);
       const groups = match && groupMatch(match, await requireJob(store, id));
-      const tags = requireStored(await store.getJobTags(id), `job tags ${id}`);
+      const tags = await store.getJobTags(id);
+      if (tags === undefined) {
+        throw new Error(`Job tags ${id} not found`);
+      }
       return {
         jobId: id,
         tags,
@@ -244,27 +249,32 @@ export async function loadJobMatch(
 ): Promise<CandidateJobMatch | null> {
   const match = await store.getMatch(candidateId, jobId);
   if (!match) return null;
-  return resolveMatch(
-    match,
-    await requireJob(store, jobId),
-    requireStored(
-      await store.getStructuredCandidate(candidateId),
-      `structured candidate ${candidateId}`,
-    ),
-  );
+  const job = await requireJob(store, jobId);
+  const candidate = await store.getStructuredCandidate(candidateId);
+  if (candidate === undefined) {
+    throw new Error(`Structured candidate ${candidateId} not found`);
+  }
+  return resolveMatch(match, job, candidate);
 }
 
 async function requireJob(store: MatchStore, jobId: string): Promise<StructuredJob> {
-  return requireStored(await store.getStructuredJob(jobId), `structured job ${jobId}`);
+  const job = await store.getStructuredJob(jobId);
+  if (job === undefined) {
+    throw new Error(`Structured job ${jobId} not found`);
+  }
+  return job;
 }
 
 /** The store's jobs with their job.md metadata, newest `datePosted` first, then by id. */
 async function orderedJobs(store: MatchStore) {
   const jobs = await Promise.all(
-    (await store.listJobs()).map(async (id) => ({
-      id,
-      metadata: requireStored(await store.getJobDocument(id), `job document ${id}`).metadata,
-    })),
+    (await store.listJobs()).map(async (id) => {
+      const document = await store.getJobDocument(id);
+      if (document === undefined) {
+        throw new Error(`Job document ${id} not found`);
+      }
+      return { id, metadata: document.metadata };
+    }),
   );
   return jobs.sort(
     (a, b) =>
