@@ -29,7 +29,6 @@ import {
   type JobCriterion,
   type JobSalary,
   jobMetadataSchema,
-  jobSalarySchema,
   type StructuredJob,
 } from "@/packages/structured-job";
 
@@ -44,28 +43,26 @@ export interface MetCount {
   total: number;
 }
 
-/** Job fields shared by list rows and job details. */
-interface CandidateJobFields {
+/** One job of a candidate's job list, with its classifier results and match status. */
+export interface JobSummary {
   /** Job id from job.md metadata, e.g. "djinni:853533". */
   jobId: string;
   /** Manual job tags shared by all candidates. */
   tags: string[];
   /** Whether the shared message_sent job tag is set. */
   messageSent: boolean;
-  title?: string;
-}
-
-/** One row of a candidate's job list. */
-export interface JobSummary extends CandidateJobFields {
-  company?: string;
+  title: string;
+  company: string;
+  /** Job posting page. */
+  url: string;
   salary?: JobSalary;
   /** Whether a match.json exists for the candidate and job. */
   matched: boolean;
   /** Absent while the job is not matched yet. */
   required?: MetCount;
   preferred?: MetCount;
-  /** Classifier scores present for the job and candidate. */
-  scores: Partial<Record<ClassifierId, number>>;
+  /** Classifier results present for the job and candidate. */
+  classifiers: Partial<Record<ClassifierId, ClassifierResult>>;
 }
 
 /** Quoted evidence; quote is absent when a stored reference no longer resolves. */
@@ -89,22 +86,6 @@ export interface CriterionAssessment {
 export interface CandidateJobMatch {
   required: CriterionAssessment[];
   preferred: CriterionAssessment[];
-}
-
-/** One job for a candidate, with its position in the job list for previous/next navigation. */
-export interface CandidateJob extends CandidateJobFields {
-  url?: string;
-  /** 0-based index in the job list, newest posting first. */
-  index: number;
-  total: number;
-  /** Jobs already matched against the candidate. */
-  matchedJobs: number;
-  previousJobId?: string;
-  nextJobId?: string;
-  /** Absent while the job is not matched yet. */
-  match?: CandidateJobMatch;
-  /** Classifier results present for the job and candidate. */
-  classifiers: Partial<Record<ClassifierId, ClassifierResult>>;
 }
 
 /** Inputs of {@link importToMatchStore}. */
@@ -237,72 +218,40 @@ export async function listCandidateJobs(
     (await orderedJobs(store)).map(async ({ id, metadata }): Promise<JobSummary> => {
       const match = await store.getMatch(candidateId, id);
       const groups = match && groupMatch(match, await requireJob(store, id));
-      const results = await readClassifierResults(store, candidateId, id);
+      const tags = requireStored(await store.getJobTags(id), `job tags ${id}`);
       return {
-        ...(await jobFields(store, id, metadata)),
-        company: typeof metadata.company === "string" ? metadata.company : undefined,
-        // Other job sources may write no or a differently shaped salary; show none then.
-        salary: jobSalarySchema.safeParse(metadata.salary).data,
+        jobId: id,
+        tags,
+        messageSent: tags.includes("message_sent"),
+        title: metadata.title,
+        company: metadata.company,
+        url: metadata.url,
+        salary: metadata.salary,
         matched: match !== undefined,
         required: groups && metCount(groups.required),
         preferred: groups && metCount(groups.preferred),
-        scores: Object.fromEntries(
-          Object.entries(results).map(([classifier, result]) => [classifier, result.score]),
-        ),
+        classifiers: await readClassifierResults(store, candidateId, id),
       };
     }),
   );
 }
 
-/** Loads one job for a candidate; matching may still be in progress. */
-export async function loadCandidateJob(
+/** The candidate–job match with its references resolved, or null while the job is not matched. */
+export async function loadJobMatch(
   store: MatchStore,
   candidateId: string,
   jobId: string,
-): Promise<CandidateJob> {
-  const ordered = await orderedJobs(store);
-  const jobs = ordered.map(({ id }) => id);
-  const index = jobs.indexOf(jobId);
-  const entry = ordered[index];
-  if (!entry) throw new Error(`Store has no job ${jobId}`);
-  let matchedJobs = 0;
-  for (const id of jobs) if (await store.getMatch(candidateId, id)) matchedJobs++;
-  const result = await store.getMatch(candidateId, jobId);
-  const match = result
-    ? resolveMatch(
-        result,
-        await requireJob(store, jobId),
-        requireStored(
-          await store.getStructuredCandidate(candidateId),
-          `structured candidate ${candidateId}`,
-        ),
-      )
-    : undefined;
-  return {
-    ...(await jobFields(store, jobId, entry.metadata)),
-    url: typeof entry.metadata.url === "string" ? entry.metadata.url : undefined,
-    index,
-    total: jobs.length,
-    matchedJobs,
-    previousJobId: jobs[index - 1],
-    nextJobId: jobs[index + 1],
+): Promise<CandidateJobMatch | null> {
+  const match = await store.getMatch(candidateId, jobId);
+  if (!match) return null;
+  return resolveMatch(
     match,
-    classifiers: await readClassifierResults(store, candidateId, jobId),
-  };
-}
-
-async function jobFields(
-  store: MatchStore,
-  jobId: string,
-  metadata: Record<string, unknown>,
-): Promise<CandidateJobFields> {
-  const tags = requireStored(await store.getJobTags(jobId), `job tags ${jobId}`);
-  return {
-    jobId,
-    tags,
-    messageSent: tags.includes("message_sent"),
-    title: typeof metadata.title === "string" ? metadata.title : undefined,
-  };
+    await requireJob(store, jobId),
+    requireStored(
+      await store.getStructuredCandidate(candidateId),
+      `structured candidate ${candidateId}`,
+    ),
+  );
 }
 
 async function requireJob(store: MatchStore, jobId: string): Promise<StructuredJob> {
@@ -317,10 +266,9 @@ async function orderedJobs(store: MatchStore) {
       metadata: requireStored(await store.getJobDocument(id), `job document ${id}`).metadata,
     })),
   );
-  const posted = (metadata: Record<string, unknown>) =>
-    typeof metadata.datePosted === "string" ? metadata.datePosted : "";
   return jobs.sort(
-    (a, b) => posted(b.metadata).localeCompare(posted(a.metadata)) || a.id.localeCompare(b.id),
+    (a, b) =>
+      b.metadata.datePosted.localeCompare(a.metadata.datePosted) || a.id.localeCompare(b.id),
   );
 }
 
