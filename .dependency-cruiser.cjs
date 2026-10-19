@@ -40,6 +40,7 @@ const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
 const PACKAGE_TESTS = `^${R}/[^/]+/tests/`;
 const HIGHER_LAYER = `^${R}/(${HIGHEST_LAYER_PACKAGES.join("|")})/`;
 const LAYER_0 = `^${R}/(${LAYER_0_PACKAGES.join("|")})/`;
+const MATCH_STORE = `^${R}/match-store/`;
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -109,9 +110,24 @@ module.exports = {
       severity: "error",
       from: {
         path: `^${R}/([^/]+)/`,
-        pathNot: [HIGHER_LAYER, LAYER_0, PACKAGE_TESTS],
+        pathNot: [HIGHER_LAYER, LAYER_0, MATCH_STORE, PACKAGE_TESTS],
       },
       to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_0] },
+    },
+    {
+      name: "match-store-domain-dependencies",
+      comment:
+        "Storage may depend on layer 0 and matching contracts, not orchestration or other peers.",
+      severity: "error",
+      from: { path: MATCH_STORE, pathNot: PACKAGE_TESTS },
+      to: { path: `^${R}/`, pathNot: [MATCH_STORE, LAYER_0, `^${R}/matching/`] },
+    },
+    {
+      name: "match-store-matching-types-only",
+      comment: "Storage may reference matching types, but must not invoke matching behavior.",
+      severity: "error",
+      from: { path: MATCH_STORE, pathNot: PACKAGE_TESTS },
+      to: { path: `^${R}/matching/`, dependencyTypesNot: ["type-only"] },
     },
     {
       name: "packages-higher-layer",

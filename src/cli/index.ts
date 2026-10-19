@@ -1,9 +1,10 @@
 import { parseMarkdownWithMeta, serializeMarkdownWithMeta } from "@/lib/markdown";
-import { candidateMetadataSchema, extractCandidateResume } from "@/packages/structured-candidate";
 import { classify } from "@/packages/classify";
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
+import { openFileMatchStore } from "@/packages/match-store/file-store";
 import { matchCandidateToJob } from "@/packages/matching";
 import { pdfCandidateMetadataSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
+import { candidateMetadataSchema, extractCandidateResume } from "@/packages/structured-candidate";
 import { extractCandidateProfile } from "@/packages/structured-candidate-v0";
 import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
 import { importToMatchStore, matchJob } from "@/packages/usecase-v0";
@@ -146,10 +147,11 @@ switch (command) {
     }
     const asOf = option("as-of") ?? Temporal.Now.plainDateISO().toPlainYearMonth().toString();
     console.error(`Importing into match store; reference month ${asOf}`);
+    const store = openFileMatchStore(thirdPath);
     const { candidateId, jobIds: jobs } = await importToMatchStore({
       jobsDir: path,
       resumePath: secondPath,
-      store: thirdPath,
+      store,
       asOf,
     });
     let failures = 0;
@@ -158,7 +160,7 @@ switch (command) {
       while (next < jobs.length) {
         const job = jobs[next++]!;
         try {
-          await matchJob(thirdPath, candidateId, job);
+          await matchJob(store, candidateId, job);
           console.error(`OK ${job}`);
         } catch (error) {
           failures++;
