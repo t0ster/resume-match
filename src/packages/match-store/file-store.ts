@@ -5,10 +5,11 @@ import { stringify } from "yaml";
 import { z } from "zod";
 
 import { type MarkdownWithMeta, parseMarkdownWithMeta } from "@/lib/markdown";
+import type { ClassifierId } from "@/packages/classify";
 import { candidateMetadataSchema } from "@/packages/structured-candidate";
 import { jobMetadataSchema } from "@/packages/structured-job";
 
-import type { MatchStore } from "./index";
+import type { ClassifierResultKey, MatchStore } from "./index";
 
 const jobTagSchema = z.string().trim().min(1, "Job tag must not be blank");
 const jobTagsSchema = z.array(jobTagSchema).transform((tags) => [...new Set(tags)].sort());
@@ -23,6 +24,10 @@ export function openFileMatchStore(root: string): MatchStore {
   const jobFile = (id: string, file: string) => join(root, "jobs", folderName(id), file);
   const matchFile = (candidateId: string, jobId: string, file: string) =>
     join(root, "matches", folderName(candidateId), folderName(jobId), file);
+  const classifierFile = (key: ClassifierResultKey, classifier: ClassifierId) =>
+    "candidateId" in key
+      ? matchFile(key.candidateId, key.jobId, `${classifier}.json`)
+      : jobFile(key.jobId, `${classifier}.json`);
 
   const getJobTags = async (jobId: string): Promise<string[] | undefined> => {
     if ((await readIfExists(jobFile(jobId, "job.md"))) === undefined) return undefined;
@@ -83,12 +88,9 @@ export function openFileMatchStore(root: string): MatchStore {
       writeDocument(jobFile(jobMetadataSchema.parse(document.metadata).id, "job.md"), document),
     saveStructuredJob: (job) => writeJson(jobFile(job.metadata.id, "job.json"), job),
     saveMatch: (match) => writeJson(matchFile(match.candidateId, match.jobId, "match.json"), match),
-    getJobClassifier: (id, classifier) => readJson(jobFile(id, `${classifier}.json`)),
-    saveJobClassifier: (id, result) => writeJson(jobFile(id, `${result.classifier}.json`), result),
-    getCvRelevance: (candidateId, jobId) =>
-      readJson(matchFile(candidateId, jobId, "cv-relevance.json")),
-    saveCvRelevance: (candidateId, jobId, result) =>
-      writeJson(matchFile(candidateId, jobId, "cv-relevance.json"), result),
+    getClassifierResult: (key, classifier) => readJson(classifierFile(key, classifier)),
+    saveClassifierResult: (key, result) =>
+      writeJson(classifierFile(key, result.classifier), result),
   };
 }
 

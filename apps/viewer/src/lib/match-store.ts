@@ -5,7 +5,7 @@ import { classifiers } from "#/lib/classifiers";
 import type { ClassifierId } from "@/packages/classify";
 import { openFileMatchStore } from "@/packages/match-store/file-store";
 import {
-  classifyJob,
+  runClassifier as runUsecaseClassifier,
   listCandidateJobs,
   listCandidates,
   loadCandidateJob as loadUsecaseCandidateJob,
@@ -63,7 +63,7 @@ export const runClassifier = createServerFn({ method: "POST" })
     }),
   )
   .handler(({ data: { store, candidate, job, classifier } }) =>
-    outcome(() => classifyJob(openFileMatchStore(store), candidate, job, classifier)),
+    outcome(() => runUsecaseClassifier(openFileMatchStore(store), candidate, job, classifier)),
   );
 
 /** Server function results cross the network, so failures become values instead of throws. */

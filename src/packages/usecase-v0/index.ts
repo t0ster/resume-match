@@ -2,7 +2,7 @@
  * Match store use cases: candidates matched and classified against jobs, keyed by their metadata
  * ids. The store holds `candidates/<candidateId>/{resume.md,candidate.json}`,
  * `jobs/<jobId>/{job.md,job.json,<job classifier>.json}` and
- * `matches/<candidateId>/<jobId>/{match.json,cv-relevance.json}`, ids percent-encoded. Derived
+ * `matches/<candidateId>/<jobId>/{match.json,<candidate–job classifier>.json}`, ids percent-encoded. Derived
  * files are built when missing and never checked for freshness; delete one to rebuild it.
  *
  * @packageDocumentation
@@ -11,7 +11,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { parseMarkdownWithMeta } from "@/lib/markdown";
-import { type ClassifierId, type ClassifierResult, classify } from "@/packages/classify";
+import type { ClassifierId, ClassifierResult } from "@/packages/classify";
 import type { MatchStore } from "@/packages/match-store";
 import {
   type Assessment,
@@ -32,6 +32,11 @@ import {
   jobSalarySchema,
   type StructuredJob,
 } from "@/packages/structured-job";
+
+import { readClassifierResults } from "./lib/classifiers";
+import { requireStored } from "./lib/require-stored";
+
+export { runClassifier } from "./lib/classifiers";
 
 /** Met count out of all criterions of one importance in a match.json. */
 export interface MetCount {
@@ -183,34 +188,6 @@ export async function matchJob(
   }
 }
 
-/**
- * Runs one classifier. Job classifiers write to the job, shared by all candidates; cv-relevance
- * writes to the candidate–job pair.
- */
-export async function classifyJob(
-  store: MatchStore,
-  candidateId: string,
-  jobId: string,
-  classifier: ClassifierId,
-): Promise<void> {
-  const jobDescription = requireStored(await store.getJobDocument(jobId), `job document ${jobId}`);
-  switch (classifier) {
-    case "professionalism-aspects":
-    case "professionalism":
-      await store.saveJobClassifier(jobId, await classify({ classifier, jobDescription }));
-      return;
-    case "cv-relevance": {
-      const resume = requireStored(
-        await store.getCandidateDocument(candidateId),
-        `candidate document ${candidateId}`,
-      );
-      const result = await classify({ classifier, jobDescription, resume });
-      await store.saveCvRelevance(candidateId, jobId, result);
-      return;
-    }
-  }
-}
-
 /** Ids of the store's candidates, sorted. */
 export function listCandidates(store: MatchStore): Promise<string[]> {
   return store.listCandidates();
@@ -319,28 +296,6 @@ async function orderedJobs(store: MatchStore) {
   return jobs.sort(
     (a, b) => posted(b.metadata).localeCompare(posted(a.metadata)) || a.id.localeCompare(b.id),
   );
-}
-
-async function readClassifierResults(
-  store: MatchStore,
-  candidateId: string,
-  jobId: string,
-): Promise<CandidateJob["classifiers"]> {
-  const [aspects, overall, cvRelevance] = await Promise.all([
-    store.getJobClassifier(jobId, "professionalism-aspects"),
-    store.getJobClassifier(jobId, "professionalism"),
-    store.getCvRelevance(candidateId, jobId),
-  ]);
-  return {
-    ...(aspects && { "professionalism-aspects": aspects }),
-    ...(overall && { professionalism: overall }),
-    ...(cvRelevance && { "cv-relevance": cvRelevance }),
-  };
-}
-
-function requireStored<T>(value: T | undefined, description: string): T {
-  if (value === undefined) throw new Error(`Match store is missing ${description}`);
-  return value;
 }
 
 function resolveMatch(

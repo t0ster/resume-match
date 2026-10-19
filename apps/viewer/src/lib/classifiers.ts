@@ -1,6 +1,6 @@
 import type { ClassifierId } from "@/packages/classify";
 
-/** Labels of the classifiers the viewer can run per job; each writes `<job>/<id>.json`. */
+/** Labels of the classifiers the viewer can run per job. */
 export const classifiers = {
   "professionalism-aspects": {
     label: "Professionalism (7 aspects)",

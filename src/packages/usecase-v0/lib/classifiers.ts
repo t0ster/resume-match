@@ -1,0 +1,96 @@
+import type { MarkdownWithMeta } from "@/lib/markdown";
+import {
+  type ClassifierId,
+  type ClassifierInput,
+  type ClassifierResult,
+  classifierIds,
+  classify,
+} from "@/packages/classify";
+import type { ClassifierResultKey, MatchStore } from "@/packages/match-store";
+import type { CandidateMetadata } from "@/packages/structured-candidate";
+import type { JobMetadata } from "@/packages/structured-job";
+
+import { requireStored } from "./require-stored";
+
+/** Stored documents a classifier may read; the resume loads only when a classifier asks. */
+interface ClassifierSources {
+  jobDescription: MarkdownWithMeta<JobMetadata>;
+  resume(): Promise<MarkdownWithMeta<CandidateMetadata>>;
+}
+
+/**
+ * Scope and inputs of each classifier: "job" results are shared by all candidates of a job,
+ * "candidate-job" results belong to one candidate–job pair. The only place that knows either.
+ */
+const classifierScopes: {
+  [K in ClassifierId]: {
+    scope: "job" | "candidate-job";
+    input(sources: ClassifierSources): Promise<ClassifierInput<K>>;
+  };
+} = {
+  "professionalism-aspects": {
+    scope: "job",
+    input: async ({ jobDescription }) => ({
+      classifier: "professionalism-aspects",
+      jobDescription,
+    }),
+  },
+  professionalism: {
+    scope: "job",
+    input: async ({ jobDescription }) => ({ classifier: "professionalism", jobDescription }),
+  },
+  "cv-relevance": {
+    scope: "candidate-job",
+    input: async ({ jobDescription, resume }) => ({
+      classifier: "cv-relevance",
+      jobDescription,
+      resume: await resume(),
+    }),
+  },
+};
+
+function resultKey(classifier: ClassifierId, candidateId: string, jobId: string) {
+  return classifierScopes[classifier].scope === "job"
+    ? ({ jobId } satisfies ClassifierResultKey)
+    : ({ candidateId, jobId } satisfies ClassifierResultKey);
+}
+
+/**
+ * Runs one classifier for a candidate and job. Job classifiers store one result shared by all
+ * candidates; candidate–job classifiers store one per pair.
+ */
+export async function runClassifier<K extends ClassifierId>(
+  store: MatchStore,
+  candidateId: string,
+  jobId: string,
+  classifier: K,
+): Promise<void> {
+  const input = await classifierScopes[classifier].input({
+    jobDescription: requireStored(await store.getJobDocument(jobId), `job document ${jobId}`),
+    resume: async () =>
+      requireStored(
+        await store.getCandidateDocument(candidateId),
+        `candidate document ${candidateId}`,
+      ),
+  });
+  await store.saveClassifierResult(
+    resultKey(classifier, candidateId, jobId),
+    await classify<K>(input),
+  );
+}
+
+/** Every stored classifier result for a candidate and job, by classifier id. */
+export async function readClassifierResults(
+  store: MatchStore,
+  candidateId: string,
+  jobId: string,
+): Promise<Partial<Record<ClassifierId, ClassifierResult>>> {
+  const results = await Promise.all(
+    classifierIds.map((classifier) =>
+      store.getClassifierResult(resultKey(classifier, candidateId, jobId), classifier),
+    ),
+  );
+  return Object.fromEntries(
+    results.flatMap((result) => (result ? [[result.classifier, result]] : [])),
+  );
+}
