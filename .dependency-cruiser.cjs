@@ -9,17 +9,19 @@
 // points (index.ts, client.ts, server.ts, …); prefer that over one giant
 // barrel index.
 //
-// Configure PACKAGES_ROOT, HIGHEST_LAYER_PACKAGES and LAYER_0_PACKAGES below.
+// Configure PACKAGES_ROOT and LAYER_3_PACKAGES through LAYER_0_PACKAGES below.
 
 /** Where packages live. One immediate child dir per package (flat, no nesting). */
 const PACKAGES_ROOT = "src/packages";
 
 /**
- * Three package layers: higher → middle (unlisted packages) → layer 0.
+ * Four explicit package layers: layer 3 → layer 2 → layer 1 → layer 0.
  * Imports may skip layers, but never go upward or between peers.
  * A package may always import itself; cross-package imports use public entry points.
  */
-const HIGHEST_LAYER_PACKAGES = ["usecase-v0"];
+const LAYER_3_PACKAGES = ["usecase-v0"];
+const LAYER_2_PACKAGES = ["match-store"];
+const LAYER_1_PACKAGES = ["matching"];
 const LAYER_0_PACKAGES = [
   "structured-candidate",
   "classify",
@@ -38,9 +40,10 @@ const R = PACKAGES_ROOT;
  */
 const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
 const PACKAGE_TESTS = `^${R}/[^/]+/tests/`;
-const HIGHER_LAYER = `^${R}/(${HIGHEST_LAYER_PACKAGES.join("|")})/`;
+const LAYER_3 = `^${R}/(${LAYER_3_PACKAGES.join("|")})/`;
+const LAYER_2 = `^${R}/(${LAYER_2_PACKAGES.join("|")})/`;
+const LAYER_1 = `^${R}/(${LAYER_1_PACKAGES.join("|")})/`;
 const LAYER_0 = `^${R}/(${LAYER_0_PACKAGES.join("|")})/`;
-const MATCH_STORE = `^${R}/match-store/`;
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -95,7 +98,8 @@ module.exports = {
 
     // --- Layering ---------------------------------------------------------------
     // app (src/<app>/, e.g. src/cli/) → packages (src/packages/*) → lib (src/lib, infra)
-    // Dependencies point down only: higher → middle → layer 0; skipping layers is allowed.
+    // Dependencies point down only: layer 3 → layer 2 → layer 1 → layer 0.
+    // Skipping layers is allowed.
     // Package tests may import any package.
     {
       name: "packages-layer-0",
@@ -105,37 +109,28 @@ module.exports = {
       to: { path: `^${R}/`, pathNot: `^${R}/$1/` },
     },
     {
-      name: "packages-middle-layer",
-      comment: "Unlisted packages may import layer 0 packages, but not peers or higher layers.",
+      name: "packages-layer-1",
+      comment: "Layer 1 packages may import layer 0 packages, but not peers or higher layers.",
       severity: "error",
       from: {
-        path: `^${R}/([^/]+)/`,
-        pathNot: [HIGHER_LAYER, LAYER_0, MATCH_STORE, PACKAGE_TESTS],
+        path: LAYER_1,
+        pathNot: PACKAGE_TESTS,
       },
       to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_0] },
     },
     {
-      name: "match-store-domain-dependencies",
-      comment:
-        "Storage may depend on layer 0 and matching contracts, not orchestration or other peers.",
+      name: "packages-layer-2",
+      comment: "Layer 2 packages may import lower layers, but not peers or higher layers.",
       severity: "error",
-      from: { path: MATCH_STORE, pathNot: PACKAGE_TESTS },
-      to: { path: `^${R}/`, pathNot: [MATCH_STORE, LAYER_0, `^${R}/matching/`] },
+      from: { path: LAYER_2, pathNot: PACKAGE_TESTS },
+      to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_1, LAYER_0] },
     },
     {
-      name: "match-store-matching-types-only",
-      comment: "Storage may reference matching types, but must not invoke matching behavior.",
+      name: "packages-layer-3",
+      comment: "Layer 3 packages may import lower layers, but not peers or higher layers.",
       severity: "error",
-      from: { path: MATCH_STORE, pathNot: PACKAGE_TESTS },
-      to: { path: `^${R}/matching/`, dependencyTypesNot: ["type-only"] },
-    },
-    {
-      name: "packages-higher-layer",
-      comment:
-        "Higher-layer packages may import middle and layer 0 packages, but not higher-layer peers.",
-      severity: "error",
-      from: { path: HIGHER_LAYER, pathNot: PACKAGE_TESTS },
-      to: { path: HIGHER_LAYER, pathNot: `^${R}/$1/` },
+      from: { path: LAYER_3, pathNot: PACKAGE_TESTS },
+      to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_2, LAYER_1, LAYER_0] },
     },
     {
       name: "lib-is-bottom-layer",

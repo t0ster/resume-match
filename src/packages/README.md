@@ -25,4 +25,12 @@ src/packages/<name>/
 
 Packages may also have dependency layers; `.dependency-cruiser.cjs` is the source of truth.
 
+- Layer 3: `usecase-v0`
+- Layer 2: `match-store`
+- Layer 1: `matching`
+- Layer 0: `structured-candidate`, `structured-candidate-v0`, `structured-job`, `classify`, `crawler`, `pdf-to-markdown`
+
+Package imports point down only, with layer skipping allowed and no peer imports.
+Package tests are exempt from layer restrictions.
+
 Check: `bun run lint:boundaries` (part of `bun run check`).
