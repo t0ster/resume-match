@@ -28,9 +28,15 @@ import {
 } from "#/lib/match-store";
 import { cn } from "#/lib/utils";
 import type { ClassifierId, ClassifierResult } from "@/packages/classify";
-import type { Assessment, CriterionMatch, MatchResult } from "@/packages/matching";
+import type { Assessment } from "@/packages/matching";
 import type { JobSalary, SalaryPeriod } from "@/packages/structured-job";
-import type { CandidateJob, JobSummary, MetCount } from "@/packages/usecase-v0";
+import type {
+  CandidateJob,
+  CriterionAssessment,
+  EvidenceQuote,
+  JobSummary,
+  MetCount,
+} from "@/packages/usecase-v0";
 
 const sortColumns = [
   "job",
@@ -182,18 +188,18 @@ function JobView({ scope, job }: { scope: Scope; job: CandidateJob }) {
       <div className="flex items-center gap-3">
         <span className="text-sm font-medium">Message sent</span>
         <MessageSentControl
-          key={job.job}
+          key={job.jobId}
           store={scope.store}
-          jobId={job.job}
+          jobId={job.jobId}
           title={job.title}
-          tags={job.tags}
+          sent={job.messageSent}
         />
       </div>
-      <Classifiers key={job.job} scope={scope} job={job.job} results={job.classifiers} />
+      <Classifiers key={job.jobId} scope={scope} job={job.jobId} results={job.classifiers} />
       {job.match ? (
-        <Matches data={job.match} title={job.title} url={job.url} />
+        <Matches match={job.match} title={job.title} url={job.url} />
       ) : (
-        <NotMatched key={job.job} scope={scope} job={job.job} />
+        <NotMatched key={job.jobId} scope={scope} job={job.jobId} />
       )}
     </>
   );
@@ -202,7 +208,7 @@ function JobView({ scope, job }: { scope: Scope; job: CandidateJob }) {
 /** Missing values sort last in either order. */
 function sortValue(job: JobSummary, column: SortColumn): string | number | undefined {
   if (column === "job") return job.title ?? job.jobId;
-  if (column === "message_sent") return Number(job.tags.includes("message_sent"));
+  if (column === "message_sent") return Number(job.messageSent);
   if (column === "salary") {
     const { salary } = job;
     // Published ranges (by max) rank above relative levels, which share no scale with them.
@@ -226,7 +232,7 @@ function JobsTable({ scope, jobs }: { scope: Scope; jobs: JobSummary[] }) {
     const compared = x < y ? -1 : x > y ? 1 : 0;
     return order === "asc" ? compared : -compared;
   });
-  const matched = jobs.filter((job) => job.required).length;
+  const matched = jobs.filter((job) => job.matched).length;
 
   const header = (column: SortColumn, label: string, className?: string) => {
     const active = sort === column;
@@ -300,7 +306,7 @@ function JobsTable({ scope, jobs }: { scope: Scope; jobs: JobSummary[] }) {
                     store={scope.store}
                     jobId={job.jobId}
                     title={job.title}
-                    tags={job.tags}
+                    sent={job.messageSent}
                   />
                 </TableCell>
                 <SalaryCell salary={job.salary} />
@@ -323,14 +329,13 @@ function MessageSentControl({
   store,
   jobId,
   title,
-  tags,
+  sent,
 }: {
   store: string;
   jobId: string;
   title?: string;
-  tags: string[];
+  sent: boolean;
 }) {
-  const sent = tags.includes("message_sent");
   const { running, error, run } = useJobAction(() =>
     setMessageSent({ data: { store, job: jobId, sent: !sent } }),
   );
@@ -572,9 +577,9 @@ function JobNav({ scope, job: current }: { scope: Scope; job: CandidateJob }) {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const job =
         event.key === "ArrowLeft"
-          ? current.previous
+          ? current.previousJobId
           : event.key === "ArrowRight"
-            ? current.next
+            ? current.nextJobId
             : undefined;
       if (job) navigate({ search: { ...scope, job } });
     };
@@ -590,18 +595,18 @@ function JobNav({ scope, job: current }: { scope: Scope; job: CandidateJob }) {
           All jobs
         </Link>
       </Button>
-      <NavButton scope={scope} job={current.previous} label="Previous">
+      <NavButton scope={scope} job={current.previousJobId} label="Previous">
         <ChevronLeft aria-hidden="true" />
         Previous
       </NavButton>
       <span className="text-sm text-muted-foreground tabular-nums">
-        {current.index + 1} / {current.total} ({current.matched} matched)
+        {current.index + 1} / {current.total} ({current.matchedJobs} matched)
       </span>
-      <NavButton scope={scope} job={current.next} label="Next">
+      <NavButton scope={scope} job={current.nextJobId} label="Next">
         Next
         <ChevronRight aria-hidden="true" />
       </NavButton>
-      <code className="min-w-0 truncate text-sm text-muted-foreground">{current.job}</code>
+      <code className="min-w-0 truncate text-sm text-muted-foreground">{current.jobId}</code>
     </nav>
   );
 }
@@ -633,39 +638,15 @@ function NavButton({
   );
 }
 
-/** Display indexes resolved from stored inputs, not persisted in the match. */
-type MatchDisplayData = MatchResult & {
-  criterions: Record<string, NonNullable<CandidateJob["match"]>["job"]["criterions"][number]>;
-  jobEvidence: Record<string, { quote: string }>;
-  candidateEvidence: Record<string, { quote: string }>;
-};
-
 function Matches({
-  data: sources,
+  match,
   title,
   url,
 }: {
-  data: NonNullable<CandidateJob["match"]>;
+  match: NonNullable<CandidateJob["match"]>;
   title?: string;
   url?: string;
 }) {
-  const data: MatchDisplayData = {
-    ...sources.result,
-    criterions: Object.fromEntries(
-      sources.job.criterions.map((criterion) => [criterion.id, criterion]),
-    ),
-    jobEvidence: sources.job.evidence,
-    candidateEvidence: Object.fromEntries(
-      sources.candidate.lines.map(({ id, text }) => [id, { quote: text }]),
-    ),
-  };
-  const byImportance = (importance: "required" | "preferred") =>
-    data.matches.filter(
-      ({ criterionId }) => data.criterions[criterionId]?.importance === importance,
-    );
-  const required = byImportance("required");
-  const preferred = byImportance("preferred");
-
   return (
     <>
       {typeof title === "string" && (
@@ -682,16 +663,16 @@ function Matches({
         </a>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <SummaryCard title="Required" matches={required} />
-        <SummaryCard title="Preferred" matches={preferred} />
+        <SummaryCard title="Required" matches={match.required} />
+        <SummaryCard title="Preferred" matches={match.preferred} />
       </div>
-      <MatchesCard title="Required" matches={required} data={data} />
-      <MatchesCard title="Preferred" matches={preferred} data={data} />
+      <MatchesCard title="Required" matches={match.required} />
+      <MatchesCard title="Preferred" matches={match.preferred} />
     </>
   );
 }
 
-function SummaryCard({ title, matches }: { title: string; matches: CriterionMatch[] }) {
+function SummaryCard({ title, matches }: { title: string; matches: CriterionAssessment[] }) {
   const count = (assessment: Assessment) =>
     matches.filter((match) => match.assessment === assessment).length;
 
@@ -712,15 +693,7 @@ function SummaryCard({ title, matches }: { title: string; matches: CriterionMatc
   );
 }
 
-function MatchesCard({
-  title,
-  matches,
-  data,
-}: {
-  title: string;
-  matches: CriterionMatch[];
-  data: MatchDisplayData;
-}) {
+function MatchesCard({ title, matches }: { title: string; matches: CriterionAssessment[] }) {
   if (!matches.length) return null;
 
   return (
@@ -740,7 +713,6 @@ function MatchesCard({
           </TableHeader>
           <TableBody>
             {matches.map((match, index) => {
-              const criterion = data.criterions[match.criterionId];
               // Numbers restart per table, so anchors carry the table, e.g. #required-3.
               const anchor = `${title.toLowerCase()}-${index + 1}`;
               return (
@@ -760,12 +732,8 @@ function MatchesCard({
                   </TableCell>
                   <TableCell className="whitespace-normal">
                     <div className="flex flex-col gap-2">
-                      <span className="font-medium">{criterion?.description}</span>
-                      <Quotes
-                        ids={criterion?.evidenceIds ?? []}
-                        evidence={data.jobEvidence}
-                        label="Job"
-                      />
+                      <span className="font-medium">{match.criterion}</span>
+                      <Quotes evidence={match.jobEvidence} label="Job" />
                     </div>
                   </TableCell>
                   <TableCell>
@@ -776,11 +744,7 @@ function MatchesCard({
                   <TableCell className="whitespace-normal">
                     <div className="flex flex-col gap-2">
                       <span>{match.reason}</span>
-                      <Quotes
-                        ids={match.candidateEvidenceIds}
-                        evidence={data.candidateEvidence}
-                        label="Resume"
-                      />
+                      <Quotes evidence={match.candidateEvidence} label="Resume" />
                       {match.followUpQuestion && (
                         <p className="rounded-md bg-muted px-3 py-2 text-sm">
                           <span className="font-medium">Ask: </span>
@@ -799,23 +763,15 @@ function MatchesCard({
   );
 }
 
-function Quotes({
-  ids,
-  evidence,
-  label,
-}: {
-  ids: string[];
-  evidence: Record<string, { quote: string }>;
-  label: string;
-}) {
-  if (!ids.length) return null;
+function Quotes({ evidence, label }: { evidence: EvidenceQuote[]; label: string }) {
+  if (!evidence.length) return null;
 
   return (
     <div className="flex flex-col gap-1">
-      {ids.map((id) => (
+      {evidence.map(({ id, quote }) => (
         <blockquote key={id} className="border-l-2 pl-3 text-sm text-muted-foreground">
           <span className="mr-1 text-xs font-medium uppercase">{label}</span>
-          {evidence[id]?.quote ?? "Missing quote"}
+          {quote ?? "Missing quote"}
         </blockquote>
       ))}
     </div>

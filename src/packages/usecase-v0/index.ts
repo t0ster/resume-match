@@ -13,7 +13,12 @@ import { join } from "node:path";
 import { parseMarkdownWithMeta } from "@/lib/markdown";
 import { type ClassifierId, type ClassifierResult, classify } from "@/packages/classify";
 import type { MatchStore } from "@/packages/match-store";
-import { type MatchResult, matchCandidateToJob } from "@/packages/matching";
+import {
+  type Assessment,
+  type CriterionMatch,
+  type MatchResult,
+  matchCandidateToJob,
+} from "@/packages/matching";
 import {
   type CandidateResume,
   candidateMetadataSchema,
@@ -21,6 +26,7 @@ import {
 } from "@/packages/structured-candidate";
 import {
   extractJobCriterions,
+  type JobCriterion,
   type JobSalary,
   jobMetadataSchema,
   jobSalarySchema,
@@ -33,15 +39,23 @@ export interface MetCount {
   total: number;
 }
 
-/** One row of a candidate's job list. */
-export interface JobSummary {
+/** Job fields shared by list rows and job details. */
+interface CandidateJobFields {
   /** Job id from job.md metadata, e.g. "djinni:853533". */
   jobId: string;
   /** Manual job tags shared by all candidates. */
   tags: string[];
+  /** Whether the shared message_sent job tag is set. */
+  messageSent: boolean;
   title?: string;
+}
+
+/** One row of a candidate's job list. */
+export interface JobSummary extends CandidateJobFields {
   company?: string;
   salary?: JobSalary;
+  /** Whether a match.json exists for the candidate and job. */
+  matched: boolean;
   /** Absent while the job is not matched yet. */
   required?: MetCount;
   preferred?: MetCount;
@@ -49,27 +63,41 @@ export interface JobSummary {
   scores: Partial<Record<ClassifierId, number>>;
 }
 
+/** Quoted evidence; quote is absent when a stored reference no longer resolves. */
+export interface EvidenceQuote {
+  id: string;
+  quote?: string;
+}
+
+/** One criterion assessment with its job and resume evidence resolved. */
+export interface CriterionAssessment {
+  criterionId: string;
+  criterion: string;
+  assessment: Assessment;
+  jobEvidence: EvidenceQuote[];
+  candidateEvidence: EvidenceQuote[];
+  reason: string;
+  followUpQuestion?: string;
+}
+
+/** A match grouped by criterion importance; unresolved criterion ids are omitted. */
+export interface CandidateJobMatch {
+  required: CriterionAssessment[];
+  preferred: CriterionAssessment[];
+}
+
 /** One job for a candidate, with its position in the job list for previous/next navigation. */
-export interface CandidateJob {
-  /** Job id from job.md metadata, e.g. "djinni:853533". */
-  job: string;
-  /** Manual job tags shared by all candidates. */
-  tags: string[];
-  title?: string;
+export interface CandidateJob extends CandidateJobFields {
   url?: string;
   /** 0-based index in the job list, newest posting first. */
   index: number;
   total: number;
   /** Jobs already matched against the candidate. */
-  matched: number;
-  previous?: string;
-  next?: string;
+  matchedJobs: number;
+  previousJobId?: string;
+  nextJobId?: string;
   /** Absent while the job is not matched yet. */
-  match?: {
-    result: MatchResult;
-    job: StructuredJob;
-    candidate: CandidateResume;
-  };
+  match?: CandidateJobMatch;
   /** Classifier results present for the job and candidate. */
   classifiers: Partial<Record<ClassifierId, ClassifierResult>>;
 }
@@ -205,19 +233,16 @@ export async function listCandidateJobs(
   return Promise.all(
     (await orderedJobs(store)).map(async ({ id, metadata }): Promise<JobSummary> => {
       const match = await store.getMatch(candidateId, id);
-      const job = match
-        ? requireStored(await store.getStructuredJob(id), `structured job ${id}`)
-        : undefined;
+      const groups = match && groupMatch(match, await requireJob(store, id));
       const results = await readClassifierResults(store, candidateId, id);
       return {
-        jobId: id,
-        tags: requireStored(await store.getJobTags(id), `job tags ${id}`),
-        title: typeof metadata.title === "string" ? metadata.title : undefined,
+        ...(await jobFields(store, id, metadata)),
         company: typeof metadata.company === "string" ? metadata.company : undefined,
         // Other job sources may write no or a differently shaped salary; show none then.
         salary: jobSalarySchema.safeParse(metadata.salary).data,
-        required: match && job && metCount(match, job, "required"),
-        preferred: match && job && metCount(match, job, "preferred"),
+        matched: match !== undefined,
+        required: groups && metCount(groups.required),
+        preferred: groups && metCount(groups.preferred),
         scores: Object.fromEntries(
           Object.entries(results).map(([classifier, result]) => [classifier, result.score]),
         ),
@@ -237,32 +262,48 @@ export async function loadCandidateJob(
   const index = jobs.indexOf(jobId);
   const entry = ordered[index];
   if (!entry) throw new Error(`Store has no job ${jobId}`);
-  let matched = 0;
-  for (const id of jobs) if (await store.getMatch(candidateId, id)) matched++;
+  let matchedJobs = 0;
+  for (const id of jobs) if (await store.getMatch(candidateId, id)) matchedJobs++;
   const result = await store.getMatch(candidateId, jobId);
   const match = result
-    ? {
+    ? resolveMatch(
         result,
-        job: requireStored(await store.getStructuredJob(jobId), `structured job ${jobId}`),
-        candidate: requireStored(
+        await requireJob(store, jobId),
+        requireStored(
           await store.getStructuredCandidate(candidateId),
           `structured candidate ${candidateId}`,
         ),
-      }
+      )
     : undefined;
   return {
-    job: jobId,
-    tags: requireStored(await store.getJobTags(jobId), `job tags ${jobId}`),
-    title: typeof entry.metadata.title === "string" ? entry.metadata.title : undefined,
+    ...(await jobFields(store, jobId, entry.metadata)),
     url: typeof entry.metadata.url === "string" ? entry.metadata.url : undefined,
     index,
     total: jobs.length,
-    matched,
-    previous: jobs[index - 1],
-    next: jobs[index + 1],
+    matchedJobs,
+    previousJobId: jobs[index - 1],
+    nextJobId: jobs[index + 1],
     match,
     classifiers: await readClassifierResults(store, candidateId, jobId),
   };
+}
+
+async function jobFields(
+  store: MatchStore,
+  jobId: string,
+  metadata: Record<string, unknown>,
+): Promise<CandidateJobFields> {
+  const tags = requireStored(await store.getJobTags(jobId), `job tags ${jobId}`);
+  return {
+    jobId,
+    tags,
+    messageSent: tags.includes("message_sent"),
+    title: typeof metadata.title === "string" ? metadata.title : undefined,
+  };
+}
+
+async function requireJob(store: MatchStore, jobId: string): Promise<StructuredJob> {
+  return requireStored(await store.getStructuredJob(jobId), `structured job ${jobId}`);
 }
 
 /** The store's jobs with their job.md metadata, newest `datePosted` first, then by id. */
@@ -302,15 +343,53 @@ function requireStored<T>(value: T | undefined, description: string): T {
   return value;
 }
 
-function metCount(
+function resolveMatch(
   match: MatchResult,
   job: StructuredJob,
-  importance: "required" | "preferred",
-): MetCount {
+  candidate: CandidateResume,
+): CandidateJobMatch {
+  const candidateLines = new Map<string, string>(candidate.lines.map(({ id, text }) => [id, text]));
+  const resolve = (
+    criterionMatch: CriterionMatch,
+    criterion: JobCriterion,
+  ): CriterionAssessment => ({
+    criterionId: criterionMatch.criterionId,
+    criterion: criterion.description,
+    assessment: criterionMatch.assessment,
+    jobEvidence: criterion.evidenceIds.map((id) => ({ id, quote: job.evidence[id]?.quote })),
+    candidateEvidence: criterionMatch.candidateEvidenceIds.map((id) => ({
+      id,
+      quote: candidateLines.get(id),
+    })),
+    reason: criterionMatch.reason,
+    followUpQuestion: criterionMatch.followUpQuestion,
+  });
+  const groups = groupMatch(match, job);
+  return {
+    required: groups.required.map(({ match, criterion }) => resolve(match, criterion)),
+    preferred: groups.preferred.map(({ match, criterion }) => resolve(match, criterion)),
+  };
+}
+
+interface MatchedCriterion {
+  match: CriterionMatch;
+  criterion: JobCriterion;
+}
+
+function groupMatch(match: MatchResult, job: StructuredJob) {
   const criterions = new Map(job.criterions.map((criterion) => [criterion.id, criterion]));
-  const matches = match.matches.filter(
-    ({ criterionId }) => criterions.get(criterionId)?.importance === importance,
-  );
-  const met = matches.filter(({ assessment }) => assessment === "met").length;
-  return { met, total: matches.length };
+  const groups: Record<JobCriterion["importance"], MatchedCriterion[]> = {
+    required: [],
+    preferred: [],
+  };
+  for (const criterionMatch of match.matches) {
+    const criterion = criterions.get(criterionMatch.criterionId);
+    if (criterion) groups[criterion.importance].push({ match: criterionMatch, criterion });
+  }
+  return groups;
+}
+
+function metCount(groups: MatchedCriterion[]): MetCount {
+  const met = groups.filter(({ match }) => match.assessment === "met").length;
+  return { met, total: groups.length };
 }
