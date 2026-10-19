@@ -16,7 +16,7 @@
     "lint:boundaries": "depcruise src",
     "check": "bun run typecheck && bun run lint && bun run lint:boundaries",
     "eval:resumes-to-markdown": "bun scripts/resumes-to-markdown.ts",
-    "eval:structured-candidate": "promptfoo eval --env-file .env -c src/packages/structured-candidate/evals/promptfooconfig.yaml",
+    "eval:structured-candidate": "promptfoo eval --env-file .env -c src/packages/structured-candidate-v0/evals/promptfooconfig.yaml",
     "eval:structured-job": "promptfoo eval --env-file .env -c src/packages/structured-job/evals/promptfooconfig.yaml",
     "eval:matching": "promptfoo eval --env-file .env -c src/packages/matching/evals/promptfooconfig.yaml",
     "eval:classify:professionalism": "promptfoo eval --env-file .env -c src/packages/classify/evals/professionalism/promptfooconfig.yaml",

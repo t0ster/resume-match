@@ -1,10 +1,10 @@
 import { parseMarkdownWithMeta, serializeMarkdownWithMeta } from "@/lib/markdown";
-import { candidateMetadataSchema, extractCandidateResume } from "@/packages/candidate-resume";
+import { candidateMetadataSchema, extractCandidateResume } from "@/packages/structured-candidate";
 import { classify } from "@/packages/classify";
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
 import { matchCandidateToJob } from "@/packages/matching";
 import { pdfCandidateMetadataSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
-import { extractCandidateProfile } from "@/packages/structured-candidate";
+import { extractCandidateProfile } from "@/packages/structured-candidate-v0";
 import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
 import { importToMatchStore, matchJob } from "@/packages/usecase-v0";
 

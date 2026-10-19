@@ -1,140 +1,174 @@
-import { copyFile, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
+import { stringify } from "yaml";
+
 import { type MarkdownWithMeta, parseMarkdownWithMeta } from "@/lib/markdown";
-import type { CandidateResume } from "@/packages/candidate-resume";
-import type { ClassifierResult } from "@/packages/classify";
+import type { ClassifierId, ClassifierResult } from "@/packages/classify";
 import type { MatchResult } from "@/packages/matching";
-import type { StructuredJob } from "@/packages/structured-job";
+import {
+  type CandidateMetadata,
+  type CandidateResume,
+  candidateMetadataSchema,
+} from "@/packages/structured-candidate";
+import { type JobMetadata, type StructuredJob, jobMetadataSchema } from "@/packages/structured-job";
 
-// Node APIs only: the viewer runs under Node. Files are written only through this module, so
-// reads cast without validation.
+type JobClassifierId = Exclude<ClassifierId, "cv-relevance">;
 
-/** Files of one candidate: `candidates/<candidateId>/`. */
-interface CandidateArtifacts {
-  resume: MarkdownWithMeta;
-  candidate: CandidateResume;
+/** Stored source documents, prepared matching inputs, and results; missing reads return undefined. */
+export interface MatchStore {
+  /** Sorted candidate IDs with a source document. */
+  listCandidates(): Promise<string[]>;
+  /** Sorted job IDs with a source document. */
+  listJobs(): Promise<string[]>;
+  /** Source resume Markdown and candidate metadata. */
+  getCandidateDocument(
+    candidateId: string,
+  ): Promise<MarkdownWithMeta<CandidateMetadata> | undefined>;
+  /** Prepared resume lines and role timeline. */
+  getStructuredCandidate(candidateId: string): Promise<CandidateResume | undefined>;
+  /** Source job Markdown and job metadata. */
+  getJobDocument(jobId: string): Promise<MarkdownWithMeta<JobMetadata> | undefined>;
+  /** Extracted job criterions and their evidence. */
+  getStructuredJob(jobId: string): Promise<StructuredJob | undefined>;
+  /** Assessments for one candidate–job pair. */
+  getMatch(candidateId: string, jobId: string): Promise<MatchResult | undefined>;
+  /** Overwrites the source resume, keyed by its metadata ID. */
+  saveCandidateDocument(document: MarkdownWithMeta<CandidateMetadata>): Promise<void>;
+  /** Overwrites the prepared resume, keyed by its metadata ID. */
+  saveStructuredCandidate(candidate: CandidateResume): Promise<void>;
+  /** Overwrites the source job, keyed by its metadata ID. */
+  saveJobDocument(document: MarkdownWithMeta<JobMetadata>): Promise<void>;
+  /** Overwrites extracted criterions, keyed by job metadata ID. */
+  saveStructuredJob(job: StructuredJob): Promise<void>;
+  /** Overwrites assessments, keyed by the result's candidate and job IDs. */
+  saveMatch(match: MatchResult): Promise<void>;
+  /** A job classifier result shared by all candidates. */
+  getJobClassifier<K extends JobClassifierId>(
+    jobId: string,
+    classifier: K,
+  ): Promise<ClassifierResult<K> | undefined>;
+  /** Overwrites a shared job classifier result. */
+  saveJobClassifier(jobId: string, result: ClassifierResult<JobClassifierId>): Promise<void>;
+  /** Resume relevance for one candidate–job pair. */
+  getCvRelevance(
+    candidateId: string,
+    jobId: string,
+  ): Promise<ClassifierResult<"cv-relevance"> | undefined>;
+  /** Overwrites resume relevance for one candidate–job pair. */
+  saveCvRelevance(
+    candidateId: string,
+    jobId: string,
+    result: ClassifierResult<"cv-relevance">,
+  ): Promise<void>;
 }
 
-/** Files of one job, shared by all candidates: `jobs/<jobId>/`. */
-interface JobArtifacts {
-  jobDescription: MarkdownWithMeta;
-  structuredJob: StructuredJob;
-  professionalism: ClassifierResult<"professionalism">;
-  "professionalism-aspects": ClassifierResult<"professionalism-aspects">;
-}
-
-/** Files of one candidate–job pair: `matches/<candidateId>/<jobId>/`. */
-interface MatchArtifacts {
-  match: MatchResult;
-  "cv-relevance": ClassifierResult<"cv-relevance">;
-}
-
-const fileNames: Record<
-  keyof CandidateArtifacts | keyof JobArtifacts | keyof MatchArtifacts,
-  string
-> = {
-  resume: "resume.md",
-  candidate: "candidate.json",
-  jobDescription: "job.md",
-  structuredJob: "job.json",
-  professionalism: "professionalism.json",
-  "professionalism-aspects": "professionalism-aspects.json",
-  match: "match.json",
-  "cv-relevance": "cv-relevance.json",
-};
-
-/**
- * A match store: candidates and jobs keyed by their metadata ids, and one folder per
- * candidate–job pair. Ids are percent-encoded into folder names. Files carry no freshness:
- * callers build a derived file when it is missing, and a rerun overwrites it.
- */
-export function openMatchStore(root: string) {
-  const candidateDir = (id: string) => join(root, "candidates", folderName(id));
-  const jobDir = (id: string) => join(root, "jobs", folderName(id));
-  const matchDir = (candidateId: string, jobId: string) =>
-    join(root, "matches", folderName(candidateId), folderName(jobId));
-
+/** Opens a filesystem match store; writes overwrite directly and do not track freshness. */
+export function openMatchStore(root: string): MatchStore {
+  const candidateFile = (id: string, file: string) =>
+    join(root, "candidates", folderName(id), file);
+  const jobFile = (id: string, file: string) => join(root, "jobs", folderName(id), file);
+  const matchFile = (candidateId: string, jobId: string, file: string) =>
+    join(root, "matches", folderName(candidateId), folderName(jobId), file);
   return {
-    /** Ids of candidates with a resume.md, sorted. */
-    candidates: () => listIds(join(root, "candidates"), fileNames.resume),
-    /** Ids of jobs with a job.md, sorted. */
-    jobs: () => listIds(join(root, "jobs"), fileNames.jobDescription),
-
-    candidate(id: string) {
-      const files = artifactFiles<CandidateArtifacts>(candidateDir(id));
-      /** Copies an outside resume in, overwriting the stored one. */
-      const copyIn = (source: string) => copyInto(source, files.path("resume"));
-      return { ...files, copyIn };
+    listCandidates: () => listIds(join(root, "candidates"), "resume.md"),
+    listJobs: () => listIds(join(root, "jobs"), "job.md"),
+    async getCandidateDocument(id) {
+      const text = await readIfExists(candidateFile(id, "resume.md"));
+      if (text === undefined) return undefined;
+      const document = parseMarkdownWithMeta(text);
+      return {
+        markdown: document.markdown,
+        metadata: candidateMetadataSchema.parse(document.metadata),
+      };
     },
-
-    job(id: string) {
-      const files = artifactFiles<JobArtifacts>(jobDir(id));
-      /** Copies an outside job description in, overwriting the stored one. */
-      const copyIn = (source: string) => copyInto(source, files.path("jobDescription"));
-      return { ...files, copyIn };
+    getStructuredCandidate: (id) => readJson(candidateFile(id, "candidate.json")),
+    async getJobDocument(id) {
+      const text = await readIfExists(jobFile(id, "job.md"));
+      if (text === undefined) return undefined;
+      const document = parseMarkdownWithMeta(text);
+      return {
+        markdown: document.markdown,
+        metadata: { ...document.metadata, ...jobMetadataSchema.parse(document.metadata) },
+      };
     },
-
-    match: (candidateId: string, jobId: string) =>
-      artifactFiles<MatchArtifacts>(matchDir(candidateId, jobId)),
+    getStructuredJob: (id) => readJson(jobFile(id, "job.json")),
+    getMatch: (candidateId, jobId) => readJson(matchFile(candidateId, jobId, "match.json")),
+    saveCandidateDocument: (document) =>
+      writeDocument(
+        candidateFile(candidateMetadataSchema.parse(document.metadata).id, "resume.md"),
+        document,
+      ),
+    saveStructuredCandidate: (candidate) =>
+      writeJson(candidateFile(candidate.metadata.id, "candidate.json"), candidate),
+    saveJobDocument: (document) =>
+      writeDocument(jobFile(jobMetadataSchema.parse(document.metadata).id, "job.md"), document),
+    saveStructuredJob: (job) => writeJson(jobFile(job.metadata.id, "job.json"), job),
+    saveMatch: (match) => writeJson(matchFile(match.candidateId, match.jobId, "match.json"), match),
+    getJobClassifier: (id, classifier) => readJson(jobFile(id, `${classifier}.json`)),
+    saveJobClassifier: (id, result) => writeJson(jobFile(id, `${result.classifier}.json`), result),
+    getCvRelevance: (candidateId, jobId) =>
+      readJson(matchFile(candidateId, jobId, "cv-relevance.json")),
+    saveCvRelevance: (candidateId, jobId, result) =>
+      writeJson(matchFile(candidateId, jobId, "cv-relevance.json"), result),
   };
 }
 
-export type MatchStore = ReturnType<typeof openMatchStore>;
-
-/** Percent-encodes an id into one folder name; rejects ids that would name `.` or `..`. */
 function folderName(id: string): string {
   const name = encodeURIComponent(id);
   if (!name || name === "." || name === "..") throw new Error(`Invalid id: "${id}"`);
   return name;
 }
 
-/** Typed reads and writes of the artifacts in one folder. */
-function artifactFiles<A>(dir: string) {
-  type Artifact = keyof A & keyof typeof fileNames;
-  const path = (artifact: Artifact) => join(dir, fileNames[artifact]);
-  return {
-    path,
-    has: (artifact: Artifact) => exists(path(artifact)),
-    read: <K extends Artifact>(artifact: K) => readArtifact<A[K]>(path(artifact)),
-    /** Reads the file, or returns undefined when it does not exist yet. */
-    readIfExists: async <K extends Artifact>(artifact: K) =>
-      (await exists(path(artifact))) ? readArtifact<A[K]>(path(artifact)) : undefined,
-    /** Writes a JSON artifact; Markdown artifacts are only copied in. */
-    write: async <K extends Exclude<Artifact, "resume" | "jobDescription">>(
-      artifact: K,
-      value: A[K],
-    ) => {
-      await mkdir(dir, { recursive: true });
-      await writeFile(path(artifact), `${JSON.stringify(value, null, 2)}\n`);
-    },
-  };
+async function readIfExists(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    throw error;
+  }
 }
 
-/** Decoded ids of the subfolders of `dir` that contain `file`, sorted. */
+async function readJson<T>(path: string): Promise<T | undefined> {
+  const text = await readIfExists(path);
+  // SAFETY: JSON records are written through this module with the corresponding domain type.
+  return text === undefined ? undefined : (JSON.parse(text) as T);
+}
+
+async function writeText(path: string, text: string): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, text);
+}
+
+function writeJson(path: string, value: unknown): Promise<void> {
+  return writeText(path, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+function writeDocument<M extends object>(
+  path: string,
+  document: MarkdownWithMeta<M>,
+): Promise<void> {
+  return writeText(path, `---\n${stringify(document.metadata)}---\n${document.markdown}`);
+}
+
 async function listIds(dir: string, file: string): Promise<string[]> {
-  if (!(await exists(dir))) return [];
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return [];
+    throw error;
+  }
   const ids: string[] = [];
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (entry.isDirectory() && (await exists(join(dir, entry.name, file)))) {
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    try {
+      await stat(join(dir, entry.name, file));
       ids.push(decodeURIComponent(entry.name));
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") continue;
+      throw error;
     }
   }
   return ids.sort();
-}
-
-function exists(path: string): Promise<boolean> {
-  return stat(path).then(Boolean, () => false);
-}
-
-async function copyInto(source: string, destination: string): Promise<void> {
-  await mkdir(dirname(destination), { recursive: true });
-  await copyFile(source, destination);
-}
-
-async function readArtifact<T>(path: string): Promise<T> {
-  const text = await readFile(path, "utf8");
-  // SAFETY: Markdown artifacts are MarkdownWithMeta; JSON artifacts are written by this module
-  // as the artifact's type.
-  return (path.endsWith(".md") ? parseMarkdownWithMeta(text) : JSON.parse(text)) as T;
 }

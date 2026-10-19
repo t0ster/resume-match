@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { judgeModelSettings } from "@/lib/llm";
 import { parseMarkdownWithMeta } from "@/lib/markdown";
-import type { CandidateResume } from "@/packages/candidate-resume";
+import type { CandidateResume } from "@/packages/structured-candidate";
 import type { StructuredJob } from "@/packages/structured-job";
 
 import type { MatchResult } from "../index";

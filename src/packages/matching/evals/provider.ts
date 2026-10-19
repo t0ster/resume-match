@@ -10,7 +10,7 @@ import {
   type CandidateResume,
   candidateMetadataSchema,
   extractCandidateResume,
-} from "@/packages/candidate-resume";
+} from "@/packages/structured-candidate";
 import {
   extractJobCriterions,
   jobMetadataSchema,

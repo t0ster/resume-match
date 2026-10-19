@@ -21,11 +21,11 @@ const PACKAGES_ROOT = "src/packages";
  */
 const HIGHEST_LAYER_PACKAGES = ["usecase-v0"];
 const LAYER_0_PACKAGES = [
-  "candidate-resume",
+  "structured-candidate",
   "classify",
   "crawler",
   "pdf-to-markdown",
-  "structured-candidate",
+  "structured-candidate-v0",
   "structured-job",
 ];
 

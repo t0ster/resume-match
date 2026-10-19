@@ -6,7 +6,7 @@ import { extractCandidateProfile } from "../index";
 
 /** promptfoo provider: runs extractCandidateProfile on `vars.resume`. */
 export default class StructuredCandidateProvider implements ApiProvider {
-  id = () => "structured-candidate";
+  id = () => "structured-candidate-v0";
 
   async callApi(_prompt: string, context?: CallApiContextParams): Promise<ProviderResponse> {
     const { resume } = context?.vars ?? {};

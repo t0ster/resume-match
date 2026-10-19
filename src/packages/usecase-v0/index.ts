@@ -11,13 +11,13 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { parseMarkdownWithMeta } from "@/lib/markdown";
+import { type ClassifierId, type ClassifierResult, classify } from "@/packages/classify";
+import { type MatchResult, matchCandidateToJob } from "@/packages/matching";
 import {
   type CandidateResume,
   candidateMetadataSchema,
   extractCandidateResume,
-} from "@/packages/candidate-resume";
-import { type ClassifierId, type ClassifierResult, classify } from "@/packages/classify";
-import { type MatchResult, matchCandidateToJob } from "@/packages/matching";
+} from "@/packages/structured-candidate";
 import {
   extractJobCriterions,
   type JobSalary,
@@ -84,7 +84,7 @@ export interface ImportToMatchStoreInput {
 }
 
 /**
- * Copies a resume and every job Markdown file into the store under their metadata ids, then
+ * Saves a resume and every job Markdown document in the store under their metadata ids, then
  * builds the candidate's candidate.json when missing. Safe to rerun: inputs are overwritten and
  * an existing candidate.json is kept. Rejects files without an id and duplicate job ids.
  */
@@ -104,18 +104,26 @@ export async function importToMatchStore(
     if (other) throw new Error(`Job id ${id} is in both ${other} and ${path}`);
     jobFiles.set(id, path);
   }
-  // Copy inputs before any LLM call, so an interrupted import lists all its jobs.
-  await store.candidate(candidateId).copyIn(input.resumePath);
-  for (const [id, path] of jobFiles) await store.job(id).copyIn(path);
+  // Save inputs before any LLM call, so an interrupted import lists all its jobs.
+  const resume = {
+    markdown: resumeDocument.markdown,
+    metadata: candidateMetadataSchema.parse(resumeDocument.metadata),
+  };
+  await store.saveCandidateDocument(resume);
+  for (const path of jobFiles.values()) {
+    const document = parseMarkdownWithMeta(await readFile(path, "utf8"));
+    await store.saveJobDocument({
+      markdown: document.markdown,
+      metadata: { ...document.metadata, ...jobMetadataSchema.parse(document.metadata) },
+    });
+  }
 
-  const candidateFolder = store.candidate(candidateId);
-  if (!(await candidateFolder.has("candidate"))) {
-    const { markdown, metadata } = await candidateFolder.read("resume");
+  if (!(await store.getStructuredCandidate(candidateId))) {
     const candidate = await extractCandidateResume({
-      resume: { markdown, metadata: candidateMetadataSchema.parse(metadata) },
+      resume,
       asOf: input.asOf,
     });
-    await candidateFolder.write("candidate", candidate);
+    await store.saveStructuredCandidate(candidate);
   }
   return { candidateId, jobIds: [...jobFiles.keys()] };
 }
@@ -123,22 +131,21 @@ export async function importToMatchStore(
 /** Builds a job's job.json, then the candidate–job match.json, each only when missing. */
 export async function matchJob(path: string, candidateId: string, jobId: string): Promise<void> {
   const store = openMatchStore(path);
-  const job = store.job(jobId);
-  if (!(await job.has("structuredJob"))) {
-    const document = await job.read("jobDescription");
-    const structuredJob = await extractJobCriterions({
+  let job = await store.getStructuredJob(jobId);
+  if (!job) {
+    const document = requireStored(await store.getJobDocument(jobId), `job document ${jobId}`);
+    job = await extractJobCriterions({
       markdown: document.markdown,
       metadata: jobMetadataSchema.parse(document.metadata),
     });
-    await job.write("structuredJob", structuredJob);
+    await store.saveStructuredJob(job);
   }
-  const match = store.match(candidateId, jobId);
-  if (!(await match.has("match"))) {
-    const [candidate, structuredJob] = await Promise.all([
-      store.candidate(candidateId).read("candidate"),
-      job.read("structuredJob"),
-    ]);
-    await match.write("match", await matchCandidateToJob(candidate, structuredJob));
+  if (!(await store.getMatch(candidateId, jobId))) {
+    const candidate = requireStored(
+      await store.getStructuredCandidate(candidateId),
+      `structured candidate ${candidateId}`,
+    );
+    await store.saveMatch(await matchCandidateToJob(candidate, job));
   }
 }
 
@@ -153,17 +160,19 @@ export async function classifyJob(
   classifier: ClassifierId,
 ): Promise<void> {
   const store = openMatchStore(path);
-  const job = store.job(jobId);
-  const jobDescription = await job.read("jobDescription");
+  const jobDescription = requireStored(await store.getJobDocument(jobId), `job document ${jobId}`);
   switch (classifier) {
     case "professionalism-aspects":
     case "professionalism":
-      await job.write(classifier, await classify({ classifier, jobDescription }));
+      await store.saveJobClassifier(jobId, await classify({ classifier, jobDescription }));
       return;
     case "cv-relevance": {
-      const resume = await store.candidate(candidateId).read("resume");
+      const resume = requireStored(
+        await store.getCandidateDocument(candidateId),
+        `candidate document ${candidateId}`,
+      );
       const result = await classify({ classifier, jobDescription, resume });
-      await store.match(candidateId, jobId).write(classifier, result);
+      await store.saveCvRelevance(candidateId, jobId, result);
       return;
     }
   }
@@ -171,7 +180,7 @@ export async function classifyJob(
 
 /** Ids of the store's candidates, sorted. */
 export function listCandidates(path: string): Promise<string[]> {
-  return openMatchStore(path).candidates();
+  return openMatchStore(path).listCandidates();
 }
 
 /** Every job of the store for one candidate, newest posting first. */
@@ -179,8 +188,10 @@ export async function listCandidateJobs(path: string, candidateId: string): Prom
   const store = openMatchStore(path);
   return Promise.all(
     (await orderedJobs(store)).map(async ({ id, metadata }): Promise<JobSummary> => {
-      const match = await store.match(candidateId, id).readIfExists("match");
-      const job = match ? await store.job(id).read("structuredJob") : undefined;
+      const match = await store.getMatch(candidateId, id);
+      const job = match
+        ? requireStored(await store.getStructuredJob(id), `structured job ${id}`)
+        : undefined;
       const results = await readClassifierResults(store, candidateId, id);
       return {
         job: id,
@@ -211,13 +222,16 @@ export async function loadCandidateJob(
   const entry = ordered[index];
   if (!entry) throw new Error(`Store has no job ${jobId}`);
   let matched = 0;
-  for (const id of jobs) if (await store.match(candidateId, id).has("match")) matched++;
-  const result = await store.match(candidateId, jobId).readIfExists("match");
+  for (const id of jobs) if (await store.getMatch(candidateId, id)) matched++;
+  const result = await store.getMatch(candidateId, jobId);
   const match = result
     ? {
         result,
-        job: await store.job(jobId).read("structuredJob"),
-        candidate: await store.candidate(candidateId).read("candidate"),
+        job: requireStored(await store.getStructuredJob(jobId), `structured job ${jobId}`),
+        candidate: requireStored(
+          await store.getStructuredCandidate(candidateId),
+          `structured candidate ${candidateId}`,
+        ),
       }
     : undefined;
   return {
@@ -237,9 +251,9 @@ export async function loadCandidateJob(
 /** The store's jobs with their job.md metadata, newest `datePosted` first, then by id. */
 async function orderedJobs(store: MatchStore) {
   const jobs = await Promise.all(
-    (await store.jobs()).map(async (id) => ({
+    (await store.listJobs()).map(async (id) => ({
       id,
-      metadata: (await store.job(id).read("jobDescription")).metadata,
+      metadata: requireStored(await store.getJobDocument(id), `job document ${id}`).metadata,
     })),
   );
   const posted = (metadata: Record<string, unknown>) =>
@@ -254,17 +268,21 @@ async function readClassifierResults(
   candidateId: string,
   jobId: string,
 ): Promise<CandidateJob["classifiers"]> {
-  const job = store.job(jobId);
   const [aspects, overall, cvRelevance] = await Promise.all([
-    job.readIfExists("professionalism-aspects"),
-    job.readIfExists("professionalism"),
-    store.match(candidateId, jobId).readIfExists("cv-relevance"),
+    store.getJobClassifier(jobId, "professionalism-aspects"),
+    store.getJobClassifier(jobId, "professionalism"),
+    store.getCvRelevance(candidateId, jobId),
   ]);
   return {
     ...(aspects && { "professionalism-aspects": aspects }),
     ...(overall && { professionalism: overall }),
     ...(cvRelevance && { "cv-relevance": cvRelevance }),
   };
+}
+
+function requireStored<T>(value: T | undefined, description: string): T {
+  if (value === undefined) throw new Error(`Match store is missing ${description}`);
+  return value;
 }
 
 function metCount(
