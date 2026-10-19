@@ -65,8 +65,8 @@ export interface ActionState {
   error?: string;
 }
 
-/** Everything loaded from one store path. */
-export interface StoreData {
+/** Data loaded from one match store, the one at `storePath`. */
+interface StoreData {
   candidates?: string[];
   /** By candidate id, newest posting first. */
   jobs: Record<string, JobSummary[]>;
@@ -82,10 +82,13 @@ export interface StoreData {
   matchRuns: Record<string, ActionState>;
 }
 
-export interface ViewerContext {
+export interface ViewerContext extends StoreData {
   view: ViewerView;
-  /** By store path, so data of a store path never mixes with another's. */
-  stores: Record<string, StoreData>;
+  /**
+   * Match store the data came from, set by candidatesLoaded, which loaders push first. Loaders
+   * push a new store's data before the view switches to it, so data follows this path.
+   */
+  storePath?: string;
 }
 
 export function candidateJobKey(candidate: string, jobId: string): string {
@@ -93,6 +96,7 @@ export function candidateJobKey(candidate: string, jobId: string): string {
 }
 
 const emptyStoreData: StoreData = {
+  candidates: undefined,
   jobs: {},
   jobsReloadErrors: {},
   matches: {},
@@ -101,17 +105,20 @@ const emptyStoreData: StoreData = {
   matchRuns: {},
 };
 
+/** Context for another match store's candidates: drops the previous store's data. */
+function forStorePath(context: ViewerContext, store: string): ViewerContext {
+  return context.storePath === store
+    ? context
+    : { ...context, ...emptyStoreData, storePath: store };
+}
+
 /** Navigation the store's effects use; the router is created per request, after the store. */
 export interface ViewerStoreDeps {
   navigate(search: ViewerSearch): Promise<void>;
 }
 
-interface CandidateScope {
-  store: string;
+interface JobScope {
   candidate: string;
-}
-
-interface JobScope extends CandidateScope {
   jobId: string;
 }
 
@@ -119,65 +126,58 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function withStore(
-  context: ViewerContext,
-  store: string,
-  update: (data: StoreData) => Partial<StoreData>,
-): ViewerContext {
-  const data = context.stores[store] ?? emptyStoreData;
-  return { ...context, stores: { ...context.stores, [store]: { ...data, ...update(data) } } };
-}
-
-/** Scope of an action started from the current view; undefined without a store and candidate. */
-function viewScope(context: ViewerContext, jobId: string): JobScope | undefined {
-  const { store, candidate } = context.view;
-  return store && candidate ? { store, candidate, jobId } : undefined;
+/** Server input for an action on a job of the current view; undefined without a candidate. */
+function jobInput(context: ViewerContext, jobId: string) {
+  const { storePath } = context;
+  const { candidate } = context.view;
+  return storePath && candidate ? { store: storePath, candidate, job: jobId } : undefined;
 }
 
 /**
- * The viewer's single store: the URL view, data loaded per store path, and action state.
- * Loaders push data; actions run server calls in effects and reload the jobs when they settle.
+ * The viewer's single store: the URL view, data of one match store, and action state. Loaders
+ * push data; actions run server calls in effects and reload the jobs when they settle.
  */
 export function createViewerStore(deps: ViewerStoreDeps) {
   return createStore({
-    context: { view: {}, stores: {} } as ViewerContext,
+    context: { view: {}, ...emptyStoreData } as ViewerContext,
     on: {
       hydrated: (_, event: { context: ViewerContext }) => event.context,
 
       viewChanged: (context, event: { view: ViewerView }) => ({ ...context, view: event.view }),
 
-      candidatesLoaded: (context, event: { store: string; candidates: string[] }) =>
-        withStore(context, event.store, () => ({ candidates: event.candidates })),
+      // Pushed by loaders.
 
-      jobsLoaded: (context, event: CandidateScope & { jobs: JobSummary[] }) =>
-        withStore(context, event.store, (data) => {
-          const { [event.candidate]: _, ...jobsReloadErrors } = data.jobsReloadErrors;
-          return { jobs: { ...data.jobs, [event.candidate]: event.jobs }, jobsReloadErrors };
-        }),
+      candidatesLoaded: (context, event: { store: string; candidates: string[] }) => ({
+        ...forStorePath(context, event.store),
+        candidates: event.candidates,
+      }),
 
-      jobsReloadFailed: (context, event: CandidateScope & { error: string }) =>
-        withStore(context, event.store, (data) => ({
-          jobsReloadErrors: { ...data.jobsReloadErrors, [event.candidate]: event.error },
-        })),
+      jobsLoaded: (context, event: { candidate: string; jobs: JobSummary[] }) =>
+        withJobs(context, event),
 
       matchLoaded: (context, event: JobScope & { match: CandidateJobMatch | null }) =>
-        withStore(context, event.store, (data) => ({
-          matches: {
-            ...data.matches,
-            [candidateJobKey(event.candidate, event.jobId)]: event.match,
-          },
-        })),
+        withMatch(context, event),
 
-      reloadJobs: (context, event: CandidateScope, enqueue) => {
+      reloadJobs: (context, event: { candidate: string }, enqueue) => {
+        const { storePath } = context;
+        if (!storePath) return;
         enqueue.effect(async ({ trigger }) => {
           try {
-            trigger.jobsLoaded({ ...event, jobs: await loadCandidateJobs({ data: event }) });
+            const jobs = await loadCandidateJobs({
+              data: { store: storePath, candidate: event.candidate },
+            });
+            trigger.jobsLoaded({ candidate: event.candidate, jobs });
           } catch (error) {
-            trigger.jobsReloadFailed({ ...event, error: message(error) });
+            trigger.jobsReloadFailed({ candidate: event.candidate, error: message(error) });
           }
         });
         return context;
       },
+
+      jobsReloadFailed: (context, event: { candidate: string; error: string }) => ({
+        ...context,
+        jobsReloadErrors: { ...context.jobsReloadErrors, [event.candidate]: event.error },
+      }),
 
       // Navigation changes the URL only; the view follows through viewChanged.
 
@@ -220,68 +220,74 @@ export function createViewerStore(deps: ViewerStoreDeps) {
         return context;
       },
 
-      // Actions record the scope they started in, so a late result updates the right entry.
+      // Actions record the candidate and job they started for, so a late result updates the right entry.
 
       setMessageSent: (context, event: { jobId: string; sent: boolean }, enqueue) => {
-        const scope = viewScope(context, event.jobId);
-        if (!scope) return;
+        const input = jobInput(context, event.jobId);
+        if (!input) return;
+        const scope = { candidate: input.candidate, jobId: event.jobId };
         enqueue.effect(async ({ trigger }) => {
           try {
             await setMessageSent({
-              data: { store: scope.store, job: scope.jobId, sent: event.sent },
+              data: { store: input.store, job: input.job, sent: event.sent },
             });
             trigger.messageSentSettled(scope);
           } catch (error) {
             trigger.messageSentSettled({ ...scope, error: message(error) });
           }
         });
-        return withStore(context, scope.store, (data) => ({
-          messageSentUpdates: { ...data.messageSentUpdates, [scope.jobId]: { running: true } },
-        }));
+        return {
+          ...context,
+          messageSentUpdates: { ...context.messageSentUpdates, [event.jobId]: { running: true } },
+        };
       },
 
       messageSentSettled: (context, event: JobScope & { error?: string }, enqueue) => {
-        enqueue.trigger.reloadJobs({ store: event.store, candidate: event.candidate });
-        return withStore(context, event.store, (data) => ({
+        enqueue.trigger.reloadJobs({ candidate: event.candidate });
+        return {
+          ...context,
           messageSentUpdates: {
-            ...data.messageSentUpdates,
+            ...context.messageSentUpdates,
             [event.jobId]: { running: false, error: event.error },
           },
-        }));
+        };
       },
 
       runClassifiers: (context, event: { jobId: string }, enqueue) => {
-        const scope = viewScope(context, event.jobId);
-        if (!scope) return;
+        const input = jobInput(context, event.jobId);
+        if (!input) return;
+        const scope = { candidate: input.candidate, jobId: event.jobId };
         enqueue.effect(async ({ trigger }) => {
           try {
-            await runClassifiers({ data: { ...scope, job: scope.jobId } });
+            await runClassifiers({ data: input });
             trigger.classifiersSettled(scope);
           } catch (error) {
             trigger.classifiersSettled({ ...scope, error: message(error) });
           }
         });
-        return withStore(context, scope.store, (data) => ({
-          classifierRuns: { ...data.classifierRuns, [scope.jobId]: { running: true } },
-        }));
+        return {
+          ...context,
+          classifierRuns: { ...context.classifierRuns, [event.jobId]: { running: true } },
+        };
       },
 
       classifiersSettled: (context, event: JobScope & { error?: string }, enqueue) => {
         // Run-all saves each result as it finishes, so a failed run may still have changed rows.
-        enqueue.trigger.reloadJobs({ store: event.store, candidate: event.candidate });
-        return withStore(context, event.store, (data) => ({
+        enqueue.trigger.reloadJobs({ candidate: event.candidate });
+        return {
+          ...context,
           classifierRuns: {
-            ...data.classifierRuns,
+            ...context.classifierRuns,
             [event.jobId]: { running: false, error: event.error },
           },
-        }));
+        };
       },
 
       runMatch: (context, event: { jobId: string; rerun?: boolean }, enqueue) => {
-        const scope = viewScope(context, event.jobId);
-        if (!scope) return;
+        const input = jobInput(context, event.jobId);
+        if (!input) return;
+        const scope = { candidate: input.candidate, jobId: event.jobId };
         enqueue.effect(async ({ trigger }) => {
-          const input = { store: scope.store, candidate: scope.candidate, job: scope.jobId };
           try {
             await (event.rerun ? rerunMatch({ data: input }) : runMatch({ data: input }));
             trigger.matchLoaded({ ...scope, match: await loadJobMatch({ data: input }) });
@@ -290,22 +296,31 @@ export function createViewerStore(deps: ViewerStoreDeps) {
             trigger.matchSettled({ ...scope, error: message(error) });
           }
         });
-        const key = candidateJobKey(scope.candidate, scope.jobId);
-        return withStore(context, scope.store, (data) => ({
-          matchRuns: { ...data.matchRuns, [key]: { running: true } },
-        }));
+        const key = candidateJobKey(scope.candidate, event.jobId);
+        return { ...context, matchRuns: { ...context.matchRuns, [key]: { running: true } } };
       },
 
       matchSettled: (context, event: JobScope & { error?: string }, enqueue) => {
         // Matching changes the job list's matched status and met counts.
-        enqueue.trigger.reloadJobs({ store: event.store, candidate: event.candidate });
+        enqueue.trigger.reloadJobs({ candidate: event.candidate });
         const key = candidateJobKey(event.candidate, event.jobId);
-        return withStore(context, event.store, (data) => ({
-          matchRuns: { ...data.matchRuns, [key]: { running: false, error: event.error } },
-        }));
+        return {
+          ...context,
+          matchRuns: { ...context.matchRuns, [key]: { running: false, error: event.error } },
+        };
       },
     },
   });
+}
+
+function withJobs(context: ViewerContext, event: { candidate: string; jobs: JobSummary[] }) {
+  const { [event.candidate]: _, ...jobsReloadErrors } = context.jobsReloadErrors;
+  return { ...context, jobs: { ...context.jobs, [event.candidate]: event.jobs }, jobsReloadErrors };
+}
+
+function withMatch(context: ViewerContext, event: JobScope & { match: CandidateJobMatch | null }) {
+  const key = candidateJobKey(event.candidate, event.jobId);
+  return { ...context, matches: { ...context.matches, [key]: event.match } };
 }
 
 export type ViewerStore = ReturnType<typeof createViewerStore>;

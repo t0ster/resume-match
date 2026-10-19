@@ -22,7 +22,6 @@ import { cn } from "#/lib/utils";
 import {
   type ActionState,
   type SortColumn,
-  type StoreData,
   type ViewerContext,
   candidateJobKey,
   useViewerStore,
@@ -56,10 +55,10 @@ export const Route = createFileRoute("/")({
       return;
     }
     if (!candidates.includes(candidate)) throw new Error(`Store has no candidate ${candidate}`);
-    if (jobs) viewer.trigger.jobsLoaded({ store, candidate, jobs });
+    if (jobs) viewer.trigger.jobsLoaded({ candidate, jobs });
     if (job) {
       if (!jobs?.some(({ jobId }) => jobId === job)) throw new Error(`Store has no job ${job}`);
-      viewer.trigger.matchLoaded({ store, candidate, jobId: job, match: match ?? null });
+      viewer.trigger.matchLoaded({ candidate, jobId: job, match: match ?? null });
     }
   },
   errorComponent: ({ error }) => (
@@ -91,11 +90,6 @@ const assessmentClasses: Record<Assessment, string> = {
   unknown: "border-transparent bg-amber-500 text-white",
 };
 
-/** Data of the store path in view. */
-function viewData(context: ViewerContext): StoreData | undefined {
-  return context.view.store ? context.stores[context.view.store] : undefined;
-}
-
 function Page({ children }: { children: React.ReactNode }) {
   const viewer = useViewerStore();
   const jobId = useSelector(viewer, (s) => s.context.view.jobId);
@@ -119,7 +113,7 @@ function Page({ children }: { children: React.ReactNode }) {
 function ViewerContent() {
   const viewer = useViewerStore();
   const { store, candidate, jobId } = useSelector(viewer, (s) => s.context.view);
-  const candidates = useSelector(viewer, (s) => viewData(s.context)?.candidates);
+  const candidates = useSelector(viewer, (s) => s.context.candidates);
 
   if (!store) {
     return (
@@ -157,11 +151,7 @@ function ViewerContent() {
 function CandidateSwitcher() {
   const viewer = useViewerStore();
   const candidate = useSelector(viewer, (s) => s.context.view.candidate);
-  const candidates = useSelector(
-    viewer,
-    (s) => viewData(s.context)?.candidates ?? [],
-    shallowEqual,
-  );
+  const candidates = useSelector(viewer, (s) => s.context.candidates ?? [], shallowEqual);
 
   return (
     <label className="flex items-center gap-3 text-sm font-medium">
@@ -185,7 +175,7 @@ function JobsReloadError() {
   const viewer = useViewerStore();
   const error = useSelector(viewer, (s) => {
     const { candidate } = s.context.view;
-    return candidate ? viewData(s.context)?.jobsReloadErrors[candidate] : undefined;
+    return candidate ? s.context.jobsReloadErrors[candidate] : undefined;
   });
   return <ActionError title="Could not reload jobs; showing earlier data" error={error} />;
 }
@@ -219,7 +209,7 @@ function StoreForm() {
 /** The candidate's rows, sorted by the view's sort; undefined until loaded. */
 function selectJobs(context: ViewerContext): JobSummary[] | undefined {
   const { candidate, sort } = context.view;
-  const rows = candidate ? viewData(context)?.jobs[candidate] : undefined;
+  const rows = candidate ? context.jobs[candidate] : undefined;
   if (!rows || !sort) return rows;
   return [...rows].sort((a, b) => {
     const x = sortValue(a, sort.column);
@@ -348,7 +338,7 @@ function MessageSentControl({
   sent: boolean;
 }) {
   const viewer = useViewerStore();
-  const update = useSelector(viewer, (s) => viewData(s.context)?.messageSentUpdates[jobId]);
+  const update = useSelector(viewer, (s) => s.context.messageSentUpdates[jobId]);
 
   return (
     <div className="flex flex-col items-center gap-2">
@@ -439,7 +429,7 @@ function ScoreCell({ score }: { score?: number }) {
 /** The job's row and its position in the candidate's newest-first job list. */
 function selectJobNav(context: ViewerContext, jobId: string) {
   const { candidate } = context.view;
-  const jobs = candidate ? viewData(context)?.jobs[candidate] : undefined;
+  const jobs = candidate ? context.jobs[candidate] : undefined;
   if (!jobs) return undefined;
   const index = jobs.findIndex((job) => job.jobId === jobId);
   return {
@@ -455,7 +445,7 @@ function selectJobNav(context: ViewerContext, jobId: string) {
 /** The candidate–job match: undefined until loaded, null while not matched. */
 function selectMatch(context: ViewerContext, jobId: string) {
   const { candidate } = context.view;
-  return candidate ? viewData(context)?.matches[candidateJobKey(candidate, jobId)] : undefined;
+  return candidate ? context.matches[candidateJobKey(candidate, jobId)] : undefined;
 }
 
 function JobView({ jobId }: { jobId: string }) {
@@ -497,7 +487,7 @@ function Classifiers({
   results: Partial<Record<ClassifierId, ClassifierResult>>;
 }) {
   const viewer = useViewerStore();
-  const run = useSelector(viewer, (s) => viewData(s.context)?.classifierRuns[jobId]);
+  const run = useSelector(viewer, (s) => s.context.classifierRuns[jobId]);
   const ran = Object.keys(results).length > 0;
 
   return (
@@ -562,9 +552,7 @@ function MatchRun({ jobId, matched }: { jobId: string; matched: boolean }) {
   const viewer = useViewerStore();
   const run: ActionState | undefined = useSelector(viewer, (s) => {
     const { candidate } = s.context.view;
-    return candidate
-      ? viewData(s.context)?.matchRuns[candidateJobKey(candidate, jobId)]
-      : undefined;
+    return candidate ? s.context.matchRuns[candidateJobKey(candidate, jobId)] : undefined;
   });
   const start = () => viewer.trigger.runMatch({ jobId, rerun: matched });
 
