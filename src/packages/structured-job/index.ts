@@ -143,6 +143,8 @@ A criterion is one specific requirement a resume could show the candidate meets 
 experience, skills, domain knowledge, languages, education, credentials, work conditions.
 Split combined requirements into separate criterions, unless the text accepts any one of
 several alternatives; then keep them as one criterion.
+A clause that only explains, qualifies or sets the bar for a requirement in the same passage
+is part of that requirement, not a separate criterion.
 Do not turn responsibilities, benefits or company descriptions into criterions,
 and do not add requirements the text does not state.
 importance: "preferred" when stated as nice to have, a plus, an advantage, or optional;
