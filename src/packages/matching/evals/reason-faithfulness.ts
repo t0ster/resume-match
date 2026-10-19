@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { judgeModelSettings } from "@/lib/llm";
 import { parseMarkdownWithMeta } from "@/lib/markdown";
+import type { CandidateResume } from "@/packages/candidate-resume";
+import type { StructuredJob } from "@/packages/structured-job";
 
 import type { MatchResult } from "../index";
 import { providerMatch } from "./provider";
@@ -18,7 +20,7 @@ export default async function reasonFaithfulness(
   _output: string,
   context: AssertionValueFunctionContext,
 ): Promise<GradingResult> {
-  const match = providerMatch(context);
+  const { match, structuredJob, candidate } = providerMatch(context);
   const { resume, asOf } = context.vars;
   if (typeof resume !== "string" || typeof asOf !== "string") {
     throw new Error("vars.resume and vars.asOf must be strings");
@@ -27,7 +29,13 @@ export default async function reasonFaithfulness(
     return { pass: true, score: 1, reason: "No reasons to judge", namedScores: counts(0, 0) };
   }
 
-  const verdicts = await judgeReasons(match, parseMarkdownWithMeta(resume).markdown, asOf);
+  const verdicts = await judgeReasons(
+    match,
+    structuredJob,
+    candidate,
+    parseMarkdownWithMeta(resume).markdown,
+    asOf,
+  );
   const unfaithful = verdicts.filter(({ verdict }) => !verdict.faithful);
   const faithfulCount = verdicts.length - unfaithful.length;
 
@@ -47,11 +55,19 @@ function counts(faithful: number, judged: number): Record<string, number> {
   return { count_reasons_faithful: faithful, count_reasons_judged: judged };
 }
 
-async function judgeReasons(match: MatchResult, resumeMarkdown: string, asOf: string) {
+async function judgeReasons(
+  match: MatchResult,
+  job: StructuredJob,
+  candidate: CandidateResume,
+  resumeMarkdown: string,
+  asOf: string,
+) {
+  const criterions = new Map(job.criterions.map((criterion) => [criterion.id, criterion]));
+  const candidateLines = new Map<string, string>(candidate.lines.map(({ id, text }) => [id, text]));
   // Short refs keep the schema small and stop the judge from echoing UUIDs.
   const items = match.matches.map((m, index) => ({
     ref: `C${index + 1}`,
-    description: match.criterions[m.criterionId]?.description ?? m.criterionId,
+    description: criterions.get(m.criterionId)?.description ?? m.criterionId,
     match: m,
   }));
   const verdict = z.strictObject({ faithful: z.boolean(), explanation: z.string().min(1) });
@@ -83,15 +99,12 @@ explanation: one sentence; for false, name the unsupported claim.`,
           criterion: description,
           label: m.assessment,
           reason: m.reason,
-          citedLines: m.candidateEvidenceIds.map(
-            (id) => `[${id}] ${match.candidateEvidence[id]?.quote}`,
-          ),
+          citedLines: m.candidateEvidenceIds.map((id) => `[${id}] ${candidateLines.get(id)}`),
         })),
         null,
         2,
       ),
       "",
-      // MatchResult.candidateEvidence holds only cited lines, so pass the resume itself.
       "## Full resume",
       resumeMarkdown,
     ].join("\n"),

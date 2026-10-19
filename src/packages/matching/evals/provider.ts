@@ -6,8 +6,16 @@ import type {
 } from "promptfoo";
 
 import { parseMarkdownWithMeta } from "@/lib/markdown";
-import { candidateMetadataSchema, extractCandidateResume } from "@/packages/candidate-resume";
-import { extractJobCriterions, jobMetadataSchema } from "@/packages/structured-job";
+import {
+  type CandidateResume,
+  candidateMetadataSchema,
+  extractCandidateResume,
+} from "@/packages/candidate-resume";
+import {
+  extractJobCriterions,
+  jobMetadataSchema,
+  type StructuredJob,
+} from "@/packages/structured-job";
 
 import { matchCandidateToJob, type MatchResult } from "../index";
 
@@ -41,18 +49,30 @@ export default class MatchingProvider implements ApiProvider {
         }),
       ]);
       const match = await matchCandidateToJob(candidate, structuredJob);
-      return { output: formatMatch(match), metadata: { match } };
+      return {
+        output: formatMatch(match, structuredJob),
+        metadata: { match, structuredJob, candidate },
+      };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
   }
 }
 
-/** The provider's `MatchResult`, for assertions. */
-export function providerMatch(context: AssertionValueFunctionContext): MatchResult {
+/** Match and its input documents, for resolving criterion and evidence references in assertions. */
+export function providerMatch(context: AssertionValueFunctionContext): {
+  match: MatchResult;
+  structuredJob: StructuredJob;
+  candidate: CandidateResume;
+} {
   const match: MatchResult | undefined = context.providerResponse?.metadata?.match;
+  const structuredJob: StructuredJob | undefined =
+    context.providerResponse?.metadata?.structuredJob;
+  const candidate: CandidateResume | undefined = context.providerResponse?.metadata?.candidate;
   if (!match) throw new Error("Provider response has no metadata.match");
-  return match;
+  if (!structuredJob || !candidate)
+    throw new Error("Provider response has no matching input documents");
+  return { match, structuredJob, candidate };
 }
 
 const LABEL_TEXT: Record<MatchResult["matches"][number]["assessment"], string> = {
@@ -62,10 +82,11 @@ const LABEL_TEXT: Record<MatchResult["matches"][number]["assessment"], string> =
 };
 
 /** One block per criterion: label, criterion, reason, and the follow-up question if any. */
-function formatMatch(match: MatchResult): string {
+function formatMatch(match: MatchResult, job: StructuredJob): string {
+  const criterions = new Map(job.criterions.map((criterion) => [criterion.id, criterion]));
   return match.matches
     .map((m) => {
-      const criterion = match.criterions[m.criterionId];
+      const criterion = criterions.get(m.criterionId);
       const lines = [
         `${LABEL_TEXT[m.assessment]} · ${criterion?.description} (${criterion?.importance})`,
         `  ${m.reason}`,

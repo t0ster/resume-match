@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { judgeModelSettings } from "@/lib/llm";
 import { parseMarkdownWithMeta } from "@/lib/markdown";
+import type { StructuredJob } from "@/packages/structured-job";
 
 import type { CriterionMatch, MatchResult } from "../index";
 import { providerMatch } from "./provider";
@@ -22,7 +23,7 @@ export default async function judgeAgreement(
   _output: string,
   context: AssertionValueFunctionContext,
 ): Promise<GradingResult> {
-  const match = providerMatch(context);
+  const { match, structuredJob } = providerMatch(context);
   const { resume, asOf } = context.vars;
   if (typeof resume !== "string" || typeof asOf !== "string") {
     throw new Error("vars.resume and vars.asOf must be strings");
@@ -31,7 +32,15 @@ export default async function judgeAgreement(
     return { pass: true, score: 1, reason: "No criterions to judge", namedScores: counts([]) };
   }
 
-  const judged = await judgeLabels(match, parseMarkdownWithMeta(resume).markdown, asOf);
+  const judged = await judgeLabels(
+    match,
+    structuredJob,
+    parseMarkdownWithMeta(resume).markdown,
+    asOf,
+  );
+  const criterions = new Map(
+    structuredJob.criterions.map((criterion) => [criterion.id, criterion]),
+  );
   const pairs = match.matches.map((m) => ({ match: m, judge: judged.get(m.criterionId)! }));
   const disagreements = pairs.filter(({ match: m, judge }) => m.assessment !== judge.label);
   const score = 1 - disagreements.length / pairs.length;
@@ -43,7 +52,7 @@ export default async function judgeAgreement(
       ? disagreements
           .map(
             ({ match: m, judge }) =>
-              `${match.criterions[m.criterionId]?.description}: matcher ${m.assessment}, judge ${judge.label} (${judge.reason})`,
+              `${criterions.get(m.criterionId)?.description}: matcher ${m.assessment}, judge ${judge.label} (${judge.reason})`,
           )
           .join("\n")
       : `Judge agrees on all ${pairs.length} criterions`,
@@ -64,6 +73,7 @@ function counts(pairs: Array<[predicted: Label, reference: Label]>): Record<stri
 
 async function judgeLabels(
   match: MatchResult,
+  job: StructuredJob,
   resumeMarkdown: string,
   asOf: string,
 ): Promise<Map<string, { label: Label; reason: string }>> {
@@ -96,12 +106,13 @@ reason: one sentence citing what in the resume decides the label.`,
       "## Job criteria",
       JSON.stringify(
         refs.map(({ ref, criterionId }) => {
-          const c = match.criterions[criterionId]!;
+          const c = job.criterions.find((criterion) => criterion.id === criterionId);
+          if (!c) throw new Error(`Judge input has no criterion ${criterionId}`);
           return {
             ref,
             description: c.description,
             importance: c.importance,
-            jobQuotes: c.evidenceIds.map((id) => match.jobEvidence[id]?.quote),
+            jobQuotes: c.evidenceIds.map((id) => job.evidence[id]?.quote),
           };
         }),
         null,

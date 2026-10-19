@@ -179,7 +179,7 @@ function JobView({ scope, job }: { scope: Scope; job: CandidateJob }) {
       <JobNav scope={scope} job={job} />
       <Classifiers key={job.job} scope={scope} job={job.job} results={job.classifiers} />
       {job.match ? (
-        <Matches data={job.match} />
+        <Matches data={job.match} title={job.title} url={job.url} />
       ) : (
         <NotMatched key={job.job} scope={scope} job={job.job} />
       )}
@@ -578,8 +578,32 @@ function NavButton({
   );
 }
 
-function Matches({ data }: { data: MatchResult }) {
-  const { title, url } = data.jobMetadata;
+/** Display indexes resolved from stored inputs, not persisted in the match. */
+type MatchDisplayData = MatchResult & {
+  criterions: Record<string, NonNullable<CandidateJob["match"]>["job"]["criterions"][number]>;
+  jobEvidence: Record<string, { quote: string }>;
+  candidateEvidence: Record<string, { quote: string }>;
+};
+
+function Matches({
+  data: sources,
+  title,
+  url,
+}: {
+  data: NonNullable<CandidateJob["match"]>;
+  title?: string;
+  url?: string;
+}) {
+  const data: MatchDisplayData = {
+    ...sources.result,
+    criterions: Object.fromEntries(
+      sources.job.criterions.map((criterion) => [criterion.id, criterion]),
+    ),
+    jobEvidence: sources.job.evidence,
+    candidateEvidence: Object.fromEntries(
+      sources.candidate.lines.map(({ id, text }) => [id, { quote: text }]),
+    ),
+  };
   const byImportance = (importance: "required" | "preferred") =>
     data.matches.filter(
       ({ criterionId }) => data.criterions[criterionId]?.importance === importance,
@@ -640,7 +664,7 @@ function MatchesCard({
 }: {
   title: string;
   matches: CriterionMatch[];
-  data: MatchResult;
+  data: MatchDisplayData;
 }) {
   if (!matches.length) return null;
 
@@ -726,7 +750,7 @@ function Quotes({
   label,
 }: {
   ids: string[];
-  evidence: MatchResult["jobEvidence"];
+  evidence: Record<string, { quote: string }>;
   label: string;
 }) {
   if (!ids.length) return null;

@@ -11,7 +11,11 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { parseMarkdownWithMeta } from "@/lib/markdown";
-import { candidateMetadataSchema, extractCandidateResume } from "@/packages/candidate-resume";
+import {
+  type CandidateResume,
+  candidateMetadataSchema,
+  extractCandidateResume,
+} from "@/packages/candidate-resume";
 import { type ClassifierId, type ClassifierResult, classify } from "@/packages/classify";
 import { type MatchResult, matchCandidateToJob } from "@/packages/matching";
 import {
@@ -19,6 +23,7 @@ import {
   type JobSalary,
   jobMetadataSchema,
   jobSalarySchema,
+  type StructuredJob,
 } from "@/packages/structured-job";
 
 import { type MatchStore, openMatchStore } from "./lib/match-store";
@@ -47,6 +52,8 @@ export interface JobSummary {
 export interface CandidateJob {
   /** Job id from job.md metadata, e.g. "djinni:853533". */
   job: string;
+  title?: string;
+  url?: string;
   /** 0-based index in the job list, newest posting first. */
   index: number;
   total: number;
@@ -55,7 +62,11 @@ export interface CandidateJob {
   previous?: string;
   next?: string;
   /** Absent while the job is not matched yet. */
-  match?: MatchResult;
+  match?: {
+    result: MatchResult;
+    job: StructuredJob;
+    candidate: CandidateResume;
+  };
   /** Classifier results present for the job and candidate. */
   classifiers: Partial<Record<ClassifierId, ClassifierResult>>;
 }
@@ -169,6 +180,7 @@ export async function listCandidateJobs(path: string, candidateId: string): Prom
   return Promise.all(
     (await orderedJobs(store)).map(async ({ id, metadata }): Promise<JobSummary> => {
       const match = await store.match(candidateId, id).readIfExists("match");
+      const job = match ? await store.job(id).read("structuredJob") : undefined;
       const results = await readClassifierResults(store, candidateId, id);
       return {
         job: id,
@@ -176,8 +188,8 @@ export async function listCandidateJobs(path: string, candidateId: string): Prom
         company: typeof metadata.company === "string" ? metadata.company : undefined,
         // Other job sources may write no or a differently shaped salary; show none then.
         salary: jobSalarySchema.safeParse(metadata.salary).data,
-        required: match && metCount(match, "required"),
-        preferred: match && metCount(match, "preferred"),
+        required: match && job && metCount(match, job, "required"),
+        preferred: match && job && metCount(match, job, "preferred"),
         scores: Object.fromEntries(
           Object.entries(results).map(([classifier, result]) => [classifier, result.score]),
         ),
@@ -193,19 +205,31 @@ export async function loadCandidateJob(
   jobId: string,
 ): Promise<CandidateJob> {
   const store = openMatchStore(path);
-  const jobs = (await orderedJobs(store)).map(({ id }) => id);
+  const ordered = await orderedJobs(store);
+  const jobs = ordered.map(({ id }) => id);
   const index = jobs.indexOf(jobId);
-  if (index === -1) throw new Error(`Store has no job ${jobId}`);
+  const entry = ordered[index];
+  if (!entry) throw new Error(`Store has no job ${jobId}`);
   let matched = 0;
   for (const id of jobs) if (await store.match(candidateId, id).has("match")) matched++;
+  const result = await store.match(candidateId, jobId).readIfExists("match");
+  const match = result
+    ? {
+        result,
+        job: await store.job(jobId).read("structuredJob"),
+        candidate: await store.candidate(candidateId).read("candidate"),
+      }
+    : undefined;
   return {
     job: jobId,
+    title: typeof entry.metadata.title === "string" ? entry.metadata.title : undefined,
+    url: typeof entry.metadata.url === "string" ? entry.metadata.url : undefined,
     index,
     total: jobs.length,
     matched,
     previous: jobs[index - 1],
     next: jobs[index + 1],
-    match: await store.match(candidateId, jobId).readIfExists("match"),
+    match,
     classifiers: await readClassifierResults(store, candidateId, jobId),
   };
 }
@@ -243,9 +267,14 @@ async function readClassifierResults(
   };
 }
 
-function metCount(match: MatchResult, importance: "required" | "preferred"): MetCount {
+function metCount(
+  match: MatchResult,
+  job: StructuredJob,
+  importance: "required" | "preferred",
+): MetCount {
+  const criterions = new Map(job.criterions.map((criterion) => [criterion.id, criterion]));
   const matches = match.matches.filter(
-    ({ criterionId }) => match.criterions[criterionId]?.importance === importance,
+    ({ criterionId }) => criterions.get(criterionId)?.importance === importance,
   );
   const met = matches.filter(({ assessment }) => assessment === "met").length;
   return { met, total: matches.length };
