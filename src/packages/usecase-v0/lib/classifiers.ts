@@ -47,6 +47,14 @@ const classifierScopes: {
       resume: await resume(),
     }),
   },
+  "seniority-fit": {
+    scope: "candidate-job",
+    input: async ({ jobDescription, resume }) => ({
+      classifier: "seniority-fit",
+      jobDescription,
+      resume: await resume(),
+    }),
+  },
 };
 
 function resultKey(classifier: ClassifierId, candidateId: string, jobId: string) {

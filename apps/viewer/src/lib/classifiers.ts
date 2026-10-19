@@ -14,4 +14,8 @@ export const classifiers = {
     label: "CV relevance",
     description: "Documented relevance of resume.md to the job",
   },
+  "seniority-fit": {
+    label: "Seniority fit",
+    description: "Fit of the resume's level to the job's level; low when under- or overqualified",
+  },
 } as const satisfies Record<ClassifierId, { label: string; description: string }>;

@@ -11,6 +11,11 @@ import {
   scoreCvRelevance,
 } from "./lib/cv-relevance";
 import {
+  type SeniorityFitInput,
+  type SeniorityFitResult,
+  scoreSeniorityFit,
+} from "./lib/seniority-fit";
+import {
   type ProfessionalismInput,
   type ProfessionalismResult,
   scoreProfessionalism,
@@ -27,6 +32,7 @@ export type {
 } from "./lib/professionalism-aspects";
 export type { ProfessionalismInput, ProfessionalismResult } from "./lib/professionalism";
 export type { CvRelevanceInput, CvRelevanceResult } from "./lib/cv-relevance";
+export type { SeniorityFitInput, SeniorityFitResult } from "./lib/seniority-fit";
 
 /** Input and result of each classifier, by classifier id. */
 interface Classifiers {
@@ -36,6 +42,7 @@ interface Classifiers {
   };
   professionalism: { input: ProfessionalismInput; result: ProfessionalismResult };
   "cv-relevance": { input: CvRelevanceInput; result: CvRelevanceResult };
+  "seniority-fit": { input: SeniorityFitInput; result: SeniorityFitResult };
 }
 
 export type ClassifierId = keyof Classifiers;
@@ -54,6 +61,7 @@ export const classifierIds: ClassifierId[] = [
   "professionalism-aspects",
   "professionalism",
   "cv-relevance",
+  "seniority-fit",
 ];
 
 /** Runs the classifier named by `input.classifier`. */
@@ -72,4 +80,5 @@ const classifiers: {
   "professionalism-aspects": rateProfessionalismAspects,
   professionalism: scoreProfessionalism,
   "cv-relevance": scoreCvRelevance,
+  "seniority-fit": scoreSeniorityFit,
 };

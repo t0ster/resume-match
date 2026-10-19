@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: seniority-fit (job + resume Markdown → 0–1 seniority fit score)
+
+# promptfoo requires a prompt; the provider ignores it and reads vars directly.
+prompts:
+  - seniority-fit
+
+providers:
+  - id: file://provider.ts
+    label: seniority-fit
+
+# Clear-cut pairs only: level matches (≥ 0.75) or is far off in either direction (≤ 0.25).
+# Jobs are real Djinni posts; resumes are synthetic. Paths are relative to this file.
+tests:
+  - description: senior × trainee (overqualified)
+    vars:
+      job: file://jobs/fullstack-trainee.md
+      resume: file://resumes/senior-fullstack.md
+    assert:
+      - type: javascript
+        value: output <= 0.25
+  - description: senior × founding fullstack (fits)
+    vars:
+      job: file://jobs/founding-fullstack.md
+      resume: file://resumes/senior-fullstack.md
+    assert:
+      - type: javascript
+        value: output >= 0.75
+  - description: junior × trainee (fits)
+    vars:
+      job: file://jobs/fullstack-trainee.md
+      resume: file://resumes/junior-fullstack.md
+    assert:
+      - type: javascript
+        value: output >= 0.75
+  - description: junior × founding fullstack (underqualified)
+    vars:
+      job: file://jobs/founding-fullstack.md
+      resume: file://resumes/junior-fullstack.md
+    assert:
+      - type: javascript
+        value: output <= 0.25

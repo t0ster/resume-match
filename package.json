@@ -19,8 +19,7 @@
     "eval:structured-candidate": "promptfoo eval --env-file .env -c src/packages/structured-candidate-v0/evals/promptfooconfig.yaml",
     "eval:structured-job": "promptfoo eval --env-file .env -c src/packages/structured-job/evals/promptfooconfig.yaml",
     "eval:matching": "promptfoo eval --env-file .env -c src/packages/matching/evals/promptfooconfig.yaml",
-    "eval:classify:professionalism": "promptfoo eval --env-file .env -c src/packages/classify/evals/professionalism/promptfooconfig.yaml",
-    "eval:classify:cv-relevance": "promptfoo eval --env-file .env -c src/packages/classify/evals/cv-relevance/promptfooconfig.yaml",
+    "eval:classify:seniority-fit": "promptfoo eval --env-file .env -c src/packages/classify/evals/seniority-fit/promptfooconfig.yaml",
     "eval:view": "promptfoo view"
   },
   "dependencies": {
