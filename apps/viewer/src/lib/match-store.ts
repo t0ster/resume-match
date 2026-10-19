@@ -7,6 +7,7 @@ import {
   listCandidates,
   loadCandidateJob as loadUsecaseCandidateJob,
   matchJob,
+  rematchJob,
   runAllClassifiers as runUsecaseClassifiers,
   setJobMessageSent,
 } from "@/packages/usecase-v0";
@@ -44,6 +45,13 @@ export const runMatch = createServerFn({ method: "POST" })
   .validator(jobInput)
   .handler(({ data: { store, candidate, job } }) =>
     outcome(() => matchJob(openFileMatchStore(store), candidate, job)),
+  );
+
+/** Re-extracts the job's criterions and re-matches the candidate, overwriting both. */
+export const rerunMatch = createServerFn({ method: "POST" })
+  .validator(jobInput)
+  .handler(({ data: { store, candidate, job } }) =>
+    outcome(() => rematchJob(openFileMatchStore(store), candidate, job)),
   );
 
 /** Sets the shared message_sent job tag without changing any other tags. */

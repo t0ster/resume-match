@@ -24,6 +24,7 @@ import {
   loadCandidates,
   runClassifiers,
   runMatch,
+  rerunMatch,
   setMessageSent,
 } from "#/lib/match-store";
 import { cn } from "#/lib/utils";
@@ -197,7 +198,10 @@ function JobView({ scope, job }: { scope: Scope; job: CandidateJob }) {
       </div>
       <Classifiers key={job.jobId} scope={scope} job={job.jobId} results={job.classifiers} />
       {job.match ? (
-        <Matches match={job.match} title={job.title} url={job.url} />
+        <>
+          <RerunMatch key={job.jobId} scope={scope} job={job.jobId} />
+          <Matches match={job.match} title={job.title} url={job.url} />
+        </>
       ) : (
         <NotMatched key={job.jobId} scope={scope} job={job.jobId} />
       )}
@@ -556,6 +560,20 @@ function NotMatched({ scope, job }: { scope: Scope; job: string }) {
         <ActionError title="Matching failed" error={error} />
       </CardContent>
     </Card>
+  );
+}
+
+/** Re-extracts the job's criterions and re-matches, overwriting job.json and match.json. */
+function RerunMatch({ scope, job }: { scope: Scope; job: string }) {
+  const { running, error, run } = useJobAction(() => rerunMatch({ data: { ...scope, job } }));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Button variant="outline" size="sm" className="w-fit" disabled={running} onClick={run}>
+        {running ? "Matching…" : "Rerun match"}
+      </Button>
+      <ActionError title="Matching failed" error={error} />
+    </div>
   );
 }
 

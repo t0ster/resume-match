@@ -172,20 +172,46 @@ export async function matchJob(
 ): Promise<void> {
   let job = await store.getStructuredJob(jobId);
   if (!job) {
-    const document = requireStored(await store.getJobDocument(jobId), `job document ${jobId}`);
-    job = await extractJobCriterions({
-      markdown: document.markdown,
-      metadata: jobMetadataSchema.parse(document.metadata),
-    });
+    job = await extractStoredJob(store, jobId);
     await store.saveStructuredJob(job);
   }
   if (!(await store.getMatch(candidateId, jobId))) {
-    const candidate = requireStored(
-      await store.getStructuredCandidate(candidateId),
-      `structured candidate ${candidateId}`,
-    );
-    await store.saveMatch(await matchCandidateToJob(candidate, job));
+    await store.saveMatch(await matchStoredCandidate(store, candidateId, job));
   }
+}
+
+/**
+ * Rebuilds a job's job.json and the candidate–job match.json, overwriting both. Criterion ids are
+ * regenerated, so other candidates' stored matches for the job reference ids job.json no longer has.
+ */
+export async function rematchJob(
+  store: MatchStore,
+  candidateId: string,
+  jobId: string,
+): Promise<void> {
+  const job = await extractStoredJob(store, jobId);
+  await store.saveStructuredJob(job);
+  await store.saveMatch(await matchStoredCandidate(store, candidateId, job));
+}
+
+async function extractStoredJob(store: MatchStore, jobId: string): Promise<StructuredJob> {
+  const document = requireStored(await store.getJobDocument(jobId), `job document ${jobId}`);
+  return extractJobCriterions({
+    markdown: document.markdown,
+    metadata: jobMetadataSchema.parse(document.metadata),
+  });
+}
+
+async function matchStoredCandidate(
+  store: MatchStore,
+  candidateId: string,
+  job: StructuredJob,
+): Promise<MatchResult> {
+  const candidate = requireStored(
+    await store.getStructuredCandidate(candidateId),
+    `structured candidate ${candidateId}`,
+  );
+  return matchCandidateToJob(candidate, job);
 }
 
 /** Ids of the store's candidates, sorted. */
