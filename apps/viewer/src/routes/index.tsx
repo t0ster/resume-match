@@ -24,6 +24,7 @@ import {
   loadCandidates,
   runClassifier,
   runMatch,
+  setMessageSent,
 } from "#/lib/match-store";
 import { cn } from "#/lib/utils";
 import type { ClassifierId, ClassifierResult } from "@/packages/classify";
@@ -31,13 +32,14 @@ import type { Assessment, CriterionMatch, MatchResult } from "@/packages/matchin
 import type { JobSalary, SalaryPeriod } from "@/packages/structured-job";
 import type { CandidateJob, JobSummary, MetCount } from "@/packages/usecase-v0";
 
-const sortColumns = ["job", "salary", "required", "preferred", ...Object.keys(classifiers)] as [
+const sortColumns = [
   "job",
+  "message_sent",
   "salary",
   "required",
   "preferred",
-  ...ClassifierId[],
-];
+  ...Object.keys(classifiers),
+] as ["job", "message_sent", "salary", "required", "preferred", ...ClassifierId[]];
 type SortColumn = (typeof sortColumns)[number];
 
 /** A store and one of its candidates; every job view and action is scoped to both. */
@@ -177,6 +179,16 @@ function JobView({ scope, job }: { scope: Scope; job: CandidateJob }) {
   return (
     <>
       <JobNav scope={scope} job={job} />
+      <div className="flex items-center gap-3">
+        <span className="text-sm font-medium">Message sent</span>
+        <MessageSentControl
+          key={job.job}
+          store={scope.store}
+          jobId={job.job}
+          title={job.title}
+          tags={job.tags}
+        />
+      </div>
       <Classifiers key={job.job} scope={scope} job={job.job} results={job.classifiers} />
       {job.match ? (
         <Matches data={job.match} title={job.title} url={job.url} />
@@ -190,6 +202,7 @@ function JobView({ scope, job }: { scope: Scope; job: CandidateJob }) {
 /** Missing values sort last in either order. */
 function sortValue(job: JobSummary, column: SortColumn): string | number | undefined {
   if (column === "job") return job.title ?? job.jobId;
+  if (column === "message_sent") return Number(job.tags.includes("message_sent"));
   if (column === "salary") {
     const { salary } = job;
     // Published ranges (by max) rank above relative levels, which share no scale with them.
@@ -257,6 +270,7 @@ function JobsTable({ scope, jobs }: { scope: Scope; jobs: JobSummary[] }) {
           <TableHeader>
             <TableRow>
               {header("job", "Job")}
+              {header("message_sent", "Message sent", "w-28 text-center whitespace-normal")}
               {header("salary", "Salary", "w-32 text-right")}
               {header("required", "Required met", "w-28 text-right")}
               {header("preferred", "Preferred met", "w-28 text-right")}
@@ -281,6 +295,14 @@ function JobsTable({ scope, jobs }: { scope: Scope; jobs: JobSummary[] }) {
                     </span>
                   </Link>
                 </TableCell>
+                <TableCell className="text-center whitespace-normal">
+                  <MessageSentControl
+                    store={scope.store}
+                    jobId={job.jobId}
+                    title={job.title}
+                    tags={job.tags}
+                  />
+                </TableCell>
                 <SalaryCell salary={job.salary} />
                 <MetCell count={job.required} />
                 <MetCell count={job.preferred} />
@@ -293,6 +315,39 @@ function JobsTable({ scope, jobs }: { scope: Scope; jobs: JobSummary[] }) {
         </Table>
       </CardContent>
     </Card>
+  );
+}
+
+/** Persists the shared message_sent tag; this records status and sends no message. */
+function MessageSentControl({
+  store,
+  jobId,
+  title,
+  tags,
+}: {
+  store: string;
+  jobId: string;
+  title?: string;
+  tags: string[];
+}) {
+  const sent = tags.includes("message_sent");
+  const { running, error, run } = useJobAction(() =>
+    setMessageSent({ data: { store, job: jobId, sent: !sent } }),
+  );
+
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <input
+        type="checkbox"
+        checked={sent}
+        disabled={running}
+        onChange={run}
+        aria-label={`Message sent for ${title ?? jobId} (${jobId})`}
+        aria-busy={running}
+        className="size-4 cursor-pointer accent-primary disabled:cursor-wait"
+      />
+      <ActionError title="Could not update message status" error={error} />
+    </div>
   );
 }
 

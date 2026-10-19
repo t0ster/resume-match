@@ -37,6 +37,8 @@ export interface MetCount {
 export interface JobSummary {
   /** Job id from job.md metadata, e.g. "djinni:853533". */
   jobId: string;
+  /** Manual job tags shared by all candidates. */
+  tags: string[];
   title?: string;
   company?: string;
   salary?: JobSalary;
@@ -51,6 +53,8 @@ export interface JobSummary {
 export interface CandidateJob {
   /** Job id from job.md metadata, e.g. "djinni:853533". */
   job: string;
+  /** Manual job tags shared by all candidates. */
+  tags: string[];
   title?: string;
   url?: string;
   /** 0-based index in the job list, newest posting first. */
@@ -184,6 +188,15 @@ export function listCandidates(store: MatchStore): Promise<string[]> {
   return store.listCandidates();
 }
 
+/** Sets the shared message_sent job tag idempotently, preserving all other tags. */
+export function setJobMessageSent(
+  store: MatchStore,
+  jobId: string,
+  { sent }: { sent: boolean },
+): Promise<void> {
+  return sent ? store.addJobTag(jobId, "message_sent") : store.removeJobTag(jobId, "message_sent");
+}
+
 /** Every job of the store for one candidate, newest posting first. */
 export async function listCandidateJobs(
   store: MatchStore,
@@ -198,6 +211,7 @@ export async function listCandidateJobs(
       const results = await readClassifierResults(store, candidateId, id);
       return {
         jobId: id,
+        tags: requireStored(await store.getJobTags(id), `job tags ${id}`),
         title: typeof metadata.title === "string" ? metadata.title : undefined,
         company: typeof metadata.company === "string" ? metadata.company : undefined,
         // Other job sources may write no or a differently shaped salary; show none then.
@@ -238,6 +252,7 @@ export async function loadCandidateJob(
     : undefined;
   return {
     job: jobId,
+    tags: requireStored(await store.getJobTags(jobId), `job tags ${jobId}`),
     title: typeof entry.metadata.title === "string" ? entry.metadata.title : undefined,
     url: typeof entry.metadata.url === "string" ? entry.metadata.url : undefined,
     index,

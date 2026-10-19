@@ -10,6 +10,7 @@ import {
   listCandidates,
   loadCandidateJob as loadUsecaseCandidateJob,
   matchJob,
+  setJobMessageSent,
 } from "@/packages/usecase-v0";
 
 // Server functions compose filesystem storage with the use cases.
@@ -45,6 +46,13 @@ export const runMatch = createServerFn({ method: "POST" })
   .validator(jobInput)
   .handler(({ data: { store, candidate, job } }) =>
     outcome(() => matchJob(openFileMatchStore(store), candidate, job)),
+  );
+
+/** Sets the shared message_sent job tag without changing any other tags. */
+export const setMessageSent = createServerFn({ method: "POST" })
+  .validator(storeInput.extend({ job: z.string(), sent: z.boolean() }))
+  .handler(({ data: { store, job, sent } }) =>
+    outcome(() => setJobMessageSent(openFileMatchStore(store), job, { sent })),
   );
 
 /** Runs one classifier on a job for the candidate. */
