@@ -1,15 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { classifiers } from "#/lib/classifiers";
-import type { ClassifierId } from "@/packages/classify";
 import { openFileMatchStore } from "@/packages/match-store/file-store";
 import {
-  runClassifier as runUsecaseClassifier,
   listCandidateJobs,
   listCandidates,
   loadCandidateJob as loadUsecaseCandidateJob,
   matchJob,
+  runAllClassifiers as runUsecaseClassifiers,
   setJobMessageSent,
 } from "@/packages/usecase-v0";
 
@@ -55,15 +53,11 @@ export const setMessageSent = createServerFn({ method: "POST" })
     outcome(() => setJobMessageSent(openFileMatchStore(store), job, { sent })),
   );
 
-/** Runs one classifier on a job for the candidate. */
-export const runClassifier = createServerFn({ method: "POST" })
-  .validator(
-    jobInput.extend({
-      classifier: z.enum(Object.keys(classifiers) as [ClassifierId, ...ClassifierId[]]),
-    }),
-  )
-  .handler(({ data: { store, candidate, job, classifier } }) =>
-    outcome(() => runUsecaseClassifier(openFileMatchStore(store), candidate, job, classifier)),
+/** Runs every classifier on a job for the candidate, overwriting stored results. */
+export const runClassifiers = createServerFn({ method: "POST" })
+  .validator(jobInput)
+  .handler(({ data: { store, candidate, job } }) =>
+    outcome(() => runUsecaseClassifiers(openFileMatchStore(store), candidate, job)),
   );
 
 /** Server function results cross the network, so failures become values instead of throws. */

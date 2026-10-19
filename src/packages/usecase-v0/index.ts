@@ -36,7 +36,7 @@ import {
 import { readClassifierResults } from "./lib/classifiers";
 import { requireStored } from "./lib/require-stored";
 
-export { runClassifier } from "./lib/classifiers";
+export { runAllClassifiers, runClassifier } from "./lib/classifiers";
 
 /** Met count out of all criterions of one importance in a match.json. */
 export interface MetCount {

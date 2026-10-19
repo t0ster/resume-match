@@ -79,6 +79,29 @@ export async function runClassifier<K extends ClassifierId>(
   );
 }
 
+/**
+ * Runs every classifier for a candidate and job in parallel, overwriting stored results. Each
+ * result is saved as soon as its classifier finishes; after all settle, rejects naming every
+ * failed classifier.
+ */
+export async function runAllClassifiers(
+  store: MatchStore,
+  candidateId: string,
+  jobId: string,
+): Promise<void> {
+  const outcomes = await Promise.allSettled(
+    classifierIds.map((classifier) => runClassifier(store, candidateId, jobId, classifier)),
+  );
+  const failures = outcomes.flatMap((outcome, index) =>
+    outcome.status === "rejected"
+      ? [
+          `${classifierIds[index]}: ${outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason)}`,
+        ]
+      : [],
+  );
+  if (failures.length) throw new Error(`Classifiers failed:\n${failures.join("\n")}`);
+}
+
 /** Every stored classifier result for a candidate and job, by classifier id. */
 export async function readClassifierResults(
   store: MatchStore,

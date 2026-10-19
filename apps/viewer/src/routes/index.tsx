@@ -22,7 +22,7 @@ import {
   loadCandidateJob,
   loadCandidateJobs,
   loadCandidates,
-  runClassifier,
+  runClassifiers,
   runMatch,
   setMessageSent,
 } from "#/lib/match-store";
@@ -486,36 +486,33 @@ function Classifiers({
   job: string;
   results: Partial<Record<ClassifierId, ClassifierResult>>;
 }) {
+  const { running, error, run } = useJobAction(() => runClassifiers({ data: { ...scope, job } }));
+  const ran = Object.keys(results).length > 0;
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Classifiers</CardTitle>
-        <CardDescription>Scores from 0 to 1.</CardDescription>
+      <CardHeader className="flex flex-row items-start justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <CardTitle>Classifiers</CardTitle>
+          <CardDescription>Scores from 0 to 1.</CardDescription>
+        </div>
+        <Button variant="outline" size="sm" disabled={running} onClick={run}>
+          {running ? "Running…" : ran ? "Rerun all" : "Run all"}
+        </Button>
       </CardHeader>
-      <CardContent className="flex flex-col divide-y">
-        {(Object.keys(classifiers) as ClassifierId[]).map((id) => (
-          <ClassifierRow key={id} scope={scope} job={job} id={id} result={results[id]} />
-        ))}
+      <CardContent className="flex flex-col gap-4">
+        <ActionError title="Classifiers failed" error={error} />
+        <div className="flex flex-col divide-y">
+          {(Object.keys(classifiers) as ClassifierId[]).map((id) => (
+            <ClassifierRow key={id} id={id} result={results[id]} />
+          ))}
+        </div>
       </CardContent>
     </Card>
   );
 }
 
-function ClassifierRow({
-  scope,
-  job,
-  id,
-  result,
-}: {
-  scope: Scope;
-  job: string;
-  id: ClassifierId;
-  result?: ClassifierResult;
-}) {
-  const { running, error, run } = useJobAction(() =>
-    runClassifier({ data: { ...scope, job, classifier: id } }),
-  );
-
+function ClassifierRow({ id, result }: { id: ClassifierId; result?: ClassifierResult }) {
   return (
     <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
       <div className="flex items-center gap-4">
@@ -523,12 +520,9 @@ function ClassifierRow({
           <span className="font-medium">{classifiers[id].label}</span>
           <span className="text-sm text-muted-foreground">{classifiers[id].description}</span>
         </div>
-        {result && (
-          <span className="text-lg font-semibold tabular-nums">{result.score.toFixed(2)}</span>
-        )}
-        <Button variant="outline" size="sm" disabled={running} onClick={run}>
-          {running ? "Running…" : result ? "Rerun" : "Run"}
-        </Button>
+        <span className="text-lg font-semibold tabular-nums">
+          {result ? result.score.toFixed(2) : "—"}
+        </span>
       </div>
       {result?.classifier === "professionalism-aspects" && (
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 text-sm text-muted-foreground sm:w-1/2">
@@ -540,7 +534,6 @@ function ClassifierRow({
           ))}
         </dl>
       )}
-      <ActionError title="Classifier failed" error={error} />
     </div>
   );
 }
