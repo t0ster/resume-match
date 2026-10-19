@@ -1,6 +1,6 @@
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 
-import { type ViewerContext, createViewerStore, toView } from "#/lib/viewer-store";
+import { type ViewerContext, createViewerStore, toView } from "#/lib/state";
 
 import { routeTree } from "./routeTree.gen";
 

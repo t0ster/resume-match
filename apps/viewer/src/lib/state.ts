@@ -10,11 +10,11 @@ import {
   runClassifiers,
   runMatch,
   setMessageSent,
-} from "#/lib/match-store";
+} from "#/lib/matches.functions";
 import type { ClassifierId } from "@/packages/classify";
 import type { CandidateJobMatch, JobSummary } from "@/packages/usecase-v0";
 
-export const sortColumns = [
+const sortColumns = [
   "job",
   "message_sent",
   "salary",
@@ -23,7 +23,7 @@ export const sortColumns = [
   ...Object.keys(classifiers),
 ] as ["job", "message_sent", "salary", "required", "preferred", ...ClassifierId[]];
 export type SortColumn = (typeof sortColumns)[number];
-export type SortOrder = "asc" | "desc";
+type SortOrder = "asc" | "desc";
 
 /** URL search params of the viewer; the only place that knows their names. */
 export const viewerSearchSchema = z.object({
@@ -33,10 +33,10 @@ export const viewerSearchSchema = z.object({
   sort: z.enum(sortColumns).optional(),
   order: z.enum(["asc", "desc"]).optional(),
 });
-export type ViewerSearch = z.infer<typeof viewerSearchSchema>;
+type ViewerSearch = z.infer<typeof viewerSearchSchema>;
 
 /** What the user is looking at; mirrors the URL and changes only through navigation. */
-export interface ViewerView {
+interface ViewerView {
   store?: string;
   candidate?: string;
   jobId?: string;
@@ -49,7 +49,7 @@ export function toView(search: unknown): ViewerView {
   return { store, candidate, jobId: job, sort: sort && { column: sort, order: order ?? "asc" } };
 }
 
-export function toSearch(view: ViewerView): ViewerSearch {
+function toSearch(view: ViewerView): ViewerSearch {
   return {
     store: view.store,
     candidate: view.candidate,
@@ -59,14 +59,22 @@ export function toSearch(view: ViewerView): ViewerSearch {
   };
 }
 
+/** A clicked column toggles its order; a new column starts descending, scores read best-first. */
+function nextSort(current: ViewerView["sort"], column: SortColumn): ViewerView["sort"] {
+  if (current?.column === column) {
+    return { column, order: current.order === "asc" ? "desc" : "asc" };
+  }
+  return { column, order: column === "job" ? "asc" : "desc" };
+}
+
 /** A running or finished action; the error stays until the action runs again. */
 export interface ActionState {
   running: boolean;
   error?: string;
 }
 
-/** Data loaded from one match store, the one at `storePath`. */
-interface StoreData {
+/** Data loaded from the match store at `storePath`. */
+interface MatchStoreData {
   candidates?: string[];
   /** By candidate id, newest posting first. */
   jobs: Record<string, JobSummary[]>;
@@ -76,17 +84,17 @@ interface StoreData {
   matches: Record<string, CandidateJobMatch | null>;
   /** By job id: message status is shared by all candidates. */
   messageSentUpdates: Record<string, ActionState>;
-  /** By job id: run-all overwrites results of job classifiers shared by all candidates. */
+  /** By job id: run-all overwrites job classifier results shared by all candidates. */
   classifierRuns: Record<string, ActionState>;
   /** By {@link candidateJobKey}. */
   matchRuns: Record<string, ActionState>;
 }
 
-export interface ViewerContext extends StoreData {
+export interface ViewerContext extends MatchStoreData {
   view: ViewerView;
   /**
-   * Match store the data came from, set by candidatesLoaded, which loaders push first. Loaders
-   * push a new store's data before the view switches to it, so data follows this path.
+   * Match store the data belongs to. Loaders push a store's candidates before the view switches
+   * to it, so data follows this path rather than `view.store`.
    */
   storePath?: string;
 }
@@ -95,7 +103,7 @@ export function candidateJobKey(candidate: string, jobId: string): string {
   return `${candidate}\n${jobId}`;
 }
 
-const emptyStoreData: StoreData = {
+const emptyMatchStoreData: MatchStoreData = {
   candidates: undefined,
   jobs: {},
   jobsReloadErrors: {},
@@ -105,17 +113,7 @@ const emptyStoreData: StoreData = {
   matchRuns: {},
 };
 
-/** Context for another match store's candidates: drops the previous store's data. */
-function forStorePath(context: ViewerContext, store: string): ViewerContext {
-  return context.storePath === store
-    ? context
-    : { ...context, ...emptyStoreData, storePath: store };
-}
-
-/** Navigation the store's effects use; the router is created per request, after the store. */
-export interface ViewerStoreDeps {
-  navigate(search: ViewerSearch): Promise<void>;
-}
+const initialContext: ViewerContext = { view: {}, ...emptyMatchStoreData };
 
 interface JobScope {
   candidate: string;
@@ -133,30 +131,45 @@ function jobInput(context: ViewerContext, jobId: string) {
   return storePath && candidate ? { store: storePath, candidate, job: jobId } : undefined;
 }
 
+/** The router is created per request, after the store, so navigation is injected. */
+interface ViewerStoreDeps {
+  navigate(search: ViewerSearch): Promise<void>;
+}
+
 /**
  * The viewer's single store: the URL view, data of one match store, and action state. Loaders
  * push data; actions run server calls in effects and reload the jobs when they settle.
  */
 export function createViewerStore(deps: ViewerStoreDeps) {
   return createStore({
-    context: { view: {}, ...emptyStoreData } as ViewerContext,
+    context: initialContext,
     on: {
       hydrated: (_, event: { context: ViewerContext }) => event.context,
 
       viewChanged: (context, event: { view: ViewerView }) => ({ ...context, view: event.view }),
 
-      // Pushed by loaders.
+      // Data, pushed by loaders and reloads.
 
       candidatesLoaded: (context, event: { store: string; candidates: string[] }) => ({
-        ...forStorePath(context, event.store),
+        ...(context.storePath === event.store
+          ? context
+          : { ...context, ...emptyMatchStoreData, storePath: event.store }),
         candidates: event.candidates,
       }),
 
-      jobsLoaded: (context, event: { candidate: string; jobs: JobSummary[] }) =>
-        withJobs(context, event),
+      jobsLoaded: (context, event: { candidate: string; jobs: JobSummary[] }) => {
+        const { [event.candidate]: _, ...jobsReloadErrors } = context.jobsReloadErrors;
+        return {
+          ...context,
+          jobs: { ...context.jobs, [event.candidate]: event.jobs },
+          jobsReloadErrors,
+        };
+      },
 
-      matchLoaded: (context, event: JobScope & { match: CandidateJobMatch | null }) =>
-        withMatch(context, event),
+      matchLoaded: (context, event: JobScope & { match: CandidateJobMatch | null }) => {
+        const key = candidateJobKey(event.candidate, event.jobId);
+        return { ...context, matches: { ...context.matches, [key]: event.match } };
+      },
 
       reloadJobs: (context, event: { candidate: string }, enqueue) => {
         const { storePath } = context;
@@ -187,36 +200,26 @@ export function createViewerStore(deps: ViewerStoreDeps) {
       },
 
       switchCandidate: (context, event: { candidate: string }, enqueue) => {
-        enqueue.effect(() =>
-          deps.navigate(toSearch({ ...context.view, candidate: event.candidate })),
-        );
+        const view = { ...context.view, candidate: event.candidate };
+        enqueue.effect(() => deps.navigate(toSearch(view)));
         return context;
       },
 
       sortBy: (context, event: { column: SortColumn }, enqueue) => {
-        const current = context.view.sort;
-        // Scores read best-first, so a fresh numeric sort starts descending.
-        const order: SortOrder =
-          current?.column === event.column
-            ? current.order === "asc"
-              ? "desc"
-              : "asc"
-            : event.column === "job"
-              ? "asc"
-              : "desc";
-        enqueue.effect(() =>
-          deps.navigate(toSearch({ ...context.view, sort: { column: event.column, order } })),
-        );
+        const view = { ...context.view, sort: nextSort(context.view.sort, event.column) };
+        enqueue.effect(() => deps.navigate(toSearch(view)));
         return context;
       },
 
       openJob: (context, event: { jobId: string }, enqueue) => {
-        enqueue.effect(() => deps.navigate(toSearch({ ...context.view, jobId: event.jobId })));
+        const view = { ...context.view, jobId: event.jobId };
+        enqueue.effect(() => deps.navigate(toSearch(view)));
         return context;
       },
 
       openJobList: (context, _: object, enqueue) => {
-        enqueue.effect(() => deps.navigate(toSearch({ ...context.view, jobId: undefined })));
+        const view = { ...context.view, jobId: undefined };
+        enqueue.effect(() => deps.navigate(toSearch(view)));
         return context;
       },
 
@@ -311,16 +314,6 @@ export function createViewerStore(deps: ViewerStoreDeps) {
       },
     },
   });
-}
-
-function withJobs(context: ViewerContext, event: { candidate: string; jobs: JobSummary[] }) {
-  const { [event.candidate]: _, ...jobsReloadErrors } = context.jobsReloadErrors;
-  return { ...context, jobs: { ...context.jobs, [event.candidate]: event.jobs }, jobsReloadErrors };
-}
-
-function withMatch(context: ViewerContext, event: JobScope & { match: CandidateJobMatch | null }) {
-  const key = candidateJobKey(event.candidate, event.jobId);
-  return { ...context, matches: { ...context.matches, [key]: event.match } };
 }
 
 export type ViewerStore = ReturnType<typeof createViewerStore>;

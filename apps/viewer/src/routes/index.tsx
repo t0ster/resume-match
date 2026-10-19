@@ -17,7 +17,7 @@ import {
   TableRow,
 } from "#/components/ui/table";
 import { classifiers } from "#/lib/classifiers";
-import { loadCandidateJobs, loadCandidates, loadJobMatch } from "#/lib/match-store";
+import { loadCandidateJobs, loadCandidates, loadJobMatch } from "#/lib/matches.functions";
 import { cn } from "#/lib/utils";
 import {
   type ActionState,
@@ -26,7 +26,7 @@ import {
   candidateJobKey,
   useViewerStore,
   viewerSearchSchema,
-} from "#/lib/viewer-store";
+} from "#/lib/state";
 import type { ClassifierId, ClassifierResult } from "@/packages/classify";
 import type { Assessment } from "@/packages/matching";
 import type { JobSalary, SalaryPeriod } from "@/packages/structured-job";
