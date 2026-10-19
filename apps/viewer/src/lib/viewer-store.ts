@@ -3,6 +3,14 @@ import { createStore } from "@xstate/store-react";
 import { z } from "zod";
 
 import { classifiers } from "#/lib/classifiers";
+import {
+  loadCandidateJobs,
+  loadJobMatch,
+  rerunMatch,
+  runClassifiers,
+  runMatch,
+  setMessageSent,
+} from "#/lib/match-store";
 import type { ClassifierId } from "@/packages/classify";
 import type { CandidateJobMatch, JobSummary } from "@/packages/usecase-v0";
 
@@ -93,21 +101,9 @@ const emptyStoreData: StoreData = {
   matchRuns: {},
 };
 
-/** Server calls and navigation the store's effects use. */
+/** Navigation the store's effects use; the router is created per request, after the store. */
 export interface ViewerStoreDeps {
   navigate(search: ViewerSearch): Promise<void>;
-  loadCandidateJobs(input: { store: string; candidate: string }): Promise<JobSummary[]>;
-  loadJobMatch(input: JobInput): Promise<CandidateJobMatch | null>;
-  setMessageSent(input: { store: string; job: string; sent: boolean }): Promise<void>;
-  runClassifiers(input: JobInput): Promise<void>;
-  runMatch(input: JobInput): Promise<void>;
-  rerunMatch(input: JobInput): Promise<void>;
-}
-
-interface JobInput {
-  store: string;
-  candidate: string;
-  job: string;
 }
 
 interface CandidateScope {
@@ -175,7 +171,7 @@ export function createViewerStore(deps: ViewerStoreDeps) {
       reloadJobs: (context, event: CandidateScope, enqueue) => {
         enqueue.effect(async ({ trigger }) => {
           try {
-            trigger.jobsLoaded({ ...event, jobs: await deps.loadCandidateJobs(event) });
+            trigger.jobsLoaded({ ...event, jobs: await loadCandidateJobs({ data: event }) });
           } catch (error) {
             trigger.jobsReloadFailed({ ...event, error: message(error) });
           }
@@ -231,7 +227,9 @@ export function createViewerStore(deps: ViewerStoreDeps) {
         if (!scope) return;
         enqueue.effect(async ({ trigger }) => {
           try {
-            await deps.setMessageSent({ store: scope.store, job: scope.jobId, sent: event.sent });
+            await setMessageSent({
+              data: { store: scope.store, job: scope.jobId, sent: event.sent },
+            });
             trigger.messageSentSettled(scope);
           } catch (error) {
             trigger.messageSentSettled({ ...scope, error: message(error) });
@@ -257,7 +255,7 @@ export function createViewerStore(deps: ViewerStoreDeps) {
         if (!scope) return;
         enqueue.effect(async ({ trigger }) => {
           try {
-            await deps.runClassifiers({ ...scope, job: scope.jobId });
+            await runClassifiers({ data: { ...scope, job: scope.jobId } });
             trigger.classifiersSettled(scope);
           } catch (error) {
             trigger.classifiersSettled({ ...scope, error: message(error) });
@@ -283,10 +281,10 @@ export function createViewerStore(deps: ViewerStoreDeps) {
         const scope = viewScope(context, event.jobId);
         if (!scope) return;
         enqueue.effect(async ({ trigger }) => {
-          const input = { ...scope, job: scope.jobId };
+          const input = { store: scope.store, candidate: scope.candidate, job: scope.jobId };
           try {
-            await (event.rerun ? deps.rerunMatch(input) : deps.runMatch(input));
-            trigger.matchLoaded({ ...scope, match: await deps.loadJobMatch(input) });
+            await (event.rerun ? rerunMatch({ data: input }) : runMatch({ data: input }));
+            trigger.matchLoaded({ ...scope, match: await loadJobMatch({ data: input }) });
             trigger.matchSettled(scope);
           } catch (error) {
             trigger.matchSettled({ ...scope, error: message(error) });

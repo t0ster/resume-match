@@ -1,13 +1,5 @@
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 
-import {
-  loadCandidateJobs,
-  loadJobMatch,
-  rerunMatch,
-  runClassifiers,
-  runMatch,
-  setMessageSent,
-} from "#/lib/match-store";
 import { type ViewerContext, createViewerStore, toView } from "#/lib/viewer-store";
 
 import { routeTree } from "./routeTree.gen";
@@ -16,12 +8,6 @@ export function getRouter() {
   // Created per router: one per request on the server, one per browser tab.
   const viewer = createViewerStore({
     navigate: (search) => router.navigate({ to: "/", search }),
-    loadCandidateJobs: (data) => loadCandidateJobs({ data }),
-    loadJobMatch: (data) => loadJobMatch({ data }),
-    setMessageSent: (data) => setMessageSent({ data }),
-    runClassifiers: (data) => runClassifiers({ data }),
-    runMatch: (data) => runMatch({ data }),
-    rerunMatch: (data) => rerunMatch({ data }),
   });
 
   const router = createTanStackRouter({
