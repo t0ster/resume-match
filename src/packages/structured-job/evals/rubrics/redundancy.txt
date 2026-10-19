@@ -1,0 +1,12 @@
+Grade whether each criterion in the output is a distinct requirement. A criterion is redundant when:
+- it restates another criterion in different words;
+- it comes only from a clause that explains, qualifies or gives the bar for another requirement
+  in the same passage (e.g. "React or Vue — you can ship a working UI" is one frontend requirement,
+  not a frontend requirement plus a UI-shipping requirement);
+- it is fully implied by another criterion, so no resume could meet one but not the other.
+
+Separate requirements listed together (e.g. "Docker, CI/CD") are distinct, not redundant.
+Do not penalize missing requirements; another rubric covers that.
+Pass only if no criterion is redundant. Score = non-redundant criterions / criterions in the output
+(count only one of each redundant group as non-redundant; 1 if there are no criterions and the job states none).
+In the reason, list each redundant criterion and the criterion it duplicates.

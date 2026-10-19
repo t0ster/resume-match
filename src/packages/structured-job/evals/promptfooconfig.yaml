@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: structured-job (job Markdown → criterions)
+
+# promptfoo requires a prompt; the provider ignores it and reads vars directly.
+prompts:
+  - structured-job
+
+providers:
+  - id: file://provider.ts
+    label: structured-job
+
+# One folder per case: cases/<name>/job.md (front matter = job metadata).
+tests: file://tests.ts
+
+defaultTest:
+  # A job passes when redundancy and grounding score 1.0; recall is reported, not required.
+  options:
+    # Judge prompt: job + output + one rubric from rubrics/.
+    rubricPrompt: file://rubric-prompt.json
+    # Judge: LLM behind the gateway (Responses API; the gateway rejects stored responses).
+    provider:
+      id: openai:responses:{{ env.JUDGE_MODEL }}
+      config:
+        apiBaseUrl: "{{ env.GATEWAY_BASE_URL }}"
+        apiKeyEnvar: GATEWAY_API_KEY
+        store: false
+        reasoning:
+          effort: medium
+  assert:
+    - type: llm-rubric
+      metric: redundancy
+      value: file://rubrics/redundancy.txt
+      threshold: 1
+    - type: llm-rubric
+      metric: grounding
+      value: file://rubrics/grounding.txt
+      threshold: 1
+    - type: llm-rubric
+      metric: recall
+      value: file://rubrics/recall.txt
+      threshold: 0

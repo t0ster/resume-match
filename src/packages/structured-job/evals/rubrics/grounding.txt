@@ -1,0 +1,11 @@
+Grade each criterion in the output. A criterion is correct when:
+- the job states it as a requirement of the candidate (experience, skills, domain knowledge,
+  languages, education, credentials, work conditions), not a responsibility, benefit or company description;
+- its description keeps the stated quantities, levels and accepted alternatives, and adds nothing the job does not state;
+- importance is "preferred" when the job calls it nice to have, a plus, an advantage or optional, otherwise "required";
+- its quotes are the passages that state it.
+
+Do not penalize missing requirements or redundancy; other rubrics cover those.
+Pass only if every criterion is correct. Score = correct criterions / criterions in the output
+(1 if there are no criterions and the job states none).
+In the reason, list each incorrect criterion and why.
