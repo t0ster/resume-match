@@ -36,7 +36,7 @@ export interface MetCount {
 /** One row of a candidate's job list. */
 export interface JobSummary {
   /** Job id from job.md metadata, e.g. "djinni:853533". */
-  job: string;
+  jobId: string;
   title?: string;
   company?: string;
   salary?: JobSalary;
@@ -197,7 +197,7 @@ export async function listCandidateJobs(
         : undefined;
       const results = await readClassifierResults(store, candidateId, id);
       return {
-        job: id,
+        jobId: id,
         title: typeof metadata.title === "string" ? metadata.title : undefined,
         company: typeof metadata.company === "string" ? metadata.company : undefined,
         // Other job sources may write no or a differently shaped salary; show none then.

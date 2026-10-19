@@ -189,7 +189,7 @@ function JobView({ scope, job }: { scope: Scope; job: CandidateJob }) {
 
 /** Missing values sort last in either order. */
 function sortValue(job: JobSummary, column: SortColumn): string | number | undefined {
-  if (column === "job") return job.title ?? job.job;
+  if (column === "job") return job.title ?? job.jobId;
   if (column === "salary") {
     const { salary } = job;
     // Published ranges (by max) rank above relative levels, which share no scale with them.
@@ -267,17 +267,17 @@ function JobsTable({ scope, jobs }: { scope: Scope; jobs: JobSummary[] }) {
           </TableHeader>
           <TableBody>
             {sorted.map((job) => (
-              <TableRow key={job.job}>
+              <TableRow key={job.jobId}>
                 <TableCell className="max-w-0 min-w-72 whitespace-normal">
                   <Link
                     from={Route.fullPath}
-                    search={{ ...scope, job: job.job }}
+                    search={{ ...scope, job: job.jobId }}
                     className="flex flex-col hover:underline"
                   >
-                    <span className="font-medium">{job.title ?? job.job}</span>
+                    <span className="font-medium">{job.title ?? job.jobId}</span>
                     <span className="truncate text-xs text-muted-foreground">
                       {job.company ? `${job.company} · ` : ""}
-                      {job.job}
+                      {job.jobId}
                     </span>
                   </Link>
                 </TableCell>
