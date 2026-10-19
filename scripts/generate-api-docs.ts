@@ -57,21 +57,21 @@ if (packageRoot.type !== "StringLiteral") {
   throw new Error("API docs requires a literal PACKAGES_ROOT in .dependency-cruiser.cjs");
 }
 const packagesDir = resolve(root, packageRoot.value);
-const highestPackages = cruiserPackageList("HIGHEST_LAYER_PACKAGES");
-const layer0Packages = cruiserPackageList("LAYER_0_PACKAGES");
-if ([...highestPackages].some((name) => layer0Packages.has(name))) {
+const layers = [
+  { label: "Layer 3", rank: 3, packages: cruiserPackageList("LAYER_3_PACKAGES") },
+  { label: "Layer 2", rank: 2, packages: cruiserPackageList("LAYER_2_PACKAGES") },
+  { label: "Layer 1", rank: 1, packages: cruiserPackageList("LAYER_1_PACKAGES") },
+  { label: "Layer 0", rank: 0, packages: cruiserPackageList("LAYER_0_PACKAGES") },
+];
+const assignedPackages = layers.flatMap((layer) => [...layer.packages]);
+if (new Set(assignedPackages).size !== assignedPackages.length) {
   throw new Error("API docs found overlapping package layers in .dependency-cruiser.cjs");
 }
-const layers = [
-  { label: "Highest layer", rank: 2 },
-  { label: "Middle layer", rank: 1 },
-  { label: "Layer 0", rank: 0 },
-] as const;
 
 function packageLayer(name: string): (typeof layers)[number] {
-  if (highestPackages.has(name)) return layers[0];
-  if (layer0Packages.has(name)) return layers[2];
-  return layers[1];
+  const layer = layers.find((layer) => layer.packages.has(name));
+  if (!layer) throw new Error(`API docs cannot find a package layer for ${name}`);
+  return layer;
 }
 
 async function packageDependencies(): Promise<Map<string, Map<string, boolean>>> {
