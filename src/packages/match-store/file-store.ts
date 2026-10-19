@@ -2,6 +2,7 @@ import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { stringify } from "yaml";
+import { z } from "zod";
 
 import { type MarkdownWithMeta, parseMarkdownWithMeta } from "@/lib/markdown";
 import { candidateMetadataSchema } from "@/packages/structured-candidate";
@@ -9,13 +10,26 @@ import { jobMetadataSchema } from "@/packages/structured-job";
 
 import type { MatchStore } from "./index";
 
-/** Opens a filesystem match store; writes overwrite directly and do not track freshness. */
+const jobTagSchema = z.string().trim().min(1, "Job tag must not be blank");
+const jobTagsSchema = z.array(jobTagSchema).transform((tags) => [...new Set(tags)].sort());
+
+/**
+ * Opens a filesystem match store; writes overwrite directly and do not track freshness.
+ * Job tags live in each job's tags.json; overlapping tag mutations can lose updates.
+ */
 export function openFileMatchStore(root: string): MatchStore {
   const candidateFile = (id: string, file: string) =>
     join(root, "candidates", folderName(id), file);
   const jobFile = (id: string, file: string) => join(root, "jobs", folderName(id), file);
   const matchFile = (candidateId: string, jobId: string, file: string) =>
     join(root, "matches", folderName(candidateId), folderName(jobId), file);
+
+  const getJobTags = async (jobId: string): Promise<string[] | undefined> => {
+    if ((await readIfExists(jobFile(jobId, "job.md"))) === undefined) return undefined;
+    const text = await readIfExists(jobFile(jobId, "tags.json"));
+    return text === undefined ? [] : jobTagsSchema.parse(JSON.parse(text));
+  };
+
   return {
     listCandidates: () => listIds(join(root, "candidates"), "resume.md"),
     listJobs: () => listIds(join(root, "jobs"), "job.md"),
@@ -37,6 +51,24 @@ export function openFileMatchStore(root: string): MatchStore {
         markdown: document.markdown,
         metadata: { ...document.metadata, ...jobMetadataSchema.parse(document.metadata) },
       };
+    },
+    getJobTags,
+    async addJobTag(jobId, tag) {
+      const parsedTag = jobTagSchema.parse(tag);
+      const tags = await getJobTags(jobId);
+      if (tags === undefined) throw new Error(`Cannot tag unknown job: ${jobId}`);
+      if (tags.includes(parsedTag)) return;
+      await writeJson(jobFile(jobId, "tags.json"), [...tags, parsedTag].sort());
+    },
+    async removeJobTag(jobId, tag) {
+      const parsedTag = jobTagSchema.parse(tag);
+      const tags = await getJobTags(jobId);
+      if (tags === undefined) throw new Error(`Cannot untag unknown job: ${jobId}`);
+      if (!tags.includes(parsedTag)) return;
+      await writeJson(
+        jobFile(jobId, "tags.json"),
+        tags.filter((existing) => existing !== parsedTag),
+      );
     },
     getStructuredJob: (id) => readJson(jobFile(id, "job.json")),
     getMatch: (candidateId, jobId) => readJson(matchFile(candidateId, jobId, "match.json")),

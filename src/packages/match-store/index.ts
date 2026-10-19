@@ -20,6 +20,21 @@ export interface MatchStore {
   getStructuredCandidate(candidateId: string): Promise<CandidateResume | undefined>;
   /** Source job Markdown and job metadata. */
   getJobDocument(jobId: string): Promise<MarkdownWithMeta<JobMetadata> | undefined>;
+  /**
+   * Sorted, unique job tags shared by all candidates.
+   * Untagged jobs return []; jobs without a source document return undefined.
+   */
+  getJobTags(jobId: string): Promise<string[] | undefined>;
+  /**
+   * Adds a job tag idempotently, trimming whitespace and preserving case.
+   * Rejects blank tags and jobs without a source document.
+   */
+  addJobTag(jobId: string, tag: string): Promise<void>;
+  /**
+   * Removes a job tag idempotently, trimming whitespace and preserving case.
+   * Rejects blank tags and jobs without a source document.
+   */
+  removeJobTag(jobId: string, tag: string): Promise<void>;
   /** Extracted job criterions and their evidence. */
   getStructuredJob(jobId: string): Promise<StructuredJob | undefined>;
   /** Assessments for one candidate–job pair. */
