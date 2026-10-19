@@ -1,10 +1,18 @@
-import { useRouteContext } from "@tanstack/react-router";
-import { createStore } from "@xstate/store-react";
+import {
+  queryOptions,
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useCallback } from "react";
 import { z } from "zod";
 
 import { classifiers } from "#/lib/classifiers";
 import {
   loadCandidateJobs,
+  loadCandidates,
   loadJobMatch,
   rerunMatch,
   runClassifiers,
@@ -12,7 +20,9 @@ import {
   setMessageSent,
 } from "#/lib/matches.functions";
 import type { ClassifierId } from "@/packages/classify";
-import type { CandidateJobMatch, JobSummary } from "@/packages/usecase-v0";
+import type { JobSummary } from "@/packages/usecase-v0";
+
+// App context: what the user is looking at. The URL is its only source.
 
 const sortColumns = [
   "job",
@@ -23,7 +33,7 @@ const sortColumns = [
   ...Object.keys(classifiers),
 ] as ["job", "message_sent", "salary", "required", "preferred", ...ClassifierId[]];
 export type SortColumn = (typeof sortColumns)[number];
-type SortOrder = "asc" | "desc";
+export type SortOrder = "asc" | "desc";
 
 /** URL search params of the viewer; the only place that knows their names. */
 export const viewerSearchSchema = z.object({
@@ -35,290 +45,231 @@ export const viewerSearchSchema = z.object({
 });
 type ViewerSearch = z.infer<typeof viewerSearchSchema>;
 
-/** What the user is looking at; mirrors the URL and changes only through navigation. */
-interface ViewerView {
-  store?: string;
-  candidate?: string;
+export interface AppContext {
+  storePath?: string;
+  candidateId?: string;
   jobId?: string;
+  /** Unset: jobs in store order, newest posting first. */
   sort?: { column: SortColumn; order: SortOrder };
 }
 
-export function toView(search: unknown): ViewerView {
-  // Invalid params are ignored here; the route's own validation reports them.
-  const { store, candidate, job, sort, order } = viewerSearchSchema.catch({}).parse(search);
-  return { store, candidate, jobId: job, sort: sort && { column: sort, order: order ?? "asc" } };
-}
-
-function toSearch(view: ViewerView): ViewerSearch {
+function toAppContext({ store, candidate, job, sort, order }: ViewerSearch): AppContext {
   return {
-    store: view.store,
-    candidate: view.candidate,
-    job: view.jobId,
-    sort: view.sort?.column,
-    order: view.sort?.order,
+    storePath: store,
+    candidateId: candidate,
+    jobId: job,
+    sort: sort && { column: sort, order: order ?? "asc" },
   };
 }
 
+function toSearch(context: AppContext): ViewerSearch {
+  return {
+    store: context.storePath,
+    candidate: context.candidateId,
+    job: context.jobId,
+    sort: context.sort?.column,
+    order: context.sort?.order,
+  };
+}
+
+/** The app context, or the part `select` picks; re-renders only when that part changes. */
+export function useAppContext<T = AppContext>(
+  select: (context: AppContext) => T = (context) => context as T,
+): T {
+  // Structural sharing keeps an unchanged selection's identity. Its types cannot check that a
+  // generic selection is JSON, so they check AppContext instead; selections are JSON.
+  const selectSearch = (search: ViewerSearch) => select(toAppContext(search)) as AppContext;
+  return useSearch({ from: "/", select: selectSearch, structuralSharing: true }) as T;
+}
+
+/** Navigates to the app context `update` derives from the current one. */
+export function useNavigateApp() {
+  const navigate = useNavigate();
+  return useCallback(
+    (update: (context: AppContext) => AppContext) =>
+      navigate({ to: "/", search: (search) => toSearch(update(toAppContext(search))) }),
+    [navigate],
+  );
+}
+
 /** A clicked column toggles its order; a new column starts descending, scores read best-first. */
-function nextSort(current: ViewerView["sort"], column: SortColumn): ViewerView["sort"] {
+export function nextSort(current: AppContext["sort"], column: SortColumn): AppContext["sort"] {
   if (current?.column === column) {
     return { column, order: current.order === "asc" ? "desc" : "asc" };
   }
   return { column, order: column === "job" ? "asc" : "desc" };
 }
 
-/** A running or finished action; the error stays until the action runs again. */
-export interface ActionState {
-  running: boolean;
-  error?: string;
-}
+// Queries. Keys nest by store, then candidate, so invalidating a prefix refreshes its scope.
 
-/** Data loaded from the match store at `storePath`. */
-interface MatchStoreData {
-  candidates?: string[];
-  /** By candidate id, newest posting first. */
-  jobs: Record<string, JobSummary[]>;
-  /** Failed reloads of a candidate's jobs; the previous rows stay shown. */
-  jobsReloadErrors: Record<string, string>;
-  /** By {@link candidateJobKey}; null while the job is not matched. */
-  matches: Record<string, CandidateJobMatch | null>;
-  /** By job id: message status is shared by all candidates. */
-  messageSentUpdates: Record<string, ActionState>;
-  /** By job id: run-all overwrites job classifier results shared by all candidates. */
-  classifierRuns: Record<string, ActionState>;
-  /** By {@link candidateJobKey}. */
-  matchRuns: Record<string, ActionState>;
-}
+const storeKey = (storePath?: string) => ["store", storePath] as const;
+const candidateKey = (storePath?: string, candidateId?: string) =>
+  [...storeKey(storePath), "candidate", candidateId] as const;
 
-export interface ViewerContext extends MatchStoreData {
-  view: ViewerView;
-  /**
-   * Match store the data belongs to. Loaders push a store's candidates before the view switches
-   * to it, so data follows this path rather than `view.store`.
-   */
-  storePath?: string;
-}
+export const queries = {
+  /** The store's candidate ids, sorted. */
+  candidates: (storePath?: string) =>
+    queryOptions({
+      queryKey: [...storeKey(storePath), "candidates"],
+      queryFn: storePath ? () => loadCandidates({ data: { store: storePath } }) : skipToken,
+    }),
 
-export function candidateJobKey(candidate: string, jobId: string): string {
-  return `${candidate}\n${jobId}`;
-}
+  /** Every job of the store for the candidate, newest posting first. */
+  jobs: (storePath?: string, candidateId?: string) =>
+    queryOptions({
+      queryKey: [...candidateKey(storePath, candidateId), "jobs"],
+      queryFn:
+        storePath && candidateId
+          ? () => loadCandidateJobs({ data: { store: storePath, candidate: candidateId } })
+          : skipToken,
+    }),
 
-const emptyMatchStoreData: MatchStoreData = {
-  candidates: undefined,
-  jobs: {},
-  jobsReloadErrors: {},
-  matches: {},
-  messageSentUpdates: {},
-  classifierRuns: {},
-  matchRuns: {},
+  /** The candidate–job match; null while the job is not matched. */
+  match: (storePath?: string, candidateId?: string, jobId?: string) =>
+    queryOptions({
+      queryKey: [...candidateKey(storePath, candidateId), "match", jobId],
+      queryFn:
+        storePath && candidateId && jobId
+          ? async () =>
+              (await loadJobMatch({
+                data: { store: storePath, candidate: candidateId, job: jobId },
+              })) ?? null
+          : skipToken,
+    }),
 };
 
-const initialContext: ViewerContext = { view: {}, ...emptyMatchStoreData };
-
-interface JobScope {
-  candidate: string;
-  jobId: string;
+export function useCandidates() {
+  const storePath = useAppContext((c) => c.storePath);
+  return useQuery(queries.candidates(storePath));
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+/** The app context candidate's jobs, or the part `select` picks. */
+export function useJobs<T = JobSummary[]>(select?: (jobs: JobSummary[]) => T) {
+  const { storePath, candidateId } = useAppContext();
+  return useQuery({ ...queries.jobs(storePath, candidateId), select });
 }
 
-/** Server input for an action on a job of the current view; undefined without a candidate. */
-function jobInput(context: ViewerContext, jobId: string) {
-  const { storePath } = context;
-  const { candidate } = context.view;
-  return storePath && candidate ? { store: storePath, candidate, job: jobId } : undefined;
+/** Jobs in the app context's sort. */
+export function useSortedJobs() {
+  const sort = useAppContext((c) => c.sort);
+  const column = sort?.column;
+  const order = sort?.order;
+  return useJobs(
+    useCallback(
+      (jobs: JobSummary[]) => (column && order ? sortJobs(jobs, { column, order }) : jobs),
+      [column, order],
+    ),
+  );
 }
 
-/** The router is created per request, after the store, so navigation is injected. */
-interface ViewerStoreDeps {
-  navigate(search: ViewerSearch): Promise<void>;
+/** The job's row and its position in the candidate's newest-first job list. */
+export function useJobNav(jobId: string) {
+  return useJobs(useCallback((jobs: JobSummary[]) => jobNav(jobs, jobId), [jobId]));
 }
 
-/**
- * The viewer's single store: the URL view, data of one match store, and action state. Loaders
- * push data; actions run server calls in effects and reload the jobs when they settle.
- */
-export function createViewerStore(deps: ViewerStoreDeps) {
-  return createStore({
-    context: initialContext,
-    on: {
-      hydrated: (_, event: { context: ViewerContext }) => event.context,
+export function useMatch(jobId: string) {
+  const { storePath, candidateId } = useAppContext();
+  return useQuery(queries.match(storePath, candidateId, jobId));
+}
 
-      viewChanged: (context, event: { view: ViewerView }) => ({ ...context, view: event.view }),
+function sortJobs(jobs: JobSummary[], sort: NonNullable<AppContext["sort"]>): JobSummary[] {
+  return [...jobs].sort((a, b) => {
+    const x = sortValue(a, sort.column);
+    const y = sortValue(b, sort.column);
+    if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
+    const compared = x < y ? -1 : x > y ? 1 : 0;
+    return sort.order === "asc" ? compared : -compared;
+  });
+}
 
-      // Data, pushed by loaders and reloads.
+/** Missing values sort last in either order. */
+function sortValue(job: JobSummary, column: SortColumn): string | number | undefined {
+  if (column === "job") return job.title;
+  if (column === "message_sent") return Number(job.messageSent);
+  if (column === "salary") {
+    const { salary } = job;
+    // Published ranges (by max) rank above relative levels, which share no scale with them.
+    return salary && ("level" in salary ? salary.level : 1e9 + salary.max);
+  }
+  if (column === "required" || column === "preferred") {
+    const count = job[column];
+    return count && (count.total ? count.met / count.total : 1);
+  }
+  return job.classifiers[column]?.score;
+}
 
-      candidatesLoaded: (context, event: { store: string; candidates: string[] }) => ({
-        ...(context.storePath === event.store
-          ? context
-          : { ...context, ...emptyMatchStoreData, storePath: event.store }),
-        candidates: event.candidates,
-      }),
+function jobNav(jobs: JobSummary[], jobId: string) {
+  const index = jobs.findIndex((job) => job.jobId === jobId);
+  return {
+    job: jobs[index],
+    index,
+    total: jobs.length,
+    matchedJobs: jobs.filter((job) => job.matched).length,
+    previousJobId: jobs[index - 1]?.jobId,
+    nextJobId: jobs[index + 1]?.jobId,
+  };
+}
 
-      jobsLoaded: (context, event: { candidate: string; jobs: JobSummary[] }) => {
-        const { [event.candidate]: _, ...jobsReloadErrors } = context.jobsReloadErrors;
-        return {
-          ...context,
-          jobs: { ...context.jobs, [event.candidate]: event.jobs },
-          jobsReloadErrors,
-        };
-      },
+// Mutations. Each reads its scope when it runs and refreshes that scope's queries when it
+// settles, failed or not, before it stops pending.
 
-      matchLoaded: (context, event: JobScope & { match: CandidateJobMatch | null }) => {
-        const key = candidateJobKey(event.candidate, event.jobId);
-        return { ...context, matches: { ...context.matches, [key]: event.match } };
-      },
+function requireCandidate({ storePath, candidateId }: AppContext) {
+  if (!storePath || !candidateId) throw new Error("No candidate selected");
+  return { storePath, candidateId };
+}
 
-      reloadJobs: (context, event: { candidate: string }, enqueue) => {
-        const { storePath } = context;
-        if (!storePath) return;
-        enqueue.effect(async ({ trigger }) => {
-          try {
-            const jobs = await loadCandidateJobs({
-              data: { store: storePath, candidate: event.candidate },
-            });
-            trigger.jobsLoaded({ candidate: event.candidate, jobs });
-          } catch (error) {
-            trigger.jobsReloadFailed({ candidate: event.candidate, error: message(error) });
-          }
-        });
-        return context;
-      },
-
-      jobsReloadFailed: (context, event: { candidate: string; error: string }) => ({
-        ...context,
-        jobsReloadErrors: { ...context.jobsReloadErrors, [event.candidate]: event.error },
-      }),
-
-      // Navigation changes the URL only; the view follows through viewChanged.
-
-      openStore: (context, event: { store: string }, enqueue) => {
-        enqueue.effect(() => deps.navigate({ store: event.store }));
-        return context;
-      },
-
-      switchCandidate: (context, event: { candidate: string }, enqueue) => {
-        const view = { ...context.view, candidate: event.candidate };
-        enqueue.effect(() => deps.navigate(toSearch(view)));
-        return context;
-      },
-
-      sortBy: (context, event: { column: SortColumn }, enqueue) => {
-        const view = { ...context.view, sort: nextSort(context.view.sort, event.column) };
-        enqueue.effect(() => deps.navigate(toSearch(view)));
-        return context;
-      },
-
-      openJob: (context, event: { jobId: string }, enqueue) => {
-        const view = { ...context.view, jobId: event.jobId };
-        enqueue.effect(() => deps.navigate(toSearch(view)));
-        return context;
-      },
-
-      openJobList: (context, _: object, enqueue) => {
-        const view = { ...context.view, jobId: undefined };
-        enqueue.effect(() => deps.navigate(toSearch(view)));
-        return context;
-      },
-
-      // Actions record the candidate and job they started for, so a late result updates the right entry.
-
-      setMessageSent: (context, event: { jobId: string; sent: boolean }, enqueue) => {
-        const input = jobInput(context, event.jobId);
-        if (!input) return;
-        const scope = { candidate: input.candidate, jobId: event.jobId };
-        enqueue.effect(async ({ trigger }) => {
-          try {
-            await setMessageSent({
-              data: { store: input.store, job: input.job, sent: event.sent },
-            });
-            trigger.messageSentSettled(scope);
-          } catch (error) {
-            trigger.messageSentSettled({ ...scope, error: message(error) });
-          }
-        });
-        return {
-          ...context,
-          messageSentUpdates: { ...context.messageSentUpdates, [event.jobId]: { running: true } },
-        };
-      },
-
-      messageSentSettled: (context, event: JobScope & { error?: string }, enqueue) => {
-        enqueue.trigger.reloadJobs({ candidate: event.candidate });
-        return {
-          ...context,
-          messageSentUpdates: {
-            ...context.messageSentUpdates,
-            [event.jobId]: { running: false, error: event.error },
-          },
-        };
-      },
-
-      runClassifiers: (context, event: { jobId: string }, enqueue) => {
-        const input = jobInput(context, event.jobId);
-        if (!input) return;
-        const scope = { candidate: input.candidate, jobId: event.jobId };
-        enqueue.effect(async ({ trigger }) => {
-          try {
-            await runClassifiers({ data: input });
-            trigger.classifiersSettled(scope);
-          } catch (error) {
-            trigger.classifiersSettled({ ...scope, error: message(error) });
-          }
-        });
-        return {
-          ...context,
-          classifierRuns: { ...context.classifierRuns, [event.jobId]: { running: true } },
-        };
-      },
-
-      classifiersSettled: (context, event: JobScope & { error?: string }, enqueue) => {
-        // Run-all saves each result as it finishes, so a failed run may still have changed rows.
-        enqueue.trigger.reloadJobs({ candidate: event.candidate });
-        return {
-          ...context,
-          classifierRuns: {
-            ...context.classifierRuns,
-            [event.jobId]: { running: false, error: event.error },
-          },
-        };
-      },
-
-      runMatch: (context, event: { jobId: string; rerun?: boolean }, enqueue) => {
-        const input = jobInput(context, event.jobId);
-        if (!input) return;
-        const scope = { candidate: input.candidate, jobId: event.jobId };
-        enqueue.effect(async ({ trigger }) => {
-          try {
-            await (event.rerun ? rerunMatch({ data: input }) : runMatch({ data: input }));
-            trigger.matchLoaded({ ...scope, match: await loadJobMatch({ data: input }) });
-            trigger.matchSettled(scope);
-          } catch (error) {
-            trigger.matchSettled({ ...scope, error: message(error) });
-          }
-        });
-        const key = candidateJobKey(scope.candidate, event.jobId);
-        return { ...context, matchRuns: { ...context.matchRuns, [key]: { running: true } } };
-      },
-
-      matchSettled: (context, event: JobScope & { error?: string }, enqueue) => {
-        // Matching changes the job list's matched status and met counts.
-        enqueue.trigger.reloadJobs({ candidate: event.candidate });
-        const key = candidateJobKey(event.candidate, event.jobId);
-        return {
-          ...context,
-          matchRuns: { ...context.matchRuns, [key]: { running: false, error: event.error } },
-        };
-      },
+/** Persists the shared message_sent job tag; this records status and sends no message. */
+export function useSetMessageSent(jobId: string) {
+  const context = useAppContext();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (sent: boolean) => {
+      const { storePath } = requireCandidate(context);
+      try {
+        await setMessageSent({ data: { store: storePath, job: jobId, sent } });
+      } finally {
+        // The tag is shared by all candidates.
+        await queryClient.invalidateQueries({ queryKey: storeKey(storePath) });
+      }
     },
   });
 }
 
-export type ViewerStore = ReturnType<typeof createViewerStore>;
+/** Runs every classifier on the job for the candidate, overwriting stored results. */
+export function useRunClassifiers(jobId: string) {
+  const context = useAppContext();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { storePath, candidateId } = requireCandidate(context);
+      try {
+        await runClassifiers({ data: { store: storePath, candidate: candidateId, job: jobId } });
+      } finally {
+        // Run-all saves each result as it finishes, so a failed run may still have changed rows;
+        // job classifier results are shared by all candidates.
+        await queryClient.invalidateQueries({ queryKey: storeKey(storePath) });
+      }
+    },
+  });
+}
 
-/** The viewer store of the current router: one per request on the server, one per tab. */
-export function useViewerStore(): ViewerStore {
-  return useRouteContext({ from: "__root__", select: (context) => context.viewer });
+/**
+ * Matches the job against the candidate; `rerun` re-extracts the job's criterions first,
+ * overwriting job.json and match.json.
+ */
+export function useRunMatch(jobId: string) {
+  const context = useAppContext();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ rerun }: { rerun: boolean }) => {
+      const { storePath, candidateId } = requireCandidate(context);
+      const data = { store: storePath, candidate: candidateId, job: jobId };
+      try {
+        await (rerun ? rerunMatch({ data }) : runMatch({ data }));
+      } finally {
+        // Matching changes the match and the job list's matched status and met counts.
+        await queryClient.invalidateQueries({ queryKey: candidateKey(storePath, candidateId) });
+      }
+    },
+  });
 }

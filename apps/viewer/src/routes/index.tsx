@@ -1,7 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { shallowEqual, useSelector } from "@xstate/store-react";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, List } from "lucide-react";
-import { Fragment, useEffect } from "react";
+import { Fragment, useCallback, useEffect } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
@@ -17,16 +16,23 @@ import {
   TableRow,
 } from "#/components/ui/table";
 import { classifiers } from "#/lib/classifiers";
-import { loadCandidateJobs, loadCandidates, loadJobMatch } from "#/lib/matches.functions";
-import { cn } from "#/lib/utils";
 import {
-  type ActionState,
   type SortColumn,
-  type ViewerContext,
-  candidateJobKey,
-  useViewerStore,
+  nextSort,
+  queries,
+  useAppContext,
+  useCandidates,
+  useJobNav,
+  useJobs,
+  useMatch,
+  useNavigateApp,
+  useRunClassifiers,
+  useRunMatch,
+  useSetMessageSent,
+  useSortedJobs,
   viewerSearchSchema,
 } from "#/lib/state";
+import { cn } from "#/lib/utils";
 import type { ClassifierId, ClassifierResult } from "@/packages/classify";
 import type { Assessment } from "@/packages/matching";
 import type { JobSalary, SalaryPeriod } from "@/packages/structured-job";
@@ -34,31 +40,29 @@ import type {
   CandidateJobMatch,
   CriterionAssessment,
   EvidenceQuote,
-  JobSummary,
   MetCount,
 } from "@/packages/usecase-v0";
 
 export const Route = createFileRoute("/")({
   validateSearch: viewerSearchSchema,
   loaderDeps: ({ search: { store, candidate, job } }) => ({ store, candidate, job }),
-  // Loaders fetch and push into the viewer store; components read only the store.
-  loader: async ({ context: { viewer }, deps: { store, candidate, job } }) => {
+  // Loaders fill the query cache and check the URL; components read through query hooks.
+  loader: async ({ context: { queryClient }, deps: { store, candidate, job } }) => {
     if (!store) return;
-    const [candidates, jobs, match] = await Promise.all([
-      loadCandidates({ data: { store } }),
-      candidate ? loadCandidateJobs({ data: { store, candidate } }) : undefined,
-      candidate && job ? loadJobMatch({ data: { store, candidate, job } }) : undefined,
+    const [candidates, jobs] = await Promise.all([
+      queryClient.ensureQueryData(queries.candidates(store)),
+      candidate ? queryClient.ensureQueryData(queries.jobs(store, candidate)) : undefined,
+      candidate && job
+        ? queryClient.ensureQueryData(queries.match(store, candidate, job))
+        : undefined,
     ]);
-    viewer.trigger.candidatesLoaded({ store, candidates });
     if (!candidate) {
       if (candidates[0]) throw redirect({ to: "/", search: { store, candidate: candidates[0] } });
       return;
     }
     if (!candidates.includes(candidate)) throw new Error(`Store has no candidate ${candidate}`);
-    if (jobs) viewer.trigger.jobsLoaded({ candidate, jobs });
-    if (job) {
-      if (!jobs?.some(({ jobId }) => jobId === job)) throw new Error(`Store has no job ${job}`);
-      viewer.trigger.matchLoaded({ candidate, jobId: job, match: match ?? null });
+    if (job && !jobs?.some(({ jobId }) => jobId === job)) {
+      throw new Error(`Store has no job ${job}`);
     }
   },
   errorComponent: ({ error }) => (
@@ -91,8 +95,7 @@ const assessmentClasses: Record<Assessment, string> = {
 };
 
 function Page({ children }: { children: React.ReactNode }) {
-  const viewer = useViewerStore();
-  const jobId = useSelector(viewer, (s) => s.context.view.jobId);
+  const jobId = useAppContext((c) => c.jobId);
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 p-8">
@@ -111,11 +114,10 @@ function Page({ children }: { children: React.ReactNode }) {
 }
 
 function ViewerContent() {
-  const viewer = useViewerStore();
-  const { store, candidate, jobId } = useSelector(viewer, (s) => s.context.view);
-  const candidates = useSelector(viewer, (s) => s.context.candidates);
+  const { storePath, candidateId, jobId } = useAppContext();
+  const { data: candidates } = useCandidates();
 
-  if (!store) {
+  if (!storePath) {
     return (
       <Card>
         <CardHeader>
@@ -138,27 +140,33 @@ function ViewerContent() {
       </Card>
     );
   }
-  if (!candidate) return null;
+  if (!candidateId) return null;
   return (
     <>
       <CandidateSwitcher />
-      <JobsReloadError />
-      {jobId ? <JobView jobId={jobId} /> : <JobsTable />}
+      {/* Keyed so action state never carries over to another store or candidate. */}
+      <Fragment key={`${storePath}\n${candidateId}`}>
+        <JobsReloadError />
+        {jobId ? <JobView jobId={jobId} /> : <JobsTable />}
+      </Fragment>
     </>
   );
 }
 
 function CandidateSwitcher() {
-  const viewer = useViewerStore();
-  const candidate = useSelector(viewer, (s) => s.context.view.candidate);
-  const candidates = useSelector(viewer, (s) => s.context.candidates ?? [], shallowEqual);
+  const candidateId = useAppContext((c) => c.candidateId);
+  const { data: candidates = [] } = useCandidates();
+  const navigateApp = useNavigateApp();
 
   return (
     <label className="flex items-center gap-3 text-sm font-medium">
       Candidate
       <select
-        value={candidate}
-        onChange={(event) => viewer.trigger.switchCandidate({ candidate: event.target.value })}
+        value={candidateId}
+        onChange={(event) => {
+          const candidateId = event.target.value;
+          navigateApp((c) => ({ ...c, candidateId }));
+        }}
         className="h-9 rounded-md border bg-transparent px-3 font-mono"
       >
         {candidates.map((id) => (
@@ -171,18 +179,15 @@ function CandidateSwitcher() {
   );
 }
 
+/** A failed refetch keeps the earlier rows. */
 function JobsReloadError() {
-  const viewer = useViewerStore();
-  const error = useSelector(viewer, (s) => {
-    const { candidate } = s.context.view;
-    return candidate ? s.context.jobsReloadErrors[candidate] : undefined;
-  });
-  return <ActionError title="Could not reload jobs; showing earlier data" error={error} />;
+  const { error } = useJobs();
+  return <ActionError title="Could not reload jobs; showing earlier data" error={error?.message} />;
 }
 
 function StoreForm() {
-  const viewer = useViewerStore();
-  const store = useSelector(viewer, (s) => s.context.view.store);
+  const storePath = useAppContext((c) => c.storePath);
+  const navigateApp = useNavigateApp();
 
   return (
     <form
@@ -190,13 +195,13 @@ function StoreForm() {
       onSubmit={(event) => {
         event.preventDefault();
         const value = new FormData(event.currentTarget).get("store")?.toString().trim();
-        if (value) viewer.trigger.openStore({ store: value });
+        if (value) navigateApp(() => ({ storePath: value }));
       }}
     >
       <Input
         name="store"
-        defaultValue={store}
-        key={store}
+        defaultValue={storePath}
+        key={storePath}
         placeholder="/path/to/match-store"
         aria-label="Match store path"
         className="font-mono"
@@ -206,41 +211,11 @@ function StoreForm() {
   );
 }
 
-/** The candidate's rows, sorted by the view's sort; undefined until loaded. */
-function selectJobs(context: ViewerContext): JobSummary[] | undefined {
-  const { candidate, sort } = context.view;
-  const rows = candidate ? context.jobs[candidate] : undefined;
-  if (!rows || !sort) return rows;
-  return [...rows].sort((a, b) => {
-    const x = sortValue(a, sort.column);
-    const y = sortValue(b, sort.column);
-    if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
-    const compared = x < y ? -1 : x > y ? 1 : 0;
-    return sort.order === "asc" ? compared : -compared;
-  });
-}
-
-/** Missing values sort last in either order. */
-function sortValue(job: JobSummary, column: SortColumn): string | number | undefined {
-  if (column === "job") return job.title;
-  if (column === "message_sent") return Number(job.messageSent);
-  if (column === "salary") {
-    const { salary } = job;
-    // Published ranges (by max) rank above relative levels, which share no scale with them.
-    return salary && ("level" in salary ? salary.level : 1e9 + salary.max);
-  }
-  if (column === "required" || column === "preferred") {
-    const count = job[column];
-    return count && (count.total ? count.met / count.total : 1);
-  }
-  return job.classifiers[column]?.score;
-}
-
 /** Jobs in store order (newest posting first) until a column header sets a sort. */
 function JobsTable() {
-  const viewer = useViewerStore();
-  const jobs = useSelector(viewer, (s) => selectJobs(s.context), shallowEqual);
-  const sort = useSelector(viewer, (s) => s.context.view.sort);
+  const { data: jobs } = useSortedJobs();
+  const sort = useAppContext((c) => c.sort);
+  const navigateApp = useNavigateApp();
   if (!jobs) return null;
   const matched = jobs.filter((job) => job.matched).length;
 
@@ -254,7 +229,7 @@ function JobsTable() {
       >
         <button
           type="button"
-          onClick={() => viewer.trigger.sortBy({ column })}
+          onClick={() => navigateApp((c) => ({ ...c, sort: nextSort(c.sort, column) }))}
           className={cn(
             "inline-flex cursor-pointer items-center gap-1 hover:text-foreground",
             active && "text-foreground",
@@ -300,7 +275,7 @@ function JobsTable() {
                 <TableCell className="max-w-0 min-w-72 whitespace-normal">
                   <button
                     type="button"
-                    onClick={() => viewer.trigger.openJob({ jobId: job.jobId })}
+                    onClick={() => navigateApp((c) => ({ ...c, jobId: job.jobId }))}
                     className="flex cursor-pointer flex-col text-left hover:underline"
                   >
                     <span className="font-medium">{job.title}</span>
@@ -337,21 +312,20 @@ function MessageSentControl({
   title: string;
   sent: boolean;
 }) {
-  const viewer = useViewerStore();
-  const update = useSelector(viewer, (s) => s.context.messageSentUpdates[jobId]);
+  const update = useSetMessageSent(jobId);
 
   return (
     <div className="flex flex-col items-center gap-2">
       <input
         type="checkbox"
         checked={sent}
-        disabled={update?.running}
-        onChange={() => viewer.trigger.setMessageSent({ jobId, sent: !sent })}
+        disabled={update.isPending}
+        onChange={() => update.mutate(!sent)}
         aria-label={`Message sent for ${title} (${jobId})`}
-        aria-busy={update?.running}
+        aria-busy={update.isPending}
         className="size-4 cursor-pointer accent-primary disabled:cursor-wait"
       />
-      <ActionError title="Could not update message status" error={update?.error} />
+      <ActionError title="Could not update message status" error={update.error?.message} />
     </div>
   );
 }
@@ -426,32 +400,9 @@ function ScoreCell({ score }: { score?: number }) {
   );
 }
 
-/** The job's row and its position in the candidate's newest-first job list. */
-function selectJobNav(context: ViewerContext, jobId: string) {
-  const { candidate } = context.view;
-  const jobs = candidate ? context.jobs[candidate] : undefined;
-  if (!jobs) return undefined;
-  const index = jobs.findIndex((job) => job.jobId === jobId);
-  return {
-    job: jobs[index],
-    index,
-    total: jobs.length,
-    matchedJobs: jobs.filter((job) => job.matched).length,
-    previousJobId: jobs[index - 1]?.jobId,
-    nextJobId: jobs[index + 1]?.jobId,
-  };
-}
-
-/** The candidate–job match: undefined until loaded, null while not matched. */
-function selectMatch(context: ViewerContext, jobId: string) {
-  const { candidate } = context.view;
-  return candidate ? context.matches[candidateJobKey(candidate, jobId)] : undefined;
-}
-
 function JobView({ jobId }: { jobId: string }) {
-  const viewer = useViewerStore();
-  const nav = useSelector(viewer, (s) => selectJobNav(s.context, jobId), shallowEqual);
-  const match = useSelector(viewer, (s) => selectMatch(s.context, jobId));
+  const { data: nav } = useJobNav(jobId);
+  const { data: match } = useMatch(jobId);
   const job = nav?.job;
   if (!nav || !job) return null;
 
@@ -486,8 +437,7 @@ function Classifiers({
   jobId: string;
   results: Partial<Record<ClassifierId, ClassifierResult>>;
 }) {
-  const viewer = useViewerStore();
-  const run = useSelector(viewer, (s) => s.context.classifierRuns[jobId]);
+  const run = useRunClassifiers(jobId);
   const ran = Object.keys(results).length > 0;
 
   return (
@@ -497,17 +447,12 @@ function Classifiers({
           <CardTitle>Classifiers</CardTitle>
           <CardDescription>Scores from 0 to 1.</CardDescription>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={run?.running}
-          onClick={() => viewer.trigger.runClassifiers({ jobId })}
-        >
-          {run?.running ? "Running…" : ran ? "Rerun all" : "Run all"}
+        <Button variant="outline" size="sm" disabled={run.isPending} onClick={() => run.mutate()}>
+          {run.isPending ? "Running…" : ran ? "Rerun all" : "Run all"}
         </Button>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <ActionError title="Classifiers failed" error={run?.error} />
+        <ActionError title="Classifiers failed" error={run.error?.message} />
         <div className="flex flex-col divide-y">
           {(Object.keys(classifiers) as ClassifierId[]).map((id) => (
             <ClassifierRow key={id} id={id} result={results[id]} />
@@ -549,12 +494,8 @@ function ClassifierRow({ id, result }: { id: ClassifierId; result?: ClassifierRe
  * overwriting job.json and match.json.
  */
 function MatchRun({ jobId, matched }: { jobId: string; matched: boolean }) {
-  const viewer = useViewerStore();
-  const run: ActionState | undefined = useSelector(viewer, (s) => {
-    const { candidate } = s.context.view;
-    return candidate ? s.context.matchRuns[candidateJobKey(candidate, jobId)] : undefined;
-  });
-  const start = () => viewer.trigger.runMatch({ jobId, rerun: matched });
+  const run = useRunMatch(jobId);
+  const start = () => run.mutate({ rerun: matched });
 
   if (matched) {
     return (
@@ -563,12 +504,12 @@ function MatchRun({ jobId, matched }: { jobId: string; matched: boolean }) {
           variant="outline"
           size="sm"
           className="w-fit"
-          disabled={run?.running}
+          disabled={run.isPending}
           onClick={start}
         >
-          {run?.running ? "Matching…" : "Rerun match"}
+          {run.isPending ? "Matching…" : "Rerun match"}
         </Button>
-        <ActionError title="Matching failed" error={run?.error} />
+        <ActionError title="Matching failed" error={run.error?.message} />
       </div>
     );
   }
@@ -581,10 +522,10 @@ function MatchRun({ jobId, matched }: { jobId: string; matched: boolean }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <Button className="w-fit" disabled={run?.running} onClick={start}>
-          {run?.running ? "Matching…" : "Run match"}
+        <Button className="w-fit" disabled={run.isPending} onClick={start}>
+          {run.isPending ? "Matching…" : "Run match"}
         </Button>
-        <ActionError title="Matching failed" error={run?.error} />
+        <ActionError title="Matching failed" error={run.error?.message} />
       </CardContent>
     </Card>
   );
@@ -606,7 +547,11 @@ function JobNav({
   previousJobId?: string;
   nextJobId?: string;
 }) {
-  const viewer = useViewerStore();
+  const navigateApp = useNavigateApp();
+  const openJob = useCallback(
+    (jobId: string) => navigateApp((c) => ({ ...c, jobId })),
+    [navigateApp],
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -619,15 +564,19 @@ function JobNav({
           : event.key === "ArrowRight"
             ? nextJobId
             : undefined;
-      if (job) viewer.trigger.openJob({ jobId: job });
+      if (job) openJob(job);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [viewer, previousJobId, nextJobId]);
+  }, [openJob, previousJobId, nextJobId]);
 
   return (
     <nav aria-label="Jobs of the candidate" className="flex items-center gap-3">
-      <Button variant="outline" size="sm" onClick={() => viewer.trigger.openJobList({})}>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => navigateApp((c) => ({ ...c, jobId: undefined }))}
+      >
         <List aria-hidden="true" />
         All jobs
       </Button>
@@ -635,7 +584,7 @@ function JobNav({
         variant="outline"
         size="sm"
         disabled={!previousJobId}
-        onClick={() => previousJobId && viewer.trigger.openJob({ jobId: previousJobId })}
+        onClick={() => previousJobId && openJob(previousJobId)}
       >
         <ChevronLeft aria-hidden="true" />
         Previous
@@ -647,7 +596,7 @@ function JobNav({
         variant="outline"
         size="sm"
         disabled={!nextJobId}
-        onClick={() => nextJobId && viewer.trigger.openJob({ jobId: nextJobId })}
+        onClick={() => nextJobId && openJob(nextJobId)}
       >
         Next
         <ChevronRight aria-hidden="true" />
