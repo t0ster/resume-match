@@ -2,7 +2,7 @@ import type { MarkdownWithMeta } from "#lib/markdown";
 import type { ClassifierId, ClassifierResult } from "#packages/classify";
 import type { MatchResult } from "#packages/matching-core";
 import type { CandidateMetadata, StructuredCandidate } from "#packages/structured-candidate";
-import type { JobMetadata, StructuredJob } from "#packages/structured-job";
+import type { Job, StructuredJob } from "#packages/structured-job";
 
 /**
  * Where a classifier result is stored: shared by all candidates of a job, or owned by one
@@ -22,8 +22,8 @@ export interface MatchStore {
   ): Promise<MarkdownWithMeta<CandidateMetadata> | undefined>;
   /** Resume lines and stated roles. */
   getStructuredCandidate(candidateId: string): Promise<StructuredCandidate | undefined>;
-  /** Source job Markdown and its frontmatter converted to job metadata. */
-  getJobDocument(jobId: string): Promise<MarkdownWithMeta<JobMetadata> | undefined>;
+  /** The source job document converted to a job, with its stored structured job (null when absent). */
+  getJob(jobId: string): Promise<Job | undefined>;
   /**
    * Sorted, unique job tags shared by all candidates.
    * Untagged jobs return []; jobs without a source document return undefined.
@@ -39,8 +39,6 @@ export interface MatchStore {
    * Rejects blank tags and jobs without a source document.
    */
   removeJobTag(jobId: string, tag: string): Promise<void>;
-  /** Extracted job criterions and their evidence. */
-  getStructuredJob(jobId: string): Promise<StructuredJob | undefined>;
   /** Assessments for one candidate–job pair. */
   getMatch(candidateId: string, jobId: string): Promise<MatchResult | undefined>;
   /** Overwrites the source resume, keyed by its metadata ID. */
@@ -48,12 +46,12 @@ export interface MatchStore {
   /** Overwrites the structured candidate, keyed by its metadata ID. */
   saveStructuredCandidate(candidate: StructuredCandidate): Promise<void>;
   /**
-   * Overwrites the source job, keyed by its metadata ID. Frontmatter is stored as the source wrote
-   * it (`source` selects the conversion); rejects frontmatter that does not convert to job metadata.
+   * Overwrites the source job document, keyed by its job ID. Frontmatter is stored as the source
+   * wrote it (`source` selects the conversion); rejects documents that do not convert to a job.
    */
   saveJobDocument(document: MarkdownWithMeta): Promise<void>;
-  /** Overwrites extracted criterions, keyed by job metadata ID. */
-  saveStructuredJob(job: StructuredJob): Promise<void>;
+  /** Overwrites a job's extracted criterions and evidence. */
+  saveStructuredJob(jobId: string, structured: StructuredJob): Promise<void>;
   /** Overwrites assessments, keyed by the result's candidate and job IDs. */
   saveMatch(match: MatchResult): Promise<void>;
   /** A classifier result stored under the key it was saved with. */

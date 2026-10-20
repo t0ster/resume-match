@@ -11,18 +11,19 @@ import {
   candidateMetadataSchema,
   extractStructuredCandidate,
 } from "#packages/structured-candidate";
-import {
-  extractStructuredJob,
-  jobMetadataSchema,
-  type StructuredJob,
-} from "#packages/structured-job";
+import { extractStructuredJob, type StructuredJob } from "#packages/structured-job";
 
-import { matchCandidateToJob, type MatchResult } from "../index";
+import { type CriterionMatch, matchCandidateToJob } from "../index";
+
+/** The matcher's answer: one match per job criterion, in job order. */
+export interface ProviderMatch {
+  matches: CriterionMatch[];
+}
 
 /**
  * promptfoo provider, end to end: job Markdown → criterions, resume Markdown → numbered lines and
  * roles, then one match per criterion with the timeline as of `vars.asOf` (YYYY-MM). `output` is a
- * readable summary for the results table; assertions read the full `MatchResult` from
+ * readable summary for the results table; assertions read the full `ProviderMatch` from
  * `metadata.match`.
  */
 export default class MatchingProvider implements ApiProvider {
@@ -37,16 +38,15 @@ export default class MatchingProvider implements ApiProvider {
       const jobDocument = parseMarkdownWithMeta(job);
       const resumeDocument = parseMarkdownWithMeta(resume);
       const [structuredJob, candidate] = await Promise.all([
-        extractStructuredJob({
-          markdown: jobDocument.markdown,
-          metadata: jobMetadataSchema.parse(jobDocument.metadata),
-        }),
+        extractStructuredJob(jobDocument.markdown),
         extractStructuredCandidate({
           markdown: resumeDocument.markdown,
           metadata: candidateMetadataSchema.parse(resumeDocument.metadata),
         }),
       ]);
-      const match = await matchCandidateToJob(candidate, structuredJob, asOf);
+      const match: ProviderMatch = {
+        matches: await matchCandidateToJob(candidate, structuredJob, asOf),
+      };
       return {
         output: formatMatch(match, structuredJob),
         metadata: { match, structuredJob, candidate },
@@ -59,11 +59,11 @@ export default class MatchingProvider implements ApiProvider {
 
 /** Match and its input documents, for resolving criterion and evidence references in assertions. */
 export function providerMatch(context: AssertionValueFunctionContext): {
-  match: MatchResult;
+  match: ProviderMatch;
   structuredJob: StructuredJob;
   candidate: StructuredCandidate;
 } {
-  const match: MatchResult | undefined = context.providerResponse?.metadata?.match;
+  const match: ProviderMatch | undefined = context.providerResponse?.metadata?.match;
   const structuredJob: StructuredJob | undefined =
     context.providerResponse?.metadata?.structuredJob;
   const candidate: StructuredCandidate | undefined = context.providerResponse?.metadata?.candidate;
@@ -73,14 +73,14 @@ export function providerMatch(context: AssertionValueFunctionContext): {
   return { match, structuredJob, candidate };
 }
 
-const LABEL_TEXT: Record<MatchResult["matches"][number]["assessment"], string> = {
+const LABEL_TEXT: Record<ProviderMatch["matches"][number]["assessment"], string> = {
   met: "MET",
   not_met: "NOT MET",
   unknown: "UNKNOWN",
 };
 
 /** One block per criterion: label, criterion, reason, and the follow-up question if any. */
-function formatMatch(match: MatchResult, job: StructuredJob): string {
+function formatMatch(match: ProviderMatch, job: StructuredJob): string {
   const criterions = new Map(job.criterions.map((criterion) => [criterion.id, criterion]));
   return match.matches
     .map((m) => {

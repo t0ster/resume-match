@@ -98,21 +98,16 @@ function matchOutputSchema(criterionRefs: string[], evidenceRefs: string[]) {
 
 /**
  * Assesses job criteria against numbered resume lines and their timeline as of `asOf`
- * ("YYYY-MM", usually the current month); metadata is not assessed.
+ * ("YYYY-MM", usually the current month); metadata is not assessed. Returns one match per
+ * criterion, in job order.
  */
 export async function matchCandidateToJob(
   candidate: StructuredCandidate,
   job: StructuredJob,
   asOf: string,
-): Promise<MatchResult> {
+): Promise<CriterionMatch[]> {
   const timeline = resolveTimeline(candidate.roles, asOf);
-  if (!job.criterions.length) {
-    return {
-      jobId: job.metadata.id,
-      candidateId: candidate.metadata.id,
-      matches: [],
-    };
-  }
+  if (!job.criterions.length) return [];
 
   const candidateLineIds = new Set<string>(candidate.lines.map(({ id }) => id));
   // Job UUIDs use short refs; resume lines already have stable short ids.
@@ -173,7 +168,7 @@ mention refs (C1, L1).`,
   });
 
   // The schema guarantees keys and refs; these checks only guard against a provider ignoring it.
-  const matches: CriterionMatch[] = job.criterions.map((criterion) => {
+  return job.criterions.map((criterion): CriterionMatch => {
     const match = output[criterionRefs.toRef.get(criterion.id) ?? ""];
     if (!match) throw new Error(`Match does not assess criterion: ${criterion.description}`);
     const candidateEvidenceIds = [...new Set(match.evidence)].map((id) => {
@@ -192,12 +187,6 @@ mention refs (C1, L1).`,
         : {}),
     };
   });
-
-  return {
-    jobId: job.metadata.id,
-    candidateId: candidate.metadata.id,
-    matches,
-  };
 }
 
 /** Maps job criterion IDs to short sequential refs (`C1`, `C2`, ...) and back. */

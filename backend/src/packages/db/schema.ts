@@ -81,6 +81,30 @@ interface StructuredCandidateColumn {
   }[];
 }
 
+/** resume-match `JobSalary`: a published range, or the source's relative level. */
+type SalaryColumn =
+  | {
+      min: number;
+      max: number;
+      consideredMax?: number;
+      currency: string;
+      period: "hour" | "day" | "week" | "month" | "year";
+    }
+  | { level: number; maxLevel: number };
+
+/** resume-match `StructuredJob`: criterions and the job quotes they rest on. */
+interface StructuredJobColumn {
+  criterions: {
+    id: string;
+    description: string;
+    importance: "required" | "preferred";
+    /** Keys into `evidence`. */
+    evidenceIds: string[];
+  }[];
+  /** Exact job Markdown substrings by evidence ID. */
+  evidence: Record<string, { quote: string }>;
+}
+
 // ---------- resume-match screening types ----------
 
 /** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
@@ -146,7 +170,7 @@ export const candidates = pgTable("candidates", {
 // ---------- jobs (global, shared) ----------
 
 export const jobs = pgTable("jobs", {
-  /** Source-supplied job ID (resume-match `JobMetadata.id`), e.g. "djinni:853571". */
+  /** Source-supplied job ID (resume-match `Job.id`), e.g. "djinni:853571". */
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   company: text("company").notNull(),
@@ -159,6 +183,8 @@ export const jobs = pgTable("jobs", {
   offline: boolean("offline").notNull().default(false),
   /** Job description body, Markdown (no frontmatter). */
   markdown: text("markdown").notNull(),
+  /** NULL when not stated. */
+  salary: jsonb("salary").$type<SalaryColumn>(),
   /** schema.org JobPosting `employmentType`; NULL when not stated. */
   employmentType: text("employment_type").$type<EmploymentType>(),
   /** Work arrangements; empty when not stated. */
@@ -167,8 +193,8 @@ export const jobs = pgTable("jobs", {
   candidateCountries: text("candidate_countries").array().notNull().default([]),
   /** The job source's own metadata, as crawled (e.g. Djinni frontmatter). */
   meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
-  /** resume-match `StructuredJob` without metadata: criterions and evidence; NULL = not computed yet. */
-  structured: jsonb("structured").$type<Record<string, unknown>>(),
+  /** resume-match `StructuredJob`: criterions and evidence; NULL = not computed yet. */
+  structured: jsonb("structured").$type<StructuredJobColumn>(),
   /** Job-only classifier results by classifier id, shared across candidates; shapes owned by `classify`. */
   classifierResults: jsonb("classifier_results").$type<Record<string, unknown>>(),
   createdAt: createdAt(),

@@ -1,28 +1,29 @@
-import type { CrawledJob } from "#packages/crawler-core";
+import type { DjinniJobMeta } from "#packages/crawler-core";
 import { db } from "#packages/db";
 import { jobs } from "#packages/db/schema";
-import type { JobMetadata } from "#packages/structured-job";
+import type { Job } from "#packages/structured-job";
 
 /**
- * Inserts or overwrites a job by ID: source-independent metadata in columns, the source's own
- * metadata as-is in `meta`. Leaves `structured` untouched.
+ * Inserts or overwrites a job by ID: job fields in columns, the source's own metadata as-is in
+ * `meta`. Leaves `structured` untouched.
  */
-export async function upsertJob(job: CrawledJob, metadata: JobMetadata): Promise<void> {
+export async function upsertJob(job: Job, sourceMetadata: DjinniJobMeta): Promise<void> {
   const row = {
-    title: metadata.title,
-    company: metadata.company,
-    url: metadata.url,
-    datePosted: new Date(metadata.datePosted),
-    lastFetchedAt: new Date(metadata.lastFetchedAt),
-    offline: false,
+    title: job.title,
+    company: job.company,
+    url: job.url,
+    datePosted: new Date(job.datePosted),
+    lastFetchedAt: new Date(job.lastFetchedAt),
+    offline: job.offline,
     markdown: job.markdown,
-    employmentType: metadata.employmentType ?? null,
-    locationTypes: metadata.locationTypes ?? [],
-    candidateCountries: metadata.candidateCountries ?? [],
-    meta: { ...job.metadata },
+    salary: job.salary,
+    employmentType: job.employmentType,
+    locationTypes: job.locationTypes,
+    candidateCountries: job.candidateCountries,
+    meta: { ...sourceMetadata },
   };
   await db
     .insert(jobs)
-    .values({ id: metadata.id, ...row })
+    .values({ id: job.id, ...row })
     .onConflictDoUpdate({ target: jobs.id, set: row });
 }

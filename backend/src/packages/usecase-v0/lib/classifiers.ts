@@ -8,11 +8,11 @@ import {
 } from "#packages/classify";
 import type { ClassifierResultKey, MatchStore } from "#packages/match-store";
 import type { CandidateMetadata } from "#packages/structured-candidate";
-import type { JobMetadata } from "#packages/structured-job";
 
 /** Stored documents a classifier may read; the resume loads only when a classifier asks. */
 interface ClassifierSources {
-  jobDescription: MarkdownWithMeta<JobMetadata>;
+  /** Job description Markdown; classifiers read no job metadata. */
+  jobDescription: MarkdownWithMeta;
   resume(): Promise<MarkdownWithMeta<CandidateMetadata>>;
 }
 
@@ -71,12 +71,12 @@ export async function runClassifier<K extends ClassifierId>(
   jobId: string,
   classifier: K,
 ): Promise<void> {
-  const jobDescription = await store.getJobDocument(jobId);
-  if (jobDescription === undefined) {
+  const job = await store.getJob(jobId);
+  if (job === undefined) {
     throw new Error(`Job document ${jobId} not found`);
   }
   const input = await classifierScopes[classifier].input({
-    jobDescription,
+    jobDescription: { markdown: job.markdown, metadata: {} },
     resume: async () => {
       const resume = await store.getCandidateDocument(candidateId);
       if (resume === undefined) {

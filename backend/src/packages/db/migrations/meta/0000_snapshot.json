@@ -357,6 +357,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "salary": {
+          "name": "salary",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "employment_type": {
           "name": "employment_type",
           "type": "text",

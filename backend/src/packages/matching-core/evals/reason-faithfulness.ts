@@ -7,8 +7,7 @@ import { parseMarkdownWithMeta } from "#lib/markdown";
 import type { StructuredCandidate } from "#packages/structured-candidate";
 import type { StructuredJob } from "#packages/structured-job";
 
-import type { MatchResult } from "../index";
-import { providerMatch } from "./provider";
+import { type ProviderMatch, providerMatch } from "./provider";
 
 /**
  * promptfoo `javascript` assertion: a judge (JUDGE_MODEL) checks that each criterion's `reason`
@@ -56,7 +55,7 @@ function counts(faithful: number, judged: number): Record<string, number> {
 }
 
 async function judgeReasons(
-  match: MatchResult,
+  match: ProviderMatch,
   job: StructuredJob,
   candidate: StructuredCandidate,
   resumeMarkdown: string,

@@ -8,8 +8,8 @@ import { parseMarkdownWithMeta } from "#lib/markdown";
 const casesDir = join(import.meta.dirname, "cases");
 
 /**
- * One test per `cases/<name>/job.md`. Front matter goes to `vars.jobMetadata` only; `vars.job` is
- * the Markdown body, the same text the extractor and the judge see.
+ * One test per `cases/<name>/job.md`. `vars.job` is the Markdown body, the same text the
+ * extractor and the judge see; front matter only labels the test's source.
  */
 export default async function tests(): Promise<TestCase[]> {
   const names = (await readdir(casesDir, { withFileTypes: true }))
@@ -23,7 +23,7 @@ export default async function tests(): Promise<TestCase[]> {
       );
       return {
         description: name,
-        vars: { job: markdown, jobMetadata: metadata },
+        vars: { job: markdown },
         metadata: { source: String(metadata.source) },
       };
     }),

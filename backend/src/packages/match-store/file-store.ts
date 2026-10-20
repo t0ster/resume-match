@@ -6,8 +6,9 @@ import { z } from "zod";
 
 import { type MarkdownWithMeta, parseMarkdownWithMeta } from "#lib/markdown";
 import type { ClassifierId } from "#packages/classify";
-import { sourceJobMetadata } from "#packages/crawler/job-metadata";
+import { sourceJob } from "#packages/crawler/source-job";
 import { candidateMetadataSchema } from "#packages/structured-candidate";
+import { structuredJobSchema } from "#packages/structured-job";
 
 import type { ClassifierResultKey, MatchStore } from "./index";
 
@@ -48,13 +49,15 @@ export function openFileMatchStore(root: string): MatchStore {
       };
     },
     getStructuredCandidate: (id) => readJson(candidateFile(id, "candidate.json")),
-    async getJobDocument(id) {
+    async getJob(id) {
       const text = await readIfExists(jobFile(id, "job.md"));
       if (text === undefined) return undefined;
-      const document = parseMarkdownWithMeta(text);
+      const structured = await readIfExists(jobFile(id, "job.json"));
       return {
-        markdown: document.markdown,
-        metadata: sourceJobMetadata(document.metadata),
+        ...sourceJob(parseMarkdownWithMeta(text)),
+        // Older job.json files also hold job metadata; parsing strips it.
+        structured:
+          structured === undefined ? null : structuredJobSchema.parse(JSON.parse(structured)),
       };
     },
     getJobTags,
@@ -75,7 +78,6 @@ export function openFileMatchStore(root: string): MatchStore {
         tags.filter((existing) => existing !== parsedTag),
       );
     },
-    getStructuredJob: (id) => readJson(jobFile(id, "job.json")),
     getMatch: (candidateId, jobId) => readJson(matchFile(candidateId, jobId, "match.json")),
     saveCandidateDocument: (document) =>
       writeDocument(
@@ -85,8 +87,8 @@ export function openFileMatchStore(root: string): MatchStore {
     saveStructuredCandidate: (candidate) =>
       writeJson(candidateFile(candidate.metadata.id, "candidate.json"), candidate),
     saveJobDocument: (document) =>
-      writeDocument(jobFile(sourceJobMetadata(document.metadata).id, "job.md"), document),
-    saveStructuredJob: (job) => writeJson(jobFile(job.metadata.id, "job.json"), job),
+      writeDocument(jobFile(sourceJob(document).id, "job.md"), document),
+    saveStructuredJob: (jobId, structured) => writeJson(jobFile(jobId, "job.json"), structured),
     saveMatch: (match) => writeJson(matchFile(match.candidateId, match.jobId, "match.json"), match),
     getClassifierResult: (key, classifier) => readJson(classifierFile(key, classifier)),
     saveClassifierResult: (key, result) =>

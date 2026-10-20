@@ -46,6 +46,7 @@ CREATE TABLE "jobs" (
 	"last_fetched_at" timestamp with time zone NOT NULL,
 	"offline" boolean DEFAULT false NOT NULL,
 	"markdown" text NOT NULL,
+	"salary" jsonb,
 	"employment_type" text,
 	"location_types" text[] DEFAULT '{}' NOT NULL,
 	"candidate_countries" text[] DEFAULT '{}' NOT NULL,

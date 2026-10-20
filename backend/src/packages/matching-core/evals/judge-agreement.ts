@@ -6,8 +6,8 @@ import { judgeModelSettings } from "#lib/llm";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 import type { StructuredJob } from "#packages/structured-job";
 
-import type { CriterionMatch, MatchResult } from "../index";
-import { providerMatch } from "./provider";
+import type { CriterionMatch } from "../index";
+import { type ProviderMatch, providerMatch } from "./provider";
 
 const LABELS = ["met", "not_met", "unknown"] as const;
 type Label = (typeof LABELS)[number];
@@ -72,7 +72,7 @@ function counts(pairs: Array<[predicted: Label, reference: Label]>): Record<stri
 }
 
 async function judgeLabels(
-  match: MatchResult,
+  match: ProviderMatch,
   job: StructuredJob,
   resumeMarkdown: string,
   asOf: string,

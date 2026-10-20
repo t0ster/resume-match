@@ -39,7 +39,7 @@ class Criterion(BaseModel):
     importance: Literal["required", "preferred"]
 
 
-# Vocabularies match `JobMetadata` (src/packages/structured-job/index.ts) and
+# Vocabularies match `Job` (src/packages/structured-job/schema.ts) and
 # `DjinniJobMeta` (src/packages/crawler-core/lib/djinni.ts), so synthetic and crawled jobs
 # share one front matter shape.
 EmploymentType = Literal[

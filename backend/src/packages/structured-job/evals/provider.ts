@@ -1,25 +1,21 @@
 import type { ApiProvider, CallApiContextParams, ProviderResponse } from "promptfoo";
 
-import { extractStructuredJob, jobMetadataSchema, type StructuredJob } from "../index";
+import { extractStructuredJob, type StructuredJob } from "../index";
 
 /**
- * promptfoo provider: runs extractStructuredJob on `vars.job` (Markdown body) and
- * `vars.jobMetadata`. `output` is a readable criterion list for the judge and the results table; the full
+ * promptfoo provider: runs extractStructuredJob on `vars.job` (Markdown body). `output` is a readable criterion list for the judge and the results table; the full
  * `StructuredJob` is in `metadata.structuredJob`.
  */
 export default class StructuredJobProvider implements ApiProvider {
   id = () => "structured-job";
 
   async callApi(_prompt: string, context?: CallApiContextParams): Promise<ProviderResponse> {
-    const { job, jobMetadata } = context?.vars ?? {};
+    const { job } = context?.vars ?? {};
     if (typeof job !== "string") {
       return { error: "vars.job must be a string" };
     }
     try {
-      const structuredJob = await extractStructuredJob({
-        markdown: job,
-        metadata: jobMetadataSchema.parse(jobMetadata),
-      });
+      const structuredJob = await extractStructuredJob(job);
       return { output: formatCriterions(structuredJob), metadata: { structuredJob } };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
