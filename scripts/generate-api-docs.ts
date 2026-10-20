@@ -59,6 +59,7 @@ if (packageRoot.type !== "StringLiteral") {
 }
 const packagesDir = resolve(root, packageRoot.value);
 const layers = [
+  { label: "Layer 5", rank: 5, packages: cruiserPackageList("LAYER_5_PACKAGES") },
   { label: "Layer 4", rank: 4, packages: cruiserPackageList("LAYER_4_PACKAGES") },
   { label: "Layer 3", rank: 3, packages: cruiserPackageList("LAYER_3_PACKAGES") },
   { label: "Layer 2", rank: 2, packages: cruiserPackageList("LAYER_2_PACKAGES") },

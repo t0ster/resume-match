@@ -1,0 +1,97 @@
+/**
+ * Backend-wide server-to-server HTTP API. POST paths identify the owning service and operation;
+ * user IDs are supplied by trusted callers, not authenticated here. Services own input validation.
+ * Run with `bun run api:serve`; API_PORT defaults to 47382.
+ *
+ * @packageDocumentation
+ */
+import * as restate from "@restatedev/restate-sdk-clients";
+import { z } from "zod";
+
+import { getCandidate, profileService } from "@/packages/profile";
+
+const config = z
+  .object({
+    API_PORT: z.coerce.number().int().min(1).max(65535).default(47382),
+    RESTATE_INGRESS_URL: z.url(),
+  })
+  .parse({
+    API_PORT: process.env.API_PORT,
+    RESTATE_INGRESS_URL: process.env.RESTATE_INGRESS_URL,
+  });
+const ingress = restate.connect({ url: config.RESTATE_INGRESS_URL });
+
+// Read only the transport's idempotency key; Restate validates the complete operation input.
+function candidateIdempotencyKey(input: unknown): string | undefined {
+  if (typeof input !== "object" || input === null || !("metadata" in input)) return;
+  const { metadata } = input;
+  if (typeof metadata !== "object" || metadata === null || !("id" in metadata)) return;
+  return typeof metadata.id === "string" ? metadata.id : undefined;
+}
+
+Bun.serve({
+  port: config.API_PORT,
+  routes: {
+    "/profile/createCandidate": {
+      POST: async (req) => {
+        const input: unknown = await req.json();
+        // The generic SDK call accepts raw JSON without asserting that it is already validated.
+        try {
+          const result = await ingress.call<unknown, unknown>({
+            service: profileService.name,
+            handler: "createCandidate",
+            parameter: input,
+            opts: restate.rpc.opts({
+              idempotencyKey: candidateIdempotencyKey(input),
+              input: restate.serde.json,
+              output: restate.serde.json,
+            }),
+          });
+          return Response.json(result, { status: 202 });
+        } catch (error) {
+          if (error instanceof restate.HttpCallError) throw error;
+          return Response.json({ error: "Restate request failed" }, { status: 502 });
+        }
+      },
+    },
+    "/profile/getCandidate": {
+      POST: async (req) => {
+        const input: unknown = await req.json();
+        const candidate = await getCandidate(input);
+        return candidate
+          ? Response.json(candidate)
+          : Response.json({ error: "Candidate not found" }, { status: 404 });
+      },
+    },
+  },
+  fetch(req) {
+    const path = new URL(req.url).pathname;
+    if (path === "/profile/createCandidate" || path === "/profile/getCandidate") {
+      return Response.json(
+        { error: "Method not allowed" },
+        { status: 405, headers: { Allow: "POST" } },
+      );
+    }
+    return Response.json({ error: "Not found" }, { status: 404 });
+  },
+  error(error) {
+    if (error instanceof SyntaxError) {
+      return Response.json({ error: "Invalid JSON" }, { status: 400 });
+    }
+    if (error instanceof z.ZodError) {
+      return Response.json({ error: "Invalid operation input" }, { status: 400 });
+    }
+    if (error instanceof restate.HttpCallError) {
+      if (error.status === 400) {
+        return Response.json({ error: "Invalid operation input" }, { status: 400 });
+      }
+      if (error.status === 409) {
+        return Response.json({ error: "Candidate already exists" }, { status: 409 });
+      }
+      return Response.json({ error: "Restate request failed" }, { status: 502 });
+    }
+    // Do not log request bodies or upstream errors: they may contain resumes or user metadata.
+    console.error("Backend API request failed", { errorType: error.name });
+    return Response.json({ error: "Internal server error" }, { status: 500 });
+  },
+});

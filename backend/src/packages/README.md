@@ -27,6 +27,7 @@ src/packages/<name>/
 
 Packages may also have dependency layers; `.dependency-cruiser.cjs` is the source of truth.
 
+- Layer 5: `api`
 - Layer 4: `restate-endpoint`
 - Layer 3: `usecase-v0`, `profile`
 - Layer 2: `match-store`

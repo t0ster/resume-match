@@ -10,6 +10,7 @@
     "lint": "oxlint src",
     "lint:boundaries": "depcruise src",
     "check": "bun run typecheck && bun run lint && bun run lint:boundaries",
+    "api:serve": "bun --watch src/packages/api/serve.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "restate:serve": "bun --watch src/packages/restate-endpoint/serve.ts",

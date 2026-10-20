@@ -56,6 +56,20 @@ Both commands load `backend/.env`. `RESTATE_ENDPOINT_PORT` sets this project's s
 `RESTATE_ADMIN_URL` selects the local server for registration.
 Clients call the services through `RESTATE_INGRESS_URL`, not the service endpoint.
 
+### Backend HTTP API
+
+Run `bun run api:serve`. `API_PORT` defaults to `47382`; configuration loads from `backend/.env`.
+This server-to-server API trusts the caller-supplied `userId`; it does not authenticate users.
+POST JSON to service-owned operation paths:
+
+- `/profile/createCandidate`: `{ userId, metadata, resume }` → `202 { candidateId }`.
+  Calls Restate through its client SDK using `metadata.id` as the idempotency key.
+- `/profile/getCandidate`: `{ userId, candidateId }` → `200 Candidate` (`processing` or `ready`),
+  or `404` when absent or owned by another user. Reads directly through `profile`.
+
+Services own input validation. HTTP maps invalid input to `400`, duplicate candidate IDs to `409`,
+and Restate failures to `502`.
+
 Professionalism classifiers use Jev (`jev-latest` at `https://api.typesafe.ai/v1/systemone` via
 `@ai-sdk/typesafe-ai`; requires `TYPESAFE_AI_API_KEY` in `backend/.env`). They ignore metadata and return
 seven aspect scores plus their equal-weight mean, or one overall judgment; scores range from 0 to 1.

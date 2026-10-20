@@ -28,7 +28,7 @@ import {
   insertProcessingCandidate,
 } from "./lib/store";
 
-export type { Candidate };
+export type { Candidate } from "./lib/store";
 
 /** Resume PDF as base64, or resume Markdown without frontmatter. */
 const resumeSchema = z.union([
@@ -44,6 +44,12 @@ const createCandidateInputSchema = z.object({
   /** Candidate metadata, including the candidate ID; stored as given. */
   metadata: candidateMetadataSchema,
   resume: resumeSchema,
+});
+
+/** Candidate lookup input; both IDs must be nonempty. */
+const getCandidateInputSchema = z.object({
+  userId: z.string().min(1),
+  candidateId: z.string().min(1),
 });
 
 /** Input of `CandidateProcessing/run`; sent only by `Profile/createCandidate`. */
@@ -117,10 +123,11 @@ export const profileService = restate.service({
   options: { journalRetention },
 });
 
-/** One of the user's candidates; undefined when the user has no candidate with that ID. */
-export async function getCandidate(
-  userId: string,
-  candidateId: string,
-): Promise<Candidate | undefined> {
+/**
+ * One of the user's candidates; undefined when absent or not owned by the user.
+ * Validates raw input before querying; invalid input rejects with a ZodError.
+ */
+export async function getCandidate(input: unknown): Promise<Candidate | undefined> {
+  const { userId, candidateId } = getCandidateInputSchema.parse(input);
   return findCandidate(userId, candidateId);
 }
