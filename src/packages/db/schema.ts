@@ -99,7 +99,7 @@ type ClassifierResults = Partial<Record<Classifier, ClassifierResult>>;
 
 export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id").notNull().unique(), // external user id; no FK; one profile per user
+  userId: text("user_id").notNull().unique(), // external user id; no FK; one profile per user
 });
 
 // ---------- candidates ----------
