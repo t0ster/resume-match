@@ -16,7 +16,7 @@ Backend commands forward to `backend/`; `bun run check` verifies both workspaces
 Local data lives in `backend/data/`; shared scratch files live in root `.scratch/`.
 Shared tooling lives in root `scripts/`.
 
-Start the frontend with `bun run frontend:dev` (`http://localhost:3000`);
+Start the frontend with `bun run frontend:dev` (`http://localhost:47381`);
 build with `bun run frontend:build`. It is not connected to the backend yet.
 
 ## Usage
