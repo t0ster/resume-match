@@ -36,7 +36,7 @@ const Assessment = {
 type Assessment = (typeof Assessment)[keyof typeof Assessment];
 
 /** Assessment of one job criterion against a candidate resume (resume-match `CriterionMatch`). */
-export interface CriterionMatch {
+interface CriterionMatch {
   /** Criterion id in the matched structured job. */
   criterionId: string;
   assessment: Assessment;
@@ -56,11 +56,11 @@ const Classifier = {
 type Classifier = (typeof Classifier)[keyof typeof Classifier];
 
 /** Every resume-match classifier result has a 0–1 score. */
-export interface ClassifierResult {
+interface ClassifierResult {
   score: number;
 }
 
-export type ClassifierResults = Partial<Record<Classifier, ClassifierResult>>;
+type ClassifierResults = Partial<Record<Classifier, ClassifierResult>>;
 
 // ---------- profiles ----------
 
