@@ -7,6 +7,8 @@
       "dependencies": {
         "@ai-sdk/openai": "^4.0.94",
         "@ai-sdk/typesafe-ai": "^3.0.20",
+        "@restatedev/restate-sdk": "^1.17.3",
+        "@restatedev/restate-sdk-clients": "^1.17.3",
         "ai": "^7.0.141",
         "drizzle-orm": "^0.45.4",
         "node-html-markdown": "^2.0.0",
@@ -773,6 +775,12 @@
     "@redis/search": ["@redis/search@5.12.1", "", { "peerDependencies": { "@redis/client": "^5.12.1" } }, "sha512-ItlxbxC9cKI6IU1TLWoczwJCRb6TdmkEpWv05UrPawqaAnWGRu3rcIqsc5vN483T2fSociuyV1UkWIL5I4//2w=="],
 
     "@redis/time-series": ["@redis/time-series@5.12.1", "", { "peerDependencies": { "@redis/client": "^5.12.1" } }, "sha512-c6JL6E3EcZJuNqKFz+KM+l9l5mpcQiKvTwgA3blt5glWJ8hjDk0yeHN3beE/MpqYIQ8UEX44ItQzgkE/gCBELQ=="],
+
+    "@restatedev/restate-sdk": ["@restatedev/restate-sdk@1.17.3", "", { "dependencies": { "@restatedev/restate-sdk-core": "1.17.3" } }, "sha512-C2XKmmtghcjDVCBYNdj+gMBsnik0epZ0u2wdBtrxsHJlGIxs34IZS7RyDBsb0g4lFwiMMVBeo2YZqA6R4kLZHw=="],
+
+    "@restatedev/restate-sdk-clients": ["@restatedev/restate-sdk-clients@1.17.3", "", { "dependencies": { "@restatedev/restate-sdk-core": "1.17.3" } }, "sha512-h3uepEAVRIs4mhBqDyGUG23M0QzmQZ05UTogu3PlTQga9jNnlrf4fK+l5DNR4IDE5PMyN7AIu+l0csgK+bxMzQ=="],
+
+    "@restatedev/restate-sdk-core": ["@restatedev/restate-sdk-core@1.17.3", "", {}, "sha512-KZxRF7eitdb/QgTiPLbFifwLtk0AeqQPzWV8be7rOjaQ8jdXjiaCQIszDh4BuyJb+4KMaDd8/muSWbAY+A3XhA=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.2.14", "", { "os": "android", "cpu": "arm" }, "sha512-aWR+XKH9+rW7m5fWq/5360J3mHycrx/o6xZM2DQFdJnTMdyP7/WzxPjhtLbVWdKo2y612/4U1bWqb3HQhiF7vg=="],
 

@@ -25,6 +25,8 @@
   "dependencies": {
     "@ai-sdk/openai": "^4.0.94",
     "@ai-sdk/typesafe-ai": "^3.0.20",
+    "@restatedev/restate-sdk": "^1.17.3",
+    "@restatedev/restate-sdk-clients": "^1.17.3",
     "ai": "^7.0.141",
     "drizzle-orm": "^0.45.4",
     "node-html-markdown": "^2.0.0",
