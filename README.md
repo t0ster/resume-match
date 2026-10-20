@@ -13,7 +13,7 @@ cp .env.example .env   # OpenAI-compatible gateway URL, key, models
 
 Pipeline stages are packages under `src/packages/`; call their entry points (see `bun run docs:api`):
 
-- `pdf-to-markdown`: resume PDF → Markdown with candidate metadata.
+- `pdf-to-markdown`: resume PDF → Markdown.
 - `crawler`: job page URL (djinni.co or generic) → Markdown with job metadata; Djinni job list → job URLs.
 - `structured-candidate`: resume → numbered lines and role timeline (`extractCandidateResume`).
 - `structured-job`: job Markdown → criterions with evidence quotes.

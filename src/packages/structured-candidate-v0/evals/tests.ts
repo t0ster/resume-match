@@ -5,7 +5,7 @@ import type { TestCase } from "promptfoo";
 
 import { resumeMarkdownDir } from "@/lib/eval-data";
 
-/** One test per resume Markdown file (scripts/resumes-to-markdown.ts). */
+/** One test per resume Markdown file. */
 export default async function tests(): Promise<TestCase[]> {
   const dir = resumeMarkdownDir;
   const names = (await readdir(dir, { recursive: true }))
