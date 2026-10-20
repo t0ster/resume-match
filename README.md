@@ -20,7 +20,8 @@ Start the frontend with `bun run frontend:dev` (`http://localhost:47381`);
 build with `bun run frontend:build`.
 
 Profile server functions live in `frontend/src/features/profile/api/profile.functions.ts`;
-the widget does not call them yet. They use hardcoded user ID `dev-user` and server-only
+the widget does not call them yet. They use the workspace client `backend/api/client`,
+hardcoded user ID `dev-user`, and server-only
 `BACKEND_API_URL` (default `http://127.0.0.1:47382`; see `frontend/.env.example`).
 `createResume` accepts `FormData` with `resume` (PDF), a stable `resumeId`, optional `country`,
 and repeated `workArrangement` values (`telecommute`, `hybrid`, `onsite`).
@@ -76,6 +77,20 @@ POST JSON to service-owned operation paths:
 
 Services own input validation. HTTP maps invalid input to `400`, duplicate candidate IDs to `409`,
 and Restate failures to `502`.
+
+The side-effect-free client entrypoint is `backend/src/packages/api/client.ts`, exported as
+`backend/api/client`. It owns request paths, HTTP transport, response validation, and typed errors:
+
+```ts
+import { createApiClient } from "backend/api/client";
+
+const api = createApiClient({ baseUrl: "http://127.0.0.1:47382" });
+const result = await api.profile.getCandidate({ userId: "dev-user", candidateId: "resume-1" });
+```
+
+Both profile methods return `{ status: "success", data }` or `{ status: "error", error }`.
+Profile and structured candidate contracts have side-effect-free `schema.ts` entrypoints;
+the client imports no database, Restate, or LLM implementation.
 
 Professionalism classifiers use Jev (`jev-latest` at `https://api.typesafe.ai/v1/systemone` via
 `@ai-sdk/typesafe-ai`; requires `TYPESAFE_AI_API_KEY` in `backend/.env`). They ignore metadata and return

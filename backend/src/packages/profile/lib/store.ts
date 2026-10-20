@@ -4,15 +4,7 @@ import { db } from "@/packages/db";
 import { candidates, profiles } from "@/packages/db/schema";
 import type { CandidateMetadata, StructuredCandidate } from "@/packages/structured-candidate";
 
-/** A stored candidate: resume Markdown and structured candidate only once ready. */
-export type Candidate =
-  | { status: "processing"; metadata: CandidateMetadata }
-  | {
-      status: "ready";
-      metadata: CandidateMetadata;
-      markdown: string;
-      structured: StructuredCandidate;
-    };
+import type { Candidate } from "../schema";
 
 /** The user's profile ID, inserting the profile on first use. */
 export async function ensureProfile(userId: string): Promise<string> {

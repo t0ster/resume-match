@@ -11,46 +11,30 @@
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
-import { z } from "zod";
 
 import { pdfToMarkdown } from "@/packages/pdf-to-markdown";
 import {
   type CandidateMetadata,
-  candidateMetadataSchema,
   extractStructuredCandidate,
 } from "@/packages/structured-candidate";
 
 import {
-  type Candidate,
   completeCandidate,
   ensureProfile,
   findCandidate,
   insertProcessingCandidate,
 } from "./lib/store";
+import {
+  createCandidateInputSchema,
+  getCandidateInputSchema,
+  type Candidate,
+  type CreateCandidateInput,
+  type CreateCandidateOutput,
+} from "./schema";
 
-export type { Candidate } from "./lib/store";
+export type { Candidate } from "./schema";
 
-/** Resume PDF as base64, or resume Markdown without frontmatter. */
-const resumeSchema = z.union([
-  z.object({ pdfBase64: z.base64().min(1) }),
-  z.object({ markdown: z.string() }),
-]);
-type Resume = z.infer<typeof resumeSchema>;
-
-/** Input of `Profile/createCandidate`. */
-const createCandidateInputSchema = z.object({
-  /** External user ID. */
-  userId: z.string().min(1),
-  /** Candidate metadata, including the candidate ID; stored as given. */
-  metadata: candidateMetadataSchema,
-  resume: resumeSchema,
-});
-
-/** Candidate lookup input; both IDs must be nonempty. */
-const getCandidateInputSchema = z.object({
-  userId: z.string().min(1),
-  candidateId: z.string().min(1),
-});
+type Resume = CreateCandidateInput["resume"];
 
 /** Input of `CandidateProcessing/run`; sent only by `Profile/createCandidate`. */
 interface CandidateProcessingInput {
@@ -105,7 +89,7 @@ export const profileService = restate.service({
      */
     createCandidate: restate.handlers.handler(
       { input: restate.serde.schema(createCandidateInputSchema) },
-      async (ctx: restate.Context, input): Promise<{ candidateId: string }> => {
+      async (ctx: restate.Context, input): Promise<CreateCandidateOutput> => {
         const { userId, metadata, resume } = input;
         const created = await ctx.run("insert-processing-candidate", async () =>
           insertProcessingCandidate(await ensureProfile(userId), metadata),

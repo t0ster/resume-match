@@ -3,6 +3,9 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "exports": {
+    "./api/client": "./src/packages/api/client.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "format": "oxfmt",
