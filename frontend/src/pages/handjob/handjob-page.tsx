@@ -281,8 +281,8 @@ export function HandjobPage() {
   return (
     <TooltipProvider delay={400}>
       <div className="flex h-dvh flex-col bg-sidebar text-foreground">
-        <header className="flex h-14 shrink-0 items-center gap-3 px-4 lg:gap-4">
-          <div className="flex items-center gap-2.5 lg:w-60">
+        <header className="flex h-14 shrink-0 items-center gap-3 px-4 lg:gap-0">
+          <div className="flex shrink-0 items-center gap-2.5 lg:w-60">
             <span className="flex size-8 items-center justify-center bg-foreground text-background">
               <BriefcaseBusiness aria-hidden="true" className="size-4" />
             </span>
@@ -295,13 +295,15 @@ export function HandjobPage() {
             className="max-w-2xl flex-1"
             onSubmit={(event) => event.preventDefault()}
           >
-            <InputGroup className="h-10 bg-background">
+            <InputGroup className="h-10">
               <InputGroupAddon>
                 <Search aria-hidden="true" />
               </InputGroupAddon>
               <InputGroupInput
                 ref={searchRef}
                 type="search"
+                // The clear button below replaces the browser's own.
+                className="[&::-webkit-search-cancel-button]:appearance-none"
                 aria-label="Search jobs"
                 placeholder="Search company or title"
                 value={query}
