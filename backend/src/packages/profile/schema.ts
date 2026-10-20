@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { candidateMetadataSchema, structuredCandidateSchema } from "../structured-candidate/schema";
+import { candidateMetadataSchema, structuredCandidateSchema } from "@repo/backend/structured-candidate/schema";
 
 const resumeSchema = z.union([
   z.object({ pdfBase64: z.base64().min(1) }),

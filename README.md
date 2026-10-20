@@ -20,12 +20,13 @@ Start the frontend with `bun run frontend:dev` (`http://localhost:47381`);
 build with `bun run frontend:build`.
 
 Profile server functions live in `frontend/src/features/profile/api/profile.functions.ts`;
-the widget does not call them yet. They use the workspace client `backend/api/client`,
+the widget does not call them yet. They use the workspace client `@repo/backend/api/client`,
 hardcoded user ID `dev-user`, and server-only
 `BACKEND_API_URL` (default `http://127.0.0.1:47382`; see `frontend/.env.example`).
-`createResume` accepts `FormData` with `resume` (PDF), a stable `resumeId`, optional `country`,
-and repeated `workArrangement` values (`telecommute`, `hybrid`, `onsite`).
-`getResume` accepts `{ resumeId }`. Both return a success/error result.
+Both are thin wrappers over the corresponding client methods: callers provide the API input
+without `userId`, and receive the API result unchanged. Creation enforces a 10 MB decoded PDF
+limit in its server-function validator and accepts `{ metadata, resume }`;
+lookup accepts `{ candidateId }`. Upload adaptation belongs at the caller, not in these wrappers.
 
 ## Usage
 
@@ -79,10 +80,10 @@ Services own input validation. HTTP maps invalid input to `400`, duplicate candi
 and Restate failures to `502`.
 
 The side-effect-free client entrypoint is `backend/src/packages/api/client.ts`, exported as
-`backend/api/client`. It owns request paths, HTTP transport, response validation, and typed errors:
+`@repo/backend/api/client`. It owns request paths, HTTP transport, response validation, and typed errors:
 
 ```ts
-import { createApiClient } from "backend/api/client";
+import { createApiClient } from "@repo/backend/api/client";
 
 const api = createApiClient({ baseUrl: "http://127.0.0.1:47382" });
 const result = await api.profile.getCandidate({ userId: "dev-user", candidateId: "resume-1" });

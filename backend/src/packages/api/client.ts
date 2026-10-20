@@ -12,15 +12,15 @@ import {
   type CreateCandidateInput,
   type CreateCandidateOutput,
   type GetCandidateInput,
-} from "../profile/schema";
+} from "@repo/backend/profile/schema";
 
-export { createCandidateInputSchema, getCandidateInputSchema } from "../profile/schema";
+export { createCandidateInputSchema, getCandidateInputSchema } from "@repo/backend/profile/schema";
 export type {
   Candidate,
   CreateCandidateInput,
   CreateCandidateOutput,
   GetCandidateInput,
-} from "../profile/schema";
+} from "@repo/backend/profile/schema";
 
 /** Expected HTTP client failure; messages never include response bodies or submitted resumes. */
 export type ApiClientError = {

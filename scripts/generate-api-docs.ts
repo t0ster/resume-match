@@ -18,6 +18,9 @@ interface ApiSymbol {
 
 const repoRoot = resolve(import.meta.dir, "..");
 const root = resolve(repoRoot, "backend");
+const { name: backendPackageName } = z
+  .object({ name: z.string() })
+  .parse(await Bun.file(join(root, "package.json")).json());
 const cruiser = await parse(await Bun.file(join(root, ".dependency-cruiser.cjs")).text(), {
   syntax: "ecmascript",
 });
@@ -160,6 +163,9 @@ function escapeHtml(value: string): string {
 }
 
 async function resolveSource(importer: string, specifier: string): Promise<string> {
+  if (specifier.startsWith(`${backendPackageName}/`)) {
+    return Bun.resolve(specifier, dirname(importer));
+  }
   const base = specifier.startsWith("@/")
     ? join(root, "src", specifier.slice(2))
     : resolve(dirname(importer), specifier);

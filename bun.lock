@@ -10,7 +10,7 @@
       },
     },
     "backend": {
-      "name": "backend",
+      "name": "@repo/backend",
       "dependencies": {
         "@ai-sdk/openai": "^4.0.94",
         "@ai-sdk/typesafe-ai": "^3.0.20",
@@ -42,12 +42,12 @@
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/inter": "^5.3.0",
+        "@repo/backend": "workspace:*",
         "@tailwindcss/vite": "^4",
         "@tanstack/react-devtools": "latest",
         "@tanstack/react-router": "latest",
         "@tanstack/react-router-devtools": "latest",
         "@tanstack/react-start": "latest",
-        "backend": "workspace:*",
         "class-variance-authority": "^0.7.1",
         "cn": "^0.4.0",
         "lucide-react": "^1.60.0",
@@ -56,7 +56,6 @@
         "shadcn": "^4.22.1",
         "tailwindcss": "^4",
         "tw-animate-css": "^1.4.0",
-        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@tanstack/devtools-vite": "latest",
@@ -735,6 +734,8 @@
 
     "@redis/time-series": ["@redis/time-series@5.12.1", "", { "peerDependencies": { "@redis/client": "^5.12.1" } }, "sha512-c6JL6E3EcZJuNqKFz+KM+l9l5mpcQiKvTwgA3blt5glWJ8hjDk0yeHN3beE/MpqYIQ8UEX44ItQzgkE/gCBELQ=="],
 
+    "@repo/backend": ["@repo/backend@workspace:backend"],
+
     "@restatedev/restate-sdk": ["@restatedev/restate-sdk@1.17.3", "", { "dependencies": { "@restatedev/restate-sdk-core": "1.17.3" } }, "sha512-C2XKmmtghcjDVCBYNdj+gMBsnik0epZ0u2wdBtrxsHJlGIxs34IZS7RyDBsb0g4lFwiMMVBeo2YZqA6R4kLZHw=="],
 
     "@restatedev/restate-sdk-clients": ["@restatedev/restate-sdk-clients@1.17.3", "", { "dependencies": { "@restatedev/restate-sdk-core": "1.17.3" } }, "sha512-h3uepEAVRIs4mhBqDyGUG23M0QzmQZ05UTogu3PlTQga9jNnlrf4fK+l5DNR4IDE5PMyN7AIu+l0csgK+bxMzQ=="],
@@ -1144,8 +1145,6 @@
     "atomically": ["atomically@1.7.0", "", {}, "sha512-Xcz9l0z7y9yQ9rdDaxlmaI4uJHf/T8g9hOEzJcsEqX2SjCj4J20uK7+ldkDHMbpJDK76wF7xEIgxc/vSlsfw5w=="],
 
     "babel-dead-code-elimination": ["babel-dead-code-elimination@1.0.12", "", { "dependencies": { "@babel/core": "^7.23.7", "@babel/parser": "^7.23.6", "@babel/traverse": "^7.23.7", "@babel/types": "^7.23.6" } }, "sha512-GERT7L2TiYcYDtYk1IpD+ASAYXjKbLTDPhBtYj7X1NuRMDTMtAx9kyBenub1Ev41lo91OHCKdmP+egTDmfQ7Ig=="],
-
-    "backend": ["backend@workspace:backend"],
 
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
 
