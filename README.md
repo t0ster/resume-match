@@ -17,7 +17,14 @@ Local data lives in `backend/data/`; shared scratch files live in root `.scratch
 Shared tooling lives in root `scripts/`.
 
 Start the frontend with `bun run frontend:dev` (`http://localhost:47381`);
-build with `bun run frontend:build`. It is not connected to the backend yet.
+build with `bun run frontend:build`.
+
+Profile server functions live in `frontend/src/features/profile/api/profile.functions.ts`;
+the widget does not call them yet. They use hardcoded user ID `dev-user` and server-only
+`BACKEND_API_URL` (default `http://127.0.0.1:47382`; see `frontend/.env.example`).
+`createResume` accepts `FormData` with `resume` (PDF), a stable `resumeId`, optional `country`,
+and repeated `workArrangement` values (`telecommute`, `hybrid`, `onsite`).
+`getResume` accepts `{ resumeId }`. Both return a success/error result.
 
 ## Usage
 
