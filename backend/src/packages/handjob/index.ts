@@ -5,8 +5,6 @@
  */
 import type { MatchJobInput, MatchJobOutput } from "./schema";
 
-export type { MatchJobInput, MatchJobOutput } from "./schema";
-
 /**
  * Matches one of the user's candidates against a crawled job and stores the criterion matches on
  * their fit, creating the fit (untriaged) when missing and keeping its triage state otherwise.

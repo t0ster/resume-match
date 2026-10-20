@@ -38,8 +38,6 @@ import {
   type ListCandidatesInput,
 } from "./schema";
 
-export type { Candidate, CandidateSummary } from "./schema";
-
 type Resume = CreateCandidateInput["resume"];
 
 /** Input of `CandidateProcessing/run`; sent only by `Profile/createCandidate`. */
