@@ -8,12 +8,6 @@
  *
  * @packageDocumentation
  */
-import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
-
-import { z } from "zod";
-
-import { parseMarkdownWithMeta } from "@/lib/markdown";
 import type { ClassifierId, ClassifierResult } from "@/packages/classify";
 import type { MatchStore } from "@/packages/match-store";
 import {
@@ -24,7 +18,6 @@ import {
 } from "@/packages/matching-core";
 import {
   type StructuredCandidate,
-  candidateMetadataSchema,
   extractStructuredCandidate,
 } from "@/packages/structured-candidate";
 import {
@@ -39,7 +32,6 @@ import { readClassifierResults } from "./lib/classifiers";
 export { runAllClassifiers, runClassifier } from "./lib/classifiers";
 
 /** Job source frontmatter: only its ID is read before the store converts it. */
-const jobIdSchema = z.object({ id: z.string().min(1).regex(/\S/) });
 
 /** Met count out of all criterions of one importance in a match.json. */
 export interface MetCount {
@@ -92,56 +84,10 @@ export interface CandidateJobMatch {
   preferred: CriterionAssessment[];
 }
 
-/** Inputs of {@link importToMatchStore}. */
-export interface ImportToMatchStoreInput {
-  /** Folder of job Markdown files, each with a metadata `id`. */
-  jobsDir: string;
-  /** Resume Markdown with a metadata `id`. */
-  resumePath: string;
-  /** Storage implementation to create or update. */
-  store: MatchStore;
-}
-
-/**
- * Saves a resume and every job Markdown document in the store under their metadata ids, then
- * builds the candidate's candidate.json when missing. Safe to rerun: inputs are overwritten and
- * an existing candidate.json is kept. Rejects files without an id and duplicate job ids.
- */
-export async function importToMatchStore(
-  input: ImportToMatchStoreInput,
-): Promise<{ candidateId: string; jobIds: string[] }> {
-  const store = input.store;
-  const resumeFile = parseMarkdownWithMeta(await readFile(input.resumePath, "utf8"));
-  const resume = {
-    markdown: resumeFile.markdown,
-    metadata: candidateMetadataSchema.parse(resumeFile.metadata),
-  };
-  const candidateId = resume.metadata.id;
-  const jobFiles = new Map<string, string>();
-  for (const name of (await readdir(input.jobsDir)).filter((n) => n.endsWith(".md")).sort()) {
-    const path = join(input.jobsDir, name);
-    const { id } = jobIdSchema.parse(parseMarkdownWithMeta(await readFile(path, "utf8")).metadata);
-    const other = jobFiles.get(id);
-    if (other) throw new Error(`Job id ${id} is in both ${other} and ${path}`);
-    jobFiles.set(id, path);
-  }
-  // Save inputs before any LLM call, so an interrupted import lists all its jobs.
-  await store.saveCandidateDocument(resume);
-  for (const path of jobFiles.values()) {
-    await store.saveJobDocument(parseMarkdownWithMeta(await readFile(path, "utf8")));
-  }
-
-  if (!(await store.getStructuredCandidate(candidateId))) {
-    const candidate = await extractStructuredCandidate(resume);
-    await store.saveStructuredCandidate(candidate);
-  }
-  return { candidateId, jobIds: [...jobFiles.keys()] };
-}
-
 /**
  * Matches the candidate against the job, overwriting the candidate–job match.json. Durations are
- * resolved as of the current month. Builds the job's job.json only when missing, so its criterion
- * ids stay stable for every candidate's match.
+ * resolved as of the current month. Builds the candidate's candidate.json and the job's job.json
+ * only when missing, so the job's criterion ids stay stable for every candidate's match.
  */
 export async function matchJob(
   store: MatchStore,
@@ -169,9 +115,14 @@ async function matchStoredCandidate(
   candidateId: string,
   job: StructuredJob,
 ): Promise<MatchResult> {
-  const candidate = await store.getStructuredCandidate(candidateId);
-  if (candidate === undefined) {
-    throw new Error(`Structured candidate ${candidateId} not found`);
+  let candidate = await store.getStructuredCandidate(candidateId);
+  if (!candidate) {
+    const resume = await store.getCandidateDocument(candidateId);
+    if (resume === undefined) {
+      throw new Error(`Candidate document ${candidateId} not found`);
+    }
+    candidate = await extractStructuredCandidate(resume);
+    await store.saveStructuredCandidate(candidate);
   }
   return matchCandidateToJob(candidate, job, currentMonth());
 }

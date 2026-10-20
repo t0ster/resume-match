@@ -57,13 +57,6 @@ export type ClassifierResult<K extends ClassifierId = ClassifierId> = {
   [P in K]: { classifier: P } & Classifiers[P]["result"];
 }[K];
 
-export const classifierIds: ClassifierId[] = [
-  "professionalism-aspects",
-  "professionalism",
-  "cv-relevance",
-  "seniority-fit",
-];
-
 /** Runs the classifier named by `input.classifier`. */
 export async function classify<K extends ClassifierId>(
   input: ClassifierInput<K>,
@@ -82,3 +75,6 @@ const classifiers: {
   "cv-relevance": scoreCvRelevance,
   "seniority-fit": scoreSeniorityFit,
 };
+
+/** Every classifier id, in declaration order. */
+export const classifierIds = Object.keys(classifiers) as ClassifierId[];
