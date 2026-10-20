@@ -27,7 +27,7 @@ Packages may also have dependency layers; `.dependency-cruiser.cjs` is the sourc
 
 - Layer 3: `usecase-v0`
 - Layer 2: `match-store`
-- Layer 1: `matching`
+- Layer 1: `matching-core`
 - Layer 0: `structured-candidate`, `structured-candidate-v0`, `structured-job`, `classify`, `crawler`, `pdf-to-markdown`
 
 Package imports point down only, with layer skipping allowed and no peer imports.

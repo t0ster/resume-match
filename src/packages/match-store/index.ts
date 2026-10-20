@@ -1,6 +1,6 @@
 import type { MarkdownWithMeta } from "@/lib/markdown";
 import type { ClassifierId, ClassifierResult } from "@/packages/classify";
-import type { MatchResult } from "@/packages/matching";
+import type { MatchResult } from "@/packages/matching-core";
 import type { CandidateMetadata, CandidateResume } from "@/packages/structured-candidate";
 import type { JobMetadata, StructuredJob } from "@/packages/structured-job";
 

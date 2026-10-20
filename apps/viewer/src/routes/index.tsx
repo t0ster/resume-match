@@ -34,7 +34,7 @@ import {
 } from "#/lib/state";
 import { cn } from "#/lib/utils";
 import type { ClassifierId, ClassifierResult } from "@/packages/classify";
-import type { Assessment } from "@/packages/matching";
+import type { Assessment } from "@/packages/matching-core";
 import type { JobSalary, SalaryPeriod } from "@/packages/structured-job";
 import type {
   CandidateJobMatch,

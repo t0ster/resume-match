@@ -21,7 +21,7 @@ const PACKAGES_ROOT = "src/packages";
  */
 const LAYER_3_PACKAGES = ["usecase-v0"];
 const LAYER_2_PACKAGES = ["match-store"];
-const LAYER_1_PACKAGES = ["matching"];
+const LAYER_1_PACKAGES = ["matching-core"];
 const LAYER_0_PACKAGES = [
   "structured-candidate",
   "classify",

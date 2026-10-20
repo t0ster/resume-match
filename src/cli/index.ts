@@ -2,7 +2,7 @@ import { parseMarkdownWithMeta, serializeMarkdownWithMeta } from "@/lib/markdown
 import { classify } from "@/packages/classify";
 import { djinni, jobDescriptionToMarkdown } from "@/packages/crawler";
 import { openFileMatchStore } from "@/packages/match-store/file-store";
-import { matchCandidateToJob } from "@/packages/matching";
+import { matchCandidateToJob } from "@/packages/matching-core";
 import { pdfCandidateMetadataSchema, pdfToMarkdown } from "@/packages/pdf-to-markdown";
 import { candidateMetadataSchema, extractCandidateResume } from "@/packages/structured-candidate";
 import { extractCandidateProfile } from "@/packages/structured-candidate-v0";

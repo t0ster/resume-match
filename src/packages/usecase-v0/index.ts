@@ -18,7 +18,7 @@ import {
   type CriterionMatch,
   type MatchResult,
   matchCandidateToJob,
-} from "@/packages/matching";
+} from "@/packages/matching-core";
 import {
   type CandidateResume,
   candidateMetadataSchema,
