@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DevProfileRouteImport } from './routes/dev-profile'
+import { Route as DevTriageRouteImport } from './routes/dev-triage'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +23,40 @@ const DevProfileRoute = DevProfileRouteImport.update({
   path: '/dev-profile',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DevTriageRoute = DevTriageRouteImport.update({
+  id: '/dev-triage',
+  path: '/dev-triage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dev-profile': typeof DevProfileRoute
+  '/dev-triage': typeof DevTriageRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dev-profile': typeof DevProfileRoute
+  '/dev-triage': typeof DevTriageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/dev-profile': typeof DevProfileRoute
+  '/dev-triage': typeof DevTriageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dev-profile'
+  fullPaths: '/' | '/dev-profile' | '/dev-triage'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dev-profile'
-  id: '__root__' | '/' | '/dev-profile'
+  to: '/' | '/dev-profile' | '/dev-triage'
+  id: '__root__' | '/' | '/dev-profile' | '/dev-triage'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DevProfileRoute: typeof DevProfileRoute
+  DevTriageRoute: typeof DevTriageRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,12 +75,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dev-triage': {
+      id: '/dev-triage'
+      path: '/dev-triage'
+      fullPath: '/dev-triage'
+      preLoaderRoute: typeof DevTriageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DevProfileRoute: DevProfileRoute,
+  DevTriageRoute: DevTriageRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
