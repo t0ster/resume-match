@@ -22,7 +22,7 @@ export interface MatchStore {
   ): Promise<MarkdownWithMeta<CandidateMetadata> | undefined>;
   /** Resume lines and stated roles. */
   getStructuredCandidate(candidateId: string): Promise<StructuredCandidate | undefined>;
-  /** Source job Markdown and job metadata. */
+  /** Source job Markdown and its frontmatter converted to job metadata. */
   getJobDocument(jobId: string): Promise<MarkdownWithMeta<JobMetadata> | undefined>;
   /**
    * Sorted, unique job tags shared by all candidates.
@@ -47,8 +47,11 @@ export interface MatchStore {
   saveCandidateDocument(document: MarkdownWithMeta<CandidateMetadata>): Promise<void>;
   /** Overwrites the structured candidate, keyed by its metadata ID. */
   saveStructuredCandidate(candidate: StructuredCandidate): Promise<void>;
-  /** Overwrites the source job, keyed by its metadata ID. */
-  saveJobDocument(document: MarkdownWithMeta<JobMetadata>): Promise<void>;
+  /**
+   * Overwrites the source job, keyed by its metadata ID. Frontmatter is stored as the source wrote
+   * it (`source` selects the conversion); rejects frontmatter that does not convert to job metadata.
+   */
+  saveJobDocument(document: MarkdownWithMeta): Promise<void>;
   /** Overwrites extracted criterions, keyed by job metadata ID. */
   saveStructuredJob(job: StructuredJob): Promise<void>;
   /** Overwrites assessments, keyed by the result's candidate and job IDs. */

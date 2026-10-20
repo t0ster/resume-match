@@ -4,13 +4,13 @@ source: "synthetic"
 url: "https://example.com/jobs/7a54f32b-c9bb-4d68-9bff-64c3fb4c17ca"
 title: "Junior Frontend Engineer"
 company: "LumeLedger"
-employmentType: "FULL_TIME"
-locationTypes: ["HYBRID"]
+employmentType: "full_time"
+locationTypes: ["hybrid"]
 candidateCountries: ["PT"]
 offices: [{ "country": "PT", "cities": ["Lisbon"] }]
 experienceMonths: 6
 specializations: ["Frontend", "React", "TypeScript"]
-companyType: "STARTUP"
+companyType: "startup"
 category: "Frontend"
 industry: "fintech"
 datePosted: "2026-10-16T19:13:05Z"

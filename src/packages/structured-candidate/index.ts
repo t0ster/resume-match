@@ -50,12 +50,45 @@ export interface ResumeTimeline {
   totalMonths: number;
 }
 
-/** Parses candidate metadata with a required nonblank ID, preserving additional source fields. */
+/**
+ * Parses candidate metadata: required nonblank ID, plus optional source-independent fields;
+ * additional source fields are preserved. Enum values are snake_case; ISO codes stay as published.
+ * Vocabularies are shared with job metadata.
+ */
 export const candidateMetadataSchema = z
-  .object({ id: z.string().min(1).regex(/\S/) })
+  .object({
+    /** Stable candidate ID, e.g. "local:alex-example". */
+    id: z.string().min(1).regex(/\S/),
+    /** Country of residence: ISO 3166-1 alpha-2, e.g. "UA". */
+    country: z
+      .string()
+      .regex(/^[A-Z]{2}$/)
+      .optional(),
+    /** Employment types the candidate accepts; schema.org JobPosting `employmentType`, snake_case. */
+    employmentTypes: z
+      .array(
+        z.enum([
+          "full_time",
+          "part_time",
+          "contractor",
+          "temporary",
+          "intern",
+          "volunteer",
+          "per_diem",
+          "other",
+        ]),
+      )
+      .optional(),
+    /** Work arrangements the candidate accepts; "telecommute" is remote. */
+    locationTypes: z.array(z.enum(["telecommute", "onsite", "hybrid"])).optional(),
+    /** Level per ISO 639-1 code: CEFR level or native speaker, e.g. { uk: "native", en: "c1" }. */
+    languages: z
+      .record(z.string().length(2), z.enum(["a1", "a2", "b1", "b2", "c1", "c2", "native"]))
+      .optional(),
+  })
   .catchall(z.unknown());
 
-/** Candidate metadata with a required stable candidate ID; additional source fields are preserved. */
+/** Candidate metadata inferred from `candidateMetadataSchema`. */
 export type CandidateMetadata = z.infer<typeof candidateMetadataSchema>;
 
 /**

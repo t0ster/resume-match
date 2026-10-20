@@ -330,11 +330,11 @@ function MessageSentControl({
 }
 
 const periodLabels: Record<SalaryPeriod, string> = {
-  HOUR: "h",
-  DAY: "day",
-  WEEK: "wk",
-  MONTH: "mo",
-  YEAR: "yr",
+  hour: "h",
+  day: "day",
+  week: "wk",
+  month: "mo",
+  year: "yr",
 };
 
 /** A published range as numbers, else Djinni's relative level as filled $ points. */

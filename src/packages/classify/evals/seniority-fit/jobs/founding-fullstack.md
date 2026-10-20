@@ -11,10 +11,10 @@ salary:
   max: 7000
   consideredMax: 7500
   currency: USD
-  period: MONTH
-employmentType: FULL_TIME
+  period: month
+employmentType: full_time
 locationTypes: 
-  - ONSITE
+  - onsite
 candidateCountries: 
   - EUROPE
   - UA
@@ -23,7 +23,7 @@ offices:
     cities: 
       []
 languages: 
-  en: B1
+  en: b1
 experienceMonths: 60
 specializations: 
   - Fullstack
@@ -36,7 +36,7 @@ skillExperienceMonths:
   Back end: 36
 domainExperienceMonths: 
   E-commerce / Marketplace: 36
-companyType: IN_HOUSE
+companyType: in_house
 category: Fullstack
 industry: ecommerce
 datePosted: 2026-10-05T11:45:22Z

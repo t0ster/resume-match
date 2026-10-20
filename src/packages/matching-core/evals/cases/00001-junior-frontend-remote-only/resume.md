@@ -2,12 +2,12 @@
 id: "synthetic:c7d62cc2-ecff-4248-90c3-1876209d5a4d"
 country: PT
 employmentTypes:
-  - FULL_TIME
+  - full_time
 locationTypes:
-  - TELECOMMUTE
+  - telecommute
 languages:
-  pt: NATIVE
-  en: C1
+  pt: native
+  en: c1
 ---
 
 # Inês Carvalho

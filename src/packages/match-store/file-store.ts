@@ -7,9 +7,9 @@ import { z } from "zod";
 import { type MarkdownWithMeta, parseMarkdownWithMeta } from "@/lib/markdown";
 import type { ClassifierId } from "@/packages/classify";
 import { candidateMetadataSchema } from "@/packages/structured-candidate";
-import { jobMetadataSchema } from "@/packages/structured-job";
 
 import type { ClassifierResultKey, MatchStore } from "./index";
+import { sourceJobMetadata } from "./lib/job-metadata";
 
 const jobTagSchema = z.string().trim().min(1, "Job tag must not be blank");
 const jobTagsSchema = z.array(jobTagSchema).transform((tags) => [...new Set(tags)].sort());
@@ -54,7 +54,7 @@ export function openFileMatchStore(root: string): MatchStore {
       const document = parseMarkdownWithMeta(text);
       return {
         markdown: document.markdown,
-        metadata: { ...document.metadata, ...jobMetadataSchema.parse(document.metadata) },
+        metadata: sourceJobMetadata(document.metadata),
       };
     },
     getJobTags,
@@ -85,7 +85,7 @@ export function openFileMatchStore(root: string): MatchStore {
     saveStructuredCandidate: (candidate) =>
       writeJson(candidateFile(candidate.metadata.id, "candidate.json"), candidate),
     saveJobDocument: (document) =>
-      writeDocument(jobFile(jobMetadataSchema.parse(document.metadata).id, "job.md"), document),
+      writeDocument(jobFile(sourceJobMetadata(document.metadata).id, "job.md"), document),
     saveStructuredJob: (job) => writeJson(jobFile(job.metadata.id, "job.json"), job),
     saveMatch: (match) => writeJson(matchFile(match.candidateId, match.jobId, "match.json"), match),
     getClassifierResult: (key, classifier) => readJson(classifierFile(key, classifier)),

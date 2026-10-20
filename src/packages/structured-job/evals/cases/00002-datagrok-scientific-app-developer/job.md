@@ -11,21 +11,21 @@ companyWebsite: https://datagrok.ai/
 salary: 
   level: 4
   maxLevel: 4
-employmentType: FULL_TIME
+employmentType: full_time
 locationTypes: 
-  - TELECOMMUTE
+  - telecommute
 candidateCountries: 
   - EUROPE
   - UA
 languages: 
-  en: C1
+  en: c1
 experienceMonths: 72
 specializations: 
   - Fullstack
 requiredSkills: 
   - Data Science
   - AI/ML
-companyType: PRODUCT
+companyType: product
 testTask: true
 category: Fullstack
 industry: other

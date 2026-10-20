@@ -14,8 +14,11 @@ export interface JobCriterion {
   evidenceIds: string[];
 }
 
-/** schema.org `unitText` values for salary periods. */
-export const salaryPeriodSchema = z.enum(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]);
+/** Salary periods: schema.org `unitText` values in snake_case. */
+export const salaryPeriodSchema = z.enum(["hour", "day", "week", "month", "year"]);
+
+/** ISO 3166-1 alpha-2 country code, e.g. "UA". */
+const countryCodeSchema = z.string().regex(/^[A-Z]{2}$/);
 
 /** Salary period inferred from `salaryPeriodSchema`. */
 export type SalaryPeriod = z.infer<typeof salaryPeriodSchema>;
@@ -41,8 +44,9 @@ export type JobSalary = z.infer<typeof jobSalarySchema>;
 
 /**
  * Parses job metadata: required ID, title, company, url, datePosted and lastFetchedAt, plus optional
- * source-independent fields; source-specific fields are stripped. Vocabularies (schema.org `employmentType`, ISO codes,
- * CEFR levels) are shared with candidate metadata and job sources such as the crawler.
+ * source-independent fields; source-specific fields are stripped. Each job source converts its
+ * own vocabulary to these. Enum values are snake_case (schema.org `employmentType`, CEFR levels);
+ * ISO codes stay as published. Vocabularies are shared with candidate metadata.
  */
 export const jobMetadataSchema = z.object({
   /** Stable job ID, e.g. "djinni:853571". */
@@ -56,30 +60,32 @@ export const jobMetadataSchema = z.object({
   /** When the posting page was last fetched, UTC; generation time for synthetic jobs. */
   lastFetchedAt: z.iso.datetime(),
   salary: jobSalarySchema.optional(),
-  /** schema.org JobPosting `employmentType`. */
+  /** schema.org JobPosting `employmentType`, snake_case. */
   employmentType: z
     .enum([
-      "FULL_TIME",
-      "PART_TIME",
-      "CONTRACTOR",
-      "TEMPORARY",
-      "INTERN",
-      "VOLUNTEER",
-      "PER_DIEM",
-      "OTHER",
+      "full_time",
+      "part_time",
+      "contractor",
+      "temporary",
+      "intern",
+      "volunteer",
+      "per_diem",
+      "other",
     ])
     .optional(),
-  /** Work arrangements; "TELECOMMUTE" is remote. */
-  locationTypes: z.array(z.enum(["TELECOMMUTE", "ONSITE", "HYBRID"])).optional(),
+  /** Work arrangements; "telecommute" is remote. */
+  locationTypes: z.array(z.enum(["telecommute", "onsite", "hybrid"])).optional(),
   /** Where candidates are considered: ISO 3166-1 alpha-2 codes, or "EUROPE", "EU", "WORLDWIDE". */
-  candidateCountries: z.array(z.string()).optional(),
+  candidateCountries: z
+    .array(z.union([countryCodeSchema, z.enum(["EUROPE", "EU", "WORLDWIDE"])]))
+    .optional(),
   /** Office locations: ISO 3166-1 alpha-2 country and cities, e.g. { country: "UA", cities: ["Lviv"] }. */
   offices: z
-    .array(z.object({ country: z.string().length(2), cities: z.array(z.string()) }))
+    .array(z.object({ country: countryCodeSchema, cities: z.array(z.string()) }))
     .optional(),
-  /** Required level per ISO 639-1 code, e.g. { en: "B2", uk: "NATIVE" }. */
+  /** Required level per ISO 639-1 code: CEFR level or native speaker, e.g. { en: "b2", uk: "native" }. */
   languages: z
-    .record(z.string().length(2), z.enum(["A1", "A2", "B1", "B2", "C1", "C2", "NATIVE"]))
+    .record(z.string().length(2), z.enum(["a1", "a2", "b1", "b2", "c1", "c2", "native"]))
     .optional(),
   /** Required overall experience. */
   experienceMonths: z.number().optional(),
@@ -87,14 +93,14 @@ export const jobMetadataSchema = z.object({
   specializations: z.array(z.string()).optional(),
   companyType: z
     .enum([
-      "PRODUCT",
-      "OUTSOURCE",
-      "OUTSTAFF",
-      "MIXED",
-      "STARTUP",
-      "AGENCY",
-      "IN_HOUSE",
-      "PUBLIC_SECTOR",
+      "product",
+      "outsource",
+      "outstaff",
+      "mixed",
+      "startup",
+      "agency",
+      "in_house",
+      "public_sector",
     ])
     .optional(),
   industry: z.string().optional(),

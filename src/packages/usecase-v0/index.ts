@@ -11,6 +11,8 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { parseMarkdownWithMeta } from "@/lib/markdown";
 import type { ClassifierId, ClassifierResult } from "@/packages/classify";
 import type { MatchStore } from "@/packages/match-store";
@@ -29,13 +31,15 @@ import {
   extractStructuredJob,
   type JobCriterion,
   type JobSalary,
-  jobMetadataSchema,
   type StructuredJob,
 } from "@/packages/structured-job";
 
 import { readClassifierResults } from "./lib/classifiers";
 
 export { runAllClassifiers, runClassifier } from "./lib/classifiers";
+
+/** Job source frontmatter: only its ID is read before the store converts it. */
+const jobIdSchema = z.object({ id: z.string().min(1).regex(/\S/) });
 
 /** Met count out of all criterions of one importance in a match.json. */
 export interface MetCount {
@@ -116,9 +120,7 @@ export async function importToMatchStore(
   const jobFiles = new Map<string, string>();
   for (const name of (await readdir(input.jobsDir)).filter((n) => n.endsWith(".md")).sort()) {
     const path = join(input.jobsDir, name);
-    const { id } = jobMetadataSchema.parse(
-      parseMarkdownWithMeta(await readFile(path, "utf8")).metadata,
-    );
+    const { id } = jobIdSchema.parse(parseMarkdownWithMeta(await readFile(path, "utf8")).metadata);
     const other = jobFiles.get(id);
     if (other) throw new Error(`Job id ${id} is in both ${other} and ${path}`);
     jobFiles.set(id, path);
@@ -126,11 +128,7 @@ export async function importToMatchStore(
   // Save inputs before any LLM call, so an interrupted import lists all its jobs.
   await store.saveCandidateDocument(resume);
   for (const path of jobFiles.values()) {
-    const document = parseMarkdownWithMeta(await readFile(path, "utf8"));
-    await store.saveJobDocument({
-      markdown: document.markdown,
-      metadata: { ...document.metadata, ...jobMetadataSchema.parse(document.metadata) },
-    });
+    await store.saveJobDocument(parseMarkdownWithMeta(await readFile(path, "utf8")));
   }
 
   if (!(await store.getStructuredCandidate(candidateId))) {
@@ -163,10 +161,7 @@ async function extractStoredJob(store: MatchStore, jobId: string): Promise<Struc
   if (document === undefined) {
     throw new Error(`Job document ${jobId} not found`);
   }
-  return extractStructuredJob({
-    markdown: document.markdown,
-    metadata: jobMetadataSchema.parse(document.metadata),
-  });
+  return extractStructuredJob(document);
 }
 
 async function matchStoredCandidate(

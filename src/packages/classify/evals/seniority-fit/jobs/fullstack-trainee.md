@@ -10,20 +10,20 @@ salary:
   min: 200
   max: 300
   currency: USD
-  period: MONTH
-employmentType: FULL_TIME
+  period: month
+employmentType: full_time
 locationTypes: 
-  - TELECOMMUTE
+  - telecommute
 candidateCountries: 
   - UA
 languages: 
-  en: B1
-  uk: NATIVE
+  en: b1
+  uk: native
 experienceMonths: 12
 consideredExperienceMonths: 0
 specializations: 
   - Fullstack
-companyType: OUTSOURCE
+companyType: outsource
 testTask: true
 category: Fullstack
 industry: other
