@@ -31,8 +31,6 @@ Package APIs exchange `MarkdownWithMeta<M>` (`{ markdown, metadata }`), not YAML
 File adapters (`src/lib/markdown.ts`) parse/serialize frontmatter; job and resume packages receive
 separate metadata.
 
-View a store: `bun --cwd apps/viewer run dev`, open `http://localhost:3000/` and enter the store path.
-
 ### Restate backend
 
 `src/packages/restate-endpoint/` serves the Restate services exported by the domain packages.

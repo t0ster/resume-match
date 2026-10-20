@@ -2,9 +2,6 @@
   "name": "resume-match",
   "private": true,
   "license": "MIT",
-  "workspaces": [
-    "apps/*"
-  ],
   "type": "module",
   "scripts": {
     "docs:api": "bun scripts/generate-api-docs.ts",
