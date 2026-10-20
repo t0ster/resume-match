@@ -6,6 +6,16 @@
 import { z } from "zod";
 
 import {
+  fitSchema,
+  listJobsOutputSchema,
+  matchJobOutputSchema,
+  type Fit,
+  type GetFitInput,
+  type JobSummary,
+  type MatchJobInput,
+  type MatchJobOutput,
+} from "#packages/handjob/schema";
+import {
   candidateSchema,
   createCandidateOutputSchema,
   deleteCandidateOutputSchema,
@@ -20,6 +30,14 @@ import {
   type ListCandidatesInput,
 } from "#packages/profile/schema";
 
+export { getFitInputSchema, matchJobInputSchema } from "#packages/handjob/schema";
+export type {
+  Fit,
+  GetFitInput,
+  JobSummary,
+  MatchJobInput,
+  MatchJobOutput,
+} from "#packages/handjob/schema";
 export {
   createCandidateInputSchema,
   deleteCandidateInputSchema,
@@ -60,6 +78,17 @@ export interface ApiClient {
     /** Soft-deletes a candidate; repeats succeed, absent and not-owned both return not_found. */
     deleteCandidate(input: DeleteCandidateInput): Promise<ApiResult<DeleteCandidateOutput>>;
   };
+  handjob: {
+    /**
+     * Starts matching input.userId's candidate against a stored job; matching continues
+     * asynchronously. Absent, deleted or not-owned candidates and absent jobs return not_found.
+     */
+    matchJob(input: MatchJobInput): Promise<ApiResult<MatchJobOutput>>;
+    /** Lists every stored job, newest posting first. */
+    listJobs(): Promise<ApiResult<JobSummary[]>>;
+    /** Retrieves a fit of input.userId's candidate; absent fits and not-owned candidates return not_found. */
+    getFit(input: GetFitInput): Promise<ApiResult<Fit>>;
+  };
 }
 
 /** Creates a service-namespaced client; requests use POST JSON with a 30-second timeout and no retries. */
@@ -81,7 +110,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
       if (!response.ok) {
         const errors: Partial<Record<number, ApiClientError>> = {
           400: { code: "invalid_input", message: "Invalid operation input." },
-          404: { code: "not_found", message: "Candidate not found." },
+          404: { code: "not_found", message: "Not found." },
           409: { code: "conflict", message: "Candidate already exists." },
         };
         return {
@@ -118,6 +147,11 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         request("/profile/listCandidates", input, listCandidatesOutputSchema),
       deleteCandidate: (input) =>
         request("/profile/deleteCandidate", input, deleteCandidateOutputSchema),
+    },
+    handjob: {
+      matchJob: (input) => request("/handjob/matchJob", input, matchJobOutputSchema),
+      listJobs: () => request("/handjob/listJobs", {}, listJobsOutputSchema),
+      getFit: (input) => request("/handjob/getFit", input, fitSchema),
     },
   };
 }

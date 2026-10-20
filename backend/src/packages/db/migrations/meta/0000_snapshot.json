@@ -199,6 +199,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "match_status": {
+          "name": "match_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "criterion_matches": {
           "name": "criterion_matches",
           "type": "jsonb",

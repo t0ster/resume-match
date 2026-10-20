@@ -9,6 +9,7 @@
 import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
+import { getFit, handjobService, listJobs } from "#packages/handjob";
 import { deleteCandidate, getCandidate, listCandidates, profileService } from "#packages/profile";
 
 const config = z
@@ -30,6 +31,39 @@ function candidateIdempotencyKey(input: unknown): string | undefined {
   return typeof metadata.id === "string" ? metadata.id : undefined;
 }
 
+/**
+ * Calls a Restate handler with raw JSON; the handler validates it. Restate HTTP errors propagate
+ * to the error handler; transport failures reject with RestateUnavailableError.
+ */
+async function callRestate(
+  service: string,
+  handler: string,
+  input: unknown,
+  { idempotencyKey }: { idempotencyKey?: string } = {},
+): Promise<unknown> {
+  // The generic SDK call accepts raw JSON without asserting that it is already validated.
+  try {
+    return await ingress.call<unknown, unknown>({
+      service,
+      handler,
+      parameter: input,
+      opts: restate.rpc.opts({
+        idempotencyKey,
+        input: restate.serde.json,
+        output: restate.serde.json,
+      }),
+    });
+  } catch (error) {
+    if (error instanceof restate.HttpCallError) throw error;
+    throw new RestateUnavailableError();
+  }
+}
+
+/** Restate ingress could not be reached or answered unexpectedly. */
+class RestateUnavailableError extends Error {
+  override name = "RestateUnavailableError";
+}
+
 /** Passes a request body to a service function, which validates its own input. */
 function serviceInput<T>(body: unknown): T {
   // SAFETY: service functions parse their input before use.
@@ -42,23 +76,31 @@ Bun.serve({
     "/profile/createCandidate": {
       POST: async (req) => {
         const input: unknown = await req.json();
-        // The generic SDK call accepts raw JSON without asserting that it is already validated.
-        try {
-          const result = await ingress.call<unknown, unknown>({
-            service: profileService.name,
-            handler: "createCandidate",
-            parameter: input,
-            opts: restate.rpc.opts({
-              idempotencyKey: candidateIdempotencyKey(input),
-              input: restate.serde.json,
-              output: restate.serde.json,
-            }),
-          });
-          return Response.json(result, { status: 202 });
-        } catch (error) {
-          if (error instanceof restate.HttpCallError) throw error;
-          return Response.json({ error: "Restate request failed" }, { status: 502 });
-        }
+        return Response.json(
+          await callRestate(profileService.name, "createCandidate", input, {
+            idempotencyKey: candidateIdempotencyKey(input),
+          }),
+          { status: 202 },
+        );
+      },
+    },
+    "/handjob/matchJob": {
+      POST: async (req) => {
+        const input: unknown = await req.json();
+        return Response.json(await callRestate(handjobService.name, "matchJob", input), {
+          status: 202,
+        });
+      },
+    },
+    "/handjob/listJobs": {
+      POST: async () => Response.json(await listJobs()),
+    },
+    "/handjob/getFit": {
+      POST: async (req) => {
+        const fit = await getFit(serviceInput(await req.json()));
+        return fit
+          ? Response.json(fit)
+          : Response.json({ error: "Fit not found" }, { status: 404 });
       },
     },
     "/profile/getCandidate": {
@@ -97,9 +139,15 @@ Bun.serve({
       if (error.status === 400) {
         return Response.json({ error: "Invalid operation input" }, { status: 400 });
       }
+      if (error.status === 404) {
+        return Response.json({ error: "Not found" }, { status: 404 });
+      }
       if (error.status === 409) {
         return Response.json({ error: "Candidate already exists" }, { status: 409 });
       }
+      return Response.json({ error: "Restate request failed" }, { status: 502 });
+    }
+    if (error instanceof RestateUnavailableError) {
       return Response.json({ error: "Restate request failed" }, { status: 502 });
     }
     // Do not log request bodies or upstream errors: they may contain resumes or user metadata.

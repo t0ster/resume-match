@@ -24,6 +24,7 @@ CREATE TABLE "job_candidate_fit_labels" (
 CREATE TABLE "job_candidate_fits" (
 	"job_id" text NOT NULL,
 	"candidate_id" text NOT NULL,
+	"match_status" text NOT NULL,
 	"criterion_matches" jsonb,
 	"classifier_results" jsonb,
 	"seen_at" timestamp with time zone,

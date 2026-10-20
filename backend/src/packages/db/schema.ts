@@ -57,12 +57,12 @@ const LanguageLevel = {
 } as const;
 type LanguageLevel = (typeof LanguageLevel)[keyof typeof LanguageLevel];
 
-/** Candidate lifecycle: created as processing; markdown and structured are set when ready. */
-const CandidateStatus = {
+/** Lifecycle of a background-computed result: processing until stored, then ready. */
+const ProcessingStatus = {
   Processing: "processing",
   Ready: "ready",
 } as const;
-type CandidateStatus = (typeof CandidateStatus)[keyof typeof CandidateStatus];
+type ProcessingStatus = (typeof ProcessingStatus)[keyof typeof ProcessingStatus];
 
 /** Resume line id: "L" + 1-based position. */
 type ResumeLineId = `L${number}`;
@@ -146,7 +146,7 @@ export const candidates = pgTable("candidates", {
   /** User-entered resume title, e.g. "Backend engineer"; trimmed and nonblank. */
   title: text("title").notNull(),
   /** Processing until markdown and structured are stored, then ready. */
-  status: text("status").$type<CandidateStatus>().notNull(),
+  status: text("status").$type<ProcessingStatus>().notNull(),
   /** Resume body, Markdown (no frontmatter); null until ready. */
   markdown: text("markdown"),
   /** Country of residence: ISO 3166-1 alpha-2, e.g. "UA". */
@@ -217,6 +217,11 @@ export const jobCandidateFits = pgTable(
       .notNull()
       .references(() => candidates.id, { onDelete: "cascade" }),
     // screening (resume-match); NULL = not computed yet
+    /**
+     * Processing while a match runs, then ready; re-matching returns it to processing and
+     * criterion_matches keeps the previous match until replaced.
+     */
+    matchStatus: text("match_status").$type<ProcessingStatus>().notNull(),
     /** resume-match `CriterionMatch[]`: one entry per job criterion, in job order; no overall score. */
     criterionMatches: jsonb("criterion_matches").$type<CriterionMatch[]>(),
     /** resume-match candidate–job classifier results by classifier id; shapes owned by `classify`. */
