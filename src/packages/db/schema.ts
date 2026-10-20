@@ -105,20 +105,6 @@ interface CriterionMatch {
   followUpQuestion?: string;
 }
 
-/** resume-match candidate–job classifiers (kebab-case there). */
-const Classifier = {
-  CvRelevance: "cv_relevance",
-  SeniorityFit: "seniority_fit",
-} as const;
-type Classifier = (typeof Classifier)[keyof typeof Classifier];
-
-/** Every resume-match classifier result has a 0–1 score. */
-interface ClassifierResult {
-  score: number;
-}
-
-type ClassifierResults = Partial<Record<Classifier, ClassifierResult>>;
-
 // ---------- profiles ----------
 
 export const profiles = pgTable("profiles", {
@@ -180,6 +166,8 @@ export const jobs = pgTable("jobs", {
   meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
   /** resume-match `StructuredJob` without metadata: criterions and evidence; NULL = not computed yet. */
   structured: jsonb("structured").$type<Record<string, unknown>>(),
+  /** Job-only classifier results by classifier id, shared across candidates; shapes owned by `classify`. */
+  classifierResults: jsonb("classifier_results").$type<Record<string, unknown>>(),
   createdAt: createdAt(),
 });
 
@@ -202,8 +190,8 @@ export const jobCandidateFits = pgTable(
     // screening (resume-match); NULL = not computed yet
     /** resume-match `MatchResult.matches`: one entry per job criterion, in job order; no overall score. */
     criterionMatches: jsonb("criterion_matches").$type<CriterionMatch[]>(),
-    /** resume-match candidate–job classifier results, by classifier. */
-    classifierResults: jsonb("classifier_results").$type<ClassifierResults>(),
+    /** resume-match candidate–job classifier results by classifier id; shapes owned by `classify`. */
+    classifierResults: jsonb("classifier_results").$type<Record<string, unknown>>(),
     // triage
     seenAt: timestamp("seen_at", { withTimezone: true }),
     stage: text("stage").$type<Stage>(),
