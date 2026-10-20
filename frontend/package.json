@@ -52,7 +52,6 @@
   "imports": {
     "#components/*": "./src/components/*.tsx",
     "#features/*": "./src/features/*.ts",
-    "#widgets/*": "./src/widgets/*.tsx",
     "#pages/*": "./src/pages/*.tsx",
     "#lib/*": "./src/lib/*.ts",
     "#hooks/*": "./src/hooks/*.ts"

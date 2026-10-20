@@ -2,7 +2,7 @@
 
 - Use shadcn/ui components for interface controls and presentation.
 - `src/components/ui/` holds shadcn/ui and generic, domain-free components only.
-- Each widget in `src/widgets/<widget>/` is one logical UI block (e.g. `resume-list`, `resume-detail`, `add-resume`) that owns its queries and mutations; domain-specific components live with the widget that uses them.
+- Each page lives in `src/pages/<page>/`: `<page>-page.tsx` composes it and owns page-level state such as selection; the page's UI blocks (owning their queries and mutations), state and model code stay inside its folder.
 - Shared domain code (server functions, query options, options) lives in `src/features/<domain>/`.
-- Routes in `src/routes/` are the page layer: they load data, compose widgets and own page-level state such as selection; there is no `pages/` layer.
+- Routes in `src/routes/` configure the route (loader, headers, head) and render the page component.
 - Country selection uses a searchable autocomplete.

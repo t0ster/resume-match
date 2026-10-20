@@ -32,10 +32,10 @@ import {
   resumeStatusLabel,
   resumeWorkArrangementLabels,
 } from "#features/profile/profile-options"
-import { ResumeMarkdown } from "./lib/resume-markdown"
+import { ResumeMarkdown } from "./resume-markdown"
 
 /**
- * Resume detail widget: one resume's title, preferences and converted Markdown, with removal.
+ * Resume detail panel: one resume's title, preferences and converted Markdown, with removal.
  * Loads in its own Suspense and error boundaries (streamed during SSR); the resume query polls
  * while processing. Reports removal after the resume list is refreshed.
  */

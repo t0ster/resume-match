@@ -106,7 +106,7 @@ async function resumeOf(
 type CountryOption = (typeof resumeCountryOptions)[number]
 
 /**
- * Add resume widget: a titled PDF, Markdown or plain-text resume with country and work
+ * Add resume panel: a titled PDF, Markdown or plain-text resume with country and work
  * arrangements. Creates the resume, refreshes the resume list, then reports the new ID.
  * Controls stay disabled until hydration and while adding; failures show a retry message.
  */

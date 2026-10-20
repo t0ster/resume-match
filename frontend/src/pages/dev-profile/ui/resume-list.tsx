@@ -16,7 +16,7 @@ import {
 } from "#features/profile/profile-options"
 
 /**
- * Resume list widget: the user's resumes with country and status, read from the resume list
+ * Resume list panel: the user's resumes with country and status, read from the resume list
  * query (polled while any resume is processing). Reports selection and requests to add one.
  */
 export function ResumeList({
