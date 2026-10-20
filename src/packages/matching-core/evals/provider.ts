@@ -21,8 +21,9 @@ import { matchCandidateToJob, type MatchResult } from "../index";
 
 /**
  * promptfoo provider, end to end: job Markdown → criterions, resume Markdown → numbered lines and
- * timeline as of `vars.asOf` (YYYY-MM), then one match per criterion. `output` is a readable
- * summary for the results table; assertions read the full `MatchResult` from `metadata.match`.
+ * roles, then one match per criterion with the timeline as of `vars.asOf` (YYYY-MM). `output` is a
+ * readable summary for the results table; assertions read the full `MatchResult` from
+ * `metadata.match`.
  */
 export default class MatchingProvider implements ApiProvider {
   id = () => "matching";
@@ -41,14 +42,11 @@ export default class MatchingProvider implements ApiProvider {
           metadata: jobMetadataSchema.parse(jobDocument.metadata),
         }),
         extractCandidateResume({
-          resume: {
-            markdown: resumeDocument.markdown,
-            metadata: candidateMetadataSchema.parse(resumeDocument.metadata),
-          },
-          asOf,
+          markdown: resumeDocument.markdown,
+          metadata: candidateMetadataSchema.parse(resumeDocument.metadata),
         }),
       ]);
-      const match = await matchCandidateToJob(candidate, structuredJob);
+      const match = await matchCandidateToJob(candidate, structuredJob, asOf);
       return {
         output: formatMatch(match, structuredJob),
         metadata: { match, structuredJob, candidate },

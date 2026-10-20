@@ -20,8 +20,8 @@ export interface SaveCandidateInput {
 
 /**
  * Creates or replaces the user's candidate, creating the user's profile on first save.
- * Converts a PDF resume to Markdown and prepares it for matching (numbered lines and role
- * timeline as of the current month) before storing; nothing is stored if a step fails.
+ * Converts a PDF resume to Markdown and prepares it for matching (numbered lines and stated
+ * roles) before storing; nothing is stored if a step fails.
  */
 export async function saveCandidate(userId: string, input: SaveCandidateInput): Promise<void> {
   // 1. Resume → Markdown.
@@ -30,7 +30,7 @@ export async function saveCandidate(userId: string, input: SaveCandidateInput): 
   const resume = { markdown, metadata: input.metadata };
 
   // 2. Markdown → prepared resume (LLM call).
-  const prepared = await extractCandidateResume({ resume, asOf: currentMonth() });
+  const prepared = await extractCandidateResume(resume);
 
   // 3. Store source and prepared resume together.
   const profileId = await ensureProfile(userId);
@@ -42,9 +42,4 @@ export async function getCandidate(
   userId: string,
 ): Promise<MarkdownWithMeta<CandidateMetadata> | undefined> {
   return findCandidate(userId);
-}
-
-/** Current month as "YYYY-MM", UTC. */
-function currentMonth(): string {
-  return new Date().toISOString().slice(0, 7);
 }

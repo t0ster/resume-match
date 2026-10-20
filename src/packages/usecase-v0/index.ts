@@ -96,8 +96,6 @@ export interface ImportToMatchStoreInput {
   resumePath: string;
   /** Storage implementation to create or update. */
   store: MatchStore;
-  /** Month that current resume roles run to, "YYYY-MM"; used only when candidate.json is built. */
-  asOf: string;
 }
 
 /**
@@ -136,18 +134,16 @@ export async function importToMatchStore(
   }
 
   if (!(await store.getStructuredCandidate(candidateId))) {
-    const candidate = await extractCandidateResume({
-      resume,
-      asOf: input.asOf,
-    });
+    const candidate = await extractCandidateResume(resume);
     await store.saveStructuredCandidate(candidate);
   }
   return { candidateId, jobIds: [...jobFiles.keys()] };
 }
 
 /**
- * Matches the candidate against the job, overwriting the candidate–job match.json. Builds the
- * job's job.json only when missing, so its criterion ids stay stable for every candidate's match.
+ * Matches the candidate against the job, overwriting the candidate–job match.json. Durations are
+ * resolved as of the current month. Builds the job's job.json only when missing, so its criterion
+ * ids stay stable for every candidate's match.
  */
 export async function matchJob(
   store: MatchStore,
@@ -182,7 +178,12 @@ async function matchStoredCandidate(
   if (candidate === undefined) {
     throw new Error(`Structured candidate ${candidateId} not found`);
   }
-  return matchCandidateToJob(candidate, job);
+  return matchCandidateToJob(candidate, job, currentMonth());
+}
+
+/** Current month as "YYYY-MM", UTC. */
+function currentMonth(): string {
+  return new Date().toISOString().slice(0, 7);
 }
 
 /** Ids of the store's candidates, sorted. */

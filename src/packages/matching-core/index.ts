@@ -2,7 +2,7 @@ import { generateText, Output, zodSchema } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
-import type { CandidateResume } from "@/packages/structured-candidate";
+import { type CandidateResume, resolveTimeline } from "@/packages/structured-candidate";
 import type { StructuredJob } from "@/packages/structured-job";
 
 const assessmentSchema = z.enum(["met", "not_met", "unknown"]);
@@ -96,11 +96,16 @@ function matchOutputSchema(criterionRefs: string[], evidenceRefs: string[]) {
   return zodSchema(output, { useReferences: true });
 }
 
-/** Assesses job criteria against numbered resume lines and their timeline; metadata is not assessed. */
+/**
+ * Assesses job criteria against numbered resume lines and their timeline as of `asOf`
+ * ("YYYY-MM", usually the current month); metadata is not assessed.
+ */
 export async function matchCandidateToJob(
   candidate: CandidateResume,
   job: StructuredJob,
+  asOf: string,
 ): Promise<MatchResult> {
+  const timeline = resolveTimeline(candidate.roles, asOf);
   if (!job.criterions.length) {
     return {
       jobId: job.metadata.id,
@@ -160,7 +165,7 @@ mention refs (C1, L1).`,
       JSON.stringify(criterionsData, null, 2),
       "",
       "## Candidate timeline",
-      JSON.stringify(candidate.timeline, null, 2),
+      JSON.stringify(timeline, null, 2),
       "",
       "## Resume",
       candidate.lines.map(({ id, text }) => `[${id}] ${text}`).join("\n"),

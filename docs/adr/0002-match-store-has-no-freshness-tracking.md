@@ -2,7 +2,7 @@
 
 Status: accepted; revised 2026-10-20
 
-The match store never checks whether a derived file is out of date: no timestamps, content fingerprints or build-parameter checks such as `asOf`.
+The match store never checks whether a derived file is out of date: no timestamps, content fingerprints or build-parameter checks.
 
 - `candidate.json` and `job.json` are built once, when missing. Delete one to rebuild it. Rebuilding `job.json` regenerates its criterion ids, so delete the job's `match.json` files with it.
 - `match.json` and classifier results are overwritten each time their action runs. Callers decide whether to run it; the use cases do not skip existing results.

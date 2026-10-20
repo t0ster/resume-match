@@ -13,7 +13,21 @@ export interface ResumeLine {
   text: string;
 }
 
-/** One role (job) in the candidate's work history, located by the resume lines that state it. */
+/** One role (job) as the resume states it, located by the lines that state it. */
+export interface StatedRole {
+  /** Line with the role title, often a heading. */
+  titleLineId: ResumeLineId;
+  /** Line with the role's date range; equals `titleLineId` when both are on one line. */
+  dateLineId: ResumeLineId;
+  /** YYYY-MM for month precision, YYYY for year precision. */
+  startDate: string;
+  /** Same format as `startDate`; null when the resume states the role is current. */
+  endDate: string | null;
+  /** Precision of both dates. */
+  datePrecision: "year" | "month";
+}
+
+/** One role with effective month bounds as of a reference month; see {@link resolveTimeline}. */
 export interface ResumeRole {
   /** Line with the role title, often a heading. */
   titleLineId: ResumeLineId;
@@ -21,7 +35,7 @@ export interface ResumeRole {
   dateLineId: ResumeLineId;
   /** Effective start month, YYYY-MM; January for year-only dates. */
   startDate: string;
-  /** Effective end month, YYYY-MM, bounded by the extraction reference month. */
+  /** Effective end month, YYYY-MM, bounded by the reference month. */
   endDate: string;
   /** Precision of the source dates; resolved bounds remain YYYY-MM even for year precision. */
   datePrecision: "year" | "month";
@@ -44,33 +58,27 @@ export const candidateMetadataSchema = z
 /** Candidate metadata with a required stable candidate ID; additional source fields are preserved. */
 export type CandidateMetadata = z.infer<typeof candidateMetadataSchema>;
 
-/** A resume prepared for matching: metadata, numbered body lines and the role timeline. */
+/**
+ * A resume prepared for matching: metadata, numbered body lines and roles as stated. Independent
+ * of the current date, so it never goes stale; durations come from {@link resolveTimeline}.
+ */
 export interface CandidateResume {
   /** Candidate metadata, including its required candidate ID, passed through unchanged. */
   metadata: CandidateMetadata;
   /** Every non-empty body line in order; over-long lines are split into sentences. */
   lines: ResumeLine[];
-  timeline: ResumeTimeline;
-}
-
-/** Resume Markdown and the reference month used for duration calculations. */
-export interface ExtractCandidateResumeInput {
-  /** Resume Markdown and separate candidate metadata. */
-  resume: MarkdownWithMeta<CandidateMetadata>;
-  /** Month that current roles run to, "YYYY-MM"; usually the current month. */
-  asOf: string;
+  /** Roles in resume order. */
+  roles: StatedRole[];
 }
 
 /**
  * Prepares one resume for matching. Metadata is passed through and Markdown is split into
- * numbered lines in code; one LLM call locates the roles and their dates by line id, and code
- * computes the role and total months.
+ * numbered lines in code; one LLM call locates the roles and their stated dates by line id.
  */
 export async function extractCandidateResume(
-  input: ExtractCandidateResumeInput,
+  resume: MarkdownWithMeta<CandidateMetadata>,
 ): Promise<CandidateResume> {
-  const asOf = monthSchema.parse(input.asOf);
-  const { markdown: body, metadata } = input.resume;
+  const { markdown: body, metadata } = resume;
   const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
   const texts = body
     .split(/\r?\n/)
@@ -80,7 +88,7 @@ export async function extractCandidateResume(
     );
   const lines: ResumeLine[] = texts.map((text, index) => ({ id: `L${index + 1}`, text }));
   if (!lines.length) {
-    return { metadata, lines, timeline: { roles: [], totalMonths: 0 } };
+    return { metadata, lines, roles: [] };
   }
 
   const lineIds = lines.map(({ id }) => id);
@@ -116,19 +124,37 @@ Omit roles without a supported start and end/current status. A lone date is not 
     prompt: lines.map(({ id, text }) => `[${id}] ${text}`).join("\n"),
   });
 
-  const ranges: Array<{ start: number; end: number }> = [];
-  const roles: ResumeRole[] = schema.parse(output).roles.map((role) => {
-    const pattern = role.datePrecision === "month" ? monthSchema : z.string().regex(/^\d{4}$/);
+  const roles: StatedRole[] = schema.parse(output).roles.map((role) => {
+    const pattern = role.datePrecision === "month" ? monthSchema : yearSchema;
     pattern.parse(role.startDate);
-    if (role.endDate !== null) pattern.parse(role.endDate);
+    if (role.endDate !== null) {
+      pattern.parse(role.endDate);
+      if (role.endDate < role.startDate) {
+        throw new Error("Candidate resume role end precedes its start");
+      }
+    }
+    return role;
+  });
+  return { metadata, lines, roles };
+}
+
+/**
+ * Resolves stated roles to effective month bounds as of `asOf` ("YYYY-MM", usually the current
+ * month): current roles run to `asOf`, later ends are capped at it, and year-only dates span
+ * January–December. Months are inclusive; the total counts overlapping roles once.
+ * Rejects roles starting after `asOf`.
+ */
+export function resolveTimeline(roles: StatedRole[], asOf: string): ResumeTimeline {
+  const asOfIndex = monthIndex(monthSchema.parse(asOf));
+  const ranges: Array<{ start: number; end: number }> = [];
+  const resolved: ResumeRole[] = roles.map((role) => {
     const start = monthIndex(role.startDate);
     const statedEnd =
       role.endDate === null
-        ? monthIndex(asOf)
+        ? asOfIndex
         : monthIndex(role.endDate) + (role.datePrecision === "year" ? 11 : 0);
-    if (statedEnd < start) throw new Error("Candidate resume role end precedes its start");
-    if (start > monthIndex(asOf)) throw new Error("Candidate resume role starts after asOf");
-    const end = Math.min(statedEnd, monthIndex(asOf));
+    if (start > asOfIndex) throw new Error("Candidate resume role starts after asOf");
+    const end = Math.min(statedEnd, asOfIndex);
     ranges.push({ start, end });
     return {
       ...role,
@@ -143,10 +169,11 @@ Omit roles without a supported start and end/current status. A lone date is not 
     totalMonths += Math.max(0, end - Math.max(start, coveredEnd + 1) + 1);
     coveredEnd = Math.max(coveredEnd, end);
   }
-  return { metadata, lines, timeline: { roles, totalMonths } };
+  return { roles: resolved, totalMonths };
 }
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+const yearSchema = z.string().regex(/^\d{4}$/);
 
 // Year-only dates are approximate calendar-year bounds: January start, December end.
 function monthIndex(date: string): number {

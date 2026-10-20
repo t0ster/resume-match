@@ -15,7 +15,7 @@ Pipeline stages are packages under `src/packages/`; call their entry points (see
 
 - `pdf-to-markdown`: resume PDF → Markdown.
 - `crawler`: job page URL (djinni.co or generic) → Markdown with job metadata; Djinni job list → job URLs.
-- `structured-candidate`: resume → numbered lines and role timeline (`extractCandidateResume`).
+- `structured-candidate`: resume → numbered lines and stated roles (`extractCandidateResume`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured candidate + job → per-criterion match (`matchCandidateToJob`).
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
@@ -38,7 +38,8 @@ seven aspect scores plus their equal-weight mean, or one overall judgment; score
 Rubrics are based on [job-ad quality research](docs/research/job-description-quality.md), not a
 validated scale.
 
-Candidate timelines take a reference month that bounds duration calculations. Months are
+Prepared resumes store roles as stated, so they do not go stale; matching resolves the timeline
+with a reference month (the current month in use cases) that bounds duration calculations. Months are
 inclusive; overlapping roles count once in the total. Year-only ranges use approximate
 January–December bounds. Roles without a stated end date or explicit current status are omitted
 rather than assigned invented dates.

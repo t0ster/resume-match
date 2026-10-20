@@ -20,7 +20,7 @@ export interface MatchStore {
   getCandidateDocument(
     candidateId: string,
   ): Promise<MarkdownWithMeta<CandidateMetadata> | undefined>;
-  /** Prepared resume lines and role timeline. */
+  /** Prepared resume lines and stated roles. */
   getStructuredCandidate(candidateId: string): Promise<CandidateResume | undefined>;
   /** Source job Markdown and job metadata. */
   getJobDocument(jobId: string): Promise<MarkdownWithMeta<JobMetadata> | undefined>;
