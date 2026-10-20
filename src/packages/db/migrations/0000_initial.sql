@@ -1,12 +1,13 @@
 CREATE TABLE "candidates" (
 	"id" text PRIMARY KEY NOT NULL,
 	"profile_id" uuid NOT NULL,
-	"markdown" text NOT NULL,
+	"status" text NOT NULL,
+	"markdown" text,
 	"country" text,
 	"employment_types" text[] DEFAULT '{}' NOT NULL,
 	"location_types" text[] DEFAULT '{}' NOT NULL,
 	"languages" jsonb DEFAULT '{}'::jsonb NOT NULL,
-	"structured" jsonb NOT NULL,
+	"structured" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint

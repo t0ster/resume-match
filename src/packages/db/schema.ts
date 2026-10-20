@@ -58,6 +58,30 @@ const LanguageLevel = {
 } as const;
 type LanguageLevel = (typeof LanguageLevel)[keyof typeof LanguageLevel];
 
+/** Candidate lifecycle: created as processing; markdown and structured are set when ready. */
+const CandidateStatus = {
+  Processing: "processing",
+  Ready: "ready",
+} as const;
+type CandidateStatus = (typeof CandidateStatus)[keyof typeof CandidateStatus];
+
+/** Resume line id: "L" + 1-based position. */
+type ResumeLineId = `L${number}`;
+
+/** resume-match `StructuredCandidate` without metadata: numbered lines and stated roles. */
+interface StructuredCandidateColumn {
+  lines: { id: ResumeLineId; text: string }[];
+  roles: {
+    titleLineId: ResumeLineId;
+    dateLineId: ResumeLineId;
+    /** YYYY-MM or YYYY. */
+    startDate: string;
+    /** Same format as `startDate`; null when current. */
+    endDate: string | null;
+    datePrecision: "year" | "month";
+  }[];
+}
+
 // ---------- resume-match screening types ----------
 
 /** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
@@ -110,8 +134,10 @@ export const candidates = pgTable("candidates", {
   profileId: uuid("profile_id")
     .notNull()
     .references(() => profiles.id, { onDelete: "cascade" }),
-  /** Resume body, Markdown (no frontmatter). */
-  markdown: text("markdown").notNull(),
+  /** Processing until markdown and structured are stored, then ready. */
+  status: text("status").$type<CandidateStatus>().notNull(),
+  /** Resume body, Markdown (no frontmatter); null until ready. */
+  markdown: text("markdown"),
   /** Country of residence: ISO 3166-1 alpha-2, e.g. "UA". */
   country: text("country"),
   /** Employment types the candidate accepts; empty when not stated. */
@@ -120,8 +146,11 @@ export const candidates = pgTable("candidates", {
   locationTypes: text("location_types").array().$type<LocationType[]>().notNull().default([]),
   /** Level per ISO 639-1 code, e.g. { uk: "native", en: "c1" }; empty when not stated. */
   languages: jsonb("languages").$type<Record<string, LanguageLevel>>().notNull().default({}),
-  /** resume-match `StructuredCandidate`: numbered lines and stated roles; independent of the date. */
-  structured: jsonb("structured").$type<Record<string, unknown>>().notNull(),
+  /**
+   * resume-match `StructuredCandidate`: numbered lines and stated roles; independent of the date.
+   * Null until ready.
+   */
+  structured: jsonb("structured").$type<StructuredCandidateColumn>(),
   createdAt: createdAt(),
 });
 
