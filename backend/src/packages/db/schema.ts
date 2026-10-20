@@ -15,7 +15,6 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 
 /** Pipeline stage of a job for a candidate; declaration order = board order. Never rename stored values. */
 const Stage = {
-  Interested: "interested",
   Applied: "applied",
   Interviewing: "interviewing",
   Offer: "offer",

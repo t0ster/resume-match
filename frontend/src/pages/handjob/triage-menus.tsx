@@ -19,7 +19,6 @@ import type { Label, Stage } from "./model"
 const inboxValue = "inbox"
 
 const stageShortcuts: Partial<Record<Stage, string>> = {
-  interested: "I",
   applied: "A",
 }
 

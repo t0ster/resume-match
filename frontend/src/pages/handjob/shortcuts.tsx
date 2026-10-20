@@ -18,7 +18,6 @@ const shortcutList = [
   { key: "s", label: "Star" },
   { key: "h", label: "Hide / unhide" },
   { key: "u", label: "Mark as unread" },
-  { key: "i", label: "Move to Interested" },
   { key: "a", label: "Move to Applied" },
   { key: "/", label: "Search" },
   { key: "Escape", label: "Close job / uncheck all" },

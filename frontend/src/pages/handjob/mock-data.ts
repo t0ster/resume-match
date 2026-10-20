@@ -551,7 +551,6 @@ export const mockFits: Array<Fit> = [
   }),
   fit(backend, "djinni:850912", {
     seenAt: ago(40),
-    stage: "interested",
     criterionMatches: matches(
       m(
         "unknown",

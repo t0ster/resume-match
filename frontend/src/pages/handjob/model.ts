@@ -5,7 +5,6 @@
 
 /** Pipeline stage of a job for a resume; declaration order is board order. */
 export const stages = [
-  "interested",
   "applied",
   "interviewing",
   "offer",
@@ -16,7 +15,6 @@ export const stages = [
 export type Stage = (typeof stages)[number]
 
 export const stageLabels: Record<Stage, string> = {
-  interested: "Interested",
   applied: "Applied",
   interviewing: "Interviewing",
   offer: "Offer",

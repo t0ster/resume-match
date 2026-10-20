@@ -259,7 +259,6 @@ export function HandjobPage() {
     s: () => openRow && single?.setStarred(!openRow.fit.starredAt),
     h: () => openRow && single?.setHidden(!openRow.fit.hiddenAt),
     u: markUnseenAndClose,
-    i: () => single?.setStage("interested"),
     a: () => single?.setStage("applied"),
     "/": () => searchRef.current?.focus(),
     Escape: () => {

@@ -12,7 +12,6 @@ import {
   MessagesSquare,
   Plus,
   Send,
-  Sparkles,
   Star,
   Undo2,
 } from "lucide-react"
@@ -43,7 +42,6 @@ import {
 import type { Folder, Label, LabelColor, Resume, Stage } from "./model"
 
 const stageIcons: Record<Stage, LucideIcon> = {
-  interested: Sparkles,
   applied: Send,
   interviewing: MessagesSquare,
   offer: Handshake,
