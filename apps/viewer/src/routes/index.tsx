@@ -143,10 +143,10 @@ function ViewerContent() {
   return (
     <>
       <CandidateSwitcher />
-      {/* Keyed so action state never carries over to another store or candidate. */}
+      {/* Keyed so action state never carries over to another store, candidate or job. */}
       <Fragment key={`${storePath}\n${candidateId}`}>
         <JobsReloadError />
-        {jobId ? <JobView jobId={jobId} /> : <JobsTable />}
+        {jobId ? <JobView key={jobId} jobId={jobId} /> : <JobsTable />}
       </Fragment>
     </>
   );
@@ -401,7 +401,8 @@ function ScoreCell({ score }: { score?: number }) {
 
 function JobView({ jobId }: { jobId: string }) {
   const { data: nav } = useJobNav(jobId);
-  const { data: match } = useMatch(jobId);
+  // undefined until loaded; null when the job is not matched.
+  const { data: match, error: matchError } = useMatch(jobId);
   const job = nav?.job;
   if (!nav || !job) return null;
 
@@ -413,7 +414,11 @@ function JobView({ jobId }: { jobId: string }) {
         <MessageSentControl jobId={jobId} title={job.title} sent={job.messageSent} />
       </div>
       <Classifiers jobId={jobId} results={job.classifiers} />
-      <MatchRun jobId={jobId} matched={!!match} />
+      {match === undefined ? (
+        <ActionError title="Loading the match failed" error={matchError?.message} />
+      ) : (
+        <MatchRun jobId={jobId} matched={match !== null} />
+      )}
       {match && <Matches match={match} title={job.title} url={job.url} />}
     </>
   );
