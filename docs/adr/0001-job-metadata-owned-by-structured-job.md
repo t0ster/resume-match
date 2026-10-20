@@ -6,7 +6,7 @@ Status: accepted (2026-10-17)
 
 Jobs come from several sources: the Djinni crawler, synthetic eval jobs (`evals/generate_jobs.py`) and hand-written files. Matching will compare job conditions (work arrangement, candidate countries, languages, experience) with candidate metadata, so it needs one source-independent job metadata shape.
 
-`crawler` and `structured-job` are both layer-0 packages and cannot import each other (`.dependency-cruiser.cjs`).
+`crawler-core` and `structured-job` are both layer-0 packages and cannot import each other (`.dependency-cruiser.cjs`).
 
 ## Decision
 

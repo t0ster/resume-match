@@ -1,23 +1,21 @@
-import type { MarkdownWithMeta } from "@/lib/markdown";
+/**
+ * Crawling service: fetches job pages through `crawler-core`, converts each source's metadata to
+ * source-independent job metadata, and saves jobs to the database.
+ *
+ * @packageDocumentation
+ */
+import { jobDescriptionToMarkdown } from "@/packages/crawler-core";
 
-import * as djinniModule from "./lib/djinni";
+import { sourceJobMetadata } from "./job-metadata";
+import { upsertJob } from "./lib/store";
 
-export type { DjinniJobMeta } from "./lib/djinni";
-
-/** Djinni-specific operations. */
-export const djinni = {
-  listJobUrls: djinniModule.listJobUrls,
-};
-
-/** A crawled job description, discriminated by `source`; metadata is in the source's own shape. */
-export type CrawledJob = { source: "djinni" } & MarkdownWithMeta<djinniModule.DjinniJobMeta>;
-
-/** Fetches a job description web page and converts it to Markdown, dispatching on hostname to a site module. */
-export async function jobDescriptionToMarkdown(url: URL): Promise<CrawledJob> {
-  switch (url.hostname) {
-    case "djinni.co":
-      return { source: "djinni", ...(await djinniModule.jobToMarkdown(url)) };
-    default:
-      throw new Error(`Unsupported job site: ${url.href}`);
-  }
+/**
+ * Crawls one job page and saves it, overwriting an existing job with the same ID. Rejects
+ * unsupported sites and metadata that does not convert to valid job metadata. Returns the job ID.
+ */
+export async function crawlJob(url: URL): Promise<string> {
+  const job = await jobDescriptionToMarkdown(url);
+  const metadata = sourceJobMetadata({ ...job.metadata });
+  await upsertJob(job, metadata);
+  return metadata.id;
 }

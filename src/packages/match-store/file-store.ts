@@ -6,10 +6,10 @@ import { z } from "zod";
 
 import { type MarkdownWithMeta, parseMarkdownWithMeta } from "@/lib/markdown";
 import type { ClassifierId } from "@/packages/classify";
+import { sourceJobMetadata } from "@/packages/crawler/job-metadata";
 import { candidateMetadataSchema } from "@/packages/structured-candidate";
 
 import type { ClassifierResultKey, MatchStore } from "./index";
-import { sourceJobMetadata } from "./lib/job-metadata";
 
 const jobTagSchema = z.string().trim().min(1, "Job tag must not be blank");
 const jobTagsSchema = z.array(jobTagSchema).transform((tags) => [...new Set(tags)].sort());

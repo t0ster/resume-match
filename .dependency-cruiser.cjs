@@ -21,12 +21,12 @@ const PACKAGES_ROOT = "src/packages";
  */
 const LAYER_3_PACKAGES = ["usecase-v0", "profile"];
 const LAYER_2_PACKAGES = ["match-store"];
-const LAYER_1_PACKAGES = ["matching-core"];
+const LAYER_1_PACKAGES = ["matching-core", "crawler"];
 const LAYER_0_PACKAGES = [
   "db",
   "structured-candidate",
   "classify",
-  "crawler",
+  "crawler-core",
   "pdf-to-markdown",
   "structured-candidate-v0",
   "structured-job",
