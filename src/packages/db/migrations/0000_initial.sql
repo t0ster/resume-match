@@ -3,7 +3,7 @@ CREATE TABLE "candidates" (
 	"profile_id" uuid NOT NULL,
 	"markdown" text NOT NULL,
 	"meta" jsonb DEFAULT '{}'::jsonb NOT NULL,
-	"prepared" jsonb NOT NULL,
+	"structured" jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint

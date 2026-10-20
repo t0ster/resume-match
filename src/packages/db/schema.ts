@@ -81,8 +81,8 @@ export const candidates = pgTable("candidates", {
   markdown: text("markdown").notNull(),
   /** resume-match candidate metadata without `id`, as given (e.g. country, languages). */
   meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
-  /** resume-match `CandidateResume`: numbered lines and stated roles; independent of the date. */
-  prepared: jsonb("prepared").$type<Record<string, unknown>>().notNull(),
+  /** resume-match `StructuredCandidate`: numbered lines and stated roles; independent of the date. */
+  structured: jsonb("structured").$type<Record<string, unknown>>().notNull(),
   createdAt: createdAt(),
 });
 

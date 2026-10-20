@@ -33,8 +33,8 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
-        "prepared": {
-          "name": "prepared",
+        "structured": {
+          "name": "structured",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true

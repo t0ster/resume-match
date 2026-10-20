@@ -62,7 +62,7 @@ export type CandidateMetadata = z.infer<typeof candidateMetadataSchema>;
  * A resume prepared for matching: metadata, numbered body lines and roles as stated. Independent
  * of the current date, so it never goes stale; durations come from {@link resolveTimeline}.
  */
-export interface CandidateResume {
+export interface StructuredCandidate {
   /** Candidate metadata, including its required candidate ID, passed through unchanged. */
   metadata: CandidateMetadata;
   /** Every non-empty body line in order; over-long lines are split into sentences. */
@@ -75,9 +75,9 @@ export interface CandidateResume {
  * Prepares one resume for matching. Metadata is passed through and Markdown is split into
  * numbered lines in code; one LLM call locates the roles and their stated dates by line id.
  */
-export async function extractCandidateResume(
+export async function extractStructuredCandidate(
   resume: MarkdownWithMeta<CandidateMetadata>,
-): Promise<CandidateResume> {
+): Promise<StructuredCandidate> {
   const { markdown: body, metadata } = resume;
   const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
   const texts = body

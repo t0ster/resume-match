@@ -7,12 +7,12 @@ import type {
 
 import { parseMarkdownWithMeta } from "@/lib/markdown";
 import {
-  type CandidateResume,
+  type StructuredCandidate,
   candidateMetadataSchema,
-  extractCandidateResume,
+  extractStructuredCandidate,
 } from "@/packages/structured-candidate";
 import {
-  extractJobCriterions,
+  extractStructuredJob,
   jobMetadataSchema,
   type StructuredJob,
 } from "@/packages/structured-job";
@@ -37,11 +37,11 @@ export default class MatchingProvider implements ApiProvider {
       const jobDocument = parseMarkdownWithMeta(job);
       const resumeDocument = parseMarkdownWithMeta(resume);
       const [structuredJob, candidate] = await Promise.all([
-        extractJobCriterions({
+        extractStructuredJob({
           markdown: jobDocument.markdown,
           metadata: jobMetadataSchema.parse(jobDocument.metadata),
         }),
-        extractCandidateResume({
+        extractStructuredCandidate({
           markdown: resumeDocument.markdown,
           metadata: candidateMetadataSchema.parse(resumeDocument.metadata),
         }),
@@ -61,12 +61,12 @@ export default class MatchingProvider implements ApiProvider {
 export function providerMatch(context: AssertionValueFunctionContext): {
   match: MatchResult;
   structuredJob: StructuredJob;
-  candidate: CandidateResume;
+  candidate: StructuredCandidate;
 } {
   const match: MatchResult | undefined = context.providerResponse?.metadata?.match;
   const structuredJob: StructuredJob | undefined =
     context.providerResponse?.metadata?.structuredJob;
-  const candidate: CandidateResume | undefined = context.providerResponse?.metadata?.candidate;
+  const candidate: StructuredCandidate | undefined = context.providerResponse?.metadata?.candidate;
   if (!match) throw new Error("Provider response has no metadata.match");
   if (!structuredJob || !candidate)
     throw new Error("Provider response has no matching input documents");

@@ -3,10 +3,10 @@ import { and, eq } from "drizzle-orm";
 import type { MarkdownWithMeta } from "@/lib/markdown";
 import { db } from "@/packages/db";
 import { candidates, profiles } from "@/packages/db/schema";
-import type { CandidateMetadata, CandidateResume } from "@/packages/structured-candidate";
+import type { CandidateMetadata, StructuredCandidate } from "@/packages/structured-candidate";
 
-/** Prepared resume without its metadata, which the candidate row already holds. */
-type PreparedColumn = Omit<CandidateResume, "metadata">;
+/** Structured candidate without its metadata, which the candidate row already holds. */
+type StructuredColumn = Omit<StructuredCandidate, "metadata">;
 
 /** The user's profile ID, inserting the profile on first use. */
 export async function ensureProfile(userId: string): Promise<string> {
@@ -21,23 +21,23 @@ export async function ensureProfile(userId: string): Promise<string> {
 }
 
 /**
- * Inserts a candidate into the profile: source resume, metadata and prepared resume.
+ * Inserts a candidate into the profile: resume and structured candidate.
  * Rejects an existing candidate ID.
  */
 export async function insertCandidate(
   profileId: string,
   resume: MarkdownWithMeta<CandidateMetadata>,
-  prepared: CandidateResume,
+  structured: StructuredCandidate,
 ): Promise<void> {
   const { id, ...meta } = resume.metadata;
-  const preparedColumn: PreparedColumn = { lines: prepared.lines, roles: prepared.roles };
+  const structuredColumn: StructuredColumn = { lines: structured.lines, roles: structured.roles };
   try {
     await db.insert(candidates).values({
       id,
       profileId,
       markdown: resume.markdown,
       meta,
-      prepared: preparedColumn,
+      structured: structuredColumn,
     });
   } catch (error) {
     if (isUniqueViolation(error)) throw new Error(`Candidate ${id} already exists`);

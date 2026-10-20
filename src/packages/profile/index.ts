@@ -7,7 +7,10 @@
  */
 import type { MarkdownWithMeta } from "@/lib/markdown";
 import { pdfToMarkdown } from "@/packages/pdf-to-markdown";
-import { type CandidateMetadata, extractCandidateResume } from "@/packages/structured-candidate";
+import {
+  type CandidateMetadata,
+  extractStructuredCandidate,
+} from "@/packages/structured-candidate";
 
 import { ensureProfile, findCandidate, insertCandidate } from "./lib/store";
 
@@ -30,12 +33,12 @@ export async function createCandidate(userId: string, input: CreateCandidateInpu
     "pdf" in input.resume ? await pdfToMarkdown(input.resume.pdf) : input.resume.markdown;
   const resume = { markdown, metadata: input.metadata };
 
-  // 2. Markdown → prepared resume (LLM call).
-  const prepared = await extractCandidateResume(resume);
+  // 2. Resume → structured candidate (LLM call).
+  const structured = await extractStructuredCandidate(resume);
 
-  // 3. Store source and prepared resume together.
+  // 3. Store resume and structured candidate together.
   const profileId = await ensureProfile(userId);
-  await insertCandidate(profileId, resume, prepared);
+  await insertCandidate(profileId, resume, structured);
 }
 
 /** One of the user's candidates; undefined when the user has no candidate with that ID. */

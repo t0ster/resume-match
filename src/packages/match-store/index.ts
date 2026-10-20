@@ -1,7 +1,7 @@
 import type { MarkdownWithMeta } from "@/lib/markdown";
 import type { ClassifierId, ClassifierResult } from "@/packages/classify";
 import type { MatchResult } from "@/packages/matching-core";
-import type { CandidateMetadata, CandidateResume } from "@/packages/structured-candidate";
+import type { CandidateMetadata, StructuredCandidate } from "@/packages/structured-candidate";
 import type { JobMetadata, StructuredJob } from "@/packages/structured-job";
 
 /**
@@ -10,7 +10,7 @@ import type { JobMetadata, StructuredJob } from "@/packages/structured-job";
  */
 export type ClassifierResultKey = { jobId: string } | { candidateId: string; jobId: string };
 
-/** Stored source documents, prepared matching inputs, and results; missing reads return undefined. */
+/** Stored source documents, their structured forms, and results; missing reads return undefined. */
 export interface MatchStore {
   /** Sorted candidate IDs with a source document. */
   listCandidates(): Promise<string[]>;
@@ -20,8 +20,8 @@ export interface MatchStore {
   getCandidateDocument(
     candidateId: string,
   ): Promise<MarkdownWithMeta<CandidateMetadata> | undefined>;
-  /** Prepared resume lines and stated roles. */
-  getStructuredCandidate(candidateId: string): Promise<CandidateResume | undefined>;
+  /** Resume lines and stated roles. */
+  getStructuredCandidate(candidateId: string): Promise<StructuredCandidate | undefined>;
   /** Source job Markdown and job metadata. */
   getJobDocument(jobId: string): Promise<MarkdownWithMeta<JobMetadata> | undefined>;
   /**
@@ -45,8 +45,8 @@ export interface MatchStore {
   getMatch(candidateId: string, jobId: string): Promise<MatchResult | undefined>;
   /** Overwrites the source resume, keyed by its metadata ID. */
   saveCandidateDocument(document: MarkdownWithMeta<CandidateMetadata>): Promise<void>;
-  /** Overwrites the prepared resume, keyed by its metadata ID. */
-  saveStructuredCandidate(candidate: CandidateResume): Promise<void>;
+  /** Overwrites the structured candidate, keyed by its metadata ID. */
+  saveStructuredCandidate(candidate: StructuredCandidate): Promise<void>;
   /** Overwrites the source job, keyed by its metadata ID. */
   saveJobDocument(document: MarkdownWithMeta<JobMetadata>): Promise<void>;
   /** Overwrites extracted criterions, keyed by job metadata ID. */

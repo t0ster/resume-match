@@ -21,12 +21,12 @@ import {
   matchCandidateToJob,
 } from "@/packages/matching-core";
 import {
-  type CandidateResume,
+  type StructuredCandidate,
   candidateMetadataSchema,
-  extractCandidateResume,
+  extractStructuredCandidate,
 } from "@/packages/structured-candidate";
 import {
-  extractJobCriterions,
+  extractStructuredJob,
   type JobCriterion,
   type JobSalary,
   jobMetadataSchema,
@@ -107,8 +107,12 @@ export async function importToMatchStore(
   input: ImportToMatchStoreInput,
 ): Promise<{ candidateId: string; jobIds: string[] }> {
   const store = input.store;
-  const resumeDocument = parseMarkdownWithMeta(await readFile(input.resumePath, "utf8"));
-  const candidateId = candidateMetadataSchema.parse(resumeDocument.metadata).id;
+  const resumeFile = parseMarkdownWithMeta(await readFile(input.resumePath, "utf8"));
+  const resume = {
+    markdown: resumeFile.markdown,
+    metadata: candidateMetadataSchema.parse(resumeFile.metadata),
+  };
+  const candidateId = resume.metadata.id;
   const jobFiles = new Map<string, string>();
   for (const name of (await readdir(input.jobsDir)).filter((n) => n.endsWith(".md")).sort()) {
     const path = join(input.jobsDir, name);
@@ -120,10 +124,6 @@ export async function importToMatchStore(
     jobFiles.set(id, path);
   }
   // Save inputs before any LLM call, so an interrupted import lists all its jobs.
-  const resume = {
-    markdown: resumeDocument.markdown,
-    metadata: candidateMetadataSchema.parse(resumeDocument.metadata),
-  };
   await store.saveCandidateDocument(resume);
   for (const path of jobFiles.values()) {
     const document = parseMarkdownWithMeta(await readFile(path, "utf8"));
@@ -134,7 +134,7 @@ export async function importToMatchStore(
   }
 
   if (!(await store.getStructuredCandidate(candidateId))) {
-    const candidate = await extractCandidateResume(resume);
+    const candidate = await extractStructuredCandidate(resume);
     await store.saveStructuredCandidate(candidate);
   }
   return { candidateId, jobIds: [...jobFiles.keys()] };
@@ -163,7 +163,7 @@ async function extractStoredJob(store: MatchStore, jobId: string): Promise<Struc
   if (document === undefined) {
     throw new Error(`Job document ${jobId} not found`);
   }
-  return extractJobCriterions({
+  return extractStructuredJob({
     markdown: document.markdown,
     metadata: jobMetadataSchema.parse(document.metadata),
   });
@@ -274,7 +274,7 @@ async function orderedJobs(store: MatchStore) {
 function resolveMatch(
   match: MatchResult,
   job: StructuredJob,
-  candidate: CandidateResume,
+  candidate: StructuredCandidate,
 ): CandidateJobMatch {
   const candidateLines = new Map<string, string>(candidate.lines.map(({ id, text }) => [id, text]));
   const resolve = (

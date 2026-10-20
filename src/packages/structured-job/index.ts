@@ -126,7 +126,7 @@ const jobCriterionsOutputSchema = z.object({
  * Extracts job criterions from Markdown with separate metadata containing a nonempty string `id`.
  * The LLM sees only Markdown, and every evidence quote is an exact substring of it.
  */
-export async function extractJobCriterions(
+export async function extractStructuredJob(
   jobDescription: MarkdownWithMeta<JobMetadata>,
 ): Promise<StructuredJob> {
   const { markdown: jobMarkdown, metadata } = jobDescription;

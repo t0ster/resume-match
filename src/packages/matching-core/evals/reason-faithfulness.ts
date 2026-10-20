@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { judgeModelSettings } from "@/lib/llm";
 import { parseMarkdownWithMeta } from "@/lib/markdown";
-import type { CandidateResume } from "@/packages/structured-candidate";
+import type { StructuredCandidate } from "@/packages/structured-candidate";
 import type { StructuredJob } from "@/packages/structured-job";
 
 import type { MatchResult } from "../index";
@@ -58,7 +58,7 @@ function counts(faithful: number, judged: number): Record<string, number> {
 async function judgeReasons(
   match: MatchResult,
   job: StructuredJob,
-  candidate: CandidateResume,
+  candidate: StructuredCandidate,
   resumeMarkdown: string,
   asOf: string,
 ) {

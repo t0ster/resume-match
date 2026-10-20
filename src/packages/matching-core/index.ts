@@ -2,7 +2,7 @@ import { generateText, Output, zodSchema } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "@/lib/llm";
-import { type CandidateResume, resolveTimeline } from "@/packages/structured-candidate";
+import { type StructuredCandidate, resolveTimeline } from "@/packages/structured-candidate";
 import type { StructuredJob } from "@/packages/structured-job";
 
 const assessmentSchema = z.enum(["met", "not_met", "unknown"]);
@@ -15,7 +15,7 @@ export interface CriterionMatch {
   /** Criterion id in the matched StructuredJob. */
   criterionId: string;
   assessment: Assessment;
-  /** Line ids in the matched CandidateResume; empty when nothing in the resume relates. */
+  /** Line ids in the matched StructuredCandidate; empty when nothing in the resume relates. */
   candidateEvidenceIds: string[];
   /** Short justification grounded in the cited evidence. */
   reason: string;
@@ -101,7 +101,7 @@ function matchOutputSchema(criterionRefs: string[], evidenceRefs: string[]) {
  * ("YYYY-MM", usually the current month); metadata is not assessed.
  */
 export async function matchCandidateToJob(
-  candidate: CandidateResume,
+  candidate: StructuredCandidate,
   job: StructuredJob,
   asOf: string,
 ): Promise<MatchResult> {

@@ -1,9 +1,9 @@
 import type { ApiProvider, CallApiContextParams, ProviderResponse } from "promptfoo";
 
-import { extractJobCriterions, jobMetadataSchema, type StructuredJob } from "../index";
+import { extractStructuredJob, jobMetadataSchema, type StructuredJob } from "../index";
 
 /**
- * promptfoo provider: runs extractJobCriterions on `vars.job` (Markdown body) and
+ * promptfoo provider: runs extractStructuredJob on `vars.job` (Markdown body) and
  * `vars.jobMetadata`. `output` is a readable criterion list for the judge and the results table; the full
  * `StructuredJob` is in `metadata.structuredJob`.
  */
@@ -16,7 +16,7 @@ export default class StructuredJobProvider implements ApiProvider {
       return { error: "vars.job must be a string" };
     }
     try {
-      const structuredJob = await extractJobCriterions({
+      const structuredJob = await extractStructuredJob({
         markdown: job,
         metadata: jobMetadataSchema.parse(jobMetadata),
       });
