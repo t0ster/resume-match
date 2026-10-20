@@ -33,19 +33,13 @@ import { Input } from "#components/ui/input"
 /** Accepted resume file formats; Markdown and plain text are sent to the backend as Markdown. */
 export type ResumeFormat = "pdf" | "markdown" | "text"
 
-/** Selected resume file and work preferences; the form reads the file but does not upload it. */
+/** Title, selected resume file and work preferences; the form reads the file but does not upload it. */
 export type ResumeUploadInput = {
+  title: string
   file: File
   format: ResumeFormat
   country: string
   workArrangements: Array<string>
-}
-
-/** Human-readable label of a resume format. */
-export const resumeFormatLabel: Record<ResumeFormat, string> = {
-  pdf: "PDF",
-  markdown: "Markdown",
-  text: "Plain text",
 }
 
 const resumeFormatByExtension: Record<string, ResumeFormat> = {
@@ -60,15 +54,24 @@ function resumeFormatOf(file: File): ResumeFormat | undefined {
   return resumeFormatByExtension[extension]
 }
 
-/** Rejects files that are not valid UTF-8 or hold only whitespace. */
-async function readableText(file: File) {
+/** Why the file's content does not match its format; undefined when it does. */
+async function resumeFileError(file: File, format: ResumeFormat) {
   try {
+    if (format === "pdf") {
+      return (await file.slice(0, 5).text()) === "%PDF-"
+        ? undefined
+        : "This file could not be recognized as a PDF. Choose another file."
+    }
     const text = new TextDecoder("utf-8", { fatal: true }).decode(
       await file.arrayBuffer()
     )
-    return text.trim().length > 0
-  } catch {
-    return false
+    return text.trim()
+      ? undefined
+      : "This file has no readable text. Choose a UTF-8 text file with your resume."
+  } catch (error) {
+    return error instanceof TypeError
+      ? "This file has no readable text. Choose a UTF-8 text file with your resume."
+      : "Your file could not be read. Please choose it again."
   }
 }
 
@@ -79,20 +82,27 @@ type WorkArrangementOption = {
   description: string
 }
 
-/** PDF, Markdown or plain-text resume form built from shadcn controls, with searchable country selection. */
+/**
+ * Titled PDF, Markdown or plain-text resume form built from shadcn controls, with searchable
+ * country selection. Stays busy until `onAdd` settles; a rejection shows a retry message.
+ */
 export function ResumeUploadForm({
   countries,
   workArrangements,
+  disabled = false,
   onAdd,
 }: {
   countries: Array<CountryOption>
   workArrangements: ReadonlyArray<WorkArrangementOption>
-  onAdd: (input: ResumeUploadInput) => void
+  /** Disables every control, e.g. until the page is hydrated. */
+  disabled?: boolean
+  onAdd: (input: ResumeUploadInput) => Promise<void>
 }) {
   const [file, setFile] = useState<File>()
   const [country, setCountry] = useState<CountryOption | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const inactive = busy || disabled
 
   return (
     <form
@@ -101,7 +111,12 @@ export function ResumeUploadForm({
         event.preventDefault()
         const data = new FormData(event.currentTarget)
         const arrangements = data.getAll("workArrangement").map(String)
+        const title = String(data.get("title") ?? "").trim()
         setError("")
+        if (!title) {
+          setError("Enter a title for this resume.")
+          return
+        }
         if (!file || file.size === 0) {
           setError("Choose a nonempty resume file.")
           return
@@ -123,28 +138,20 @@ export function ResumeUploadForm({
         }
         setBusy(true)
         try {
-          if (format === "pdf") {
-            const header = await file.slice(0, 5).text()
-            if (header !== "%PDF-") {
-              setError(
-                "This file could not be recognized as a PDF. Choose another file."
-              )
-              return
-            }
-          } else if (!(await readableText(file))) {
-            setError(
-              "This file has no readable text. Choose a UTF-8 text file with your resume."
-            )
+          const fileError = await resumeFileError(file, format)
+          if (fileError) {
+            setError(fileError)
             return
           }
-          onAdd({
+          await onAdd({
+            title,
             file,
             format,
             country: country.code,
             workArrangements: arrangements,
           })
         } catch {
-          setError("Your file could not be read. Please choose it again.")
+          setError("Your resume could not be added. Please try again.")
         } finally {
           setBusy(false)
         }
@@ -156,11 +163,27 @@ export function ResumeUploadForm({
             <h2>Add a resume</h2>
           </CardTitle>
           <CardDescription>
-            Start with your resume file, then add your work preferences.
+            Name your resume, choose its file, then add your work preferences.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="resume-title">Title</FieldLabel>
+              <Input
+                id="resume-title"
+                name="title"
+                required
+                maxLength={200}
+                autoComplete="off"
+                placeholder="e.g. Backend engineer…"
+                disabled={inactive}
+                aria-describedby="resume-title-hint"
+              />
+              <FieldDescription id="resume-title-hint">
+                Your own label for this resume.
+              </FieldDescription>
+            </Field>
             <Field>
               <FieldLabel htmlFor="resume-file">Resume file</FieldLabel>
               <Card
@@ -178,7 +201,7 @@ export function ResumeUploadForm({
                     type="file"
                     accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
                     required
-                    disabled={busy}
+                    disabled={inactive}
                     aria-describedby="resume-file-hint"
                     onChange={(event) => {
                       setFile(event.currentTarget.files?.item(0) ?? undefined)
@@ -201,7 +224,7 @@ export function ResumeUploadForm({
                 itemToStringValue={(item) => item.code}
                 name="country"
                 required
-                disabled={busy}
+                disabled={inactive}
               >
                 <ComboboxInput
                   id="resume-country"
@@ -249,7 +272,7 @@ export function ResumeUploadForm({
                         aria-describedby={`arrangement-${arrangement.value}-description`}
                         name="workArrangement"
                         value={arrangement.value}
-                        disabled={busy}
+                        disabled={inactive}
                       />
                       <FieldContent>
                         <FieldTitle
@@ -273,9 +296,9 @@ export function ResumeUploadForm({
               {error}
             </FieldError>
             <Field>
-              <Button type="submit" disabled={busy} className="w-fit">
+              <Button type="submit" disabled={inactive} className="w-fit">
                 <Plus aria-hidden="true" />
-                {busy ? "Checking file…" : "Add resume"}
+                {busy ? "Adding resume…" : "Add resume"}
               </Button>
             </Field>
           </FieldGroup>

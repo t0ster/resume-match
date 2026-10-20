@@ -1,5 +1,17 @@
-import { useState } from "react"
-import { FileText, Plus, Trash2, UserRound } from "lucide-react"
+import { Suspense, useState } from "react"
+import {
+  QueryErrorResetBoundary,
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query"
+import { CatchBoundary, useHydrated } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
+import { FileText, LoaderCircle, Plus, Trash2, UserRound } from "lucide-react"
+import type {
+  CandidateSummary,
+  CreateCandidateInput,
+} from "@repo/backend/api/client"
 import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import {
@@ -20,48 +32,116 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty"
-import { ResumeDocument } from "#components/ui/resume-document"
-import {
-  ResumeUploadForm,
-  resumeFormatLabel,
-  type ResumeUploadInput,
-} from "#components/ui/resume-upload-form"
+import { ResumeMarkdown } from "./resume-markdown"
+import { ResumeUploadForm, type ResumeUploadInput } from "./resume-upload-form"
 import { Separator } from "#components/ui/separator"
+import {
+  createResume,
+  deleteResume,
+} from "#features/profile/api/profile.functions"
+import {
+  resumeQueryOptions,
+  resumesQueryOptions,
+} from "#features/profile/api/profile.queries"
 import { resumeCountryOptions, resumeWorkArrangements } from "./profile-options"
-
-type ProfileResume = ResumeUploadInput & { id: string }
 
 type ProfileView = { kind: "create" } | { kind: "resume"; id: string }
 
-function countryName(code: string) {
+function countryName(code: string | undefined) {
+  if (!code) return "Country not set"
   return (
     resumeCountryOptions.find((country) => country.code === code)?.name ?? code
   )
 }
 
-/** Resume management widget; resume files and preferences stay in browser memory, with no backend calls. */
+function arrangementLabels(resume: CandidateSummary) {
+  return resumeWorkArrangements
+    .filter((option) => resume.metadata.locationTypes?.includes(option.value))
+    .map((option) => option.label)
+    .join(", ")
+}
+
+/** The file as the backend accepts it: PDF as base64, Markdown and plain text as Markdown. */
+async function resumeOf({
+  file,
+  format,
+}: ResumeUploadInput): Promise<CreateCandidateInput["resume"]> {
+  if (format !== "pdf") return { markdown: await file.text() }
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error("Read failed"))
+    reader.readAsDataURL(file)
+  })
+  // "data:application/pdf;base64,<data>"
+  return { pdfBase64: dataUrl.slice(dataUrl.indexOf(",") + 1) }
+}
+
+const statusLabel = { processing: "Processing", ready: "Ready" } as const
+
+/**
+ * Resume management widget backed by the profile server functions. Reads the resume list from
+ * the route-preloaded query cache; the selected resume streams in its own Suspense boundary and
+ * is polled while processing.
+ */
 export function ProfileWidget() {
-  const [resumes, setResumes] = useState<Array<ProfileResume>>([])
-  const [view, setView] = useState<ProfileView>({ kind: "create" })
+  const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
+  const queryClient = useQueryClient()
+  const hydrated = useHydrated()
+  const create = useServerFn(createResume)
+  const remove = useServerFn(deleteResume)
+  const [chosenView, setView] = useState<ProfileView>()
   const [announcement, setAnnouncement] = useState("")
+
+  // Without a choice, or when the chosen resume is gone, show the first resume or the form.
   const selected =
-    view.kind === "resume"
-      ? resumes.find((resume) => resume.id === view.id)
-      : undefined
+    chosenView?.kind === "create"
+      ? undefined
+      : (resumes.find(
+          (resume) =>
+            chosenView?.kind === "resume" &&
+            resume.metadata.id === chosenView.id
+        ) ?? resumes.at(0))
 
-  function addResume(resume: ProfileResume) {
-    setResumes((current) => [...current, resume])
-    setView({ kind: "resume", id: resume.id })
-    setAnnouncement(`${resume.file.name} added.`)
-  }
+  const createMutation = useMutation({
+    mutationFn: async (input: ResumeUploadInput) =>
+      create({
+        data: {
+          title: input.title,
+          metadata: {
+            // A new ID per attempt: the backend replays results per candidate ID.
+            id: crypto.randomUUID(),
+            country: input.country,
+            locationTypes: resumeWorkArrangements
+              .filter((option) => input.workArrangements.includes(option.value))
+              .map((option) => option.value),
+          },
+          resume: await resumeOf(input),
+        },
+      }),
+    onSuccess: async ({ candidateId }, input) => {
+      await queryClient.invalidateQueries({
+        queryKey: resumesQueryOptions.queryKey,
+      })
+      setView({ kind: "resume", id: candidateId })
+      setAnnouncement(`${input.title} added.`)
+    },
+  })
 
-  function removeResume(resume: ProfileResume) {
-    const remaining = resumes.filter((item) => item.id !== resume.id)
-    setResumes(remaining)
-    const next = remaining.at(0)
-    setView(next ? { kind: "resume", id: next.id } : { kind: "create" })
-    setAnnouncement(`${resume.file.name} removed.`)
-  }
+  const deleteMutation = useMutation({
+    mutationFn: (resume: CandidateSummary) =>
+      remove({ data: { candidateId: resume.metadata.id } }),
+    onSuccess: async (_, resume) => {
+      queryClient.removeQueries({
+        queryKey: resumeQueryOptions(resume.metadata.id).queryKey,
+      })
+      await queryClient.invalidateQueries({
+        queryKey: resumesQueryOptions.queryKey,
+      })
+      setView(undefined)
+      setAnnouncement(`${resume.title} removed.`)
+    },
+  })
 
   return (
     <main className="mx-auto min-h-svh max-w-6xl px-5 py-10 sm:px-10 sm:py-16">
@@ -90,6 +170,7 @@ export function ProfileWidget() {
               variant="ghost"
               size="icon-sm"
               aria-label="Add another resume"
+              disabled={!hydrated}
               onClick={() => setView({ kind: "create" })}
             >
               <Plus aria-hidden="true" />
@@ -111,12 +192,15 @@ export function ProfileWidget() {
           ) : (
             <ul className="space-y-2">
               {resumes.map((resume) => (
-                <li key={resume.id}>
+                <li key={resume.metadata.id}>
                   <Button
                     variant="outline"
                     type="button"
-                    aria-pressed={selected?.id === resume.id}
-                    onClick={() => setView({ kind: "resume", id: resume.id })}
+                    disabled={!hydrated}
+                    aria-pressed={selected?.metadata.id === resume.metadata.id}
+                    onClick={() =>
+                      setView({ kind: "resume", id: resume.metadata.id })
+                    }
                     className="h-auto w-full items-start justify-start gap-3 p-4 text-left font-normal tracking-normal whitespace-normal normal-case aria-pressed:border-foreground aria-pressed:bg-muted"
                   >
                     <FileText
@@ -125,11 +209,11 @@ export function ProfileWidget() {
                     />
                     <span className="min-w-0">
                       <span className="block text-sm font-medium break-words">
-                        {resume.file.name}
+                        {resume.title}
                       </span>
                       <span className="mt-1 block text-xs text-foreground/75">
-                        {countryName(resume.country)} ·{" "}
-                        {resumeFormatLabel[resume.format]}
+                        {countryName(resume.metadata.country)} ·{" "}
+                        {statusLabel[resume.status]}
                       </span>
                     </span>
                   </Button>
@@ -139,27 +223,29 @@ export function ProfileWidget() {
           )}
         </aside>
         <section className="min-w-0">
-          {view.kind === "create" ? (
+          {!selected ? (
             <ResumeUploadForm
               countries={resumeCountryOptions}
               workArrangements={resumeWorkArrangements}
-              onAdd={(input) =>
-                addResume({ ...input, id: crypto.randomUUID() })
-              }
+              disabled={!hydrated}
+              onAdd={async (input) => {
+                await createMutation.mutateAsync(input)
+              }}
             />
-          ) : selected ? (
+          ) : (
             <Card>
               <CardHeader className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-                    Resume
+                    Resume · {statusLabel[selected.status]}
                   </p>
                   <CardTitle className="break-words normal-case">
-                    <h2>{selected.file.name}</h2>
+                    <h2>{selected.title}</h2>
                   </CardTitle>
                 </div>
-                <AlertDialog key={selected.id}>
+                <AlertDialog key={selected.metadata.id}>
                   <AlertDialogTrigger
+                    disabled={!hydrated || deleteMutation.isPending}
                     render={
                       <Button
                         variant="destructive"
@@ -168,13 +254,14 @@ export function ProfileWidget() {
                       />
                     }
                   >
-                    <Trash2 aria-hidden="true" /> Remove
+                    <Trash2 aria-hidden="true" />
+                    {deleteMutation.isPending ? "Removing…" : "Remove"}
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
                       <AlertDialogTitle>Remove this resume?</AlertDialogTitle>
                       <AlertDialogDescription className="break-words">
-                        {selected.file.name} and its work preferences will be
+                        {selected.title} and its work preferences will be
                         removed from your profile.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
@@ -183,7 +270,7 @@ export function ProfileWidget() {
                       <AlertDialogAction
                         variant="destructive"
                         className="text-red-700 dark:text-red-300"
-                        onClick={() => removeResume(selected)}
+                        onClick={() => deleteMutation.mutate(selected)}
                       >
                         Remove resume
                       </AlertDialogAction>
@@ -192,36 +279,62 @@ export function ProfileWidget() {
                 </AlertDialog>
               </CardHeader>
               <CardContent className="space-y-6">
+                {deleteMutation.isError && (
+                  <p
+                    role="alert"
+                    className="text-sm text-red-700 dark:text-red-300"
+                  >
+                    This resume could not be removed. Please try again.
+                  </p>
+                )}
                 <Separator />
                 <dl className="grid gap-5 text-sm sm:grid-cols-2">
                   <div>
                     <dt className="text-muted-foreground">
                       Country of residence
                     </dt>
-                    <dd className="mt-1">{countryName(selected.country)}</dd>
+                    <dd className="mt-1">
+                      {countryName(selected.metadata.country)}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Work arrangements</dt>
-                    <dd className="mt-1">
-                      {selected.workArrangements
-                        .map(
-                          (value) =>
-                            resumeWorkArrangements.find(
-                              (option) => option.value === value
-                            )?.label
-                        )
-                        .join(", ")}
-                    </dd>
+                    <dd className="mt-1">{arrangementLabels(selected)}</dd>
                   </div>
                 </dl>
-                <ResumeDocument
-                  key={selected.id}
-                  file={selected.file}
-                  format={selected.format}
-                />
+                <QueryErrorResetBoundary>
+                  {({ reset }) => (
+                    <CatchBoundary
+                      getResetKey={() => selected.metadata.id}
+                      errorComponent={({ reset: resetBoundary }) => (
+                        <div role="alert" className="space-y-3 text-sm">
+                          <p className="text-red-700 dark:text-red-300">
+                            This resume could not be loaded.
+                          </p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              reset()
+                              resetBoundary()
+                            }}
+                          >
+                            Try again
+                          </Button>
+                        </div>
+                      )}
+                    >
+                      <Suspense
+                        fallback={<ResumeLoading label="Loading resume…" />}
+                      >
+                        <ResumeBody candidateId={selected.metadata.id} />
+                      </Suspense>
+                    </CatchBoundary>
+                  )}
+                </QueryErrorResetBoundary>
               </CardContent>
             </Card>
-          ) : null}
+          )}
         </section>
       </div>
       <p role="status" className="sr-only">
@@ -229,4 +342,34 @@ export function ProfileWidget() {
       </p>
     </main>
   )
+}
+
+function ResumeLoading({ label }: { label: string }) {
+  return (
+    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+      <LoaderCircle
+        className="size-4 animate-spin motion-reduce:animate-none"
+        aria-hidden="true"
+      />
+      {label}
+    </p>
+  )
+}
+
+/** The selected resume's Markdown once ready; its query polls while processing. */
+function ResumeBody({ candidateId }: { candidateId: string }) {
+  const { data: resume } = useSuspenseQuery(resumeQueryOptions(candidateId))
+  if (!resume) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        This resume is no longer available.
+      </p>
+    )
+  }
+  if (resume.status === "processing") {
+    return (
+      <ResumeLoading label="Converting your resume. This can take a minute…" />
+    )
+  }
+  return <ResumeMarkdown markdown={resume.markdown} />
 }
