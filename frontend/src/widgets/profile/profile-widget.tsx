@@ -20,9 +20,10 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty"
-import { PdfDocument } from "#components/ui/pdf-document"
+import { ResumeDocument } from "#components/ui/resume-document"
 import {
   ResumeUploadForm,
+  resumeFormatLabel,
   type ResumeUploadInput,
 } from "#components/ui/resume-upload-form"
 import { Separator } from "#components/ui/separator"
@@ -38,7 +39,7 @@ function countryName(code: string) {
   )
 }
 
-/** Resume management widget; PDF files and preferences stay in browser memory, with no backend calls. */
+/** Resume management widget; resume files and preferences stay in browser memory, with no backend calls. */
 export function ProfileWidget() {
   const [resumes, setResumes] = useState<Array<ProfileResume>>([])
   const [view, setView] = useState<ProfileView>({ kind: "create" })
@@ -127,7 +128,8 @@ export function ProfileWidget() {
                         {resume.file.name}
                       </span>
                       <span className="mt-1 block text-xs text-foreground/75">
-                        {countryName(resume.country)} · PDF
+                        {countryName(resume.country)} ·{" "}
+                        {resumeFormatLabel[resume.format]}
                       </span>
                     </span>
                   </Button>
@@ -212,7 +214,11 @@ export function ProfileWidget() {
                     </dd>
                   </div>
                 </dl>
-                <PdfDocument key={selected.id} file={selected.file} />
+                <ResumeDocument
+                  key={selected.id}
+                  file={selected.file}
+                  format={selected.format}
+                />
               </CardContent>
             </Card>
           ) : null}
