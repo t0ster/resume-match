@@ -6,7 +6,6 @@ CREATE TABLE "candidates" (
 	"employment_types" text[] DEFAULT '{}' NOT NULL,
 	"location_types" text[] DEFAULT '{}' NOT NULL,
 	"languages" jsonb DEFAULT '{}'::jsonb NOT NULL,
-	"meta" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"structured" jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );

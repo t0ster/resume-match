@@ -120,8 +120,6 @@ export const candidates = pgTable("candidates", {
   locationTypes: text("location_types").array().$type<LocationType[]>().notNull().default([]),
   /** Level per ISO 639-1 code, e.g. { uk: "native", en: "c1" }; empty when not stated. */
   languages: jsonb("languages").$type<Record<string, LanguageLevel>>().notNull().default({}),
-  /** Remaining resume-match candidate metadata, as given. */
-  meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
   /** resume-match `StructuredCandidate`: numbered lines and stated roles; independent of the date. */
   structured: jsonb("structured").$type<Record<string, unknown>>().notNull(),
   createdAt: createdAt(),
@@ -149,7 +147,7 @@ export const jobs = pgTable("jobs", {
   locationTypes: text("location_types").array().$type<LocationType[]>().notNull().default([]),
   /** Where candidates are considered: ISO 3166-1 alpha-2 codes, or "EUROPE", "EU", "WORLDWIDE"; empty when not stated. */
   candidateCountries: text("candidate_countries").array().notNull().default([]),
-  /** Remaining source-independent job metadata (salary, offices, languages, ...). */
+  /** The job source's own metadata, as crawled (e.g. Djinni frontmatter). */
   meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
   /** resume-match `StructuredJob` without metadata: criterions and evidence; NULL = not computed yet. */
   structured: jsonb("structured").$type<Record<string, unknown>>(),

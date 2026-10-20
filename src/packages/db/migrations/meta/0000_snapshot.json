@@ -53,13 +53,6 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
-        "meta": {
-          "name": "meta",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
         "structured": {
           "name": "structured",
           "type": "jsonb",
