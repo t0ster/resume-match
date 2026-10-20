@@ -2,7 +2,7 @@
 node_modules
 
 # output
-/.scratch/
+/backend/.scratch/
 out
 dist
 *.tgz
@@ -35,4 +35,4 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .DS_Store
 
 # eval data (resumes hold personal data)
-/data/
+/backend/data/

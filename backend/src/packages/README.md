@@ -1,5 +1,7 @@
 # Packages
 
+Paths and commands below are relative to `backend/`.
+
 Each folder under `src/packages/` is a deep module: a small interface over hidden implementation.
 
 ```

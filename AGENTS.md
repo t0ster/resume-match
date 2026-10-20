@@ -1,10 +1,16 @@
 # AGENTS.md
 
+## Workspace
+
+Backend code, configuration, `.env`, data and scratch files live in `backend/`.
+Run backend commands there; root package scripts forward to that workspace.
+Domain docs and agent skills remain at repository root.
+
 ## Agent skills
 
 ### Issue tracker
 
-Issues live in local markdown under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+Issues live in local markdown under `backend/.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

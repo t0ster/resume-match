@@ -6,12 +6,17 @@ LLM pipeline that matches resumes to job descriptions: PDF/URL → Markdown → 
 
 ```bash
 bun install
-cp .env.example .env   # OpenAI-compatible gateway URL, key, models
+cp backend/.env.example backend/.env   # OpenAI-compatible gateway URL, key, models
 ```
+
+The Bun workspace currently contains `backend/`: source, scripts, evals and backend config.
+Dependencies belong to `backend/package.json`; install from root using the shared `bun.lock`.
+Root package scripts forward to `backend/`, so existing `bun run` commands still work.
+Local data and scratch files live in `backend/data/` and `backend/.scratch/`.
 
 ## Usage
 
-Pipeline stages are packages under `src/packages/`; call their entry points (see `bun run docs:api`):
+Pipeline stages are packages under `backend/src/packages/`; call their entry points (see `bun run docs:api`):
 
 - `pdf-to-markdown`: resume PDF → Markdown.
 - `crawler-core`: djinni.co job page URL → Markdown with Djinni job metadata; Djinni job list → job URLs.
@@ -28,12 +33,12 @@ source-qualified IDs such as `djinni:853571`; extraction preserves them in `meta
 matching carries them into the match result.
 
 Package APIs exchange `MarkdownWithMeta<M>` (`{ markdown, metadata }`), not YAML-bearing strings.
-File adapters (`src/lib/markdown.ts`) parse/serialize frontmatter; job and resume packages receive
+File adapters (`backend/src/lib/markdown.ts`) parse/serialize frontmatter; job and resume packages receive
 separate metadata.
 
 ### Restate backend
 
-`src/packages/restate-endpoint/` serves the Restate services exported by the domain packages.
+`backend/src/packages/restate-endpoint/` serves the Restate services exported by the domain packages.
 Start the shared Restate server via `devenv up restate` in
 `~/Documents/Workspace/dev-infra`, then from this repository:
 
@@ -42,12 +47,12 @@ bun run restate:serve     # watch mode; keep running
 bun run restate:register  # another terminal; repeat after changing services/handlers
 ```
 
-Both commands load `.env`. `RESTATE_ENDPOINT_PORT` sets this project's service port;
+Both commands load `backend/.env`. `RESTATE_ENDPOINT_PORT` sets this project's service port;
 `RESTATE_ADMIN_URL` selects the local server for registration.
 Clients call the services through `RESTATE_INGRESS_URL`, not the service endpoint.
 
 Professionalism classifiers use Jev (`jev-latest` at `https://api.typesafe.ai/v1/systemone` via
-`@ai-sdk/typesafe-ai`; requires `TYPESAFE_AI_API_KEY` in `.env`). They ignore metadata and return
+`@ai-sdk/typesafe-ai`; requires `TYPESAFE_AI_API_KEY` in `backend/.env`). They ignore metadata and return
 seven aspect scores plus their equal-weight mean, or one overall judgment; scores range from 0 to 1.
 Rubrics are based on [job-ad quality research](docs/research/job-description-quality.md), not a
 validated scale.
@@ -63,14 +68,14 @@ is not accepted by `matching-core`.
 
 ## Development
 
-Generate a single-page public API reference: `bun run docs:api`, then open `.scratch/packages.html`.
+Generate a single-page public API reference: `bun run docs:api`, then open `backend/.scratch/packages.html`.
 It reads package-root exports and JSDoc, including re-exported definitions, without executing package code.
 Top-of-file JSDoc marked `@packageDocumentation` appears as the package overview.
 Basecoat styling and TypeScript syntax highlighting load from pinned CDN assets.
-Package navigation and layer labels are generated from `.dependency-cruiser.cjs`.
+Package navigation and layer labels are generated from `backend/.dependency-cruiser.cjs`.
 Each package lists its direct package dependencies from dependency-cruiser, including type-only imports.
 
-`bun run check` (typecheck, lint, module boundaries) · `bun test` · evals: see [src/packages/README.md](src/packages/README.md).
+`bun run check` (typecheck, lint, module boundaries) · `bun test --cwd backend` · evals: see [backend/src/packages/README.md](backend/src/packages/README.md).
 
 ## License
 

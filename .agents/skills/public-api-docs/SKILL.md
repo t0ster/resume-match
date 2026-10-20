@@ -5,7 +5,8 @@ description: Generate or update this project's single-page public API reference.
 
 # Public API docs
 
-Run commands from the repository root: three directories above this skill directory.
+Run commands from `backend/` under the repository root (three directories above this skill
+directory). Paths below are relative to `backend/`. Root `bun run` scripts also forward there.
 
 ## Generate
 
