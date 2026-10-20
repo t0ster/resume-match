@@ -12,7 +12,7 @@ Jobs come from several sources: the Djinni crawler, synthetic eval jobs (`evals/
 
 `structured-job` owns `jobMetadataSchema` / `JobMetadata`: required `id`, `title`, `company`, `url`, `datePosted` and `lastFetchedAt`, plus optional source-independent fields (salary, employmentType, locationTypes, candidateCountries, offices, languages, experienceMonths, specializations, companyType, industry). Parsing strips source-specific fields.
 
-Job sources do not import it. Their frontmatter is a structural superset of it (e.g. `DjinniJobFrontmatter`), checked where apps hand a job document to `structured-job`, by parsing with `jobMetadataSchema`.
+Job sources do not import it. Their frontmatter is a structural superset of it (e.g. `DjinniJobMeta`), checked where apps hand a job document to `structured-job`, by parsing with `jobMetadataSchema`.
 
 Shared vocabularies (employment type, location type, CEFR levels, ISO codes) stay duplicated as literal unions in each producer and in candidate metadata, until a package needs a single source; parsing catches drift.
 

@@ -1,27 +1,23 @@
 import type { MarkdownWithMeta } from "@/lib/markdown";
 
-import { createScrapeSession, type ScrapeSession } from "./lib/common";
 import * as djinniModule from "./lib/djinni";
-import * as generic from "./lib/generic";
-export { createScrapeSession, type ScrapeSession } from "./lib/common";
+
+export type { DjinniJobMeta } from "./lib/djinni";
 
 /** Djinni-specific operations. */
 export const djinni = {
   listJobUrls: djinniModule.listJobUrls,
 };
 
-/**
- * Fetches a job description web page and converts it to Markdown, dispatching on hostname to a site module.
- * Pass a shared `session` to reuse site setup (tokens, cookies) across calls.
- */
-export async function jobDescriptionToMarkdown(
-  url: URL,
-  session: ScrapeSession = createScrapeSession(),
-): Promise<MarkdownWithMeta> {
+/** A crawled job description, discriminated by `source`; metadata is in the source's own shape. */
+export type CrawledJob = { source: "djinni" } & MarkdownWithMeta<djinniModule.DjinniJobMeta>;
+
+/** Fetches a job description web page and converts it to Markdown, dispatching on hostname to a site module. */
+export async function jobDescriptionToMarkdown(url: URL): Promise<CrawledJob> {
   switch (url.hostname) {
     case "djinni.co":
-      return djinniModule.jobToMarkdown(url, session);
+      return { source: "djinni", ...(await djinniModule.jobToMarkdown(url)) };
     default:
-      return generic.jobToMarkdown(url, session);
+      throw new Error(`Unsupported job site: ${url.href}`);
   }
 }

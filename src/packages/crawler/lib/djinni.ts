@@ -2,7 +2,22 @@ import { NodeHtmlMarkdown } from "node-html-markdown";
 import { type HTMLElement, parse } from "node-html-parser";
 import { z } from "zod";
 
-import { employmentTypeSchema, type JobToMarkdown, salaryPeriodSchema } from "./common";
+import type { MarkdownWithMeta } from "@/lib/markdown";
+
+/** schema.org JobPosting `employmentType` values, as published in the page's JSON-LD. */
+const employmentTypeSchema = z.enum([
+  "FULL_TIME",
+  "PART_TIME",
+  "CONTRACTOR",
+  "TEMPORARY",
+  "INTERN",
+  "VOLUNTEER",
+  "PER_DIEM",
+  "OTHER",
+]);
+
+/** schema.org `unitText` values for salary periods, as published in the page's JSON-LD. */
+const salaryPeriodSchema = z.enum(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]);
 
 /**
  * Published salary range (`consideredMax`: "Considering up to"), or, when unpublished, Djinni's
@@ -35,7 +50,7 @@ type CompanyType =
   | "PUBLIC_SECTOR";
 
 /** YAML frontmatter of a Djinni job page. */
-export interface DjinniJobFrontmatter {
+export interface DjinniJobMeta {
   /** Stable source listing ID, independent of the URL slug, e.g. "djinni:853571". */
   id: string;
   source: "djinni";
@@ -160,7 +175,7 @@ function languageRequirement(language: string, level: string): [string, Language
 
 /** Fields Djinni shows in the job page sidebar. */
 type SidebarFields = Pick<
-  DjinniJobFrontmatter,
+  DjinniJobMeta,
   | "locationTypes"
   | "candidateCountries"
   | "offices"
@@ -222,7 +237,7 @@ function parseSidebar(items: HTMLElement[]): SidebarFields {
 
 /** Fields Djinni shows in the requirement sections (`h2` headings) below the description. */
 type RequirementFields = Pick<
-  DjinniJobFrontmatter,
+  DjinniJobMeta,
   "languages" | "skillExperienceMonths" | "requiredSkills" | "domainExperienceMonths"
 >;
 
@@ -303,7 +318,7 @@ export async function listJobUrls(listUrl: URL): Promise<URL[]> {
 /**
  * Converts a djinni.co job page to separate metadata and Markdown title, company and description.
  */
-export const jobToMarkdown: JobToMarkdown = async (url) => {
+export async function jobToMarkdown(url: URL): Promise<MarkdownWithMeta<DjinniJobMeta>> {
   const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
   if (!listingId) throw new Error(`Djinni job URL has no valid listing ID: ${url.href}`);
   const page = await fetchDjinniPage(url);
@@ -350,7 +365,7 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
     : salaryLevel
       ? { level: salaryLevel, maxLevel: 4 }
       : undefined;
-  const frontmatter: DjinniJobFrontmatter = {
+  const frontmatter: DjinniJobMeta = {
     id: `djinni:${listingId}`,
     source: "djinni",
     url: url.href,
@@ -379,7 +394,7 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
   };
 
   return {
-    metadata: { ...frontmatter },
+    metadata: frontmatter,
     markdown: [
       `# ${title}`,
       company,
@@ -388,7 +403,7 @@ export const jobToMarkdown: JobToMarkdown = async (url) => {
       .filter(Boolean)
       .join("\n\n"),
   };
-};
+}
 
 async function fetchDjinniPage(url: URL): Promise<HTMLElement> {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
