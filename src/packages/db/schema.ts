@@ -13,39 +13,6 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 
 // ---------- enums (TS-only; stored as text, not enforced in DB) ----------
 
-/** Work arrangement; "telecommute" is remote. resume-match uses UPPER_CASE of the same values. */
-const LocationType = {
-  Telecommute: "telecommute",
-  Onsite: "onsite",
-  Hybrid: "hybrid",
-} as const;
-type LocationType = (typeof LocationType)[keyof typeof LocationType];
-
-/** schema.org JobPosting `employmentType`. */
-const EmploymentType = {
-  FullTime: "full_time",
-  PartTime: "part_time",
-  Contractor: "contractor",
-  Temporary: "temporary",
-  Intern: "intern",
-  Volunteer: "volunteer",
-  PerDiem: "per_diem",
-  Other: "other",
-} as const;
-type EmploymentType = (typeof EmploymentType)[keyof typeof EmploymentType];
-
-/** CEFR level or native speaker. */
-const LanguageLevel = {
-  A1: "a1",
-  A2: "a2",
-  B1: "b1",
-  B2: "b2",
-  C1: "c1",
-  C2: "c2",
-  Native: "native",
-} as const;
-type LanguageLevel = (typeof LanguageLevel)[keyof typeof LanguageLevel];
-
 /** Pipeline stage of a job for a candidate; declaration order = board order. Never rename stored values. */
 const Stage = {
   Interested: "interested",
@@ -99,28 +66,23 @@ export type ClassifierResults = Partial<Record<Classifier, ClassifierResult>>;
 
 export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id").notNull(), // external user id; no FK
+  userId: uuid("user_id").notNull().unique(), // external user id; no FK; one profile per user
 });
 
 // ---------- candidates ----------
 
 export const candidates = pgTable("candidates", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  /** ISO 3166-1 alpha-2, e.g. "UA". */
-  country: text("country").notNull(),
-  /** Employment types the candidate accepts. */
-  employmentTypes: text("employment_types").array().$type<EmploymentType[]>().notNull(),
-  /** Work arrangements the candidate accepts. */
-  locationTypes: text("location_types").array().$type<LocationType[]>().notNull(),
-  /** ISO 639-1 code → level, e.g. { uk: "native", en: "c1" }. */
-  languages: jsonb("languages").$type<Partial<Record<string, LanguageLevel>>>().notNull(),
+  /** Caller-supplied candidate ID (resume-match `metadata.id`), e.g. "local:alex-example". */
+  id: text("id").primaryKey(),
   profileId: uuid("profile_id")
     .notNull()
     .references(() => profiles.id, { onDelete: "cascade" }),
   /** Resume body, Markdown (no frontmatter). */
   markdown: text("markdown").notNull(),
-  /** Extra source metadata beyond the required fields above. */
+  /** resume-match candidate metadata without `id`, as given (e.g. country, languages). */
   meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
+  /** resume-match `CandidateResume`: numbered lines and stated roles; independent of the date. */
+  prepared: jsonb("prepared").$type<Record<string, unknown>>().notNull(),
   createdAt: createdAt(),
 });
 
@@ -157,7 +119,7 @@ export const jobCandidateFits = pgTable(
     jobId: uuid("job_id")
       .notNull()
       .references(() => jobs.id, { onDelete: "cascade" }),
-    candidateId: uuid("candidate_id")
+    candidateId: text("candidate_id")
       .notNull()
       .references(() => candidates.id, { onDelete: "cascade" }),
     // screening (resume-match); NULL = not computed yet
@@ -196,7 +158,7 @@ export const jobCandidateFitLabels = pgTable(
   "job_candidate_fit_labels",
   {
     jobId: uuid("job_id").notNull(),
-    candidateId: uuid("candidate_id").notNull(),
+    candidateId: text("candidate_id").notNull(),
     labelId: uuid("label_id")
       .notNull()
       .references(() => labels.id, { onDelete: "cascade" }),

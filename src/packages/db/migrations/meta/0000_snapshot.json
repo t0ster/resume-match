@@ -10,33 +10,8 @@
       "columns": {
         "id": {
           "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "country": {
-          "name": "country",
           "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "employment_types": {
-          "name": "employment_types",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "location_types": {
-          "name": "location_types",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "languages": {
-          "name": "languages",
-          "type": "jsonb",
-          "primaryKey": false,
+          "primaryKey": true,
           "notNull": true
         },
         "profile_id": {
@@ -57,6 +32,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::jsonb"
+        },
+        "prepared": {
+          "name": "prepared",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -100,7 +81,7 @@
         },
         "candidate_id": {
           "name": "candidate_id",
-          "type": "uuid",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -176,7 +157,7 @@
         },
         "candidate_id": {
           "name": "candidate_id",
-          "type": "uuid",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -442,7 +423,15 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "profiles_user_id_unique": {
+          "name": "profiles_user_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

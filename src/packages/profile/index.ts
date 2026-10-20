@@ -13,7 +13,7 @@ import { ensureProfile, findCandidate, insertCandidate } from "./lib/store";
 
 /** Inputs of {@link createCandidate}. */
 export interface CreateCandidateInput {
-  /** Candidate metadata, including the candidate ID. */
+  /** Candidate metadata, including the candidate ID; stored as given. */
   metadata: CandidateMetadata;
   /** Resume PDF, converted to Markdown, or resume Markdown without frontmatter. */
   resume: { pdf: Uint8Array } | { markdown: string };
@@ -21,8 +21,8 @@ export interface CreateCandidateInput {
 
 /**
  * Creates a candidate for the user, and the user's profile with the first one. Rejects an
- * existing candidate ID. Converts a PDF resume to Markdown and prepares it for matching
- * (numbered lines and stated roles) before storing; nothing is stored if a step fails.
+ * existing candidate ID. Converts a PDF resume to Markdown and prepares it for
+ * matching (numbered lines and stated roles) before storing; nothing is stored if a step fails.
  */
 export async function createCandidate(userId: string, input: CreateCandidateInput): Promise<void> {
   // 1. Resume → Markdown.

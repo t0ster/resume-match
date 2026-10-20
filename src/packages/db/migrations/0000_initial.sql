@@ -1,18 +1,15 @@
 CREATE TABLE "candidates" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"country" text NOT NULL,
-	"employment_types" text[] NOT NULL,
-	"location_types" text[] NOT NULL,
-	"languages" jsonb NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
 	"profile_id" uuid NOT NULL,
 	"markdown" text NOT NULL,
 	"meta" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"prepared" jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "job_candidate_fit_labels" (
 	"job_id" uuid NOT NULL,
-	"candidate_id" uuid NOT NULL,
+	"candidate_id" text NOT NULL,
 	"label_id" uuid NOT NULL,
 	"added_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "job_candidate_fit_labels_candidate_id_job_id_label_id_pk" PRIMARY KEY("candidate_id","job_id","label_id")
@@ -20,7 +17,7 @@ CREATE TABLE "job_candidate_fit_labels" (
 --> statement-breakpoint
 CREATE TABLE "job_candidate_fits" (
 	"job_id" uuid NOT NULL,
-	"candidate_id" uuid NOT NULL,
+	"candidate_id" text NOT NULL,
 	"criterion_matches" jsonb,
 	"classifier_results" jsonb,
 	"seen_at" timestamp with time zone,
@@ -57,7 +54,8 @@ CREATE TABLE "labels" (
 --> statement-breakpoint
 CREATE TABLE "profiles" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"user_id" uuid NOT NULL
+	"user_id" uuid NOT NULL,
+	CONSTRAINT "profiles_user_id_unique" UNIQUE("user_id")
 );
 --> statement-breakpoint
 ALTER TABLE "candidates" ADD CONSTRAINT "candidates_profile_id_profiles_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
