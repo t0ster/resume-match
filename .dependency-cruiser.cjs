@@ -19,7 +19,7 @@ const PACKAGES_ROOT = "src/packages";
  * Imports may skip layers, but never go upward or between peers.
  * A package may always import itself; cross-package imports use public entry points.
  */
-const LAYER_3_PACKAGES = ["usecase-v0"];
+const LAYER_3_PACKAGES = ["usecase-v0", "profile"];
 const LAYER_2_PACKAGES = ["match-store"];
 const LAYER_1_PACKAGES = ["matching-core"];
 const LAYER_0_PACKAGES = [
