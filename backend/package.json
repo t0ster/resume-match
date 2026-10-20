@@ -8,6 +8,7 @@
     "#packages/crawler": "./src/packages/crawler/index.ts",
     "#packages/crawler-core": "./src/packages/crawler-core/index.ts",
     "#packages/db": "./src/packages/db/index.ts",
+    "#packages/handjob": "./src/packages/handjob/index.ts",
     "#packages/match-store": "./src/packages/match-store/index.ts",
     "#packages/matching-core": "./src/packages/matching-core/index.ts",
     "#packages/pdf-to-markdown": "./src/packages/pdf-to-markdown/index.ts",
@@ -21,6 +22,7 @@
   },
   "exports": {
     "./api/client": "./src/packages/api/client.ts",
+    "./handjob/schema": "./src/packages/handjob/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
     "./structured-candidate/schema": "./src/packages/structured-candidate/schema.ts"
   },

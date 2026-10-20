@@ -21,7 +21,7 @@ const PACKAGES_ROOT = "src/packages";
  */
 const LAYER_5_PACKAGES = ["api"];
 const LAYER_4_PACKAGES = ["restate-endpoint"];
-const LAYER_3_PACKAGES = ["usecase-v0", "profile"];
+const LAYER_3_PACKAGES = ["usecase-v0", "profile", "handjob"];
 const LAYER_2_PACKAGES = ["match-store"];
 const LAYER_1_PACKAGES = ["matching-core", "crawler"];
 const LAYER_0_PACKAGES = [
