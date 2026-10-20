@@ -20,8 +20,8 @@ export async function ensureProfile(userId: string): Promise<string> {
   throw new Error("Not implemented");
 }
 
-/** Overwrites the profile's candidate: source resume, metadata and prepared resume. */
-export async function upsertCandidate(
+/** Inserts a candidate into the profile: source resume, metadata and prepared resume. */
+export async function insertCandidate(
   profileId: string,
   resume: MarkdownWithMeta<CandidateMetadata>,
   prepared: CandidateResume,
@@ -31,17 +31,18 @@ export async function upsertCandidate(
   //                         languages, meta, prepared)  -- `prepared` jsonb: new column
   //   VALUES (resume.metadata.id, $profileId, resume.markdown, ...metadata → columns,
   //           UPPER_CASE enums → lowercase, remaining metadata → meta, prepared)
-  //   ON CONFLICT (profile_id) DO UPDATE SET ...  -- needs UNIQUE (profile_id), text id
+  //   -- id column must be text; primary key violation (23505) → "candidate ID already exists"
   throw new Error("Not implemented");
 }
 
-/** The user's source resume and metadata; undefined without a profile or candidate. */
+/** A candidate's source resume and metadata; undefined unless it belongs to the user. */
 export async function findCandidate(
   userId: string,
+  candidateId: string,
 ): Promise<MarkdownWithMeta<CandidateMetadata> | undefined> {
   getDb();
   // SELECT c.* FROM candidates c JOIN profiles p ON p.id = c.profile_id
-  //   WHERE p.user_id = $userId
+  //   WHERE p.user_id = $userId AND c.id = $candidateId
   // row → { markdown, metadata: { id, ...columns → UPPER_CASE, ...meta } }
   throw new Error("Not implemented");
 }
