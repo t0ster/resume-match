@@ -9,13 +9,8 @@
  * @packageDocumentation
  */
 import type { ClassifierId, ClassifierResult } from "#packages/classify";
-import type { MatchStore } from "#packages/match-store";
-import {
-  type Assessment,
-  type CriterionMatch,
-  type MatchResult,
-  matchCandidateToJob,
-} from "#packages/matching-core";
+import type { MatchResult, MatchStore } from "#packages/match-store";
+import { type Assessment, type CriterionMatch, matchCandidateToJob } from "#packages/matching-core";
 import {
   type StructuredCandidate,
   extractStructuredCandidate,

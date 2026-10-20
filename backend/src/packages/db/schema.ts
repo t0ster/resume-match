@@ -217,7 +217,7 @@ export const jobCandidateFits = pgTable(
       .notNull()
       .references(() => candidates.id, { onDelete: "cascade" }),
     // screening (resume-match); NULL = not computed yet
-    /** resume-match `MatchResult.matches`: one entry per job criterion, in job order; no overall score. */
+    /** resume-match `CriterionMatch[]`: one entry per job criterion, in job order; no overall score. */
     criterionMatches: jsonb("criterion_matches").$type<CriterionMatch[]>(),
     /** resume-match candidate–job classifier results by classifier id; shapes owned by `classify`. */
     classifierResults: jsonb("classifier_results").$type<Record<string, unknown>>(),

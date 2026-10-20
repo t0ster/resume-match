@@ -5,35 +5,9 @@ import { modelSettings } from "#lib/llm";
 import { type StructuredCandidate, resolveTimeline } from "#packages/structured-candidate";
 import type { StructuredJob } from "#packages/structured-job";
 
-const assessmentSchema = z.enum(["met", "not_met", "unknown"]);
+import { type Assessment, assessmentSchema, type CriterionMatch } from "./schema";
 
-/** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
-export type Assessment = z.infer<typeof assessmentSchema>;
-
-/** Assessment of one job criterion against a candidate resume. Missing evidence is `unknown`, not `not_met`. */
-export interface CriterionMatch {
-  /** Criterion id in the matched StructuredJob. */
-  criterionId: string;
-  assessment: Assessment;
-  /** Line ids in the matched StructuredCandidate; empty when nothing in the resume relates. */
-  candidateEvidenceIds: string[];
-  /** Short justification grounded in the cited evidence. */
-  reason: string;
-  /** Question to ask the candidate when `assessment` is "unknown". */
-  followUpQuestion?: string;
-}
-
-/**
- * One candidate matched against one job: one match per job criterion in job order, no overall
- * score. Criterion and evidence references resolve against the input job and candidate resume.
- */
-export interface MatchResult {
-  /** Job id from the job metadata. */
-  jobId: string;
-  /** Candidate id from the resume metadata. */
-  candidateId: string;
-  matches: CriterionMatch[];
-}
+export type { Assessment, CriterionMatch } from "./schema";
 
 /** LLM answer for one criterion; `evidence` holds resume line ids (L1, L2, ...). */
 export type CriterionMatchOutput = {

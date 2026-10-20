@@ -5,7 +5,7 @@
  */
 import type { MatchJobInput, MatchJobOutput } from "./schema";
 
-export type { CriterionMatch, MatchJobInput, MatchJobOutput } from "./schema";
+export type { MatchJobInput, MatchJobOutput } from "./schema";
 
 /**
  * Matches one of the user's candidates against a crawled job and stores the criterion matches on

@@ -1,6 +1,6 @@
 import type { MarkdownWithMeta } from "#lib/markdown";
 import type { ClassifierId, ClassifierResult } from "#packages/classify";
-import type { MatchResult } from "#packages/matching-core";
+import type { CriterionMatch } from "#packages/matching-core";
 import type { CandidateMetadata, StructuredCandidate } from "#packages/structured-candidate";
 import type { Job, StructuredJob } from "#packages/structured-job";
 
@@ -9,6 +9,16 @@ import type { Job, StructuredJob } from "#packages/structured-job";
  * candidate–job pair. The store does not know which classifiers use which key.
  */
 export type ClassifierResultKey = { jobId: string } | { candidateId: string; jobId: string };
+
+/**
+ * One candidate matched against one job: one match per job criterion in job order, no overall
+ * score. Criterion and evidence references resolve against the stored structured job and candidate.
+ */
+export interface MatchResult {
+  jobId: string;
+  candidateId: string;
+  matches: CriterionMatch[];
+}
 
 /** Stored source documents, their structured forms, and results; missing reads return undefined. */
 export interface MatchStore {
