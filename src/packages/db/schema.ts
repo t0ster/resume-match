@@ -25,6 +25,39 @@ const Stage = {
 } as const;
 type Stage = (typeof Stage)[keyof typeof Stage];
 
+/** schema.org JobPosting `employmentType`, snake_case; same values as job and candidate metadata. */
+const EmploymentType = {
+  FullTime: "full_time",
+  PartTime: "part_time",
+  Contractor: "contractor",
+  Temporary: "temporary",
+  Intern: "intern",
+  Volunteer: "volunteer",
+  PerDiem: "per_diem",
+  Other: "other",
+} as const;
+type EmploymentType = (typeof EmploymentType)[keyof typeof EmploymentType];
+
+/** Work arrangement; "telecommute" is remote. */
+const LocationType = {
+  Telecommute: "telecommute",
+  Onsite: "onsite",
+  Hybrid: "hybrid",
+} as const;
+type LocationType = (typeof LocationType)[keyof typeof LocationType];
+
+/** CEFR level, or native speaker. */
+const LanguageLevel = {
+  A1: "a1",
+  A2: "a2",
+  B1: "b1",
+  B2: "b2",
+  C1: "c1",
+  C2: "c2",
+  Native: "native",
+} as const;
+type LanguageLevel = (typeof LanguageLevel)[keyof typeof LanguageLevel];
+
 // ---------- resume-match screening types ----------
 
 /** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
@@ -79,7 +112,15 @@ export const candidates = pgTable("candidates", {
     .references(() => profiles.id, { onDelete: "cascade" }),
   /** Resume body, Markdown (no frontmatter). */
   markdown: text("markdown").notNull(),
-  /** resume-match candidate metadata without `id`, as given (e.g. country, languages). */
+  /** Country of residence: ISO 3166-1 alpha-2, e.g. "UA". */
+  country: text("country"),
+  /** Employment types the candidate accepts; empty when not stated. */
+  employmentTypes: text("employment_types").array().$type<EmploymentType[]>().notNull().default([]),
+  /** Work arrangements the candidate accepts; empty when not stated. */
+  locationTypes: text("location_types").array().$type<LocationType[]>().notNull().default([]),
+  /** Level per ISO 639-1 code, e.g. { uk: "native", en: "c1" }; empty when not stated. */
+  languages: jsonb("languages").$type<Record<string, LanguageLevel>>().notNull().default({}),
+  /** Remaining resume-match candidate metadata, as given. */
   meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
   /** resume-match `StructuredCandidate`: numbered lines and stated roles; independent of the date. */
   structured: jsonb("structured").$type<Record<string, unknown>>().notNull(),
@@ -89,7 +130,8 @@ export const candidates = pgTable("candidates", {
 // ---------- jobs (global, shared) ----------
 
 export const jobs = pgTable("jobs", {
-  id: uuid("id").primaryKey().defaultRandom(),
+  /** Source-supplied job ID (resume-match `JobMetadata.id`), e.g. "djinni:853571". */
+  id: text("id").primaryKey(),
   title: text("title").notNull(),
   company: text("company").notNull(),
   /** Job posting page. */
@@ -101,8 +143,16 @@ export const jobs = pgTable("jobs", {
   offline: boolean("offline").notNull().default(false),
   /** Job description body, Markdown (no frontmatter). */
   markdown: text("markdown").notNull(),
-  /** Optional source-independent metadata (salary, employmentType, locationTypes, languages, ...). */
+  /** schema.org JobPosting `employmentType`; NULL when not stated. */
+  employmentType: text("employment_type").$type<EmploymentType>(),
+  /** Work arrangements; empty when not stated. */
+  locationTypes: text("location_types").array().$type<LocationType[]>().notNull().default([]),
+  /** Where candidates are considered: ISO 3166-1 alpha-2 codes, or "EUROPE", "EU", "WORLDWIDE"; empty when not stated. */
+  candidateCountries: text("candidate_countries").array().notNull().default([]),
+  /** Remaining source-independent job metadata (salary, offices, languages, ...). */
   meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
+  /** resume-match `StructuredJob` without metadata: criterions and evidence; NULL = not computed yet. */
+  structured: jsonb("structured").$type<Record<string, unknown>>(),
   createdAt: createdAt(),
 });
 
@@ -116,7 +166,7 @@ export const jobs = pgTable("jobs", {
 export const jobCandidateFits = pgTable(
   "job_candidate_fits",
   {
-    jobId: uuid("job_id")
+    jobId: text("job_id")
       .notNull()
       .references(() => jobs.id, { onDelete: "cascade" }),
     candidateId: text("candidate_id")
@@ -157,7 +207,7 @@ export const labels = pgTable("labels", {
 export const jobCandidateFitLabels = pgTable(
   "job_candidate_fit_labels",
   {
-    jobId: uuid("job_id").notNull(),
+    jobId: text("job_id").notNull(),
     candidateId: text("candidate_id").notNull(),
     labelId: uuid("label_id")
       .notNull()

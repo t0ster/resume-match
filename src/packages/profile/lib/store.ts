@@ -29,13 +29,24 @@ export async function insertCandidate(
   resume: MarkdownWithMeta<CandidateMetadata>,
   structured: StructuredCandidate,
 ): Promise<void> {
-  const { id, ...meta } = resume.metadata;
+  const {
+    id,
+    country,
+    employmentTypes = [],
+    locationTypes = [],
+    languages = {},
+    ...meta
+  } = resume.metadata;
   const structuredColumn: StructuredColumn = { lines: structured.lines, roles: structured.roles };
   try {
     await db.insert(candidates).values({
       id,
       profileId,
       markdown: resume.markdown,
+      country,
+      employmentTypes,
+      locationTypes,
+      languages,
       meta,
       structured: structuredColumn,
     });
@@ -57,7 +68,17 @@ export async function findCandidate(
     .where(and(eq(profiles.userId, userId), eq(candidates.id, candidateId)));
   if (!row) return undefined;
   const { candidate } = row;
-  return { markdown: candidate.markdown, metadata: { ...candidate.meta, id: candidate.id } };
+  return {
+    markdown: candidate.markdown,
+    metadata: {
+      ...candidate.meta,
+      id: candidate.id,
+      ...(candidate.country !== null && { country: candidate.country }),
+      ...(candidate.employmentTypes.length > 0 && { employmentTypes: candidate.employmentTypes }),
+      ...(candidate.locationTypes.length > 0 && { locationTypes: candidate.locationTypes }),
+      ...(Object.keys(candidate.languages).length > 0 && { languages: candidate.languages }),
+    },
+  };
 }
 
 // drizzle wraps driver errors in `cause`; postgres.js puts the SQLSTATE in `code`.

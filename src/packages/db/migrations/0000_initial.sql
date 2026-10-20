@@ -2,13 +2,17 @@ CREATE TABLE "candidates" (
 	"id" text PRIMARY KEY NOT NULL,
 	"profile_id" uuid NOT NULL,
 	"markdown" text NOT NULL,
+	"country" text,
+	"employment_types" text[] DEFAULT '{}' NOT NULL,
+	"location_types" text[] DEFAULT '{}' NOT NULL,
+	"languages" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"meta" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"structured" jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "job_candidate_fit_labels" (
-	"job_id" uuid NOT NULL,
+	"job_id" text NOT NULL,
 	"candidate_id" text NOT NULL,
 	"label_id" uuid NOT NULL,
 	"added_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -16,7 +20,7 @@ CREATE TABLE "job_candidate_fit_labels" (
 );
 --> statement-breakpoint
 CREATE TABLE "job_candidate_fits" (
-	"job_id" uuid NOT NULL,
+	"job_id" text NOT NULL,
 	"candidate_id" text NOT NULL,
 	"criterion_matches" jsonb,
 	"classifier_results" jsonb,
@@ -32,7 +36,7 @@ CREATE TABLE "job_candidate_fits" (
 );
 --> statement-breakpoint
 CREATE TABLE "jobs" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
 	"title" text NOT NULL,
 	"company" text NOT NULL,
 	"url" text NOT NULL,
@@ -40,7 +44,11 @@ CREATE TABLE "jobs" (
 	"last_fetched_at" timestamp with time zone NOT NULL,
 	"offline" boolean DEFAULT false NOT NULL,
 	"markdown" text NOT NULL,
+	"employment_type" text,
+	"location_types" text[] DEFAULT '{}' NOT NULL,
+	"candidate_countries" text[] DEFAULT '{}' NOT NULL,
 	"meta" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"structured" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
