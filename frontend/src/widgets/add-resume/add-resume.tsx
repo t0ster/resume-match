@@ -1,8 +1,9 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Plus, Upload } from "lucide-react"
+import { FileText, Plus, Upload } from "lucide-react"
+import { cn } from "cn"
 import type { CreateCandidateInput } from "@repo/backend/api/client"
 import { Button } from "#components/ui/button"
 import {
@@ -43,7 +44,7 @@ import {
 /** Accepted resume file formats; Markdown and plain text are sent to the backend as Markdown. */
 type ResumeFormat = "pdf" | "markdown" | "text"
 
-const resumeFormatByExtension: Record<string, ResumeFormat> = {
+const resumeFormatByExtension: Partial<Record<string, ResumeFormat>> = {
   pdf: "pdf",
   md: "markdown",
   markdown: "markdown",
@@ -53,6 +54,16 @@ const resumeFormatByExtension: Record<string, ResumeFormat> = {
 function resumeFormatOf(file: File): ResumeFormat | undefined {
   const extension = file.name.toLowerCase().split(".").at(-1) ?? ""
   return resumeFormatByExtension[extension]
+}
+
+function resumeSelectionError(files: ReadonlyArray<File>): string | undefined {
+  const file = files.at(0)
+  if (files.length !== 1 || !file) return "Choose one resume file at a time."
+  if (file.size === 0) return "Choose a nonempty resume file."
+  if (file.size > 10 * 1024 * 1024) return "Choose a file no larger than 10 MB."
+  if (!resumeFormatOf(file))
+    return "Choose a PDF, Markdown (.md) or plain-text (.txt) version of your resume."
+  return undefined
 }
 
 /** Why the file's content does not match its format; undefined when it does. */
@@ -111,7 +122,20 @@ export function AddResume({
   const [country, setCountry] = useState<CountryOption | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [fileError, setFileError] = useState("")
+  const [dragging, setDragging] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const fileButton = useRef<HTMLButtonElement>(null)
+  const dragDepth = useRef(0)
   const inactive = busy || !hydrated
+
+  function selectResumeFile(files: ReadonlyArray<File>) {
+    const selectionError = resumeSelectionError(files)
+    setFileError(selectionError ?? "")
+    setError("")
+    // Keep the current selection if a replacement is rejected.
+    if (!selectionError) setFile(files[0])
+  }
 
   const createMutation = useMutation({
     mutationFn: async (input: {
@@ -157,7 +181,8 @@ export function AddResume({
           return
         }
         if (!file || file.size === 0) {
-          setError("Choose a nonempty resume file.")
+          setFileError("Choose a nonempty resume file.")
+          fileButton.current?.focus()
           return
         }
         if (file.size > 10 * 1024 * 1024) {
@@ -177,9 +202,10 @@ export function AddResume({
         }
         setBusy(true)
         try {
-          const fileError = await resumeFileError(file, format)
-          if (fileError) {
-            setError(fileError)
+          const contentError = await resumeFileError(file, format)
+          if (contentError) {
+            setFileError(contentError)
+            fileButton.current?.focus()
             return
           }
           await createMutation.mutateAsync({
@@ -224,31 +250,111 @@ export function AddResume({
               </FieldDescription>
             </Field>
             <Field>
-              <FieldLabel htmlFor="resume-file">Resume file</FieldLabel>
-              <Card
-                size="sm"
-                className="border border-dashed bg-muted/30 shadow-none"
+              <FieldLabel id="resume-file-label" htmlFor="resume-file-button">
+                Resume file
+              </FieldLabel>
+              <input
+                ref={fileInput}
+                id="resume-file"
+                name="resume"
+                type="file"
+                accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
+                hidden
+                disabled={inactive}
+                onChange={(event) => {
+                  const files = Array.from(event.currentTarget.files ?? [])
+                  if (files.length) selectResumeFile(files)
+                  // Permit selecting the same file again after a failed attempt.
+                  event.currentTarget.value = ""
+                }}
+              />
+              <Button
+                ref={fileButton}
+                id="resume-file-button"
+                type="button"
+                variant="outline"
+                disabled={inactive}
+                aria-labelledby="resume-file-label resume-file-action"
+                aria-describedby="resume-file-hint resume-file-status resume-file-error"
+                aria-invalid={Boolean(fileError)}
+                className={cn(
+                  "h-auto w-full min-w-0 flex-col gap-3 border-dashed bg-muted/20 px-5 py-6 text-center text-sm font-normal tracking-normal whitespace-normal normal-case transition-[background-color,border-color,box-shadow] motion-reduce:transition-none",
+                  dragging &&
+                    "border-primary bg-primary/10 ring-2 ring-primary/25"
+                )}
+                onClick={() => fileInput.current?.click()}
+                onDragEnter={(event) => {
+                  event.preventDefault()
+                  if (inactive || !event.dataTransfer.types.includes("Files"))
+                    return
+                  dragDepth.current += 1
+                  setDragging(true)
+                }}
+                onDragOver={(event) => {
+                  event.preventDefault()
+                  event.dataTransfer.dropEffect = inactive ? "none" : "copy"
+                }}
+                onDragLeave={(event) => {
+                  event.preventDefault()
+                  dragDepth.current = Math.max(0, dragDepth.current - 1)
+                  if (dragDepth.current === 0) setDragging(false)
+                }}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  dragDepth.current = 0
+                  setDragging(false)
+                  if (!inactive) {
+                    selectResumeFile(Array.from(event.dataTransfer.files))
+                  }
+                }}
               >
-                <CardContent className="space-y-4">
-                  <Upload className="size-6" aria-hidden="true" />
-                  <FieldDescription id="resume-file-hint">
-                    PDF, Markdown (.md) or plain text (.txt), up to 10 MB.
-                  </FieldDescription>
-                  <Input
-                    id="resume-file"
-                    name="resume"
-                    type="file"
-                    accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
-                    required
-                    disabled={inactive}
-                    aria-describedby="resume-file-hint"
-                    onChange={(event) => {
-                      setFile(event.currentTarget.files?.item(0) ?? undefined)
-                      setError("")
-                    }}
+                {file ? (
+                  <FileText
+                    className="size-6 text-muted-foreground"
+                    aria-hidden="true"
                   />
-                </CardContent>
-              </Card>
+                ) : (
+                  <Upload
+                    className="size-6 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="max-w-full font-medium break-words">
+                  {dragging
+                    ? "Drop your resume here"
+                    : file
+                      ? file.name
+                      : "Drag your resume here"}
+                </span>
+                <span
+                  id="resume-file-action"
+                  className="inline-flex min-h-10 items-center justify-center bg-primary px-5 py-2 text-xs font-semibold tracking-widest text-primary-foreground uppercase"
+                >
+                  {file ? "Change File" : "Choose Resume File"}
+                </span>
+              </Button>
+              <FieldDescription id="resume-file-hint">
+                PDF, Markdown (.md) or plain text (.txt) · Max 10&nbsp;MB
+              </FieldDescription>
+              <span
+                id="resume-file-status"
+                role="status"
+                className={file ? "text-sm text-muted-foreground" : "sr-only"}
+              >
+                {file
+                  ? `Selected: ${file.name} (${new Intl.NumberFormat(
+                      undefined,
+                      {
+                        style: "unit",
+                        unit: "kilobyte",
+                        maximumFractionDigits: 1,
+                      }
+                    ).format(file.size / 1024)}). Ready to add.`
+                  : "No file selected."}
+              </span>
+              <FieldError id="resume-file-error" aria-live="polite">
+                {fileError}
+              </FieldError>
             </Field>
             <Field>
               <FieldLabel id="resume-country-label" htmlFor="resume-country">
