@@ -6,7 +6,6 @@
     "apps/*"
   ],
   "type": "module",
-  "module": "src/cli/index.ts",
   "scripts": {
     "docs:api": "bun scripts/generate-api-docs.ts",
     "typecheck": "tsc --noEmit",

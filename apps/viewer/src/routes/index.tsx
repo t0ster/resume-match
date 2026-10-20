@@ -123,8 +123,7 @@ function ViewerContent() {
         <CardHeader>
           <CardTitle>No store selected</CardTitle>
           <CardDescription>
-            Enter the path of a store written by{" "}
-            <code>bun src/cli match &lt;jobs-dir&gt; &lt;resume.md&gt; &lt;store-dir&gt;</code>.
+            Enter the path of a store written by <code>usecase-v0</code>.
           </CardDescription>
         </CardHeader>
       </Card>

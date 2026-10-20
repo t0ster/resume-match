@@ -21,7 +21,7 @@ src/packages/<name>/
 
 ## Layers
 
-`src/<app>/` (app, e.g. `src/cli/`) → `src/packages/*` → `src/lib/` (infra). Dependencies point down only: `src/lib` imports no packages or app code; packages import no app code.
+`src/<app>/` (app) → `src/packages/*` → `src/lib/` (infra). Dependencies point down only: `src/lib` imports no packages or app code; packages import no app code.
 
 Packages may also have dependency layers; `.dependency-cruiser.cjs` is the source of truth.
 

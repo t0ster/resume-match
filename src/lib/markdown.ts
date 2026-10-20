@@ -6,7 +6,7 @@ export interface MarkdownWithMeta<M = Record<string, unknown>> {
   metadata: M;
 }
 
-/** CLI/file adapter: separates YAML frontmatter from Markdown; absent frontmatter yields empty metadata. */
+/** File adapter: separates YAML frontmatter from Markdown; absent frontmatter yields empty metadata. */
 export function parseMarkdownWithMeta(document: string): MarkdownWithMeta {
   const match = /^---\n([\s\S]*?)\n---\n/.exec(document);
   if (!match) return { markdown: document, metadata: {} };
@@ -21,7 +21,7 @@ export function parseMarkdownWithMeta(document: string): MarkdownWithMeta {
   };
 }
 
-/** CLI/file adapter: serializes metadata as YAML frontmatter before the Markdown body. */
+/** File adapter: serializes metadata as YAML frontmatter before the Markdown body. */
 export function serializeMarkdownWithMeta<M extends object>(document: MarkdownWithMeta<M>): string {
   return `---\n${Bun.YAML.stringify(document.metadata, null, 2)}\n---\n\n${document.markdown}`;
 }

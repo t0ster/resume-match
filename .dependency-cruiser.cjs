@@ -98,7 +98,7 @@ module.exports = {
     },
 
     // --- Layering ---------------------------------------------------------------
-    // app (src/<app>/, e.g. src/cli/) → packages (src/packages/*) → lib (src/lib, infra)
+    // app (src/<app>/) → packages (src/packages/*) → lib (src/lib, infra)
     // Dependencies point down only: layer 3 → layer 2 → layer 1 → layer 0.
     // Skipping layers is allowed.
     // Package tests may import any package.

@@ -11,50 +11,40 @@ cp .env.example .env   # OpenAI-compatible gateway URL, key, models
 
 ## Usage
 
-```bash
-bun src/cli pdf-to-markdown resume.pdf '{"id":"local:jane-doe","country":"UA","employmentTypes":["FULL_TIME"],"locationTypes":["TELECOMMUTE"],"languages":{"en":"C1"}}' > resume.md
-bun src/cli candidate-resume resume.md 2026-10 > candidate.json
-bun src/cli job-description-to-markdown <url> > job.md   # djinni.co or generic page
-bun src/cli structured-job job.md > job.json
-bun src/cli match-raw candidate.json job.json > match.json
-```
+Pipeline stages are packages under `src/packages/`; call their entry points (see `bun run docs:api`):
 
-Job Markdown must include a nonempty string `id` in YAML frontmatter. The Djinni crawler
-generates stable source-qualified IDs such as `djinni:853571`; extraction preserves them in
-`metadata.id`, and matching carries them into `jobMetadata.id`. Add an ID to older files before
-running `structured-job`.
+- `pdf-to-markdown`: resume PDF → Markdown with candidate metadata.
+- `crawler`: job page URL (djinni.co or generic) → Markdown with job metadata; Djinni job list → job URLs.
+- `structured-candidate`: resume → numbered lines and role timeline (`extractCandidateResume`).
+- `structured-job`: job Markdown → criterions with evidence quotes.
+- `matching-core`: structured candidate + job → per-criterion match (`matchCandidateToJob`).
+- `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
+- `usecase-v0`: imports a resume and job files into a `match-store` and builds their matches.
+- `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
+
+Job metadata requires a nonempty string `id`. The Djinni crawler generates stable
+source-qualified IDs such as `djinni:853571`; extraction preserves them in `metadata.id`, and
+matching carries them into the match result.
 
 Package APIs exchange `MarkdownWithMeta<M>` (`{ markdown, metadata }`), not YAML-bearing strings.
-CLI and file adapters parse/serialize frontmatter; job and resume packages receive separate metadata.
+File adapters (`src/lib/markdown.ts`) parse/serialize frontmatter; job and resume packages receive
+separate metadata.
 
-View a match: `bun --cwd apps/viewer run dev`, open `http://localhost:3000/?path=/abs/path/match.json`.
+View a store: `bun --cwd apps/viewer run dev`, open `http://localhost:3000/` and enter the store path.
 
-Rate job description professionalism directly with Jev (`jev-latest` at
-`https://api.typesafe.ai/v1/systemone` via `@ai-sdk/typesafe-ai`; requires
-`TYPESAFE_AI_API_KEY` in `.env`):
+Professionalism classifiers use Jev (`jev-latest` at `https://api.typesafe.ai/v1/systemone` via
+`@ai-sdk/typesafe-ai`; requires `TYPESAFE_AI_API_KEY` in `.env`). They ignore metadata and return
+seven aspect scores plus their equal-weight mean, or one overall judgment; scores range from 0 to 1.
+Rubrics are based on [job-ad quality research](docs/research/job-description-quality.md), not a
+validated scale.
 
-```bash
-bun src/cli rate-job-professionalism job.md > professionalism.json
-bun src/cli score-job-professionalism job.md   # one overall Jev judgment, returns 0–1
-```
+Candidate timelines take a reference month that bounds duration calculations. Months are
+inclusive; overlapping roles count once in the total. Year-only ranges use approximate
+January–December bounds. Roles without a stated end date or explicit current status are omitted
+rather than assigned invented dates.
 
-Ignores the YAML header. Returns seven aspect scores, plus their
-equal-weight mean; scores range from 0 to 1. Rubrics are based on
-[job-ad quality research](docs/research/job-description-quality.md), not a validated scale.
-
-Prepare numbered resume lines and a role timeline for `match-raw`:
-
-```bash
-bun src/cli candidate-resume resume.md 2026-10 > resume-timeline.json
-```
-
-The reference month bounds duration calculations. Months are inclusive; overlapping roles count
-once in the total. Year-only ranges use approximate January–December bounds. Roles without a
-stated end date or explicit current status are omitted rather than assigned invented dates.
-
-The older profile extraction command remains available separately:
-`bun src/cli structured-candidate resume.md > profile.json`.
-Its output is not accepted by `match-raw`.
+The older profile extraction (`structured-candidate-v0`) remains available separately; its output
+is not accepted by `matching-core`.
 
 ## Development
 
