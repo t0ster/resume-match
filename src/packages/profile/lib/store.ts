@@ -1,25 +1,17 @@
 import { and, eq } from "drizzle-orm";
 
 import type { MarkdownWithMeta } from "@/lib/markdown";
-import { connectDb, type Db } from "@/packages/db";
+import { db } from "@/packages/db";
 import { candidates, profiles } from "@/packages/db/schema";
 import type { CandidateMetadata, CandidateResume } from "@/packages/structured-candidate";
 
 /** Prepared resume without its metadata, which the candidate row already holds. */
 type PreparedColumn = Omit<CandidateResume, "metadata">;
 
-let db: Db | undefined;
-
-/** Lazily opened connection shared by the package; DATABASE_URL is read on first use. */
-function getDb(): Db {
-  db ??= connectDb().db;
-  return db;
-}
-
 /** The user's profile ID, inserting the profile on first use. */
 export async function ensureProfile(userId: string): Promise<string> {
   // A no-op update makes RETURNING yield the existing row on conflict.
-  const [row] = await getDb()
+  const [row] = await db
     .insert(profiles)
     .values({ userId })
     .onConflictDoUpdate({ target: profiles.userId, set: { userId } })
@@ -40,7 +32,7 @@ export async function insertCandidate(
   const { id, ...meta } = resume.metadata;
   const preparedColumn: PreparedColumn = { lines: prepared.lines, roles: prepared.roles };
   try {
-    await getDb().insert(candidates).values({
+    await db.insert(candidates).values({
       id,
       profileId,
       markdown: resume.markdown,
@@ -58,7 +50,7 @@ export async function findCandidate(
   userId: string,
   candidateId: string,
 ): Promise<MarkdownWithMeta<CandidateMetadata> | undefined> {
-  const [row] = await getDb()
+  const [row] = await db
     .select({ candidate: candidates })
     .from(candidates)
     .innerJoin(profiles, eq(profiles.id, candidates.profileId))
