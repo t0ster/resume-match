@@ -5,17 +5,17 @@ import type {
   ProviderResponse,
 } from "promptfoo";
 
-import { parseMarkdownWithMeta } from "@/lib/markdown";
+import { parseMarkdownWithMeta } from "#lib/markdown";
 import {
   type StructuredCandidate,
   candidateMetadataSchema,
   extractStructuredCandidate,
-} from "@/packages/structured-candidate";
+} from "#packages/structured-candidate";
 import {
   extractStructuredJob,
   jobMetadataSchema,
   type StructuredJob,
-} from "@/packages/structured-job";
+} from "#packages/structured-job";
 
 import { matchCandidateToJob, type MatchResult } from "../index";
 

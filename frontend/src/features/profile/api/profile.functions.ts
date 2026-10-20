@@ -4,7 +4,7 @@ import {
   type CreateCandidateInput,
   type GetCandidateInput,
 } from "@repo/backend/api/client"
-import { profileUserId } from "@/features/profile/lib/profile-user"
+import { profileUserId } from "#features/profile/lib/profile-user"
 
 /** Enforces the 10 MB PDF limit, then forwards creation with the fixed development user. */
 export const createResume = createServerFn({ method: "POST" })

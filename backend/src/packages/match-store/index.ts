@@ -1,8 +1,8 @@
-import type { MarkdownWithMeta } from "@/lib/markdown";
-import type { ClassifierId, ClassifierResult } from "@/packages/classify";
-import type { MatchResult } from "@/packages/matching-core";
-import type { CandidateMetadata, StructuredCandidate } from "@/packages/structured-candidate";
-import type { JobMetadata, StructuredJob } from "@/packages/structured-job";
+import type { MarkdownWithMeta } from "#lib/markdown";
+import type { ClassifierId, ClassifierResult } from "#packages/classify";
+import type { MatchResult } from "#packages/matching-core";
+import type { CandidateMetadata, StructuredCandidate } from "#packages/structured-candidate";
+import type { JobMetadata, StructuredJob } from "#packages/structured-job";
 
 /**
  * Where a classifier result is stored: shared by all candidates of a job, or owned by one

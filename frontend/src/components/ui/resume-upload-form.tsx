@@ -1,14 +1,14 @@
 import { useState } from "react"
 import { Plus, Upload } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "#components/ui/button"
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
+} from "#components/ui/card"
+import { Checkbox } from "#components/ui/checkbox"
 import {
   Combobox,
   ComboboxContent,
@@ -16,7 +16,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@/components/ui/combobox"
+} from "#components/ui/combobox"
 import {
   Field,
   FieldContent,
@@ -27,8 +27,8 @@ import {
   FieldLegend,
   FieldSet,
   FieldTitle,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+} from "#components/ui/field"
+import { Input } from "#components/ui/input"
 
 /** Selected PDF and work preferences; the form reads the file but does not upload it. */
 export type ResumeUploadInput = {

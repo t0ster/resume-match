@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { FileText, Plus, Trash2, UserRound } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "#components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,20 +12,20 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
+} from "#components/ui/alert-dialog"
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@/components/ui/empty"
-import { PdfDocument } from "@/components/ui/pdf-document"
+} from "#components/ui/empty"
+import { PdfDocument } from "#components/ui/pdf-document"
 import {
   ResumeUploadForm,
   type ResumeUploadInput,
-} from "@/components/ui/resume-upload-form"
-import { Separator } from "@/components/ui/separator"
+} from "#components/ui/resume-upload-form"
+import { Separator } from "#components/ui/separator"
 import { resumeCountryOptions, resumeWorkArrangements } from "./profile-options"
 
 type ProfileResume = ResumeUploadInput & { id: string }

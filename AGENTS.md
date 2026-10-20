@@ -6,6 +6,9 @@ Backend code, configuration, `.env` and data live in `backend/`; shared scripts 
 Run backend commands there; root package scripts forward to that workspace.
 Domain docs and agent skills remain at repository root.
 
+Use native `package.json#imports` (`#...`) for workspace-internal absolute imports;
+cross-workspace imports use package exports (`@repo/backend/...`), not TypeScript path aliases.
+
 ## Agent skills
 
 ### Issue tracker

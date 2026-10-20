@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowUpRight, FileText } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { Button } from "#components/ui/button"
+import { Card, CardContent } from "#components/ui/card"
 
 /** Displays an original PDF with a browser-only link; releases its object URL on unmount. */
 export function PdfDocument({ file }: { file: File }) {

@@ -2,7 +2,7 @@ import { NodeHtmlMarkdown } from "node-html-markdown";
 import { type HTMLElement, parse } from "node-html-parser";
 import { z } from "zod";
 
-import type { MarkdownWithMeta } from "@/lib/markdown";
+import type { MarkdownWithMeta } from "#lib/markdown";
 
 /** schema.org JobPosting `employmentType` values, as published in the page's JSON-LD. */
 const employmentTypeSchema = z.enum([

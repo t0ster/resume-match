@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 
 import type { TestCase } from "promptfoo";
 
-import { resumeMarkdownDir } from "@/lib/eval-data";
+import { resumeMarkdownDir } from "#lib/eval-data";
 
 /** One test per resume Markdown file. */
 export default async function tests(): Promise<TestCase[]> {

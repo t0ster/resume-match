@@ -1,9 +1,9 @@
 import { generateText, Output, zodSchema } from "ai";
 import { z } from "zod";
 
-import { modelSettings } from "@/lib/llm";
-import { type StructuredCandidate, resolveTimeline } from "@/packages/structured-candidate";
-import type { StructuredJob } from "@/packages/structured-job";
+import { modelSettings } from "#lib/llm";
+import { type StructuredCandidate, resolveTimeline } from "#packages/structured-candidate";
+import type { StructuredJob } from "#packages/structured-job";
 
 const assessmentSchema = z.enum(["met", "not_met", "unknown"]);
 

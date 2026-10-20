@@ -8,24 +8,24 @@
  *
  * @packageDocumentation
  */
-import type { ClassifierId, ClassifierResult } from "@/packages/classify";
-import type { MatchStore } from "@/packages/match-store";
+import type { ClassifierId, ClassifierResult } from "#packages/classify";
+import type { MatchStore } from "#packages/match-store";
 import {
   type Assessment,
   type CriterionMatch,
   type MatchResult,
   matchCandidateToJob,
-} from "@/packages/matching-core";
+} from "#packages/matching-core";
 import {
   type StructuredCandidate,
   extractStructuredCandidate,
-} from "@/packages/structured-candidate";
+} from "#packages/structured-candidate";
 import {
   extractStructuredJob,
   type JobCriterion,
   type JobSalary,
   type StructuredJob,
-} from "@/packages/structured-job";
+} from "#packages/structured-job";
 
 import { readClassifierResults } from "./lib/classifiers";
 

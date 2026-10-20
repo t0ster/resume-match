@@ -163,13 +163,11 @@ function escapeHtml(value: string): string {
 }
 
 async function resolveSource(importer: string, specifier: string): Promise<string> {
-  if (specifier.startsWith(`${backendPackageName}/`)) {
+  if (specifier.startsWith("#") || specifier.startsWith(`${backendPackageName}/`)) {
     return Bun.resolve(specifier, dirname(importer));
   }
-  const base = specifier.startsWith("@/")
-    ? join(root, "src", specifier.slice(2))
-    : resolve(dirname(importer), specifier);
-  if (!specifier.startsWith(".") && !specifier.startsWith("@/")) {
+  const base = resolve(dirname(importer), specifier);
+  if (!specifier.startsWith(".")) {
     throw new Error(`API docs cannot resolve external re-export: ${specifier} in ${importer}`);
   }
   for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")]) {

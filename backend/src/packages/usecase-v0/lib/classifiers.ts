@@ -1,14 +1,14 @@
-import type { MarkdownWithMeta } from "@/lib/markdown";
+import type { MarkdownWithMeta } from "#lib/markdown";
 import {
   type ClassifierId,
   type ClassifierInput,
   type ClassifierResult,
   classifierIds,
   classify,
-} from "@/packages/classify";
-import type { ClassifierResultKey, MatchStore } from "@/packages/match-store";
-import type { CandidateMetadata } from "@/packages/structured-candidate";
-import type { JobMetadata } from "@/packages/structured-job";
+} from "#packages/classify";
+import type { ClassifierResultKey, MatchStore } from "#packages/match-store";
+import type { CandidateMetadata } from "#packages/structured-candidate";
+import type { JobMetadata } from "#packages/structured-job";
 
 /** Stored documents a classifier may read; the resume loads only when a classifier asks. */
 interface ClassifierSources {

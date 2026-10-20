@@ -1,6 +1,6 @@
 import { generateText } from "ai";
 
-import { modelSettings } from "@/lib/llm";
+import { modelSettings } from "#lib/llm";
 
 /**
  * Converts a PDF document to Markdown, preserving its wording, headings, lists and tables.

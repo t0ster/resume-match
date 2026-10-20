@@ -7,8 +7,8 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
 
-import { modelSettings } from "@/lib/llm";
-import type { MarkdownWithMeta } from "@/lib/markdown";
+import { modelSettings } from "#lib/llm";
+import type { MarkdownWithMeta } from "#lib/markdown";
 
 /** Caller-supplied candidate metadata; source-specific fields are preserved. */
 export type CandidateMetadata = Record<string, unknown>;

@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { TestCase } from "promptfoo";
 
-import { parseMarkdownWithMeta } from "@/lib/markdown";
+import { parseMarkdownWithMeta } from "#lib/markdown";
 
 const casesDir = join(import.meta.dirname, "cases");
 

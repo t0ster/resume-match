@@ -12,11 +12,8 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 
-import { pdfToMarkdown } from "@/packages/pdf-to-markdown";
-import {
-  type CandidateMetadata,
-  extractStructuredCandidate,
-} from "@/packages/structured-candidate";
+import { pdfToMarkdown } from "#packages/pdf-to-markdown";
+import { type CandidateMetadata, extractStructuredCandidate } from "#packages/structured-candidate";
 
 import {
   completeCandidate,

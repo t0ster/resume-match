@@ -7,7 +7,7 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 
-import { candidateProcessing, profileService } from "@/packages/profile";
+import { candidateProcessing, profileService } from "#packages/profile";
 
 const port = Number(process.env.RESTATE_ENDPOINT_PORT);
 if (!Number.isInteger(port) || port <= 0 || port > 65535) {

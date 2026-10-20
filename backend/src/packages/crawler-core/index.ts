@@ -1,4 +1,4 @@
-import type { MarkdownWithMeta } from "@/lib/markdown";
+import type { MarkdownWithMeta } from "#lib/markdown";
 
 import * as djinniModule from "./lib/djinni";
 

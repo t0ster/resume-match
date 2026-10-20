@@ -8,7 +8,7 @@
 import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
-import { getCandidate, profileService } from "@/packages/profile";
+import { getCandidate, profileService } from "#packages/profile";
 
 const config = z
   .object({

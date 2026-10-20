@@ -1,8 +1,8 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
 
-import { modelSettings } from "@/lib/llm";
-import type { MarkdownWithMeta } from "@/lib/markdown";
+import { modelSettings } from "#lib/llm";
+import type { MarkdownWithMeta } from "#lib/markdown";
 
 import type {
   CandidateMetadata,

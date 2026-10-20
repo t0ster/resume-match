@@ -2,8 +2,8 @@
  * Conversion of job source metadata to source-independent job metadata. Separate entry point
  * without database access, for readers of stored source documents.
  */
-import type { DjinniJobMeta } from "@/packages/crawler-core";
-import { type JobMetadata, jobMetadataSchema } from "@/packages/structured-job";
+import type { DjinniJobMeta } from "#packages/crawler-core";
+import { type JobMetadata, jobMetadataSchema } from "#packages/structured-job";
 
 const lower = <T extends string>(value: T) => value.toLowerCase() as Lowercase<T>;
 

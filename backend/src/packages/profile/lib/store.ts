@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
 
-import { db } from "@/packages/db";
-import { candidates, profiles } from "@/packages/db/schema";
-import type { CandidateMetadata, StructuredCandidate } from "@/packages/structured-candidate";
+import { db } from "#packages/db";
+import { candidates, profiles } from "#packages/db/schema";
+import type { CandidateMetadata, StructuredCandidate } from "#packages/structured-candidate";
 
 import type { Candidate } from "../schema";
 

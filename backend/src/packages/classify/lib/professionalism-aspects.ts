@@ -1,7 +1,7 @@
 import { typeSafeAi } from "@ai-sdk/typesafe-ai";
 import { experimental_decide } from "ai";
 
-import type { MarkdownWithMeta } from "@/lib/markdown";
+import type { MarkdownWithMeta } from "#lib/markdown";
 
 export interface ProfessionalismAspectsInput {
   jobDescription: MarkdownWithMeta;

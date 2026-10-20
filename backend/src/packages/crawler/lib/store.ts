@@ -1,7 +1,7 @@
-import type { CrawledJob } from "@/packages/crawler-core";
-import { db } from "@/packages/db";
-import { jobs } from "@/packages/db/schema";
-import type { JobMetadata } from "@/packages/structured-job";
+import type { CrawledJob } from "#packages/crawler-core";
+import { db } from "#packages/db";
+import { jobs } from "#packages/db/schema";
+import type { JobMetadata } from "#packages/structured-job";
 
 /**
  * Inserts or overwrites a job by ID: source-independent metadata in columns, the source's own

@@ -4,7 +4,7 @@
  *
  * @packageDocumentation
  */
-import { jobDescriptionToMarkdown } from "@/packages/crawler-core";
+import { jobDescriptionToMarkdown } from "#packages/crawler-core";
 
 import { sourceJobMetadata } from "./job-metadata";
 import { upsertJob } from "./lib/store";

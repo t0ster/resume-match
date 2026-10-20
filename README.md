@@ -16,6 +16,10 @@ Backend commands forward to `backend/`; `bun run check` verifies both workspaces
 Local data lives in `backend/data/`; shared scratch files live in root `.scratch/`.
 Shared tooling lives in root `scripts/`.
 
+Internal absolute imports use native `package.json#imports`: backend `#packages/*` and `#lib/*`;
+frontend `#components/*`, `#features/*`, `#pages/*`, `#widgets/*`, `#lib/*`, and `#hooks/*`.
+Cross-workspace imports use package exports, such as `@repo/backend/api/client`.
+
 Start the frontend with `bun run frontend:dev` (`http://localhost:47381`);
 build with `bun run frontend:build`.
 

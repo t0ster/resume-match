@@ -1,6 +1,6 @@
 import type { ApiProvider, CallApiContextParams, ProviderResponse } from "promptfoo";
 
-import { parseMarkdownWithMeta } from "@/lib/markdown";
+import { parseMarkdownWithMeta } from "#lib/markdown";
 
 import { classify } from "../../index";
 

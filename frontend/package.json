@@ -43,5 +43,13 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "typescript": "^6.0.2",
     "vite": "^8"
+  },
+  "imports": {
+    "#components/*": "./src/components/*.tsx",
+    "#features/*": "./src/features/*.ts",
+    "#pages/*": "./src/pages/*.tsx",
+    "#widgets/*": "./src/widgets/*.tsx",
+    "#lib/*": "./src/lib/*.ts",
+    "#hooks/*": "./src/hooks/*.ts"
   }
 }

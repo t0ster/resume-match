@@ -2,9 +2,9 @@ import { generateText, Output } from "ai";
 import type { AssertionValueFunctionContext, GradingResult } from "promptfoo";
 import { z } from "zod";
 
-import { judgeModelSettings } from "@/lib/llm";
-import { parseMarkdownWithMeta } from "@/lib/markdown";
-import type { StructuredJob } from "@/packages/structured-job";
+import { judgeModelSettings } from "#lib/llm";
+import { parseMarkdownWithMeta } from "#lib/markdown";
+import type { StructuredJob } from "#packages/structured-job";
 
 import type { CriterionMatch, MatchResult } from "../index";
 import { providerMatch } from "./provider";
