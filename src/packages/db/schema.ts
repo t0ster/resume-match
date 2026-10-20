@@ -1,0 +1,213 @@
+import {
+  boolean,
+  foreignKey,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+// ---------- enums (TS-only; stored as text, not enforced in DB) ----------
+
+/** Work arrangement; "telecommute" is remote. resume-match uses UPPER_CASE of the same values. */
+const LocationType = {
+  Telecommute: "telecommute",
+  Onsite: "onsite",
+  Hybrid: "hybrid",
+} as const;
+type LocationType = (typeof LocationType)[keyof typeof LocationType];
+
+/** schema.org JobPosting `employmentType`. */
+const EmploymentType = {
+  FullTime: "full_time",
+  PartTime: "part_time",
+  Contractor: "contractor",
+  Temporary: "temporary",
+  Intern: "intern",
+  Volunteer: "volunteer",
+  PerDiem: "per_diem",
+  Other: "other",
+} as const;
+type EmploymentType = (typeof EmploymentType)[keyof typeof EmploymentType];
+
+/** CEFR level or native speaker. */
+const LanguageLevel = {
+  A1: "a1",
+  A2: "a2",
+  B1: "b1",
+  B2: "b2",
+  C1: "c1",
+  C2: "c2",
+  Native: "native",
+} as const;
+type LanguageLevel = (typeof LanguageLevel)[keyof typeof LanguageLevel];
+
+/** Pipeline stage of a job for a candidate; declaration order = board order. Never rename stored values. */
+const Stage = {
+  Interested: "interested",
+  Applied: "applied",
+  Interviewing: "interviewing",
+  Offer: "offer",
+  Accepted: "accepted",
+  Rejected: "rejected",
+  Withdrawn: "withdrawn",
+} as const;
+type Stage = (typeof Stage)[keyof typeof Stage];
+
+// ---------- resume-match screening types ----------
+
+/** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
+const Assessment = {
+  Met: "met",
+  NotMet: "not_met",
+  Unknown: "unknown",
+} as const;
+type Assessment = (typeof Assessment)[keyof typeof Assessment];
+
+/** Assessment of one job criterion against a candidate resume (resume-match `CriterionMatch`). */
+export interface CriterionMatch {
+  /** Criterion id in the matched structured job. */
+  criterionId: string;
+  assessment: Assessment;
+  /** Resume line ids ("L1", ...); empty when nothing in the resume relates. */
+  candidateEvidenceIds: string[];
+  /** Short justification grounded in the cited evidence. */
+  reason: string;
+  /** Question to ask the candidate when `assessment` is "unknown". */
+  followUpQuestion?: string;
+}
+
+/** resume-match candidate–job classifiers (kebab-case there). */
+const Classifier = {
+  CvRelevance: "cv_relevance",
+  SeniorityFit: "seniority_fit",
+} as const;
+type Classifier = (typeof Classifier)[keyof typeof Classifier];
+
+/** Every resume-match classifier result has a 0–1 score. */
+export interface ClassifierResult {
+  score: number;
+}
+
+export type ClassifierResults = Partial<Record<Classifier, ClassifierResult>>;
+
+// ---------- profiles ----------
+
+export const profiles = pgTable("profiles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(), // external user id; no FK
+});
+
+// ---------- candidates ----------
+
+export const candidates = pgTable("candidates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** ISO 3166-1 alpha-2, e.g. "UA". */
+  country: text("country").notNull(),
+  /** Employment types the candidate accepts. */
+  employmentTypes: text("employment_types").array().$type<EmploymentType[]>().notNull(),
+  /** Work arrangements the candidate accepts. */
+  locationTypes: text("location_types").array().$type<LocationType[]>().notNull(),
+  /** ISO 639-1 code → level, e.g. { uk: "native", en: "c1" }. */
+  languages: jsonb("languages").$type<Partial<Record<string, LanguageLevel>>>().notNull(),
+  profileId: uuid("profile_id")
+    .notNull()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  /** Resume body, Markdown (no frontmatter). */
+  markdown: text("markdown").notNull(),
+  /** Extra source metadata beyond the required fields above. */
+  meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: createdAt(),
+});
+
+// ---------- jobs (global, shared) ----------
+
+export const jobs = pgTable("jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  company: text("company").notNull(),
+  /** Job posting page. */
+  url: text("url").notNull(),
+  datePosted: timestamp("date_posted", { withTimezone: true }).notNull(),
+  /** When the posting page was last fetched. */
+  lastFetchedAt: timestamp("last_fetched_at", { withTimezone: true }).notNull(),
+  /** Posting was inactive/removed as of `last_fetched_at` (e.g. Djinni "no longer active" banner). */
+  offline: boolean("offline").notNull().default(false),
+  /** Job description body, Markdown (no frontmatter). */
+  markdown: text("markdown").notNull(),
+  /** Optional source-independent metadata (salary, employmentType, locationTypes, languages, ...). */
+  meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: createdAt(),
+});
+
+// ---------- job ↔ candidate (screening + triage; stages are app-level, see Stage) ----------
+
+/**
+ * One candidate's relationship to a job: resume-match screening results and triage state.
+ * stage NULL     => untriaged (inbox).
+ * hidden_at set  => "don't show again"; never hard-delete, or the job resurfaces.
+ */
+export const jobCandidateFits = pgTable(
+  "job_candidate_fits",
+  {
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "cascade" }),
+    // screening (resume-match); NULL = not computed yet
+    /** resume-match `MatchResult.matches`: one entry per job criterion, in job order; no overall score. */
+    criterionMatches: jsonb("criterion_matches").$type<CriterionMatch[]>(),
+    /** resume-match candidate–job classifier results, by classifier. */
+    classifierResults: jsonb("classifier_results").$type<ClassifierResults>(),
+    // triage
+    seenAt: timestamp("seen_at", { withTimezone: true }),
+    stage: text("stage").$type<Stage>(),
+    stageChangedAt: timestamp("stage_changed_at", { withTimezone: true }),
+    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+    starredAt: timestamp("starred_at", { withTimezone: true }),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.candidateId, t.jobId] })],
+);
+
+// ---------- labels (user tags) ----------
+
+/** Flat for now; nesting (parent_id → labels.id) is a planned feature, add as nullable column. */
+export const labels = pgTable("labels", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  profileId: uuid("profile_id")
+    .notNull()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  color: text("color"),
+  createdAt: createdAt(),
+});
+
+/** Labels on a job–candidate row. */
+export const jobCandidateFitLabels = pgTable(
+  "job_candidate_fit_labels",
+  {
+    jobId: uuid("job_id").notNull(),
+    candidateId: uuid("candidate_id").notNull(),
+    labelId: uuid("label_id")
+      .notNull()
+      .references(() => labels.id, { onDelete: "cascade" }),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.candidateId, t.jobId, t.labelId] }),
+    foreignKey({
+      name: "jcfl_fit_fk",
+      columns: [t.candidateId, t.jobId],
+      foreignColumns: [jobCandidateFits.candidateId, jobCandidateFits.jobId],
+    }).onDelete("cascade"),
+  ],
+);

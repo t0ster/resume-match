@@ -15,6 +15,8 @@
     "lint": "oxlint src",
     "lint:boundaries": "depcruise src",
     "check": "bun run typecheck && bun run lint && bun run lint:boundaries",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "eval:resumes-to-markdown": "bun scripts/resumes-to-markdown.ts",
     "eval:structured-candidate": "promptfoo eval --env-file .env -c src/packages/structured-candidate-v0/evals/promptfooconfig.yaml",
     "eval:structured-job": "promptfoo eval --env-file .env -c src/packages/structured-job/evals/promptfooconfig.yaml",
@@ -26,8 +28,10 @@
     "@ai-sdk/openai": "^4.0.94",
     "@ai-sdk/typesafe-ai": "^3.0.20",
     "ai": "^7.0.141",
+    "drizzle-orm": "^0.45.4",
     "node-html-markdown": "^2.0.0",
     "node-html-parser": "^9.0.4",
+    "postgres": "^3.4.9",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
@@ -35,6 +39,7 @@
     "@swc/core": "^1.16.18",
     "@types/bun": "latest",
     "dependency-cruiser": "^18.6.0",
+    "drizzle-kit": "^0.31.11",
     "oxfmt": "^0.73.0",
     "oxlint": "^1.88.0",
     "promptfoo": "^0.124.1"
