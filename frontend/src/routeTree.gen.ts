@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DevHandjobRouteImport } from './routes/dev-handjob'
 import { Route as DevProfileRouteImport } from './routes/dev-profile'
 import { Route as DevTriageRouteImport } from './routes/dev-triage'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevHandjobRoute = DevHandjobRouteImport.update({
+  id: '/dev-handjob',
+  path: '/dev-handjob',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevProfileRoute = DevProfileRouteImport.update({
@@ -31,30 +37,34 @@ const DevTriageRoute = DevTriageRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/dev-handjob': typeof DevHandjobRoute
   '/dev-profile': typeof DevProfileRoute
   '/dev-triage': typeof DevTriageRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/dev-handjob': typeof DevHandjobRoute
   '/dev-profile': typeof DevProfileRoute
   '/dev-triage': typeof DevTriageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/dev-handjob': typeof DevHandjobRoute
   '/dev-profile': typeof DevProfileRoute
   '/dev-triage': typeof DevTriageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dev-profile' | '/dev-triage'
+  fullPaths: '/' | '/dev-handjob' | '/dev-profile' | '/dev-triage'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dev-profile' | '/dev-triage'
-  id: '__root__' | '/' | '/dev-profile' | '/dev-triage'
+  to: '/' | '/dev-handjob' | '/dev-profile' | '/dev-triage'
+  id: '__root__' | '/' | '/dev-handjob' | '/dev-profile' | '/dev-triage'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DevHandjobRoute: typeof DevHandjobRoute
   DevProfileRoute: typeof DevProfileRoute
   DevTriageRoute: typeof DevTriageRoute
 }
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev-handjob': {
+      id: '/dev-handjob'
+      path: '/dev-handjob'
+      fullPath: '/dev-handjob'
+      preLoaderRoute: typeof DevHandjobRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev-profile': {
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DevHandjobRoute: DevHandjobRoute,
   DevProfileRoute: DevProfileRoute,
   DevTriageRoute: DevTriageRoute,
 }
