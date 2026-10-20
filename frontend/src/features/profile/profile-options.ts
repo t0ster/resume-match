@@ -13,3 +13,27 @@ export const resumeWorkArrangements = [
   { value: "hybrid", label: "Hybrid", description: "A mix of home and office" },
   { value: "onsite", label: "Onsite", description: "Work from an office" },
 ] as const
+
+/** English country name of an ISO code; a placeholder when the resume has none. */
+export function resumeCountryName(code: string | undefined) {
+  if (!code) return "Country not set"
+  return (
+    resumeCountryOptions.find((country) => country.code === code)?.name ?? code
+  )
+}
+
+/** Labels of the selected work arrangements, in option order. */
+export function resumeWorkArrangementLabels(
+  locationTypes: ReadonlyArray<string> | undefined
+) {
+  return resumeWorkArrangements
+    .filter((option) => locationTypes?.includes(option.value))
+    .map((option) => option.label)
+    .join(", ")
+}
+
+/** Label of a resume's processing status. */
+export const resumeStatusLabel = {
+  processing: "Processing",
+  ready: "Ready",
+} as const

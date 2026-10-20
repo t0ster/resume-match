@@ -1,5 +1,9 @@
 import { useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useHydrated } from "@tanstack/react-router"
+import { useServerFn } from "@tanstack/react-start"
 import { Plus, Upload } from "lucide-react"
+import type { CreateCandidateInput } from "@repo/backend/api/client"
 import { Button } from "#components/ui/button"
 import {
   Card,
@@ -29,18 +33,15 @@ import {
   FieldTitle,
 } from "#components/ui/field"
 import { Input } from "#components/ui/input"
+import { createResume } from "#features/profile/api/profile.functions"
+import { resumesQueryOptions } from "#features/profile/api/profile.queries"
+import {
+  resumeCountryOptions,
+  resumeWorkArrangements,
+} from "#features/profile/profile-options"
 
 /** Accepted resume file formats; Markdown and plain text are sent to the backend as Markdown. */
-export type ResumeFormat = "pdf" | "markdown" | "text"
-
-/** Title, selected resume file and work preferences; the form reads the file but does not upload it. */
-export type ResumeUploadInput = {
-  title: string
-  file: File
-  format: ResumeFormat
-  country: string
-  workArrangements: Array<string>
-}
+type ResumeFormat = "pdf" | "markdown" | "text"
 
 const resumeFormatByExtension: Record<string, ResumeFormat> = {
   pdf: "pdf",
@@ -75,34 +76,72 @@ async function resumeFileError(file: File, format: ResumeFormat) {
   }
 }
 
-type CountryOption = { code: string; name: string }
-type WorkArrangementOption = {
-  value: string
-  label: string
-  description: string
+/** The file as the backend accepts it: PDF as base64, Markdown and plain text as Markdown. */
+async function resumeOf(
+  file: File,
+  format: ResumeFormat
+): Promise<CreateCandidateInput["resume"]> {
+  if (format !== "pdf") return { markdown: await file.text() }
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error("Read failed"))
+    reader.readAsDataURL(file)
+  })
+  // "data:application/pdf;base64,<data>"
+  return { pdfBase64: dataUrl.slice(dataUrl.indexOf(",") + 1) }
 }
 
+type CountryOption = (typeof resumeCountryOptions)[number]
+
 /**
- * Titled PDF, Markdown or plain-text resume form built from shadcn controls, with searchable
- * country selection. Stays busy until `onAdd` settles; a rejection shows a retry message.
+ * Add resume widget: a titled PDF, Markdown or plain-text resume with country and work
+ * arrangements. Creates the resume, refreshes the resume list, then reports the new ID.
+ * Controls stay disabled until hydration and while adding; failures show a retry message.
  */
-export function ResumeUploadForm({
-  countries,
-  workArrangements,
-  disabled = false,
-  onAdd,
+export function AddResume({
+  onAdded,
 }: {
-  countries: Array<CountryOption>
-  workArrangements: ReadonlyArray<WorkArrangementOption>
-  /** Disables every control, e.g. until the page is hydrated. */
-  disabled?: boolean
-  onAdd: (input: ResumeUploadInput) => Promise<void>
+  onAdded: (resume: { candidateId: string; title: string }) => void
 }) {
+  const queryClient = useQueryClient()
+  const hydrated = useHydrated()
+  const create = useServerFn(createResume)
   const [file, setFile] = useState<File>()
   const [country, setCountry] = useState<CountryOption | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
-  const inactive = busy || disabled
+  const inactive = busy || !hydrated
+
+  const createMutation = useMutation({
+    mutationFn: async (input: {
+      title: string
+      file: File
+      format: ResumeFormat
+      country: string
+      workArrangements: Array<string>
+    }) =>
+      create({
+        data: {
+          title: input.title,
+          metadata: {
+            // A new ID per attempt: the backend replays results per candidate ID.
+            id: crypto.randomUUID(),
+            country: input.country,
+            locationTypes: resumeWorkArrangements
+              .filter((option) => input.workArrangements.includes(option.value))
+              .map((option) => option.value),
+          },
+          resume: await resumeOf(input.file, input.format),
+        },
+      }),
+    onSuccess: async ({ candidateId }, { title }) => {
+      await queryClient.invalidateQueries({
+        queryKey: resumesQueryOptions.queryKey,
+      })
+      onAdded({ candidateId, title })
+    },
+  })
 
   return (
     <form
@@ -143,7 +182,7 @@ export function ResumeUploadForm({
             setError(fileError)
             return
           }
-          await onAdd({
+          await createMutation.mutateAsync({
             title,
             file,
             format,
@@ -217,7 +256,7 @@ export function ResumeUploadForm({
               </FieldLabel>
               <Combobox
                 modal={false}
-                items={countries}
+                items={resumeCountryOptions}
                 value={country}
                 onValueChange={setCountry}
                 itemToStringLabel={(item) => item.name}
@@ -260,7 +299,7 @@ export function ResumeUploadForm({
                 Select all arrangements you would consider.
               </FieldDescription>
               <FieldGroup className="grid gap-3 sm:grid-cols-3">
-                {workArrangements.map((arrangement) => (
+                {resumeWorkArrangements.map((arrangement) => (
                   <FieldLabel
                     key={arrangement.value}
                     htmlFor={`arrangement-${arrangement.value}`}
