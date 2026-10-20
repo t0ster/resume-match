@@ -32,7 +32,10 @@ import {
   type CandidateSummary,
   type CreateCandidateInput,
   type CreateCandidateOutput,
+  type DeleteCandidateInput,
   type DeleteCandidateOutput,
+  type GetCandidateInput,
+  type ListCandidatesInput,
 } from "./schema";
 
 export type { Candidate, CandidateSummary } from "./schema";
@@ -112,18 +115,18 @@ export const profileService = restate.service({
 
 /**
  * One of the user's candidates; undefined when absent, deleted or not owned by the user.
- * Validates raw input before querying; invalid input rejects with a ZodError.
+ * Parses input before querying; invalid input rejects with a ZodError.
  */
-export async function getCandidate(input: unknown): Promise<Candidate | undefined> {
+export async function getCandidate(input: GetCandidateInput): Promise<Candidate | undefined> {
   const { userId, candidateId } = getCandidateInputSchema.parse(input);
   return findCandidate(userId, candidateId);
 }
 
 /**
  * The user's candidates that are not deleted, oldest first, without resume Markdown or structured
- * candidates. Validates raw input before querying; invalid input rejects with a ZodError.
+ * candidates. Parses input before querying; invalid input rejects with a ZodError.
  */
-export async function listCandidates(input: unknown): Promise<CandidateSummary[]> {
+export async function listCandidates(input: ListCandidatesInput): Promise<CandidateSummary[]> {
   const { userId } = listCandidatesInputSchema.parse(input);
   return listStoredCandidates(userId);
 }
@@ -131,9 +134,11 @@ export async function listCandidates(input: unknown): Promise<CandidateSummary[]
 /**
  * Soft-deletes one of the user's candidates; undefined when absent or not owned by the user.
  * Deleting a deleted candidate succeeds. Processing of a deleted candidate still completes.
- * Validates raw input before querying; invalid input rejects with a ZodError.
+ * Parses input before querying; invalid input rejects with a ZodError.
  */
-export async function deleteCandidate(input: unknown): Promise<DeleteCandidateOutput | undefined> {
+export async function deleteCandidate(
+  input: DeleteCandidateInput,
+): Promise<DeleteCandidateOutput | undefined> {
   const { userId, candidateId } = deleteCandidateInputSchema.parse(input);
   return (await softDeleteCandidate(userId, candidateId)) ? { candidateId } : undefined;
 }

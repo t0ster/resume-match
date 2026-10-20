@@ -1,6 +1,7 @@
 /**
  * Backend-wide server-to-server HTTP API. POST paths identify the owning service and operation;
- * user IDs are supplied by trusted callers, not authenticated here. Services own input validation.
+ * user IDs are supplied by trusted callers, not authenticated here. Services own input validation;
+ * their ZodErrors return 400.
  * Run with `bun run api:serve`; API_PORT defaults to 47382.
  *
  * @packageDocumentation
@@ -27,6 +28,12 @@ function candidateIdempotencyKey(input: unknown): string | undefined {
   const { metadata } = input;
   if (typeof metadata !== "object" || metadata === null || !("id" in metadata)) return;
   return typeof metadata.id === "string" ? metadata.id : undefined;
+}
+
+/** Passes a request body to a service function, which validates its own input. */
+function serviceInput<T>(body: unknown): T {
+  // SAFETY: service functions parse their input before use.
+  return body as T;
 }
 
 const profilePaths = new Set([
@@ -63,8 +70,7 @@ Bun.serve({
     },
     "/profile/getCandidate": {
       POST: async (req) => {
-        const input: unknown = await req.json();
-        const candidate = await getCandidate(input);
+        const candidate = await getCandidate(serviceInput(await req.json()));
         return candidate
           ? Response.json(candidate)
           : Response.json({ error: "Candidate not found" }, { status: 404 });
@@ -72,14 +78,12 @@ Bun.serve({
     },
     "/profile/listCandidates": {
       POST: async (req) => {
-        const input: unknown = await req.json();
-        return Response.json(await listCandidates(input));
+        return Response.json(await listCandidates(serviceInput(await req.json())));
       },
     },
     "/profile/deleteCandidate": {
       POST: async (req) => {
-        const input: unknown = await req.json();
-        const deleted = await deleteCandidate(input);
+        const deleted = await deleteCandidate(serviceInput(await req.json()));
         return deleted
           ? Response.json(deleted)
           : Response.json({ error: "Candidate not found" }, { status: 404 });
