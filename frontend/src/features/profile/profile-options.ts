@@ -9,7 +9,7 @@ export const resumeCountryOptions =
 
 /** Work arrangements a person can select for a resume; multiple choices are allowed. */
 export const resumeWorkArrangements = [
-  { value: "telecommute", label: "Remote", description: "Work from anywhere" },
+  { value: "telecommute", label: "Remote", description: "Work remotely" },
   { value: "hybrid", label: "Hybrid", description: "A mix of home and office" },
   { value: "onsite", label: "Onsite", description: "Work from an office" },
 ] as const
@@ -34,6 +34,6 @@ export function resumeWorkArrangementLabels(
 
 /** Label of a resume's processing status. */
 export const resumeStatusLabel = {
-  processing: "Processing",
+  processing: "Getting ready",
   ready: "Ready",
 } as const

@@ -41,12 +41,12 @@ export function ResumeList({
         </h2>
         <Button
           variant="ghost"
-          size="icon-sm"
-          aria-label="Add another resume"
+          size="sm"
           disabled={!hydrated}
           onClick={onAddRequest}
         >
           <Plus aria-hidden="true" />
+          Add resume
         </Button>
       </div>
       {resumes.length === 0 ? (

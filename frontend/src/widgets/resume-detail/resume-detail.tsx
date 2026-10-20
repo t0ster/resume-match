@@ -192,7 +192,7 @@ function ResumeDetailCard({
           </div>
         </dl>
         {resume.status === "processing" ? (
-          <ResumeLoading label="Converting your resume. This can take a minute…" />
+          <ResumeLoading label="Getting your resume ready…" />
         ) : (
           <ResumeMarkdown markdown={resume.markdown} />
         )}

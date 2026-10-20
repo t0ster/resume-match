@@ -123,7 +123,13 @@ export function AddResume({
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [fileError, setFileError] = useState("")
+  const [nameError, setNameError] = useState("")
+  const [countryError, setCountryError] = useState("")
+  const [arrangementsError, setArrangementsError] = useState("")
   const [dragging, setDragging] = useState(false)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const countryInput = useRef<HTMLInputElement>(null)
+  const firstArrangement = useRef<HTMLButtonElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const fileButton = useRef<HTMLButtonElement>(null)
   const dragDepth = useRef(0)
@@ -169,6 +175,7 @@ export function AddResume({
 
   return (
     <form
+      noValidate
       aria-busy={busy}
       onSubmit={async (event) => {
         event.preventDefault()
@@ -176,8 +183,17 @@ export function AddResume({
         const arrangements = data.getAll("workArrangement").map(String)
         const title = String(data.get("title") ?? "").trim()
         setError("")
+        setNameError("")
+        setCountryError("")
+        setArrangementsError("")
         if (!title) {
-          setError("Enter a title for this resume.")
+          setNameError("Enter a name for this resume.")
+          nameInput.current?.focus()
+          return
+        }
+        if (title.length > 200) {
+          setNameError("Choose a resume name of 200 characters or fewer.")
+          nameInput.current?.focus()
           return
         }
         if (!file || file.size === 0) {
@@ -186,18 +202,26 @@ export function AddResume({
           return
         }
         if (file.size > 10 * 1024 * 1024) {
-          setError("Choose a file no larger than 10 MB.")
+          setFileError("Choose a file no larger than 10 MB.")
+          fileButton.current?.focus()
           return
         }
         const format = resumeFormatOf(file)
         if (!format) {
-          setError(
+          setFileError(
             "Choose a PDF, Markdown (.md) or plain-text (.txt) version of your resume."
           )
+          fileButton.current?.focus()
           return
         }
-        if (!country || arrangements.length === 0) {
-          setError("Select your country and at least one work arrangement.")
+        if (!country) {
+          setCountryError("Choose your country of residence.")
+          countryInput.current?.focus()
+          return
+        }
+        if (arrangements.length === 0) {
+          setArrangementsError("Choose at least one work arrangement.")
+          firstArrangement.current?.focus()
           return
         }
         setBusy(true)
@@ -234,8 +258,9 @@ export function AddResume({
         <CardContent>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="resume-title">Title</FieldLabel>
+              <FieldLabel htmlFor="resume-title">Resume name</FieldLabel>
               <Input
+                ref={nameInput}
                 id="resume-title"
                 name="title"
                 required
@@ -243,11 +268,14 @@ export function AddResume({
                 autoComplete="off"
                 placeholder="e.g. Backend engineer…"
                 disabled={inactive}
-                aria-describedby="resume-title-hint"
+                aria-describedby="resume-title-hint resume-name-error"
+                aria-invalid={Boolean(nameError)}
+                onChange={() => setNameError("")}
               />
               <FieldDescription id="resume-title-hint">
-                Your own label for this resume.
+                A name to help you recognize this resume.
               </FieldDescription>
+              <FieldError id="resume-name-error">{nameError}</FieldError>
             </Field>
             <Field>
               <FieldLabel id="resume-file-label" htmlFor="resume-file-button">
@@ -278,7 +306,7 @@ export function AddResume({
                 aria-describedby="resume-file-hint resume-file-status resume-file-error"
                 aria-invalid={Boolean(fileError)}
                 className={cn(
-                  "h-auto w-full min-w-0 flex-col gap-3 border-dashed bg-muted/20 px-5 py-6 text-center text-sm font-normal tracking-normal whitespace-normal normal-case transition-[background-color,border-color,box-shadow] motion-reduce:transition-none",
+                  "h-auto w-full min-w-0 flex-col gap-3 border-dashed bg-muted/20 px-5 py-6 text-center text-sm font-normal tracking-normal whitespace-normal normal-case transition-[background-color,border-color,box-shadow]",
                   dragging &&
                     "border-primary bg-primary/10 ring-2 ring-primary/25"
                 )}
@@ -364,7 +392,10 @@ export function AddResume({
                 modal={false}
                 items={resumeCountryOptions}
                 value={country}
-                onValueChange={setCountry}
+                onValueChange={(value) => {
+                  setCountry(value)
+                  setCountryError("")
+                }}
                 itemToStringLabel={(item) => item.name}
                 itemToStringValue={(item) => item.code}
                 name="country"
@@ -372,10 +403,12 @@ export function AddResume({
                 disabled={inactive}
               >
                 <ComboboxInput
+                  ref={countryInput}
                   id="resume-country"
                   aria-labelledby="resume-country-label"
                   placeholder="Search countries…"
-                  aria-describedby="country-hint"
+                  aria-describedby="country-hint resume-country-error"
+                  aria-invalid={Boolean(countryError)}
                   className="w-full"
                   showClear
                 />
@@ -398,11 +431,12 @@ export function AddResume({
               <FieldDescription id="country-hint">
                 Where you currently live, not your nationality.
               </FieldDescription>
+              <FieldError id="resume-country-error">{countryError}</FieldError>
             </Field>
-            <FieldSet aria-describedby="arrangements-hint">
+            <FieldSet aria-describedby="arrangements-hint resume-arrangements-error">
               <FieldLegend>How would you like to work?</FieldLegend>
               <FieldDescription id="arrangements-hint">
-                Select all arrangements you would consider.
+                Choose at least one. Select all arrangements you would consider.
               </FieldDescription>
               <FieldGroup className="grid gap-3 sm:grid-cols-3">
                 {resumeWorkArrangements.map((arrangement) => (
@@ -412,12 +446,18 @@ export function AddResume({
                   >
                     <Field orientation="horizontal">
                       <Checkbox
+                        ref={
+                          arrangement.value === resumeWorkArrangements[0].value
+                            ? firstArrangement
+                            : undefined
+                        }
                         id={`arrangement-${arrangement.value}`}
                         aria-labelledby={`arrangement-${arrangement.value}-title`}
                         aria-describedby={`arrangement-${arrangement.value}-description`}
                         name="workArrangement"
                         value={arrangement.value}
                         disabled={inactive}
+                        onCheckedChange={() => setArrangementsError("")}
                       />
                       <FieldContent>
                         <FieldTitle
@@ -436,6 +476,9 @@ export function AddResume({
                   </FieldLabel>
                 ))}
               </FieldGroup>
+              <FieldError id="resume-arrangements-error">
+                {arrangementsError}
+              </FieldError>
             </FieldSet>
             <FieldError className="text-red-700 dark:text-red-300">
               {error}
