@@ -36,13 +36,6 @@ function serviceInput<T>(body: unknown): T {
   return body as T;
 }
 
-const profilePaths = new Set([
-  "/profile/createCandidate",
-  "/profile/getCandidate",
-  "/profile/listCandidates",
-  "/profile/deleteCandidate",
-]);
-
 Bun.serve({
   port: config.API_PORT,
   routes: {
@@ -90,14 +83,7 @@ Bun.serve({
       },
     },
   },
-  fetch(req) {
-    const path = new URL(req.url).pathname;
-    if (profilePaths.has(path)) {
-      return Response.json(
-        { error: "Method not allowed" },
-        { status: 405, headers: { Allow: "POST" } },
-      );
-    }
+  fetch() {
     return Response.json({ error: "Not found" }, { status: 404 });
   },
   error(error) {
