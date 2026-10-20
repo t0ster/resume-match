@@ -16,7 +16,8 @@ interface ApiSymbol {
   source: string;
 }
 
-const root = resolve(import.meta.dir, "..");
+const repoRoot = resolve(import.meta.dir, "..");
+const root = resolve(repoRoot, "backend");
 const cruiser = await parse(await Bun.file(join(root, ".dependency-cruiser.cjs")).text(), {
   syntax: "ecmascript",
 });
@@ -131,7 +132,7 @@ async function packageDependencies(): Promise<Map<string, Map<string, boolean>>>
 
 const dependenciesByPackage = await packageDependencies();
 
-const output = resolve(root, process.argv[2] ?? ".scratch/packages.html");
+const output = resolve(repoRoot, process.argv[2] ?? ".scratch/packages.html");
 const files = new Map<string, Promise<ApiSymbol[]>>();
 const moduleDescriptions = new Map<string, string>();
 const packageDocumentationTag = /^\s*@packageDocumentation\s*$/m;

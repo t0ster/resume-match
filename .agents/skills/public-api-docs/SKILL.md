@@ -5,8 +5,8 @@ description: Generate or update this project's single-page public API reference.
 
 # Public API docs
 
-Run commands from `backend/` under the repository root (three directories above this skill
-directory). Paths below are relative to `backend/`. Root `bun run` scripts also forward there.
+Run commands from the repository root: three directories above this skill directory.
+Paths below are repository-relative.
 
 ## Generate
 
@@ -27,11 +27,11 @@ Edit the source that owns the requested change, then regenerate:
 - **API descriptions:** JSDoc attached to exported declarations.
 - **Package overviews:** first JSDoc comment in a package-root entry point, explicitly marked `@packageDocumentation`.
 - **Extraction, layout, or styling:** `scripts/generate-api-docs.ts`.
-- **Package layers:** `.dependency-cruiser.cjs`, the sole source of truth.
+- **Package layers:** `backend/.dependency-cruiser.cjs`, the sole source of truth.
 - **Dependencies:** actual package imports; the generator reads dependency-cruiser's graph, including type-only imports.
 
 Keep private implementation details private. Document re-exported declarations at their definition.
-Generated `.scratch/packages.html` is disposable output, not an editing surface.
+Generated root `.scratch/packages.html` is disposable output, not an editing surface.
 
 Preserve the lightweight design: one HTML page, Basecoat and highlight.js through pinned CDN assets,
 system light/dark mode, and no documentation framework or required server.

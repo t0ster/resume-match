@@ -9,10 +9,15 @@ bun install
 cp backend/.env.example backend/.env   # OpenAI-compatible gateway URL, key, models
 ```
 
-The Bun workspace currently contains `backend/`: source, scripts, evals and backend config.
-Dependencies belong to `backend/package.json`; install from root using the shared `bun.lock`.
-Root package scripts forward to `backend/`, so existing `bun run` commands still work.
-Local data and scratch files live in `backend/data/` and `backend/.scratch/`.
+The Bun workspace contains `backend/` (pipeline and Restate services) and `frontend/`
+(TanStack Start and shadcn/ui, preset `beXRTDCy`, pointer cursors enabled).
+Dependencies belong to each workspace's `package.json`; install from root using the shared `bun.lock`.
+Backend commands forward to `backend/`; `bun run check` verifies both workspaces.
+Local data lives in `backend/data/`; shared scratch files live in root `.scratch/`.
+Shared tooling lives in root `scripts/`.
+
+Start the frontend with `bun run frontend:dev` (`http://localhost:3000`);
+build with `bun run frontend:build`. It is not connected to the backend yet.
 
 ## Usage
 
@@ -68,7 +73,7 @@ is not accepted by `matching-core`.
 
 ## Development
 
-Generate a single-page public API reference: `bun run docs:api`, then open `backend/.scratch/packages.html`.
+Generate a single-page public API reference: `bun run docs:api`, then open `.scratch/packages.html`.
 It reads package-root exports and JSDoc, including re-exported definitions, without executing package code.
 Top-of-file JSDoc marked `@packageDocumentation` appears as the package overview.
 Basecoat styling and TypeScript syntax highlighting load from pinned CDN assets.

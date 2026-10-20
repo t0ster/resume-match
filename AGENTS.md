@@ -2,7 +2,7 @@
 
 ## Workspace
 
-Backend code, configuration, `.env`, data and scratch files live in `backend/`.
+Backend code, configuration, `.env` and data live in `backend/`; shared scripts and scratch files live in root `scripts/` and `.scratch/`.
 Run backend commands there; root package scripts forward to that workspace.
 Domain docs and agent skills remain at repository root.
 
@@ -10,7 +10,7 @@ Domain docs and agent skills remain at repository root.
 
 ### Issue tracker
 
-Issues live in local markdown under `backend/.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+Issues live in local markdown under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

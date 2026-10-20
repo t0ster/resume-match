@@ -2,7 +2,7 @@
 node_modules
 
 # output
-/backend/.scratch/
+/.scratch/
 out
 dist
 *.tgz

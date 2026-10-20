@@ -1,7 +1,6 @@
 # Issue tracker: Local Markdown
 
-Issues and specs live as markdown files in `backend/.scratch/` (repository-relative).
-Paths below are relative to `backend/`.
+Issues and specs live as markdown files in `.scratch/` at the repository root.
 
 ## Conventions
 
