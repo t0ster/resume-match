@@ -9,16 +9,17 @@
 // points (index.ts, client.ts, server.ts, …); prefer that over one giant
 // barrel index.
 //
-// Configure PACKAGES_ROOT and LAYER_3_PACKAGES through LAYER_0_PACKAGES below.
+// Configure PACKAGES_ROOT and LAYER_4_PACKAGES through LAYER_0_PACKAGES below.
 
 /** Where packages live. One immediate child dir per package (flat, no nesting). */
 const PACKAGES_ROOT = "src/packages";
 
 /**
- * Four explicit package layers: layer 3 → layer 2 → layer 1 → layer 0.
+ * Five explicit package layers: layer 4 → layer 3 → layer 2 → layer 1 → layer 0.
  * Imports may skip layers, but never go upward or between peers.
  * A package may always import itself; cross-package imports use public entry points.
  */
+const LAYER_4_PACKAGES = ["restate-endpoint"];
 const LAYER_3_PACKAGES = ["usecase-v0", "profile"];
 const LAYER_2_PACKAGES = ["match-store"];
 const LAYER_1_PACKAGES = ["matching-core", "crawler"];
@@ -41,6 +42,7 @@ const R = PACKAGES_ROOT;
  */
 const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
 const PACKAGE_TESTS = `^${R}/[^/]+/tests/`;
+const LAYER_4 = `^${R}/(${LAYER_4_PACKAGES.join("|")})/`;
 const LAYER_3 = `^${R}/(${LAYER_3_PACKAGES.join("|")})/`;
 const LAYER_2 = `^${R}/(${LAYER_2_PACKAGES.join("|")})/`;
 const LAYER_1 = `^${R}/(${LAYER_1_PACKAGES.join("|")})/`;
@@ -99,7 +101,7 @@ module.exports = {
 
     // --- Layering ---------------------------------------------------------------
     // app (src/<app>/) → packages (src/packages/*) → lib (src/lib, infra)
-    // Dependencies point down only: layer 3 → layer 2 → layer 1 → layer 0.
+    // Dependencies point down only: layer 4 → layer 3 → layer 2 → layer 1 → layer 0.
     // Skipping layers is allowed.
     // Package tests may import any package.
     {
@@ -132,6 +134,13 @@ module.exports = {
       severity: "error",
       from: { path: LAYER_3, pathNot: PACKAGE_TESTS },
       to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_2, LAYER_1, LAYER_0] },
+    },
+    {
+      name: "packages-layer-4",
+      comment: "Layer 4 packages may import lower layers, but not peers.",
+      severity: "error",
+      from: { path: LAYER_4, pathNot: PACKAGE_TESTS },
+      to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_3, LAYER_2, LAYER_1, LAYER_0] },
     },
     {
       name: "lib-is-bottom-layer",

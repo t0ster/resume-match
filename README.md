@@ -33,6 +33,21 @@ separate metadata.
 
 View a store: `bun --cwd apps/viewer run dev`, open `http://localhost:3000/` and enter the store path.
 
+### Restate backend
+
+`src/packages/restate-endpoint/` serves the Restate services exported by the domain packages.
+Start the shared Restate server via `devenv up restate` in
+`~/Documents/Workspace/dev-infra`, then from this repository:
+
+```bash
+bun run restate:serve     # watch mode; keep running
+bun run restate:register  # another terminal; repeat after changing services/handlers
+```
+
+Both commands load `.env`. `RESTATE_ENDPOINT_PORT` sets this project's service port;
+`RESTATE_ADMIN_URL` selects the local server for registration.
+Clients call the services through `RESTATE_INGRESS_URL`, not the service endpoint.
+
 Professionalism classifiers use Jev (`jev-latest` at `https://api.typesafe.ai/v1/systemone` via
 `@ai-sdk/typesafe-ai`; requires `TYPESAFE_AI_API_KEY` in `.env`). They ignore metadata and return
 seven aspect scores plus their equal-weight mean, or one overall judgment; scores range from 0 to 1.
