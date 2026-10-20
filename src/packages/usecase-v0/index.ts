@@ -2,8 +2,9 @@
  * Match store use cases: candidates matched and classified against jobs, keyed by their metadata
  * ids. The store holds `candidates/<candidateId>/{resume.md,candidate.json}`,
  * `jobs/<jobId>/{job.md,job.json,<job classifier>.json}` and
- * `matches/<candidateId>/<jobId>/{match.json,<candidate–job classifier>.json}`, ids percent-encoded. Derived
- * files are built when missing and never checked for freshness; delete one to rebuild it.
+ * `matches/<candidateId>/<jobId>/{match.json,<candidate–job classifier>.json}`, ids percent-encoded.
+ * candidate.json and job.json are built once, when missing, and never checked for freshness; delete
+ * one to rebuild it. Matching and classifying overwrite their results.
  *
  * @packageDocumentation
  */
@@ -144,7 +145,10 @@ export async function importToMatchStore(
   return { candidateId, jobIds: [...jobFiles.keys()] };
 }
 
-/** Builds a job's job.json, then the candidate–job match.json, each only when missing. */
+/**
+ * Matches the candidate against the job, overwriting the candidate–job match.json. Builds the
+ * job's job.json only when missing, so its criterion ids stay stable for every candidate's match.
+ */
 export async function matchJob(
   store: MatchStore,
   candidateId: string,
@@ -155,22 +159,6 @@ export async function matchJob(
     job = await extractStoredJob(store, jobId);
     await store.saveStructuredJob(job);
   }
-  if (!(await store.getMatch(candidateId, jobId))) {
-    await store.saveMatch(await matchStoredCandidate(store, candidateId, job));
-  }
-}
-
-/**
- * Rebuilds a job's job.json and the candidate–job match.json, overwriting both. Criterion ids are
- * regenerated, so other candidates' stored matches for the job reference ids job.json no longer has.
- */
-export async function rematchJob(
-  store: MatchStore,
-  candidateId: string,
-  jobId: string,
-): Promise<void> {
-  const job = await extractStoredJob(store, jobId);
-  await store.saveStructuredJob(job);
   await store.saveMatch(await matchStoredCandidate(store, candidateId, job));
 }
 

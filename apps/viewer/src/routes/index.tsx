@@ -488,13 +488,10 @@ function ClassifierRow({ id, result }: { id: ClassifierId; result?: ClassifierRe
   );
 }
 
-/**
- * Runs the match when missing; once matched, reruns it, re-extracting the job's criterions and
- * overwriting job.json and match.json.
- */
+/** Runs the match, or reruns it once matched, overwriting match.json. */
 function MatchRun({ jobId, matched }: { jobId: string; matched: boolean }) {
   const run = useRunMatch(jobId);
-  const start = () => run.mutate({ rerun: matched });
+  const start = () => run.mutate();
 
   if (matched) {
     return (

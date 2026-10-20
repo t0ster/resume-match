@@ -14,7 +14,6 @@ import {
   loadCandidateJobs,
   loadCandidates,
   loadJobMatch,
-  rerunMatch,
   runClassifiers,
   runMatch,
   setMessageSent,
@@ -253,19 +252,16 @@ export function useRunClassifiers(jobId: string) {
   });
 }
 
-/**
- * Matches the job against the candidate; `rerun` re-extracts the job's criterions first,
- * overwriting job.json and match.json.
- */
+/** Matches the job against the candidate, overwriting match.json. */
 export function useRunMatch(jobId: string) {
   const context = useAppContext();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ rerun }: { rerun: boolean }) => {
+    mutationFn: async () => {
       const { storePath, candidateId } = requireCandidate(context);
       const data = { store: storePath, candidate: candidateId, job: jobId };
       try {
-        await (rerun ? rerunMatch({ data }) : runMatch({ data }));
+        await runMatch({ data });
       } finally {
         // Matching changes the match and the job list's matched status and met counts.
         await queryClient.invalidateQueries({ queryKey: candidateKey(storePath, candidateId) });
