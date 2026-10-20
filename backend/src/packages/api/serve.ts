@@ -8,7 +8,7 @@
 import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
-import { getCandidate, profileService } from "#packages/profile";
+import { deleteCandidate, getCandidate, listCandidates, profileService } from "#packages/profile";
 
 const config = z
   .object({
@@ -28,6 +28,13 @@ function candidateIdempotencyKey(input: unknown): string | undefined {
   if (typeof metadata !== "object" || metadata === null || !("id" in metadata)) return;
   return typeof metadata.id === "string" ? metadata.id : undefined;
 }
+
+const profilePaths = new Set([
+  "/profile/createCandidate",
+  "/profile/getCandidate",
+  "/profile/listCandidates",
+  "/profile/deleteCandidate",
+]);
 
 Bun.serve({
   port: config.API_PORT,
@@ -63,10 +70,25 @@ Bun.serve({
           : Response.json({ error: "Candidate not found" }, { status: 404 });
       },
     },
+    "/profile/listCandidates": {
+      POST: async (req) => {
+        const input: unknown = await req.json();
+        return Response.json(await listCandidates(input));
+      },
+    },
+    "/profile/deleteCandidate": {
+      POST: async (req) => {
+        const input: unknown = await req.json();
+        const deleted = await deleteCandidate(input);
+        return deleted
+          ? Response.json(deleted)
+          : Response.json({ error: "Candidate not found" }, { status: 404 });
+      },
+    },
   },
   fetch(req) {
     const path = new URL(req.url).pathname;
-    if (path === "/profile/createCandidate" || path === "/profile/getCandidate") {
+    if (profilePaths.has(path)) {
       return Response.json(
         { error: "Method not allowed" },
         { status: 405, headers: { Allow: "POST" } },

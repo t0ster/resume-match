@@ -8,18 +8,33 @@ import { z } from "zod";
 import {
   candidateSchema,
   createCandidateOutputSchema,
+  deleteCandidateOutputSchema,
+  listCandidatesOutputSchema,
   type Candidate,
+  type CandidateSummary,
   type CreateCandidateInput,
   type CreateCandidateOutput,
+  type DeleteCandidateInput,
+  type DeleteCandidateOutput,
   type GetCandidateInput,
+  type ListCandidatesInput,
 } from "#packages/profile/schema";
 
-export { createCandidateInputSchema, getCandidateInputSchema } from "#packages/profile/schema";
+export {
+  createCandidateInputSchema,
+  deleteCandidateInputSchema,
+  getCandidateInputSchema,
+  listCandidatesInputSchema,
+} from "#packages/profile/schema";
 export type {
   Candidate,
+  CandidateSummary,
   CreateCandidateInput,
   CreateCandidateOutput,
+  DeleteCandidateInput,
+  DeleteCandidateOutput,
   GetCandidateInput,
+  ListCandidatesInput,
 } from "#packages/profile/schema";
 
 /** Expected HTTP client failure; messages never include response bodies or submitted resumes. */
@@ -40,6 +55,10 @@ export interface ApiClient {
     createCandidate(input: CreateCandidateInput): Promise<ApiResult<CreateCandidateOutput>>;
     /** Retrieves only candidates owned by input.userId; absent and not-owned both return not_found. */
     getCandidate(input: GetCandidateInput): Promise<ApiResult<Candidate>>;
+    /** Lists input.userId's candidates that are not deleted, oldest first; empty for unknown users. */
+    listCandidates(input: ListCandidatesInput): Promise<ApiResult<CandidateSummary[]>>;
+    /** Soft-deletes a candidate; repeats succeed, absent and not-owned both return not_found. */
+    deleteCandidate(input: DeleteCandidateInput): Promise<ApiResult<DeleteCandidateOutput>>;
   };
 }
 
@@ -95,6 +114,10 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
       createCandidate: (input) =>
         request("/profile/createCandidate", input, createCandidateOutputSchema),
       getCandidate: (input) => request("/profile/getCandidate", input, candidateSchema),
+      listCandidates: (input) =>
+        request("/profile/listCandidates", input, listCandidatesOutputSchema),
+      deleteCandidate: (input) =>
+        request("/profile/deleteCandidate", input, deleteCandidateOutputSchema),
     },
   };
 }

@@ -120,6 +120,8 @@ export const candidates = pgTable("candidates", {
   profileId: uuid("profile_id")
     .notNull()
     .references(() => profiles.id, { onDelete: "cascade" }),
+  /** User-entered resume title, e.g. "Backend engineer"; trimmed and nonblank. */
+  title: text("title").notNull(),
   /** Processing until markdown and structured are stored, then ready. */
   status: text("status").$type<CandidateStatus>().notNull(),
   /** Resume body, Markdown (no frontmatter); null until ready. */
@@ -138,6 +140,8 @@ export const candidates = pgTable("candidates", {
    */
   structured: jsonb("structured").$type<StructuredCandidateColumn>(),
   createdAt: createdAt(),
+  /** Soft deletion: set when the user removes the resume; deleted candidates are never read. */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
 // ---------- jobs (global, shared) ----------

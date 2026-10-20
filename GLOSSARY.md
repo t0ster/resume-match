@@ -10,6 +10,9 @@ Matching candidates' resumes to job descriptions, criterion by criterion, with e
 A candidate's resume as Markdown, together with its candidate metadata.
 _Avoid_: Candidate document, resume document, CV
 
+**Resume title**:
+The user's own label for one of their resumes, e.g. "Backend engineer"; not used for matching.
+
 **Candidate metadata**:
 Facts about a candidate that a resume usually omits, such as country, accepted work arrangements and languages; includes the candidate's ID.
 

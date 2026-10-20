@@ -1,7 +1,7 @@
 /**
- * Profiles of users: a user's candidates, each holding resume Markdown, candidate metadata and
- * the structured candidate. Candidates are created processing and become ready once; never
- * edited. Functions take the external user ID; the profile is created with the user's first
+ * Profiles of users: a user's candidates, each holding a user-entered title, resume Markdown,
+ * candidate metadata and the structured candidate. Candidates are created processing and become
+ * ready once; never edited, only soft-deleted. Functions take the external user ID; the profile is created with the user's first
  * candidate.
  *
  * Creation runs on Restate: {@link profileService} stores a processing candidate and returns;
@@ -20,16 +20,22 @@ import {
   ensureProfile,
   findCandidate,
   insertProcessingCandidate,
+  listCandidates as listStoredCandidates,
+  softDeleteCandidate,
 } from "./lib/store";
 import {
   createCandidateInputSchema,
+  deleteCandidateInputSchema,
   getCandidateInputSchema,
+  listCandidatesInputSchema,
   type Candidate,
+  type CandidateSummary,
   type CreateCandidateInput,
   type CreateCandidateOutput,
+  type DeleteCandidateOutput,
 } from "./schema";
 
-export type { Candidate } from "./schema";
+export type { Candidate, CandidateSummary } from "./schema";
 
 type Resume = CreateCandidateInput["resume"];
 
@@ -87,9 +93,9 @@ export const profileService = restate.service({
     createCandidate: restate.handlers.handler(
       { input: restate.serde.schema(createCandidateInputSchema) },
       async (ctx: restate.Context, input): Promise<CreateCandidateOutput> => {
-        const { userId, metadata, resume } = input;
+        const { userId, title, metadata, resume } = input;
         const created = await ctx.run("insert-processing-candidate", async () =>
-          insertProcessingCandidate(await ensureProfile(userId), metadata),
+          insertProcessingCandidate(await ensureProfile(userId), title, metadata),
         );
         if (!created) {
           throw new restate.TerminalError(`Candidate ${metadata.id} already exists`, {
@@ -105,10 +111,29 @@ export const profileService = restate.service({
 });
 
 /**
- * One of the user's candidates; undefined when absent or not owned by the user.
+ * One of the user's candidates; undefined when absent, deleted or not owned by the user.
  * Validates raw input before querying; invalid input rejects with a ZodError.
  */
 export async function getCandidate(input: unknown): Promise<Candidate | undefined> {
   const { userId, candidateId } = getCandidateInputSchema.parse(input);
   return findCandidate(userId, candidateId);
+}
+
+/**
+ * The user's candidates that are not deleted, oldest first, without resume Markdown or structured
+ * candidates. Validates raw input before querying; invalid input rejects with a ZodError.
+ */
+export async function listCandidates(input: unknown): Promise<CandidateSummary[]> {
+  const { userId } = listCandidatesInputSchema.parse(input);
+  return listStoredCandidates(userId);
+}
+
+/**
+ * Soft-deletes one of the user's candidates; undefined when absent or not owned by the user.
+ * Deleting a deleted candidate succeeds. Processing of a deleted candidate still completes.
+ * Validates raw input before querying; invalid input rejects with a ZodError.
+ */
+export async function deleteCandidate(input: unknown): Promise<DeleteCandidateOutput | undefined> {
+  const { userId, candidateId } = deleteCandidateInputSchema.parse(input);
+  return (await softDeleteCandidate(userId, candidateId)) ? { candidateId } : undefined;
 }

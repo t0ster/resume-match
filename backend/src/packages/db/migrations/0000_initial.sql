@@ -1,6 +1,7 @@
 CREATE TABLE "candidates" (
 	"id" text PRIMARY KEY NOT NULL,
 	"profile_id" uuid NOT NULL,
+	"title" text NOT NULL,
 	"status" text NOT NULL,
 	"markdown" text,
 	"country" text,
@@ -8,7 +9,8 @@ CREATE TABLE "candidates" (
 	"location_types" text[] DEFAULT '{}' NOT NULL,
 	"languages" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"structured" jsonb,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"deleted_at" timestamp with time zone
 );
 --> statement-breakpoint
 CREATE TABLE "job_candidate_fit_labels" (
@@ -49,6 +51,7 @@ CREATE TABLE "jobs" (
 	"candidate_countries" text[] DEFAULT '{}' NOT NULL,
 	"meta" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"structured" jsonb,
+	"classifier_results" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
