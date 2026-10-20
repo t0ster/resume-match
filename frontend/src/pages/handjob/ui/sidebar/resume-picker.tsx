@@ -1,0 +1,46 @@
+import { cn } from "cn"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "#components/ui/select"
+import type { Resume } from "../../model/types"
+
+export function ResumePicker({
+  resumes,
+  resumeId,
+  onChange,
+  className,
+}: {
+  resumes: Array<Resume>
+  resumeId: string
+  onChange: (resumeId: string) => void
+  className?: string
+}) {
+  return (
+    <Select
+      items={resumes.map((resume) => ({
+        value: resume.id,
+        label: resume.title,
+      }))}
+      value={resumeId}
+      onValueChange={(value) => value && onChange(value)}
+    >
+      <SelectTrigger
+        aria-label="Matching resume"
+        className={cn("w-full", className)}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {resumes.map((resume) => (
+          <SelectItem key={resume.id} value={resume.id}>
+            {resume.title}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}

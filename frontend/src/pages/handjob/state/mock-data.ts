@@ -7,7 +7,7 @@ import type {
   Label,
   Resume,
   Stage,
-} from "./model"
+} from "../model/types"
 
 /** In-memory sample data until the triage API exists. */
 
