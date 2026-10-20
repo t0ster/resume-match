@@ -29,14 +29,7 @@ export async function insertCandidate(
   resume: MarkdownWithMeta<CandidateMetadata>,
   structured: StructuredCandidate,
 ): Promise<void> {
-  const {
-    id,
-    country,
-    employmentTypes = [],
-    locationTypes = [],
-    languages = {},
-    ...meta
-  } = resume.metadata;
+  const { id, country, employmentTypes = [], locationTypes = [], languages = {} } = resume.metadata;
   const structuredColumn: StructuredColumn = { lines: structured.lines, roles: structured.roles };
   try {
     await db.insert(candidates).values({
@@ -47,7 +40,6 @@ export async function insertCandidate(
       employmentTypes,
       locationTypes,
       languages,
-      meta,
       structured: structuredColumn,
     });
   } catch (error) {
@@ -71,12 +63,11 @@ export async function findCandidate(
   return {
     markdown: candidate.markdown,
     metadata: {
-      ...candidate.meta,
       id: candidate.id,
-      ...(candidate.country !== null && { country: candidate.country }),
-      ...(candidate.employmentTypes.length > 0 && { employmentTypes: candidate.employmentTypes }),
-      ...(candidate.locationTypes.length > 0 && { locationTypes: candidate.locationTypes }),
-      ...(Object.keys(candidate.languages).length > 0 && { languages: candidate.languages }),
+      country: candidate.country ?? undefined,
+      employmentTypes: candidate.employmentTypes,
+      locationTypes: candidate.locationTypes,
+      languages: candidate.languages,
     },
   };
 }
