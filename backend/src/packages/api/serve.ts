@@ -9,7 +9,8 @@
 import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
-import { getMatch, listLatestJobs } from "#packages/job-processing";
+import { getMatch } from "#packages/handjob";
+import { listLatestJobs } from "#packages/job-processing";
 import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
 
 const config = z
@@ -56,7 +57,7 @@ Bun.serve({
     "/job-processing/listLatestJobs": {
       POST: async () => Response.json(await listLatestJobs()),
     },
-    "/job-processing/getMatch": {
+    "/handjob/getMatch": {
       POST: async (req) => {
         const match = await getMatch(serviceInput(await req.json()));
         return match

@@ -84,7 +84,7 @@ POST JSON to service-owned operation paths:
   (`processing`, or `ready` with content), or `404` when absent, deleted or owned by another user.
 - `/profile/listResumes`: `{ userId }` → `200 ResumeSummary[]`, oldest first, without content.
 - `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
-- `/job-processing/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
+- `/handjob/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
 
 Services own input validation. HTTP maps invalid input to `400`, taken resume IDs to `409`,
 and unexpected failures to `500` (Restate HTTP failures to `502`).

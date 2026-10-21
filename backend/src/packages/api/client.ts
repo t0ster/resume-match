@@ -5,13 +5,8 @@
  */
 import { z } from "zod";
 
-import {
-  matchSchema,
-  listLatestJobsOutputSchema,
-  type Match,
-  type GetMatchInput,
-  type JobSummary,
-} from "#packages/job-processing/schema";
+import { matchSchema, type Match, type GetMatchInput } from "#packages/handjob/schema";
+import { listLatestJobsOutputSchema, type JobSummary } from "#packages/job-processing/schema";
 import {
   resumeSchema,
   createResumeOutputSchema,
@@ -27,8 +22,9 @@ import {
   type ListResumesInput,
 } from "#packages/profile/schema";
 
-export { getMatchInputSchema } from "#packages/job-processing/schema";
-export type { Match, GetMatchInput, JobSummary } from "#packages/job-processing/schema";
+export { getMatchInputSchema } from "#packages/handjob/schema";
+export type { Match, GetMatchInput } from "#packages/handjob/schema";
+export type { JobSummary } from "#packages/job-processing/schema";
 export {
   getResumeInputSchema,
   createResumeInputSchema,
@@ -78,6 +74,8 @@ export interface ApiClient {
   jobProcessing: {
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
     listLatestJobs(): Promise<ApiResult<JobSummary[]>>;
+  };
+  handjob: {
     /** Retrieves the match of input.userId's resume and a job; absent matches and not-owned resumes return not_found. */
     getMatch(input: GetMatchInput): Promise<ApiResult<Match>>;
   };
@@ -141,7 +139,9 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
     jobProcessing: {
       listLatestJobs: () =>
         request("/job-processing/listLatestJobs", {}, listLatestJobsOutputSchema),
-      getMatch: (input) => request("/job-processing/getMatch", input, matchSchema),
+    },
+    handjob: {
+      getMatch: (input) => request("/handjob/getMatch", input, matchSchema),
     },
   };
 }

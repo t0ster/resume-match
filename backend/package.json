@@ -6,6 +6,7 @@
   "imports": {
     "#packages/classify": "./src/packages/classify/index.ts",
     "#packages/db": "./src/packages/db/index.ts",
+    "#packages/handjob": "./src/packages/handjob/index.ts",
     "#packages/job-processing": "./src/packages/job-processing/index.ts",
     "#packages/job-scraper": "./src/packages/job-scraper/index.ts",
     "#packages/job-sources": "./src/packages/job-sources/index.ts",
@@ -20,6 +21,7 @@
   },
   "exports": {
     "./api/client": "./src/packages/api/client.ts",
+    "./handjob/schema": "./src/packages/handjob/schema.ts",
     "./job-processing/schema": "./src/packages/job-processing/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
     "./structured-resume/schema": "./src/packages/structured-resume/schema.ts"

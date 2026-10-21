@@ -11,7 +11,7 @@ export const listLatestJobs = createServerFn({ method: "GET" }).handler(
 export const getMatch = createServerFn({ method: "GET" })
   .validator((data: { resumeId: string; jobId: string }) => data)
   .handler(async ({ data }) => {
-    const result = await backendApi().jobProcessing.getMatch({
+    const result = await backendApi().handjob.getMatch({
       userId: profileUserId,
       ...data,
     })
