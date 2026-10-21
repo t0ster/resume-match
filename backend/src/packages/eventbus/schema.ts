@@ -5,8 +5,12 @@
  */
 import { z } from "zod";
 
-/** Payload of `job-crawled`: a crawled job was saved to the jobs table. */
-export const jobCrawledPayloadSchema = z.object({ jobId: z.string().min(1) });
+/** Payload of `job-crawled`: a user crawled a job, and it was saved to the jobs table. */
+export const jobCrawledPayloadSchema = z.object({
+  jobId: z.string().min(1),
+  /** The user whose crawler crawled the job. */
+  userId: z.string().min(1),
+});
 
 /** Payload of `job-crawled`. */
 export type JobCrawledPayload = z.infer<typeof jobCrawledPayloadSchema>;

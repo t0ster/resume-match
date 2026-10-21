@@ -9,7 +9,11 @@ import * as restate from "@restatedev/restate-sdk";
 
 import { crawler } from "#packages/crawler";
 import { createEventBus } from "#packages/eventbus";
-import { jobMatching, handjobService } from "#packages/handjob";
+import {
+  jobMatching,
+  jobProcessing,
+  jobProcessingEventSubscriptions,
+} from "#packages/job-processing";
 import { candidateProcessing, profileService } from "#packages/profile";
 
 const port = Number(process.env.RESTATE_ENDPOINT_PORT);
@@ -18,9 +22,9 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 }
 
 /** Delivers domain events to the subscriptions exported by subscriber packages. */
-const eventBus = createEventBus([]);
+const eventBus = createEventBus([jobProcessingEventSubscriptions]);
 
 await restate.serve({
-  services: [profileService, candidateProcessing, handjobService, jobMatching, crawler, eventBus],
+  services: [profileService, candidateProcessing, jobProcessing, jobMatching, crawler, eventBus],
   port,
 });

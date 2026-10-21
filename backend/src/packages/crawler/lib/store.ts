@@ -1,3 +1,5 @@
+import { sql } from "drizzle-orm";
+
 import type { DjinniJobMeta } from "#packages/crawler-core";
 import { db } from "#packages/db";
 import { jobs } from "#packages/db/schema";
@@ -5,7 +7,8 @@ import type { Job } from "#packages/structured-job";
 
 /**
  * Inserts or overwrites a job by ID: job fields in columns, the source's own metadata as-is in
- * `meta`. Leaves `structured` untouched.
+ * `meta`. Keeps `structured` while the job Markdown is unchanged and clears it otherwise, so the
+ * job is extracted again.
  */
 export async function upsertJob(job: Job, sourceMetadata: DjinniJobMeta): Promise<void> {
   const row = {
@@ -25,5 +28,11 @@ export async function upsertJob(job: Job, sourceMetadata: DjinniJobMeta): Promis
   await db
     .insert(jobs)
     .values({ id: job.id, ...row })
-    .onConflictDoUpdate({ target: jobs.id, set: row });
+    .onConflictDoUpdate({
+      target: jobs.id,
+      set: {
+        ...row,
+        structured: sql`case when ${jobs.markdown} = excluded.markdown then ${jobs.structured} end`,
+      },
+    });
 }

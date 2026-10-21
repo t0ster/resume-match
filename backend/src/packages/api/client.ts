@@ -22,7 +22,7 @@ import {
   type JobSummary,
   type MatchJobInput,
   type MatchJobOutput,
-} from "#packages/handjob/schema";
+} from "#packages/job-processing/schema";
 import {
   candidateSchema,
   createCandidateOutputSchema,
@@ -47,14 +47,14 @@ export type {
   StartCrawlInput,
   StartCrawlOutput,
 } from "#packages/crawler/schema";
-export { getMatchInputSchema, matchJobInputSchema } from "#packages/handjob/schema";
+export { getMatchInputSchema, matchJobInputSchema } from "#packages/job-processing/schema";
 export type {
   Match,
   GetMatchInput,
   JobSummary,
   MatchJobInput,
   MatchJobOutput,
-} from "#packages/handjob/schema";
+} from "#packages/job-processing/schema";
 export {
   createCandidateInputSchema,
   deleteCandidateInputSchema,
@@ -104,7 +104,7 @@ export interface ApiClient {
     /** Retrieves input.userId's latest crawl, in progress or done; latestCrawl is null before the first. */
     getCrawlStatus(input: GetCrawlStatusInput): Promise<ApiResult<CrawlStatus>>;
   };
-  handjob: {
+  jobProcessing: {
     /**
      * Starts matching input.userId's candidate against a stored job; matching continues
      * asynchronously. Absent, deleted or not-owned candidates and absent jobs return not_found.
@@ -178,10 +178,10 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
       crawlJobs: (input) => request("/crawler/crawlJobs", input, startCrawlOutputSchema),
       getCrawlStatus: (input) => request("/crawler/getCrawlStatus", input, crawlStatusSchema),
     },
-    handjob: {
-      matchJob: (input) => request("/handjob/matchJob", input, matchJobOutputSchema),
-      listJobs: () => request("/handjob/listJobs", {}, listJobsOutputSchema),
-      getMatch: (input) => request("/handjob/getMatch", input, matchSchema),
+    jobProcessing: {
+      matchJob: (input) => request("/job-processing/matchJob", input, matchJobOutputSchema),
+      listJobs: () => request("/job-processing/listJobs", {}, listJobsOutputSchema),
+      getMatch: (input) => request("/job-processing/getMatch", input, matchSchema),
     },
   };
 }

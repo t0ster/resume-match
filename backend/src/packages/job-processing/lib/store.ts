@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, notExists } from "drizzle-orm";
 
 import { db } from "#packages/db";
 import { candidates, candidateJobs, jobs, profiles } from "#packages/db/schema";
@@ -7,6 +7,69 @@ import type { StructuredCandidate } from "#packages/structured-candidate";
 import type { StructuredJob } from "#packages/structured-job";
 
 import type { Match, JobSummary } from "../schema";
+
+/** A job as structured job extraction sees it. */
+export type JobToExtract =
+  /** Job removed. */
+  | { status: "gone" }
+  /** Structured job stored for the current job Markdown. */
+  | { status: "structured" }
+  /** No structured job for the current job Markdown yet. */
+  | { status: "unstructured"; markdown: string };
+
+/** Whether a job still needs its structured job extracted, with the Markdown to extract from. */
+export async function readJobToExtract(jobId: string): Promise<JobToExtract> {
+  const [row] = await db
+    .select({ markdown: jobs.markdown, structured: jobs.structured })
+    .from(jobs)
+    .where(eq(jobs.id, jobId));
+  if (!row) return { status: "gone" };
+  return row.structured === null
+    ? { status: "unstructured", markdown: row.markdown }
+    : { status: "structured" };
+}
+
+/**
+ * Stores a job's structured job, extracted from `markdown`; does nothing when the job was removed
+ * or its Markdown changed meanwhile, since a newer crawl will extract again.
+ */
+export async function saveStructuredJob(
+  jobId: string,
+  markdown: string,
+  structured: StructuredJob,
+): Promise<void> {
+  await db
+    .update(jobs)
+    .set({ structured })
+    .where(and(eq(jobs.id, jobId), eq(jobs.markdown, markdown)));
+}
+
+/**
+ * IDs of the user's candidates that are not deleted and have no candidate job for the job yet,
+ * oldest first; processing candidates are included.
+ */
+export async function listCandidateIdsToMatch(userId: string, jobId: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: candidates.id })
+    .from(candidates)
+    .innerJoin(profiles, eq(profiles.id, candidates.profileId))
+    .where(
+      and(
+        eq(profiles.userId, userId),
+        isNull(candidates.deletedAt),
+        notExists(
+          db
+            .select()
+            .from(candidateJobs)
+            .where(
+              and(eq(candidateJobs.candidateId, candidates.id), eq(candidateJobs.jobId, jobId)),
+            ),
+        ),
+      ),
+    )
+    .orderBy(candidates.createdAt, candidates.id);
+  return rows.map((row) => row.id);
+}
 
 /**
  * Marks the match of an owned, not deleted candidate and an existing job as processing, inserting

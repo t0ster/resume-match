@@ -1,5 +1,5 @@
 /**
- * Side-effect-free handjob operation contracts; shared by the service and HTTP clients.
+ * Side-effect-free job processing operation contracts; shared by the service and HTTP clients.
  * @packageDocumentation
  */
 import { z } from "zod";
@@ -7,7 +7,7 @@ import { z } from "zod";
 import { criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { jobCriterionSchema, jobSchema } from "#packages/structured-job/schema";
 
-/** Input of Handjob/matchJob: one of the user's candidates and one stored job. */
+/** Input of matchJob: one of the user's candidates and one stored job. */
 export const matchJobInputSchema = z.object({
   userId: z.string().min(1),
   candidateId: z.string().min(1),
@@ -40,7 +40,7 @@ export type JobSummary = z.infer<typeof jobSummarySchema>;
 /** Every stored job, newest posting first. */
 export const listJobsOutputSchema = z.array(jobSummarySchema);
 
-/** Input of Handjob/getMatch: one of the user's candidates and one job. */
+/** Input of getMatch: one of the user's candidates and one job. */
 export const getMatchInputSchema = matchJobInputSchema;
 
 /** Match lookup input scoped to one user's candidate. */

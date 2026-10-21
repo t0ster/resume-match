@@ -4,14 +4,14 @@ import { profileUserId } from "#lib/profile-user"
 
 /** Every stored job, newest posting first. */
 export const listJobs = createServerFn({ method: "GET" }).handler(async () =>
-  unwrap(await backendApi().handjob.listJobs())
+  unwrap(await backendApi().jobProcessing.listJobs())
 )
 
 /** The development user's match of a resume and job; null until first matched. */
 export const getMatch = createServerFn({ method: "GET" })
   .validator((data: { candidateId: string; jobId: string }) => data)
   .handler(async ({ data }) => {
-    const result = await backendApi().handjob.getMatch({
+    const result = await backendApi().jobProcessing.getMatch({
       userId: profileUserId,
       ...data,
     })
@@ -26,6 +26,9 @@ export const matchJob = createServerFn({ method: "POST" })
   .validator((data: { candidateId: string; jobId: string }) => data)
   .handler(async ({ data }) =>
     unwrap(
-      await backendApi().handjob.matchJob({ userId: profileUserId, ...data })
+      await backendApi().jobProcessing.matchJob({
+        userId: profileUserId,
+        ...data,
+      })
     )
   )

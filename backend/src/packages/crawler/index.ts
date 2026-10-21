@@ -43,8 +43,8 @@ const crawlConcurrency = 4;
 const crawlRetryPolicy = { maxRetryAttempts: 3, initialRetryInterval: { seconds: 5 } };
 
 /**
- * Crawls one job page and saves it, overwriting an existing job with the same ID but keeping its
- * structured job. Returns the job ID.
+ * Crawls one job page and saves it, overwriting an existing job with the same ID; its structured
+ * job is kept only while the job Markdown is unchanged. Returns the job ID.
  */
 async function crawlAndSaveJob(url: URL): Promise<string> {
   const crawled = await jobDescriptionToMarkdown(url);
@@ -95,7 +95,10 @@ export const crawler = restate.object({
           );
           for (const result of batch) {
             if (result.status === "crawled") {
-              publishDomainEvent(ctx, { type: "job-crawled", payload: { jobId: result.jobId } });
+              publishDomainEvent(ctx, {
+                type: "job-crawled",
+                payload: { jobId: result.jobId, userId: ctx.key },
+              });
             }
           }
           results.push(...batch);

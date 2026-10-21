@@ -29,7 +29,7 @@ Packages may also have dependency layers; `.dependency-cruiser.cjs` is the sourc
 
 - Layer 5: `api`
 - Layer 4: `restate-endpoint`
-- Layer 3: `usecase-v0`, `profile`, `handjob`
+- Layer 3: `usecase-v0`, `profile`, `job-processing`
 - Layer 2: `match-store`
 - Layer 1: `matching-core`, `crawler`
 - Layer 0: `db`, `eventbus`, `structured-candidate`, `structured-candidate-v0`, `structured-job`, `classify`, `crawler-core`, `pdf-to-markdown`
