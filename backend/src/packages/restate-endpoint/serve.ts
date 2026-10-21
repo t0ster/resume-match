@@ -7,6 +7,7 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 
+import { createEventBus } from "#packages/eventbus";
 import { jobMatching, handjobService } from "#packages/handjob";
 import { candidateProcessing, profileService } from "#packages/profile";
 
@@ -15,7 +16,12 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
   throw new Error("RESTATE_ENDPOINT_PORT must be an integer between 1 and 65535");
 }
 
+/** Event subscriptions: who handles each domain event. */
+const eventBus = createEventBus({
+  "job-crawled": [],
+});
+
 await restate.serve({
-  services: [profileService, candidateProcessing, handjobService, jobMatching],
+  services: [profileService, candidateProcessing, handjobService, jobMatching, eventBus],
   port,
 });

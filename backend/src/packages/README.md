@@ -32,7 +32,7 @@ Packages may also have dependency layers; `.dependency-cruiser.cjs` is the sourc
 - Layer 3: `usecase-v0`, `profile`, `handjob`
 - Layer 2: `match-store`
 - Layer 1: `matching-core`, `crawler`
-- Layer 0: `db`, `structured-candidate`, `structured-candidate-v0`, `structured-job`, `classify`, `crawler-core`, `pdf-to-markdown`
+- Layer 0: `db`, `eventbus`, `structured-candidate`, `structured-candidate-v0`, `structured-job`, `classify`, `crawler-core`, `pdf-to-markdown`
 
 Package imports point down only, with layer skipping allowed and no peer imports.
 Package tests are exempt from layer restrictions.
