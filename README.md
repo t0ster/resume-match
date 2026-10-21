@@ -38,22 +38,20 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 
 - `pdf-to-markdown`: resume PDF → Markdown.
 - `job-scraper`: djinni.co job page URL → Markdown with Djinni job metadata; Djinni job list → job URLs.
-- `job-sources`: job page URL → source-independent job and the source's metadata (`fetchJob`), converting each job source's document (`sourceDocumentToJob`); no database.
+- `job-sources`: job page URL → source-independent job and the source's metadata (`fetchJob`); no database.
 - `structured-resume`: resume Markdown → numbered lines and stated roles (`extractStructuredResume`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured resume + job → per-criterion match (`matchResumeToJob`).
 - `job-processing`: reads stored matches of users' resumes (`getMatch`) and the latest jobs (`listLatestJobs`, debugging only).
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
-- `usecase-v0`: imports resume and job files into a `match-store` and builds their matches.
 - `profile`: users' resume buckets (title) and their resumes (Markdown, country, employment types, work arrangements, languages).
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable
-source-qualified IDs such as `djinni:853571`; extraction preserves them in `metadata.id`, and
-matching carries them into the match result.
+source-qualified IDs such as `djinni:853571`.
 
 Package APIs exchange `MarkdownWithMeta<M>` (`{ markdown, metadata }`), not YAML-bearing strings.
-File adapters (`backend/src/lib/markdown.ts`) parse/serialize frontmatter; job and resume packages receive
+File adapters (`backend/src/lib/markdown.ts`) parse frontmatter; job and resume packages receive
 separate metadata.
 
 ### Restate backend
@@ -113,7 +111,7 @@ Rubrics are based on [job-ad quality research](docs/research/job-description-qua
 validated scale.
 
 Structured resumes store roles as stated, so they do not go stale; matching resolves the timeline
-with a reference month (the current month in use cases) that bounds duration calculations. Months are
+with a caller-supplied reference month that bounds duration calculations. Months are
 inclusive; overlapping roles count once in the total. Year-only ranges use approximate
 January–December bounds. Roles without a stated end date or explicit current status are omitted
 rather than assigned invented dates.

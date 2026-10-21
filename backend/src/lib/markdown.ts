@@ -20,8 +20,3 @@ export function parseMarkdownWithMeta(document: string): MarkdownWithMeta {
     metadata: parsed as Record<string, unknown>,
   };
 }
-
-/** File adapter: serializes metadata as YAML frontmatter before the Markdown body. */
-export function serializeMarkdownWithMeta<M extends object>(document: MarkdownWithMeta<M>): string {
-  return `---\n${Bun.YAML.stringify(document.metadata, null, 2)}\n---\n\n${document.markdown}`;
-}

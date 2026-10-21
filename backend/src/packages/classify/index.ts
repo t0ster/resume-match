@@ -11,11 +11,6 @@ import {
   scoreCvRelevance,
 } from "./lib/cv-relevance";
 import {
-  type SeniorityFitInput,
-  type SeniorityFitResult,
-  scoreSeniorityFit,
-} from "./lib/seniority-fit";
-import {
   type ProfessionalismInput,
   type ProfessionalismResult,
   scoreProfessionalism,
@@ -25,6 +20,11 @@ import {
   type ProfessionalismAspectsResult,
   rateProfessionalismAspects,
 } from "./lib/professionalism-aspects";
+import {
+  type SeniorityFitInput,
+  type SeniorityFitResult,
+  scoreSeniorityFit,
+} from "./lib/seniority-fit";
 
 export type {
   ProfessionalismAspectsInput,
@@ -75,6 +75,3 @@ const classifiers: {
   "cv-relevance": scoreCvRelevance,
   "seniority-fit": scoreSeniorityFit,
 };
-
-/** Every classifier id, in declaration order. */
-export const classifierIds = Object.keys(classifiers) as ClassifierId[];
