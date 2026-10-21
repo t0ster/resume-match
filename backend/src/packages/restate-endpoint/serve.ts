@@ -7,7 +7,7 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 
-import { crawlerService } from "#packages/crawler";
+import { crawler } from "#packages/crawler";
 import { createEventBus } from "#packages/eventbus";
 import { jobMatching, handjobService } from "#packages/handjob";
 import { candidateProcessing, profileService } from "#packages/profile";
@@ -21,13 +21,6 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 const eventBus = createEventBus([]);
 
 await restate.serve({
-  services: [
-    profileService,
-    candidateProcessing,
-    handjobService,
-    jobMatching,
-    crawlerService,
-    eventBus,
-  ],
+  services: [profileService, candidateProcessing, handjobService, jobMatching, crawler, eventBus],
   port,
 });

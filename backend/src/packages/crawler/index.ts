@@ -2,8 +2,10 @@
  * Crawling service: fetches job pages through `crawler-core`, converts each source's document to
  * a source-independent job, and saves jobs to the database.
  *
- * Crawling runs on Restate: {@link crawlerService} crawls and saves jobs, publishing
- * `job-crawled` on the event bus for each.
+ * Crawling runs on Restate: {@link crawler}, keyed by user ID, crawls and saves jobs, publishing
+ * `job-crawled` on the event bus for each. Jobs are shared by all users; the key only queues each
+ * user's crawls, so one user's crawls run one call at a time while different users' run
+ * concurrently.
  *
  * @packageDocumentation
  */
@@ -14,10 +16,22 @@ import { jobDescriptionToMarkdown } from "#packages/crawler-core";
 import { publishDomainEvent } from "#packages/eventbus";
 
 import { upsertJob } from "./lib/store";
-import { type CrawlJobResult, type CrawlJobsOutput, crawlJobsInputSchema } from "./schema";
+import {
+  type CrawlJobResult,
+  type CrawlJobsOutput,
+  type CrawlProgress,
+  type CrawlStatus,
+  crawlJobsInputSchema,
+} from "./schema";
 import { sourceJob } from "./source-job";
 
-export type { CrawlJobResult, CrawlJobsInput, CrawlJobsOutput } from "./schema";
+export type {
+  CrawlJobResult,
+  CrawlJobsInput,
+  CrawlJobsOutput,
+  CrawlProgress,
+  CrawlStatus,
+} from "./schema";
 
 /** Job pages crawled at once by one `Crawler/crawlJobs` call; keeps load on job sites low. */
 const crawlConcurrency = 4;
@@ -39,7 +53,17 @@ async function crawlAndSaveJob(url: URL): Promise<string> {
   return job.id;
 }
 
-export const crawlerService = restate.service({
+/** State of one user's crawler. */
+interface CrawlerState {
+  /** Progress of the latest `crawlJobs` call, updated after each batch. */
+  latestCrawl: CrawlProgress;
+}
+
+/**
+ * Crawler of one user's job pages, keyed by user ID: `Crawler/<userId>/crawlJobs` crawls,
+ * `Crawler/<userId>/getCrawlStatus` reports progress.
+ */
+export const crawler = restate.object({
   name: "Crawler",
   handlers: {
     /**
@@ -47,12 +71,16 @@ export const crawlerService = restate.service({
      * `job-crawled` for it, also when the job was crawled before. A page whose
      * {@link crawlRetryPolicy} attempts all fail, e.g. an unsupported site or a page that does not
      * convert to a valid job, is reported failed without stopping the others. Results are in input
-     * order.
+     * order. Calls for the same user queue behind each other; progress is visible through
+     * `getCrawlStatus` after each batch.
      */
-    crawlJobs: restate.handlers.handler(
+    crawlJobs: restate.handlers.object.exclusive(
       { input: restate.serde.schema(crawlJobsInputSchema) },
-      async (ctx: restate.Context, { urls }): Promise<CrawlJobsOutput> => {
+      async (ctx: restate.ObjectContext<CrawlerState>, { urls }): Promise<CrawlJobsOutput> => {
+        const startedAt = await ctx.date.toJSON();
+        const total = urls.length;
         const results: CrawlJobsOutput = [];
+        ctx.set("latestCrawl", { status: "crawling", startedAt, total, results: [...results] });
         for (let start = 0; start < urls.length; start += crawlConcurrency) {
           const batch = await RestatePromise.all(
             urls.slice(start, start + crawlConcurrency).map((url) =>
@@ -71,9 +99,21 @@ export const crawlerService = restate.service({
             }
           }
           results.push(...batch);
+          ctx.set("latestCrawl", { status: "crawling", startedAt, total, results: [...results] });
         }
+        const finishedAt = await ctx.date.toJSON();
+        ctx.set("latestCrawl", { status: "done", startedAt, finishedAt, total, results });
         return results;
       },
+    ),
+    /**
+     * The user's latest crawl call: in progress (outcomes so far) or done; `latestCrawl` is null
+     * before the first. Runs alongside a crawl; calls still queued are not reported.
+     */
+    getCrawlStatus: restate.handlers.object.shared(
+      async (ctx: restate.ObjectSharedContext<CrawlerState>): Promise<CrawlStatus> => ({
+        latestCrawl: (await ctx.get("latestCrawl")) ?? null,
+      }),
     ),
   },
 });

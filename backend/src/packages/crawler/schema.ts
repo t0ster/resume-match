@@ -24,3 +24,36 @@ export const crawlJobsOutputSchema = z.array(crawlJobResultSchema);
 
 /** Job page crawl outcomes. */
 export type CrawlJobsOutput = z.infer<typeof crawlJobsOutputSchema>;
+
+/** Progress of one `Crawler/<userId>/crawlJobs` call: running, or done with every URL's outcome. */
+export const crawlProgressSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("crawling"),
+    /** ISO 8601 start time. */
+    startedAt: z.iso.datetime(),
+    /** Number of URLs in the call. */
+    total: z.number().int().positive(),
+    /** Outcomes of the URLs crawled so far, in input order. */
+    results: crawlJobsOutputSchema,
+  }),
+  z.object({
+    status: z.literal("done"),
+    /** ISO 8601 start time. */
+    startedAt: z.iso.datetime(),
+    /** ISO 8601 finish time. */
+    finishedAt: z.iso.datetime(),
+    /** Number of URLs in the call. */
+    total: z.number().int().positive(),
+    /** One outcome per URL, in input order. */
+    results: crawlJobsOutputSchema,
+  }),
+]);
+
+/** One crawl call's progress. */
+export type CrawlProgress = z.infer<typeof crawlProgressSchema>;
+
+/** Output of Crawler/getCrawlStatus: the user's latest crawl call; null before the first. */
+export const crawlStatusSchema = z.object({ latestCrawl: crawlProgressSchema.nullable() });
+
+/** A user's crawl status. */
+export type CrawlStatus = z.infer<typeof crawlStatusSchema>;
