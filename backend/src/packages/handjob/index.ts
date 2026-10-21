@@ -3,8 +3,7 @@
  *
  * Matching runs on Restate: {@link handjobService} marks the match processing and returns;
  * {@link jobMatching} waits for the candidate's structured candidate and the job's structured job,
- * then matches in the background. Journals are dropped on completion so Restate does not keep
- * resumes.
+ * then matches in the background.
  *
  * @packageDocumentation
  */
@@ -29,9 +28,6 @@ import {
 } from "./schema";
 
 export type { Match, GetMatchInput, JobSummary, MatchJobInput, MatchJobOutput } from "./schema";
-
-/** Restate keeps no journal after completion: step results hold resumes. */
-const journalRetention = { seconds: 0 };
 
 /** Wait between reads while the structured candidate or structured job does not exist yet. */
 const inputPollInterval = { seconds: 30 };
@@ -75,7 +71,6 @@ export const jobMatching = restate.object({
       );
     },
   },
-  options: { journalRetention },
 });
 
 export const handjobService = restate.service({
@@ -104,7 +99,6 @@ export const handjobService = restate.service({
       },
     ),
   },
-  options: { journalRetention },
 });
 
 /** Every stored job, newest posting first. */
