@@ -27,23 +27,19 @@ import {
 } from "./lib/store";
 import {
   createResumeBucketInputSchema,
-  deleteResumeBucketInputSchema,
-  getResumeBucketInputSchema,
   listResumeBucketsInputSchema,
+  resumeBucketRefSchema,
   type CreateResumeBucketInput,
   type CreateResumeBucketOutput,
-  type DeleteResumeBucketInput,
   type DeleteResumeBucketOutput,
-  type GetResumeBucketInput,
   type ListResumeBucketsInput,
   type ResumeBucket,
+  type ResumeBucketRef,
   type ResumeBucketSummary,
 } from "./schema";
 
 /** Input of `ResumeProcessing/run`; sent only by `Profile/createResumeBucket`. */
-interface ResumeProcessingInput {
-  source: CreateResumeBucketInput["source"];
-}
+type ResumeProcessingInput = Pick<CreateResumeBucketInput, "source">;
 
 /** Restate keeps no journal after completion: inputs and step results hold resumes. */
 const journalRetention = { seconds: 0 };
@@ -112,18 +108,16 @@ export const profileService = restate.service({
 
 /**
  * One of the user's resume buckets with its original resume; undefined when absent, deleted or
- * not owned by the user. Parses input before querying; invalid input rejects with a ZodError.
+ * not owned by the user. Invalid input rejects with a ZodError.
  */
-export async function getResumeBucket(
-  input: GetResumeBucketInput,
-): Promise<ResumeBucket | undefined> {
-  const { userId, bucketId } = getResumeBucketInputSchema.parse(input);
+export async function getResumeBucket(input: ResumeBucketRef): Promise<ResumeBucket | undefined> {
+  const { userId, bucketId } = resumeBucketRefSchema.parse(input);
   return findResumeBucket(userId, bucketId);
 }
 
 /**
  * The user's resume buckets that are not deleted, oldest first, without resume Markdown or
- * structured resumes. Parses input before querying; invalid input rejects with a ZodError.
+ * structured resumes. Invalid input rejects with a ZodError.
  */
 export async function listResumeBuckets(
   input: ListResumeBucketsInput,
@@ -134,12 +128,12 @@ export async function listResumeBuckets(
 
 /**
  * Soft-deletes one of the user's resume buckets; undefined when absent or not owned by the user.
- * Deleting a deleted bucket succeeds. Processing of its resumes still completes.
- * Parses input before querying; invalid input rejects with a ZodError.
+ * Deleting a deleted bucket succeeds. Processing of its resumes still completes. Invalid input
+ * rejects with a ZodError.
  */
 export async function deleteResumeBucket(
-  input: DeleteResumeBucketInput,
+  input: ResumeBucketRef,
 ): Promise<DeleteResumeBucketOutput | undefined> {
-  const { userId, bucketId } = deleteResumeBucketInputSchema.parse(input);
+  const { userId, bucketId } = resumeBucketRefSchema.parse(input);
   return (await softDeleteResumeBucket(userId, bucketId)) ? { bucketId } : undefined;
 }

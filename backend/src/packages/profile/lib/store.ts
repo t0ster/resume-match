@@ -1,10 +1,11 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { z } from "zod";
 
 import { db } from "#packages/db";
 import { profiles, resumeBuckets, resumes } from "#packages/db/schema";
 import type { StructuredResume } from "#packages/structured-resume";
 
-import type { CreateResumeBucketInput, Resume, ResumeBucket, ResumeBucketSummary } from "../schema";
+import type { createResumeBucketInputSchema, ResumeBucket, ResumeBucketSummary } from "../schema";
 
 /** The user's profile ID, inserting the profile on first use. */
 export async function ensureProfile(userId: string): Promise<string> {
@@ -19,7 +20,10 @@ export async function ensureProfile(userId: string): Promise<string> {
 }
 
 /** A new resume bucket and its original resume, before the resume is processed. */
-type ProcessingResumeBucket = Omit<CreateResumeBucketInput, "userId" | "source">;
+type ProcessingResumeBucket = Omit<
+  z.infer<typeof createResumeBucketInputSchema>,
+  "userId" | "source"
+>;
 
 /**
  * Inserts a resume bucket (title) with a processing original resume (facts) into the profile.
@@ -28,15 +32,7 @@ type ProcessingResumeBucket = Omit<CreateResumeBucketInput, "userId" | "source">
  */
 export async function insertProcessingResumeBucket(
   profileId: string,
-  {
-    bucketId,
-    resumeId,
-    title,
-    country,
-    employmentTypes = [],
-    locationTypes = [],
-    languages = {},
-  }: ProcessingResumeBucket,
+  { bucketId, resumeId, title, ...facts }: ProcessingResumeBucket,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -68,10 +64,7 @@ export async function insertProcessingResumeBucket(
       bucketId,
       parentId: null,
       status: "processing",
-      country,
-      employmentTypes,
-      locationTypes,
-      languages,
+      ...facts,
     });
     return true;
   });
@@ -85,11 +78,7 @@ export async function completeResume(
 ): Promise<void> {
   await db
     .update(resumes)
-    .set({
-      status: "ready",
-      markdown,
-      structured: { lines: structured.lines, roles: structured.roles },
-    })
+    .set({ status: "ready", markdown, structured })
     .where(and(eq(resumes.id, resumeId), eq(resumes.status, "processing")));
 }
 
@@ -98,27 +87,16 @@ function profileIdsOf(userId: string) {
   return db.select({ id: profiles.id }).from(profiles).where(eq(profiles.userId, userId));
 }
 
-type ResumeRow = typeof resumes.$inferSelect;
-
-function summaryOf(resume: ResumeRow) {
-  const { id, parentId, status, country, employmentTypes, locationTypes, languages } = resume;
-  return { id, parentId, status, country, employmentTypes, locationTypes, languages };
-}
-
-function resumeOf(row: ResumeRow): Resume {
-  const summary = summaryOf(row);
-  if (summary.status === "processing") return { ...summary, status: "processing" };
-  const { markdown, structured } = row;
-  if (markdown === null || structured === null) {
-    throw new Error(`Ready resume ${row.id} has no Markdown or structured resume`);
-  }
-  return {
-    ...summary,
-    status: "ready",
-    markdown,
-    structured: { lines: structured.lines, roles: structured.roles },
-  };
-}
+/** Resume columns without Markdown or structured resume. */
+const resumeSummaryColumns = {
+  id: resumes.id,
+  parentId: resumes.parentId,
+  status: resumes.status,
+  country: resumes.country,
+  employmentTypes: resumes.employmentTypes,
+  locationTypes: resumes.locationTypes,
+  languages: resumes.languages,
+};
 
 /** Joins each resume bucket to its original resume. */
 const originalResume = and(eq(resumes.bucketId, resumeBuckets.id), isNull(resumes.parentId));
@@ -129,7 +107,15 @@ export async function findResumeBucket(
   bucketId: string,
 ): Promise<ResumeBucket | undefined> {
   const [row] = await db
-    .select()
+    .select({
+      id: resumeBuckets.id,
+      title: resumeBuckets.title,
+      original: {
+        ...resumeSummaryColumns,
+        markdown: resumes.markdown,
+        structured: resumes.structured,
+      },
+    })
     .from(resumeBuckets)
     .innerJoin(resumes, originalResume)
     .where(
@@ -140,24 +126,24 @@ export async function findResumeBucket(
       ),
     );
   if (!row) return undefined;
-  const { resume_buckets: bucket } = row;
-  return { id: bucket.id, title: bucket.title, original: resumeOf(row.resumes) };
+  const { markdown, structured, ...summary } = row.original;
+  if (summary.status === "processing") {
+    return { ...row, original: { ...summary, status: "processing" } };
+  }
+  if (markdown === null || structured === null) {
+    throw new Error(`Ready resume ${summary.id} has no Markdown or structured resume`);
+  }
+  return { ...row, original: { ...summary, status: "ready", markdown, structured } };
 }
 
 /** The user's resume buckets that are not deleted, oldest first; empty for an unknown user. */
 export async function listResumeBuckets(userId: string): Promise<ResumeBucketSummary[]> {
   const rows = await db
     .select({
-      bucket: resumeBuckets,
-      original: {
-        id: resumes.id,
-        parentId: resumes.parentId,
-        status: resumes.status,
-        country: resumes.country,
-        employmentTypes: resumes.employmentTypes,
-        locationTypes: resumes.locationTypes,
-        languages: resumes.languages,
-      },
+      id: resumeBuckets.id,
+      title: resumeBuckets.title,
+      createdAt: resumeBuckets.createdAt,
+      original: resumeSummaryColumns,
     })
     .from(resumeBuckets)
     .innerJoin(resumes, originalResume)
@@ -165,12 +151,7 @@ export async function listResumeBuckets(userId: string): Promise<ResumeBucketSum
       and(inArray(resumeBuckets.profileId, profileIdsOf(userId)), isNull(resumeBuckets.deletedAt)),
     )
     .orderBy(asc(resumeBuckets.createdAt), asc(resumeBuckets.id));
-  return rows.map(({ bucket, original }) => ({
-    id: bucket.id,
-    title: bucket.title,
-    original,
-    createdAt: bucket.createdAt.toISOString(),
-  }));
+  return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
 }
 
 /**

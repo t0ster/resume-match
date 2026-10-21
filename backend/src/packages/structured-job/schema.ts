@@ -52,8 +52,23 @@ export const structuredJobSchema = z.object({
 /** Structured job inferred from `structuredJobSchema`. */
 export type StructuredJob = z.infer<typeof structuredJobSchema>;
 
-/** ISO 3166-1 alpha-2 country code, e.g. "UA". */
-const countryCodeSchema = z.string().regex(/^[A-Z]{2}$/);
+/** ISO 3166-1 alpha-2 country code, e.g. "UA"; shared with resumes. */
+export const countryCodeSchema = z.string().regex(/^[A-Z]{2}$/);
+
+/** schema.org JobPosting `employmentType`, snake_case; shared with resumes. */
+export const employmentTypeSchema = z.enum([
+  "full_time",
+  "part_time",
+  "contractor",
+  "temporary",
+  "intern",
+  "volunteer",
+  "per_diem",
+  "other",
+]);
+
+/** Work arrangement; "telecommute" is remote; shared with resumes. */
+export const locationTypeSchema = z.enum(["telecommute", "onsite", "hybrid"]);
 
 /**
  * Parses a source-independent job: posting facts, description Markdown and, once extracted, its
@@ -78,21 +93,10 @@ export const jobSchema = z.object({
   markdown: z.string(),
   /** Null when not stated. */
   salary: jobSalarySchema.nullable(),
-  /** schema.org JobPosting `employmentType`, snake_case; null when not stated. */
-  employmentType: z
-    .enum([
-      "full_time",
-      "part_time",
-      "contractor",
-      "temporary",
-      "intern",
-      "volunteer",
-      "per_diem",
-      "other",
-    ])
-    .nullable(),
-  /** Work arrangements, "telecommute" is remote; empty when not stated. */
-  locationTypes: z.array(z.enum(["telecommute", "onsite", "hybrid"])),
+  /** Null when not stated. */
+  employmentType: employmentTypeSchema.nullable(),
+  /** Empty when not stated. */
+  locationTypes: z.array(locationTypeSchema),
   /** Where candidates are considered: ISO 3166-1 alpha-2 codes, or "EUROPE", "EU", "WORLDWIDE"; empty when not stated. */
   candidateCountries: z.array(z.union([countryCodeSchema, z.enum(["EUROPE", "EU", "WORLDWIDE"])])),
   /** Null until extracted from `markdown`. */

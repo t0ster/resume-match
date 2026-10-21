@@ -18,12 +18,11 @@ import {
   deleteResumeBucketOutputSchema,
   listResumeBucketsOutputSchema,
   type ResumeBucket,
+  type ResumeBucketRef,
   type ResumeBucketSummary,
   type CreateResumeBucketInput,
   type CreateResumeBucketOutput,
-  type DeleteResumeBucketInput,
   type DeleteResumeBucketOutput,
-  type GetResumeBucketInput,
   type ListResumeBucketsInput,
 } from "#packages/profile/schema";
 
@@ -31,21 +30,18 @@ export { getMatchInputSchema } from "#packages/job-processing/schema";
 export type { Match, GetMatchInput, JobSummary } from "#packages/job-processing/schema";
 export {
   createResumeBucketInputSchema,
-  deleteResumeBucketInputSchema,
-  getResumeBucketInputSchema,
   listResumeBucketsInputSchema,
+  resumeBucketRefSchema,
 } from "#packages/profile/schema";
 export type {
   ResumeBucket,
+  ResumeBucketRef,
   ResumeBucketSummary,
   CreateResumeBucketInput,
   CreateResumeBucketOutput,
-  DeleteResumeBucketInput,
   DeleteResumeBucketOutput,
-  GetResumeBucketInput,
   ListResumeBucketsInput,
   Resume,
-  ResumeSummary,
 } from "#packages/profile/schema";
 
 /** Expected HTTP client failure; messages never include response bodies or submitted resumes. */
@@ -67,13 +63,11 @@ export interface ApiClient {
       input: CreateResumeBucketInput,
     ): Promise<ApiResult<CreateResumeBucketOutput>>;
     /** Retrieves a resume bucket with its original resume, only if owned by input.userId; absent and not-owned both return not_found. */
-    getResumeBucket(input: GetResumeBucketInput): Promise<ApiResult<ResumeBucket>>;
+    getResumeBucket(input: ResumeBucketRef): Promise<ApiResult<ResumeBucket>>;
     /** Lists input.userId's resume buckets that are not deleted, oldest first; empty for unknown users. */
     listResumeBuckets(input: ListResumeBucketsInput): Promise<ApiResult<ResumeBucketSummary[]>>;
     /** Soft-deletes a resume bucket; repeats succeed, absent and not-owned both return not_found. */
-    deleteResumeBucket(
-      input: DeleteResumeBucketInput,
-    ): Promise<ApiResult<DeleteResumeBucketOutput>>;
+    deleteResumeBucket(input: ResumeBucketRef): Promise<ApiResult<DeleteResumeBucketOutput>>;
   };
   jobProcessing: {
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
