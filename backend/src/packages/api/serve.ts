@@ -28,6 +28,8 @@ const config = z
   });
 const ingress = restate.connect({ url: config.RESTATE_INGRESS_URL });
 
+const profile = ingress.serviceClient(profileService);
+
 /**
  * Body of an idempotent operation: its input and the caller's request ID, reused across retries of
  * one logical request as the Restate idempotency key. The handler validates `input`.
@@ -37,42 +39,9 @@ const idempotentRequestSchema = z.object({
   input: z.unknown(),
 });
 
-/**
- * Calls a Restate handler with raw JSON; the handler validates it. Restate HTTP errors propagate
- * to the error handler; transport failures reject with RestateUnavailableError.
- */
-async function callRestate(
-  service: string,
-  handler: string,
-  input: unknown,
-  { idempotencyKey }: { idempotencyKey?: string } = {},
-): Promise<unknown> {
-  // The generic SDK call accepts raw JSON without asserting that it is already validated.
-  try {
-    return await ingress.call<unknown, unknown>({
-      service,
-      handler,
-      parameter: input,
-      opts: restate.rpc.opts({
-        idempotencyKey,
-        input: restate.serde.json,
-        output: restate.serde.json,
-      }),
-    });
-  } catch (error) {
-    if (error instanceof restate.HttpCallError) throw error;
-    throw new RestateUnavailableError();
-  }
-}
-
-/** Restate ingress could not be reached or answered unexpectedly. */
-class RestateUnavailableError extends Error {
-  override name = "RestateUnavailableError";
-}
-
-/** Passes a request body to a service function, which validates its own input. */
+/** Passes a request body to a service function or Restate handler, which validates its own input. */
 function serviceInput<T>(body: unknown): T {
-  // SAFETY: service functions parse their input before use.
+  // SAFETY: service functions and Restate handlers parse their input before use.
   return body as T;
 }
 
@@ -82,12 +51,11 @@ Bun.serve({
     "/profile/createResumeBucket": {
       POST: async (req) => {
         const { requestId, input } = idempotentRequestSchema.parse(await req.json());
-        return Response.json(
-          await callRestate(profileService.name, "createResumeBucket", input, {
-            idempotencyKey: requestId,
-          }),
-          { status: 202 },
+        const created = await profile.createResumeBucket(
+          serviceInput(input),
+          restate.rpc.opts({ idempotencyKey: requestId }),
         );
+        return Response.json(created, { status: 202 });
       },
     },
     "/job-processing/listLatestJobs": {
@@ -143,9 +111,6 @@ Bun.serve({
       if (error.status === 409) {
         return Response.json({ error: "Resume bucket or resume already exists" }, { status: 409 });
       }
-      return Response.json({ error: "Restate request failed" }, { status: 502 });
-    }
-    if (error instanceof RestateUnavailableError) {
       return Response.json({ error: "Restate request failed" }, { status: 502 });
     }
     // Do not log request bodies or upstream errors: they may contain resumes or user metadata.
