@@ -14,7 +14,7 @@ const lower = <T extends string>(value: T) => value.toLowerCase() as Lowercase<T
  * (`evals/generate_jobs.py`) use Djinni's shape. Throws on unknown sources or metadata that does
  * not convert to a valid job.
  */
-export function sourceJob(document: MarkdownWithMeta): Job {
+export function sourceDocumentToJob(document: MarkdownWithMeta): Job {
   const { markdown, metadata } = document;
   switch (metadata.source) {
     case "djinni":

@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { type MarkdownWithMeta, parseMarkdownWithMeta } from "#lib/markdown";
 import type { ClassifierId } from "#packages/classify";
-import { sourceJob } from "#packages/crawler/source-job";
+import { sourceDocumentToJob } from "#packages/crawler/source-document-to-job";
 import { candidateMetadataSchema } from "#packages/structured-candidate";
 import { structuredJobSchema } from "#packages/structured-job";
 
@@ -54,7 +54,7 @@ export function openFileMatchStore(root: string): MatchStore {
       if (text === undefined) return undefined;
       const structured = await readIfExists(jobFile(id, "job.json"));
       return {
-        ...sourceJob(parseMarkdownWithMeta(text)),
+        ...sourceDocumentToJob(parseMarkdownWithMeta(text)),
         // Older job.json files also hold job metadata; parsing strips it.
         structured:
           structured === undefined ? null : structuredJobSchema.parse(JSON.parse(structured)),
@@ -87,7 +87,7 @@ export function openFileMatchStore(root: string): MatchStore {
     saveStructuredCandidate: (candidate) =>
       writeJson(candidateFile(candidate.metadata.id, "candidate.json"), candidate),
     saveJobDocument: (document) =>
-      writeDocument(jobFile(sourceJob(document).id, "job.md"), document),
+      writeDocument(jobFile(sourceDocumentToJob(document).id, "job.md"), document),
     saveStructuredJob: (jobId, structured) => writeJson(jobFile(jobId, "job.json"), structured),
     saveMatch: (match) => writeJson(matchFile(match.candidateId, match.jobId, "match.json"), match),
     getClassifierResult: (key, classifier) => readJson(classifierFile(key, classifier)),

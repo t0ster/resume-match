@@ -7,7 +7,7 @@
 import { jobDescriptionToMarkdown } from "#packages/crawler-core";
 
 import { upsertJob } from "./lib/store";
-import { sourceJob } from "./source-job";
+import { sourceDocumentToJob } from "./source-document-to-job";
 
 /**
  * Crawls one job page and saves it, overwriting an existing job with the same ID but keeping its
@@ -16,7 +16,10 @@ import { sourceJob } from "./source-job";
  */
 export async function crawlAndSaveJob(url: URL): Promise<string> {
   const crawled = await jobDescriptionToMarkdown(url);
-  const job = sourceJob({ markdown: crawled.markdown, metadata: { ...crawled.metadata } });
+  const job = sourceDocumentToJob({
+    markdown: crawled.markdown,
+    metadata: { ...crawled.metadata },
+  });
   await upsertJob(job, crawled.metadata);
   return job.id;
 }
