@@ -9,15 +9,15 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty"
-import { resumeBucketsQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   countryName,
   resumeStatusLabel,
 } from "#pages/dev-profile/profile-options.ts"
 
 /**
- * Resume bucket list panel: the user's resume buckets with their original resume's country and
- * status, read from the bucket list query (polled while any resume is processing). Reports
+ * Resume list panel: the user's resumes with their country and
+ * status, read from the resume list query (polled while any resume is processing). Reports
  * selection and requests to add one.
  */
 export function ResumeList({
@@ -25,12 +25,12 @@ export function ResumeList({
   onSelect,
   onAddRequest,
 }: {
-  /** Highlighted resume bucket; undefined while the add form is shown. */
+  /** Highlighted resume; undefined while the add form is shown. */
   selectedId: string | undefined
-  onSelect: (bucketId: string) => void
+  onSelect: (resumeId: string) => void
   onAddRequest: () => void
 }) {
-  const { data: buckets } = useSuspenseQuery(resumeBucketsQueryOptions)
+  const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
   const hydrated = useHydrated()
 
   return (
@@ -38,7 +38,7 @@ export function ResumeList({
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">
           Resumes{" "}
-          <span className="ml-1 text-muted-foreground">({buckets.length})</span>
+          <span className="ml-1 text-muted-foreground">({resumes.length})</span>
         </h2>
         <Button
           variant="ghost"
@@ -50,7 +50,7 @@ export function ResumeList({
           Add resume
         </Button>
       </div>
-      {buckets.length === 0 ? (
+      {resumes.length === 0 ? (
         <Empty className="border p-5">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -64,14 +64,14 @@ export function ResumeList({
         </Empty>
       ) : (
         <ul className="space-y-2">
-          {buckets.map((bucket) => (
-            <li key={bucket.id}>
+          {resumes.map((resume) => (
+            <li key={resume.id}>
               <Button
                 variant="outline"
                 type="button"
                 disabled={!hydrated}
-                aria-pressed={selectedId === bucket.id}
-                onClick={() => onSelect(bucket.id)}
+                aria-pressed={selectedId === resume.id}
+                onClick={() => onSelect(resume.id)}
                 className="h-auto w-full items-start justify-start gap-3 p-4 text-left font-normal tracking-normal whitespace-normal normal-case aria-pressed:border-foreground aria-pressed:bg-muted"
               >
                 <FileText
@@ -80,11 +80,11 @@ export function ResumeList({
                 />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium break-words">
-                    {bucket.title}
+                    {resume.title}
                   </span>
                   <span className="mt-1 block text-xs text-foreground/75">
-                    {countryName(bucket.original.country)} ·{" "}
-                    {resumeStatusLabel[bucket.original.status]}
+                    {countryName(resume.country)} ·{" "}
+                    {resumeStatusLabel[resume.status]}
                   </span>
                 </span>
               </Button>

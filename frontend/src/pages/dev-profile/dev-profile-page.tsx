@@ -1,31 +1,31 @@
 import { useState } from "react"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
-import { resumeBucketsQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { AddResume } from "./ui/add-resume"
 import { ResumeDetail } from "./ui/resume-detail"
 import { ResumeList } from "./ui/resume-list"
 
-type ProfileView = { kind: "add" } | { kind: "bucket"; id: string }
+type ProfileView = { kind: "add" } | { kind: "resume"; id: string }
 
 /** Profile page for the fixed development user; owns selection and announcements only. */
 export function DevProfilePage() {
-  const { data: buckets } = useSuspenseQuery(resumeBucketsQueryOptions)
+  const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
   const [chosenView, setView] = useState<ProfileView>()
   const [announcement, setAnnouncement] = useState("")
 
-  // Without a choice, or when the chosen bucket is gone, show the first one or the form.
+  // Without a choice, or when the chosen resume is gone, show the first one or the form.
   const selectedId =
     chosenView?.kind === "add"
       ? undefined
       : (
-          buckets.find(
-            (bucket) =>
-              chosenView?.kind === "bucket" && bucket.id === chosenView.id
-          ) ?? buckets.at(0)
+          resumes.find(
+            (resume) =>
+              chosenView?.kind === "resume" && resume.id === chosenView.id
+          ) ?? resumes.at(0)
         )?.id
 
-  const selectedBucket = buckets.find((bucket) => bucket.id === selectedId)
+  const selectedResume = resumes.find((resume) => resume.id === selectedId)
 
   return (
     <main className="mx-auto min-h-svh max-w-6xl px-5 py-10 sm:px-10 sm:py-16">
@@ -45,16 +45,14 @@ export function DevProfilePage() {
       <div className="grid items-start gap-8 md:grid-cols-[260px_minmax(0,1fr)]">
         <ResumeList
           selectedId={selectedId}
-          onSelect={(id) => setView({ kind: "bucket", id })}
+          onSelect={(id) => setView({ kind: "resume", id })}
           onAddRequest={() => setView({ kind: "add" })}
         />
         <section className="min-w-0">
-          {selectedBucket ? (
+          {selectedResume ? (
             <ResumeDetail
               key={selectedId}
-              bucketId={selectedBucket.id}
-              resumeId={selectedBucket.original.id}
-              title={selectedBucket.title}
+              resumeId={selectedResume.id}
               onRemoved={({ title }) => {
                 setView(undefined)
                 setAnnouncement(`${title} removed.`)
@@ -62,8 +60,8 @@ export function DevProfilePage() {
             />
           ) : (
             <AddResume
-              onAdded={({ bucketId, title }) => {
-                setView({ kind: "bucket", id: bucketId })
+              onAdded={({ resumeId, title }) => {
+                setView({ kind: "resume", id: resumeId })
                 setAnnouncement(`${title} added.`)
               }}
             />

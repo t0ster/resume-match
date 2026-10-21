@@ -14,35 +14,35 @@ import {
 } from "#packages/job-processing/schema";
 import {
   resumeSchema,
-  createResumeBucketOutputSchema,
-  deleteResumeBucketOutputSchema,
-  listResumeBucketsOutputSchema,
+  createResumeOutputSchema,
+  deleteResumeOutputSchema,
+  listResumesOutputSchema,
   type Resume,
   type GetResumeInput,
-  type ResumeBucketRef,
-  type ResumeBucketSummary,
-  type CreateResumeBucketInput,
-  type CreateResumeBucketOutput,
-  type DeleteResumeBucketOutput,
-  type ListResumeBucketsInput,
+  type ResumeRef,
+  type ResumeSummary,
+  type CreateResumeInput,
+  type CreateResumeOutput,
+  type DeleteResumeOutput,
+  type ListResumesInput,
 } from "#packages/profile/schema";
 
 export { getMatchInputSchema } from "#packages/job-processing/schema";
 export type { Match, GetMatchInput, JobSummary } from "#packages/job-processing/schema";
 export {
   getResumeInputSchema,
-  createResumeBucketInputSchema,
-  listResumeBucketsInputSchema,
-  resumeBucketRefSchema,
+  createResumeInputSchema,
+  listResumesInputSchema,
+  resumeRefSchema,
 } from "#packages/profile/schema";
 export type {
   GetResumeInput,
-  ResumeBucketRef,
-  ResumeBucketSummary,
-  CreateResumeBucketInput,
-  CreateResumeBucketOutput,
-  DeleteResumeBucketOutput,
-  ListResumeBucketsInput,
+  ResumeRef,
+  ResumeSummary,
+  CreateResumeInput,
+  CreateResumeOutput,
+  DeleteResumeOutput,
+  ListResumesInput,
   Resume,
 } from "#packages/profile/schema";
 
@@ -61,19 +61,19 @@ export type ApiResult<T> =
 export interface ApiClient {
   profile: {
     /**
-     * Creates a resume bucket; resume processing continues asynchronously. Retries of one creation
+     * Creates a resume; resume processing continues asynchronously. Retries of one creation
      * reuse requestId and receive the first attempt's result.
      */
-    createResumeBucket(
-      input: CreateResumeBucketInput,
+    createResume(
+      input: CreateResumeInput,
       options: { requestId: string },
-    ): Promise<ApiResult<CreateResumeBucketOutput>>;
-    /** Retrieves an original or derived resume owned by input.userId; absent, deleted and not-owned return not_found. */
+    ): Promise<ApiResult<CreateResumeOutput>>;
+    /** Retrieves a resume owned by input.userId; absent, deleted and not-owned return not_found. */
     getResume(input: GetResumeInput): Promise<ApiResult<Resume>>;
-    /** Lists input.userId's resume buckets that are not deleted, oldest first; empty for unknown users. */
-    listResumeBuckets(input: ListResumeBucketsInput): Promise<ApiResult<ResumeBucketSummary[]>>;
-    /** Soft-deletes a resume bucket; repeats succeed, absent and not-owned both return not_found. */
-    deleteResumeBucket(input: ResumeBucketRef): Promise<ApiResult<DeleteResumeBucketOutput>>;
+    /** Lists input.userId's resumes that are not deleted, oldest first; empty for unknown users. */
+    listResumes(input: ListResumesInput): Promise<ApiResult<ResumeSummary[]>>;
+    /** Soft-deletes a resume; repeats succeed, absent and not-owned both return not_found. */
+    deleteResume(input: ResumeRef): Promise<ApiResult<DeleteResumeOutput>>;
   };
   jobProcessing: {
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
@@ -103,7 +103,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         const errors: Partial<Record<number, ApiClientError>> = {
           400: { code: "invalid_input", message: "Invalid operation input." },
           404: { code: "not_found", message: "Not found." },
-          409: { code: "conflict", message: "Resume bucket or resume already exists." },
+          409: { code: "conflict", message: "Resume already exists." },
         };
         return {
           status: "error",
@@ -132,17 +132,11 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
 
   return {
     profile: {
-      createResumeBucket: (input, { requestId }) =>
-        request(
-          "/profile/createResumeBucket",
-          { requestId, input },
-          createResumeBucketOutputSchema,
-        ),
+      createResume: (input, { requestId }) =>
+        request("/profile/createResume", { requestId, input }, createResumeOutputSchema),
       getResume: (input) => request("/profile/getResume", input, resumeSchema),
-      listResumeBuckets: (input) =>
-        request("/profile/listResumeBuckets", input, listResumeBucketsOutputSchema),
-      deleteResumeBucket: (input) =>
-        request("/profile/deleteResumeBucket", input, deleteResumeBucketOutputSchema),
+      listResumes: (input) => request("/profile/listResumes", input, listResumesOutputSchema),
+      deleteResume: (input) => request("/profile/deleteResume", input, deleteResumeOutputSchema),
     },
     jobProcessing: {
       listLatestJobs: () =>

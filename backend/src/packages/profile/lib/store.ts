@@ -5,7 +5,7 @@ import { db } from "#packages/db";
 import { profiles, resumeBuckets, resumes } from "#packages/db/schema";
 import type { StructuredResume } from "#packages/structured-resume";
 
-import type { createResumeBucketInputSchema, Resume, ResumeBucketSummary } from "../schema";
+import type { createResumeInputSchema, Resume, ResumeSummary } from "../schema";
 
 /** The user's profile ID, inserting the profile on first use. */
 export async function ensureProfile(userId: string): Promise<string> {
@@ -20,20 +20,18 @@ export async function ensureProfile(userId: string): Promise<string> {
 }
 
 /** A new resume bucket and its original resume, before the resume is processed. */
-type ProcessingResumeBucket = Omit<
-  z.infer<typeof createResumeBucketInputSchema>,
-  "userId" | "source"
->;
+type ProcessingResume = Omit<z.infer<typeof createResumeInputSchema>, "userId" | "source">;
 
 /**
  * Inserts a resume bucket (title) with a processing original resume (facts) into the profile.
  * Returns false when either ID is taken, except by this profile's same bucket whose original
  * resume is still processing: a retried insert succeeds.
  */
-export async function insertProcessingResumeBucket(
+export async function insertProcessingResume(
   profileId: string,
-  { bucketId, resumeId, title, ...facts }: ProcessingResumeBucket,
+  { resumeId, title, ...facts }: ProcessingResume,
 ): Promise<boolean> {
+  const bucketId = resumeId;
   return db.transaction(async (tx) => {
     const [existing] = await tx
       .select({
@@ -90,16 +88,13 @@ function profileIdsOf(userId: string) {
 /** Resume columns without Markdown or structured resume. */
 const resumeSummaryColumns = {
   id: resumes.id,
-  parentId: resumes.parentId,
+  title: resumeBuckets.title,
   status: resumes.status,
   country: resumes.country,
   employmentTypes: resumes.employmentTypes,
   locationTypes: resumes.locationTypes,
   languages: resumes.languages,
 };
-
-/** Joins each resume bucket to its original resume. */
-const originalResume = and(eq(resumes.bucketId, resumeBuckets.id), isNull(resumes.parentId));
 
 /** One owned resume; hidden when either the resume or its bucket is deleted. */
 export async function findResume(userId: string, resumeId: string): Promise<Resume | undefined> {
@@ -128,35 +123,35 @@ export async function findResume(userId: string, resumeId: string): Promise<Resu
   return { ...summary, status: "ready", markdown, structured };
 }
 
-/** The user's resume buckets that are not deleted, oldest first; empty for an unknown user. */
-export async function listResumeBuckets(userId: string): Promise<ResumeBucketSummary[]> {
+/** Visible resumes owned by the user, oldest first, without content. */
+export async function listResumes(userId: string): Promise<ResumeSummary[]> {
   const rows = await db
-    .select({
-      id: resumeBuckets.id,
-      title: resumeBuckets.title,
-      createdAt: resumeBuckets.createdAt,
-      original: resumeSummaryColumns,
-    })
-    .from(resumeBuckets)
-    .innerJoin(resumes, originalResume)
+    .select({ ...resumeSummaryColumns, createdAt: resumes.createdAt })
+    .from(resumes)
+    .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
     .where(
-      and(inArray(resumeBuckets.profileId, profileIdsOf(userId)), isNull(resumeBuckets.deletedAt)),
+      and(
+        inArray(resumeBuckets.profileId, profileIdsOf(userId)),
+        isNull(resumeBuckets.deletedAt),
+        isNull(resumes.deletedAt),
+      ),
     )
-    .orderBy(asc(resumeBuckets.createdAt), asc(resumeBuckets.id));
+    .orderBy(asc(resumes.createdAt), asc(resumes.id));
   return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
 }
 
-/**
- * Soft-deletes the user's resume bucket, keeping the first deletion time. Returns false unless the
- * bucket belongs to the user; deleting a deleted bucket returns true.
- */
-export async function softDeleteResumeBucket(userId: string, bucketId: string): Promise<boolean> {
-  const deleted = await db
-    .update(resumeBuckets)
-    .set({ deletedAt: sql`coalesce(${resumeBuckets.deletedAt}, now())` })
+/** Soft-deletes one owned resume; repeated deletion succeeds without changing its timestamp. */
+export async function softDeleteResume(userId: string, resumeId: string): Promise<boolean> {
+  const ownedBuckets = db
+    .select({ id: resumeBuckets.id })
+    .from(resumeBuckets)
     .where(
-      and(eq(resumeBuckets.id, bucketId), inArray(resumeBuckets.profileId, profileIdsOf(userId))),
-    )
-    .returning({ id: resumeBuckets.id });
+      and(inArray(resumeBuckets.profileId, profileIdsOf(userId)), isNull(resumeBuckets.deletedAt)),
+    );
+  const deleted = await db
+    .update(resumes)
+    .set({ deletedAt: sql`coalesce(${resumes.deletedAt}, now())` })
+    .where(and(eq(resumes.id, resumeId), inArray(resumes.bucketId, ownedBuckets)))
+    .returning({ id: resumes.id });
   return deleted.length > 0;
 }

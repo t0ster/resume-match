@@ -1,15 +1,7 @@
 /**
- * Profiles of users: a user's resume buckets, each holding a user-entered title and resumes; each
- * resume holds Markdown and facts the text usually omits (country, accepted employment types and
- * work arrangements, languages). A bucket is created with its original resume, which is
- * processing until its Markdown and structured resume are stored, then ready; resumes are never
- * edited. Buckets are only soft-deleted. Functions take the external user ID; the profile is
- * created with the user's first bucket.
- *
- * Creation runs on Restate: {@link profileService} stores the bucket with a processing original
- * resume and returns; {@link resumeProcessing} converts and extracts the resume in the
- * background. Journals are dropped on completion so Restate does not keep resumes.
- *
+ * User-owned resumes with titles, preferences, Markdown and structured content.
+ * Creation returns while processing continues in Restate. Resumes are soft-deleted.
+ * Functions take the external user ID; the profile is created with the first resume.
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
@@ -21,27 +13,27 @@ import {
   completeResume,
   ensureProfile,
   findResume,
-  insertProcessingResumeBucket,
-  listResumeBuckets as listStoredResumeBuckets,
-  softDeleteResumeBucket,
+  insertProcessingResume,
+  listResumes as listStoredResumes,
+  softDeleteResume,
 } from "./lib/store";
 import {
-  createResumeBucketInputSchema,
+  createResumeInputSchema,
   getResumeInputSchema,
-  listResumeBucketsInputSchema,
-  resumeBucketRefSchema,
-  type CreateResumeBucketInput,
-  type CreateResumeBucketOutput,
-  type DeleteResumeBucketOutput,
-  type ListResumeBucketsInput,
+  listResumesInputSchema,
+  resumeRefSchema,
+  type CreateResumeInput,
+  type CreateResumeOutput,
+  type DeleteResumeOutput,
+  type ListResumesInput,
   type Resume,
   type GetResumeInput,
-  type ResumeBucketRef,
-  type ResumeBucketSummary,
+  type ResumeRef,
+  type ResumeSummary,
 } from "./schema";
 
-/** Input of `ResumeProcessing/run`; sent only by `Profile/createResumeBucket`. */
-type ResumeProcessingInput = Pick<CreateResumeBucketInput, "source">;
+/** Input of `ResumeProcessing/run`; sent only by `Profile/createResume`. */
+type ResumeProcessingInput = Pick<CreateResumeInput, "source">;
 
 /** Restate keeps no journal after completion: inputs and step results hold resumes. */
 const journalRetention = { seconds: 0 };
@@ -77,31 +69,28 @@ export const resumeProcessing = restate.workflow({
   options: { journalRetention, ingressPrivate: true },
 });
 
-/** Resume bucket creation; call with the caller's creation request ID as the idempotency key. */
+/** Resume creation; call with the caller's creation request ID as the idempotency key. */
 export const profileService = restate.service({
   name: "Profile",
   handlers: {
     /**
-     * Creates a resume bucket with a processing original resume for the user, and the user's
+     * Creates a processing resume for the user, and the user's
      * profile with the first one, then starts {@link resumeProcessing} and returns without
-     * waiting. Rejects a taken bucket or resume ID with 409.
+     * waiting. Rejects a taken resume ID with 409.
      */
-    createResumeBucket: restate.handlers.handler(
-      { input: restate.serde.schema(createResumeBucketInputSchema) },
-      async (ctx: restate.Context, input): Promise<CreateResumeBucketOutput> => {
-        const { userId, source, ...bucket } = input;
-        const { bucketId, resumeId } = bucket;
-        const created = await ctx.run("insert-processing-resume-bucket", async () =>
-          insertProcessingResumeBucket(await ensureProfile(userId), bucket),
+    createResume: restate.handlers.handler(
+      { input: restate.serde.schema(createResumeInputSchema) },
+      async (ctx: restate.Context, input): Promise<CreateResumeOutput> => {
+        const { userId, source, ...resume } = input;
+        const { resumeId } = resume;
+        const created = await ctx.run("insert-processing-resume", async () =>
+          insertProcessingResume(await ensureProfile(userId), resume),
         );
         if (!created) {
-          throw new restate.TerminalError(
-            `Resume bucket ${bucketId} or resume ${resumeId} already exists`,
-            { errorCode: 409 },
-          );
+          throw new restate.TerminalError(`Resume ${resumeId} already exists`, { errorCode: 409 });
         }
         ctx.workflowSendClient(resumeProcessing, resumeId).run({ source });
-        return { bucketId, resumeId };
+        return { resumeId };
       },
     ),
   },
@@ -118,24 +107,20 @@ export async function getResume(input: GetResumeInput): Promise<Resume | undefin
 }
 
 /**
- * The user's resume buckets that are not deleted, oldest first, without resume Markdown or
+ * The user's resumes that are not deleted, oldest first, without resume Markdown or
  * structured resumes. Invalid input rejects with a ZodError.
  */
-export async function listResumeBuckets(
-  input: ListResumeBucketsInput,
-): Promise<ResumeBucketSummary[]> {
-  const { userId } = listResumeBucketsInputSchema.parse(input);
-  return listStoredResumeBuckets(userId);
+export async function listResumes(input: ListResumesInput): Promise<ResumeSummary[]> {
+  const { userId } = listResumesInputSchema.parse(input);
+  return listStoredResumes(userId);
 }
 
 /**
- * Soft-deletes one of the user's resume buckets; undefined when absent or not owned by the user.
- * Deleting a deleted bucket succeeds. Processing of its resumes still completes. Invalid input
+ * Soft-deletes one of the user's resumes; undefined when absent or not owned by the user.
+ * Deleting a deleted resume succeeds. Background processing still completes. Invalid input
  * rejects with a ZodError.
  */
-export async function deleteResumeBucket(
-  input: ResumeBucketRef,
-): Promise<DeleteResumeBucketOutput | undefined> {
-  const { userId, bucketId } = resumeBucketRefSchema.parse(input);
-  return (await softDeleteResumeBucket(userId, bucketId)) ? { bucketId } : undefined;
+export async function deleteResume(input: ResumeRef): Promise<DeleteResumeOutput | undefined> {
+  const { userId, resumeId } = resumeRefSchema.parse(input);
+  return (await softDeleteResume(userId, resumeId)) ? { resumeId } : undefined;
 }

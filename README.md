@@ -78,17 +78,16 @@ Run `bun run serve` for the API only. `API_PORT` defaults to `47382`; configurat
 This server-to-server API trusts the caller-supplied `userId`; it does not authenticate users.
 POST JSON to service-owned operation paths:
 
-- `/profile/createResumeBucket`: `{ userId, bucketId, resumeId, title, country?, employmentTypes?, locationTypes?, languages?, source }` →
-  `202 { bucketId, resumeId }`. Creates the resume bucket with its original resume; calls Restate through
-  its client SDK using `bucketId` as the idempotency key.
-- `/profile/getResumeBucket`: `{ userId, bucketId }` → `200 ResumeBucket` with its original resume
-  (`processing` or `ready`), or `404` when absent or owned by another user. Reads directly through `profile`.
-- `/profile/listResumeBuckets`: `{ userId }` → `200 ResumeBucketSummary[]`, oldest first.
-- `/profile/deleteResumeBucket`: `{ userId, bucketId }` → `200 { bucketId }`, or `404`.
+- `/profile/createResume`: `{ requestId, input: { userId, resumeId, title, country?, employmentTypes?, locationTypes?, languages?, source } }` →
+  `202 { resumeId }`. Creates a processing resume; retries reuse `requestId` as the Restate idempotency key.
+- `/profile/getResume`: `{ userId, resumeId }` → `200 Resume` with title and facts
+  (`processing`, or `ready` with content), or `404` when absent, deleted or owned by another user.
+- `/profile/listResumes`: `{ userId }` → `200 ResumeSummary[]`, oldest first, without content.
+- `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
 - `/job-processing/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
 
-Services own input validation. HTTP maps invalid input to `400`, taken bucket or resume IDs to `409`,
-and Restate failures to `502`.
+Services own input validation. HTTP maps invalid input to `400`, taken resume IDs to `409`,
+and unexpected failures to `500` (Restate HTTP failures to `502`).
 
 The side-effect-free client entrypoint is `backend/src/packages/api/client.ts`, exported as
 `@repo/backend/api/client`. It owns request paths, HTTP transport, response validation, and typed errors:

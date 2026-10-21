@@ -4,7 +4,7 @@ import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { FileText, Plus, Upload } from "lucide-react"
 import { cn } from "cn"
-import type { CreateResumeBucketInput } from "@repo/backend/api/client"
+import type { CreateResumeInput } from "@repo/backend/api/client"
 import { Button } from "#components/ui/button"
 import {
   Card,
@@ -34,8 +34,8 @@ import {
   FieldTitle,
 } from "#components/ui/field"
 import { Input } from "#components/ui/input"
-import { createResumeBucket } from "#pages/dev-profile/api/profile.functions.ts"
-import { resumeBucketsQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { createResume } from "#pages/dev-profile/api/profile.functions.ts"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   countryOptions,
   workArrangementOptions,
@@ -91,7 +91,7 @@ async function resumeFileError(file: File, format: ResumeFormat) {
 async function sourceOf(
   file: File,
   format: ResumeFormat
-): Promise<CreateResumeBucketInput["source"]> {
+): Promise<CreateResumeInput["source"]> {
   if (format !== "pdf") return { markdown: await file.text() }
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
@@ -107,18 +107,18 @@ type CountryOption = (typeof countryOptions)[number]
 
 /**
  * Add resume panel: a titled PDF, Markdown or plain-text resume file, country and
- * work arrangements. Creates a resume bucket with its original resume, refreshes the bucket list,
- * then reports the new bucket ID.
+ * work arrangements. Creates a resume, refreshes the resume list,
+ * then reports the new resume ID.
  * Controls stay disabled until hydration and while adding; failures show a retry message.
  */
 export function AddResume({
   onAdded,
 }: {
-  onAdded: (bucket: { bucketId: string; title: string }) => void
+  onAdded: (resume: { resumeId: string; title: string }) => void
 }) {
   const queryClient = useQueryClient()
   const hydrated = useHydrated()
-  const create = useServerFn(createResumeBucket)
+  const create = useServerFn(createResume)
   const [file, setFile] = useState<File>()
   const [country, setCountry] = useState<CountryOption | null>(null)
   const [error, setError] = useState("")
@@ -135,7 +135,7 @@ export function AddResume({
   const fileButton = useRef<HTMLButtonElement>(null)
   const dragDepth = useRef(0)
   // One creation request: retries after a failure reuse it, so a lost response cannot create a
-  // second bucket. Cleared once the creation succeeds.
+  // second resume. Cleared once the creation succeeds.
   const requestId = useRef<string>(undefined)
   const inactive = busy || !hydrated
 
@@ -156,12 +156,10 @@ export function AddResume({
       workArrangements: Array<string>
     }) => {
       requestId.current ??= crypto.randomUUID()
-      // The original resume reuses the bucket ID.
       const id = crypto.randomUUID()
       return create({
         data: {
           requestId: requestId.current,
-          bucketId: id,
           resumeId: id,
           title: input.title,
           country: input.country,
@@ -172,12 +170,12 @@ export function AddResume({
         },
       })
     },
-    onSuccess: async ({ bucketId }, { title }) => {
+    onSuccess: async ({ resumeId }, { title }) => {
       requestId.current = undefined
       await queryClient.invalidateQueries({
-        queryKey: resumeBucketsQueryOptions.queryKey,
+        queryKey: resumesQueryOptions.queryKey,
       })
-      onAdded({ bucketId, title })
+      onAdded({ resumeId, title })
     },
   })
 

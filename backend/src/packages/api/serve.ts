@@ -10,12 +10,7 @@ import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
 import { getMatch, listLatestJobs } from "#packages/job-processing";
-import {
-  deleteResumeBucket,
-  getResume,
-  listResumeBuckets,
-  profileService,
-} from "#packages/profile";
+import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
 
 const config = z
   .object({
@@ -48,10 +43,10 @@ function serviceInput<T>(body: unknown): T {
 Bun.serve({
   port: config.API_PORT,
   routes: {
-    "/profile/createResumeBucket": {
+    "/profile/createResume": {
       POST: async (req) => {
         const { requestId, input } = idempotentRequestSchema.parse(await req.json());
-        const created = await profile.createResumeBucket(
+        const created = await profile.createResume(
           serviceInput(input),
           restate.rpc.opts({ idempotencyKey: requestId }),
         );
@@ -77,17 +72,17 @@ Bun.serve({
           : Response.json({ error: "Resume not found" }, { status: 404 });
       },
     },
-    "/profile/listResumeBuckets": {
+    "/profile/listResumes": {
       POST: async (req) => {
-        return Response.json(await listResumeBuckets(serviceInput(await req.json())));
+        return Response.json(await listResumes(serviceInput(await req.json())));
       },
     },
-    "/profile/deleteResumeBucket": {
+    "/profile/deleteResume": {
       POST: async (req) => {
-        const deleted = await deleteResumeBucket(serviceInput(await req.json()));
+        const deleted = await deleteResume(serviceInput(await req.json()));
         return deleted
           ? Response.json(deleted)
-          : Response.json({ error: "Resume bucket not found" }, { status: 404 });
+          : Response.json({ error: "Resume not found" }, { status: 404 });
       },
     },
   },
@@ -109,7 +104,7 @@ Bun.serve({
         return Response.json({ error: "Not found" }, { status: 404 });
       }
       if (error.status === 409) {
-        return Response.json({ error: "Resume bucket or resume already exists" }, { status: 409 });
+        return Response.json({ error: "Resume already exists" }, { status: 409 });
       }
       return Response.json({ error: "Restate request failed" }, { status: 502 });
     }

@@ -24,7 +24,7 @@ import {
   matchQueryOptions,
   jobsQueryOptions,
 } from "#pages/dev-handjob/api/handjob.queries.ts"
-import { resumeBucketsQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 
 const assessmentLabels = {
   met: "Met",
@@ -53,15 +53,15 @@ function currentMonth() {
 }
 
 /**
- * Development page for job matches: pick one of the development user's resume buckets and a
- * stored job, and view its original resume's match, polled while processing.
+ * Development page for job matches: pick one of the development user's resumes and a
+ * stored job, and view its match, polled while processing.
  */
 export function DevHandjobPage() {
-  const { data: buckets } = useSuspenseQuery(resumeBucketsQueryOptions)
+  const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
   const { data: jobs } = useSuspenseQuery(jobsQueryOptions)
-  const [bucketId, setBucketId] = useState(() => buckets.at(0)?.id ?? "")
+  const [resumeId, setResumeId] = useState(() => resumes.at(0)?.id ?? "")
   const [job, setJob] = useState<JobSummary | null>(null)
-  const bucket = buckets.find((item) => item.id === bucketId)
+  const resume = resumes.find((item) => item.id === resumeId)
 
   return (
     <main className="mx-auto min-h-svh max-w-5xl px-5 py-10 sm:px-10 sm:py-16">
@@ -79,12 +79,12 @@ export function DevHandjobPage() {
         <Field>
           <FieldLabel id="handjob-resume-label">Resume</FieldLabel>
           <Select
-            items={buckets.map((item) => ({
+            items={resumes.map((item) => ({
               value: item.id,
-              label: `${item.title}${item.original.status === "processing" ? " (processing)" : ""}`,
+              label: `${item.title}${item.status === "processing" ? " (processing)" : ""}`,
             }))}
-            value={bucketId}
-            onValueChange={(value) => value && setBucketId(value)}
+            value={resumeId}
+            onValueChange={(value) => value && setResumeId(value)}
           >
             <SelectTrigger
               aria-labelledby="handjob-resume-label"
@@ -93,10 +93,10 @@ export function DevHandjobPage() {
               <SelectValue placeholder="No resumes" />
             </SelectTrigger>
             <SelectContent>
-              {buckets.map((item) => (
+              {resumes.map((item) => (
                 <SelectItem key={item.id} value={item.id}>
                   {item.title}
-                  {item.original.status === "processing" && " (processing)"}
+                  {item.status === "processing" && " (processing)"}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -142,15 +142,15 @@ export function DevHandjobPage() {
         </Field>
       </div>
 
-      {bucket && job ? (
+      {resume && job ? (
         <MatchPanel
-          key={`${bucket.original.id}|${job.id}`}
-          resumeId={bucket.original.id}
+          key={`${resume.id}|${job.id}`}
+          resumeId={resume.id}
           job={job}
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          Pick a resume and a job to see its original resume's match.
+          Pick a resume and a job to see their match.
         </p>
       )}
     </main>
@@ -158,7 +158,7 @@ export function DevHandjobPage() {
 }
 
 /**
- * One match of the bucket's original resume: status and criterion assessments, with resume
+ * One match of a resume: status and criterion assessments, with resume
  * evidence lines; polls while processing.
  */
 function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
