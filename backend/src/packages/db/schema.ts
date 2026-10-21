@@ -165,8 +165,8 @@ export const resumes = pgTable("resumes", {
 // ---------- resume variants ----------
 
 /**
- * One text version of a resume. The original variant (parent_id NULL, one per resume) is matched
- * against the job list; other variants were derived from their parent.
+ * One text version of a resume. The original variant (parent_id NULL, one per resume) is the one
+ * the resume was created with; other variants were derived from their parent.
  */
 export const resumeVariants = pgTable(
   "resume_variants",
