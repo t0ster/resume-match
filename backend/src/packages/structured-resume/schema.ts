@@ -5,72 +5,64 @@
 import { z } from "zod";
 
 /** Id of one resume segment: "L" + its 1-based position after splitting ("L1", "L2", ...). */
-export type ResumeLineId = `L${number}`;
+export type ResumeLineId = z.infer<typeof resumeLineIdSchema>;
+
+const resumeLineIdSchema = z.templateLiteral(["L", z.number()]);
 
 /** One line of the resume body, verbatim; the unit the matcher cites as resume evidence. */
-export interface ResumeLine {
-  id: ResumeLineId;
-  text: string;
-}
+export type ResumeLine = z.infer<typeof resumeLineSchema>;
+
+const resumeLineSchema = z.object({ id: resumeLineIdSchema, text: z.string() });
 
 /** One role (job) as the resume states it, located by the lines that state it. */
-export interface StatedRole {
+export type StatedRole = z.infer<typeof statedRoleSchema>;
+
+const statedRoleSchema = z.object({
   /** Line with the role title, often a heading. */
-  titleLineId: ResumeLineId;
+  titleLineId: resumeLineIdSchema,
   /** Line with the role's date range; equals `titleLineId` when both are on one line. */
-  dateLineId: ResumeLineId;
+  dateLineId: resumeLineIdSchema,
   /** YYYY-MM for month precision, YYYY for year precision. */
-  startDate: string;
+  startDate: z.string(),
   /** Same format as `startDate`; null when the resume states the role is current. */
-  endDate: string | null;
+  endDate: z.string().nullable(),
   /** Precision of both dates. */
-  datePrecision: "year" | "month";
-}
+  datePrecision: z.enum(["year", "month"]),
+});
 
 /** One role with effective month bounds as of a reference month; see {@link resolveTimeline}. */
-export interface ResumeRole {
-  /** Line with the role title, often a heading. */
-  titleLineId: ResumeLineId;
-  /** Line with the role's date range; equals `titleLineId` when both are on one line. */
-  dateLineId: ResumeLineId;
+export type ResumeRole = z.infer<typeof resumeRoleSchema>;
+
+const resumeRoleSchema = statedRoleSchema.extend({
   /** Effective start month, YYYY-MM; January for year-only dates. */
-  startDate: string;
+  startDate: z.string(),
   /** Effective end month, YYYY-MM, bounded by the reference month. */
-  endDate: string;
+  endDate: z.string(),
   /** Precision of the source dates; resolved bounds remain YYYY-MM even for year precision. */
-  datePrecision: "year" | "month";
+  datePrecision: statedRoleSchema.shape.datePrecision,
   /** Inclusive calendar months between the effective bounds; approximate for year precision. */
-  months: number;
-}
+  months: z.number(),
+});
 
 /** Work history timeline: roles in resume order and their total length. */
-export interface ResumeTimeline {
-  roles: ResumeRole[];
+export type ResumeTimeline = z.infer<typeof resumeTimelineSchema>;
+
+const resumeTimelineSchema = z.object({
+  roles: z.array(resumeRoleSchema),
   /** Months covered by any role, overlapping periods counted once. */
-  totalMonths: number;
-}
+  totalMonths: z.number(),
+});
 
 /**
  * A resume prepared for matching: numbered body lines and roles as stated. Independent of the
  * current date, so it never goes stale; durations come from {@link resolveTimeline}.
  */
-export interface StructuredResume {
+export const structuredResumeSchema = z.object({
   /** Every non-empty body line in order; over-long lines are split into sentences. */
-  lines: ResumeLine[];
+  lines: z.array(resumeLineSchema),
   /** Roles in resume order. */
-  roles: StatedRole[];
-}
-
-/** Validates a structured resume returned across a serialized interface. */
-export const structuredResumeSchema: z.ZodType<StructuredResume> = z.object({
-  lines: z.array(z.object({ id: z.templateLiteral(["L", z.number()]), text: z.string() })),
-  roles: z.array(
-    z.object({
-      titleLineId: z.templateLiteral(["L", z.number()]),
-      dateLineId: z.templateLiteral(["L", z.number()]),
-      startDate: z.string(),
-      endDate: z.string().nullable(),
-      datePrecision: z.enum(["year", "month"]),
-    }),
-  ),
+  roles: z.array(statedRoleSchema),
 });
+
+/** Numbered resume lines and stated roles, independent of the current date. */
+export type StructuredResume = z.infer<typeof structuredResumeSchema>;
