@@ -133,7 +133,6 @@ export const resumeSchema = z.object({
   id: z.string().min(1),
   title: titleSchema,
   metadata: candidateMetadataSchema,
-  /** The original variant: the one the resume was created with. */
   original: resumeVariantSchema,
 });
 

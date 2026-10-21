@@ -14,7 +14,7 @@ _Avoid_: Candidate, persona, track, CV
 The user's own label for a resume, e.g. "Backend engineer"; not used for matching.
 
 **Resume variant**:
-One text version of a resume as Markdown, with its structured resume once ready. A variant may have a parent variant it was derived from, e.g. by auto-tuning or editing; the original variant has none. Any variant can be matched against jobs in its resume's job list.
+One text version of a resume as Markdown, with its structured resume once ready. A variant may have a parent variant it was derived from, e.g. by auto-tuning or editing; the original variant has none.
 _Avoid_: Revision, version, resume document
 
 **Original variant**:
