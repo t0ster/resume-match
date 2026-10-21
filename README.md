@@ -63,18 +63,20 @@ Start the shared Restate server via `devenv up restate` in
 `~/Documents/Workspace/dev-infra`, then from this repository:
 
 ```bash
-bun run restate:serve                                  # watch mode; keep running
+SERVE_RESTATE=true bun run serve                       # API + Restate, watch mode
 restate deployments register --force http://127.0.0.1:9093  # Restate CLI, another terminal
 ```
 
-`restate:serve` loads `backend/.env`; `RESTATE_ENDPOINT_PORT` sets this project's service port.
+`serve` loads `backend/.env`; `RESTATE_ENDPOINT_PORT` sets this project's service port.
+`SERVE_RESTATE` accepts `true` or `false` (default); when enabled, both servers run in one
+process on different ports. `bun run restate:serve` remains available for Restate only.
 Register again after adding, removing or renaming Restate services or handlers; `--force` replaces
 the existing registration of the same URL.
 Clients call the services through `RESTATE_INGRESS_URL`, not the service endpoint.
 
 ### Backend HTTP API
 
-Run `bun run api:serve`. `API_PORT` defaults to `47382`; configuration loads from `backend/.env`.
+Run `bun run serve` for the API only. `API_PORT` defaults to `47382`; configuration loads from `backend/.env`.
 This server-to-server API trusts the caller-supplied `userId`; it does not authenticate users.
 POST JSON to service-owned operation paths:
 

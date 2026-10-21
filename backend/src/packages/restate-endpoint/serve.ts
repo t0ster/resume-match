@@ -1,6 +1,6 @@
 /**
  * Restate endpoint: serves every Restate service on `RESTATE_ENDPOINT_PORT`. Run with
- * `bun run restate:serve`; register it with the Restate CLI
+ * `SERVE_RESTATE=true bun run serve` (or `bun run restate:serve` for Restate only); register it with the Restate CLI
  * (`restate deployments register --force http://127.0.0.1:9093`), again after adding, removing or
  * renaming services or handlers.
  *

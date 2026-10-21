@@ -9,30 +9,48 @@
 // points (index.ts, client.ts, server.ts, …); prefer that over one giant
 // barrel index.
 //
-// Configure PACKAGES_ROOT and LAYER_5_PACKAGES through LAYER_0_PACKAGES below.
+// Configure PACKAGES_ROOT and PACKAGE_LAYERS below.
 
 /** Where packages live. One immediate child dir per package (flat, no nesting). */
 const PACKAGES_ROOT = "src/packages";
 
 /**
- * Six explicit package layers: layer 5 → layer 4 → layer 3 → layer 2 → layer 1 → layer 0.
- * Imports may skip layers, but never go upward or between peers.
+ * Highest to lowest. Imports may skip layers, but never go upward or between peers.
  * A package may always import itself; cross-package imports use public entry points.
  */
-const LAYER_5_PACKAGES = ["api"];
-const LAYER_4_PACKAGES = ["restate-endpoint"];
-const LAYER_3_PACKAGES = ["usecase-v0", "profile", "job-processing"];
-const LAYER_2_PACKAGES = ["match-store"];
-const LAYER_1_PACKAGES = ["matching-core", "job-sources"];
-const LAYER_0_PACKAGES = [
-  "db",
-  "structured-resume",
-  "classify",
-  "job-scraper",
-  "pdf-to-markdown",
-  "structured-resume-v0",
-  "structured-job",
+const PACKAGE_LAYERS = [
+  ["api", "restate-endpoint"],
+  ["usecase-v0", "profile", "job-processing"],
+  ["match-store"],
+  ["matching-core", "job-sources"],
+  [
+    "db",
+    "structured-resume",
+    "classify",
+    "job-scraper",
+    "pdf-to-markdown",
+    "structured-resume-v0",
+    "structured-job",
+  ],
 ];
+
+// Fail at config load rather than silently leaving a package outside layer enforcement.
+const { readdirSync } = require("node:fs");
+const { resolve } = require("node:path");
+const packageDirectories = readdirSync(resolve(__dirname, PACKAGES_ROOT), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+const assignedPackages = PACKAGE_LAYERS.flat();
+const duplicatePackages = assignedPackages.filter(
+  (name, index) => assignedPackages.indexOf(name) !== index,
+);
+const missingPackages = packageDirectories.filter((name) => !assignedPackages.includes(name));
+const unknownPackages = assignedPackages.filter((name) => !packageDirectories.includes(name));
+if (duplicatePackages.length || missingPackages.length || unknownPackages.length) {
+  throw new Error(
+    `Invalid package layers: duplicate [${duplicatePackages.join(", ")}]; missing [${missingPackages.join(", ")}]; unknown [${unknownPackages.join(", ")}].`,
+  );
+}
 
 // --- derived patterns (no need to edit) -------------------------------------
 const R = PACKAGES_ROOT;
@@ -43,12 +61,21 @@ const R = PACKAGES_ROOT;
  */
 const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
 const PACKAGE_TESTS = `^${R}/[^/]+/tests/`;
-const LAYER_5 = `^${R}/(${LAYER_5_PACKAGES.join("|")})/`;
-const LAYER_4 = `^${R}/(${LAYER_4_PACKAGES.join("|")})/`;
-const LAYER_3 = `^${R}/(${LAYER_3_PACKAGES.join("|")})/`;
-const LAYER_2 = `^${R}/(${LAYER_2_PACKAGES.join("|")})/`;
-const LAYER_1 = `^${R}/(${LAYER_1_PACKAGES.join("|")})/`;
-const LAYER_0 = `^${R}/(${LAYER_0_PACKAGES.join("|")})/`;
+// Escape literal directory names; the first capture remains the importing package ($1).
+/** @param {string} value */
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const layerPatterns = PACKAGE_LAYERS.map(
+  (packages) => `^${escapeRegex(R)}/(${packages.map(escapeRegex).join("|")})/`,
+);
+/** @type {import('dependency-cruiser').IForbiddenRuleType[]} */
+const layerRules = layerPatterns.map((pattern, index) => ({
+  name: `packages-layer-${PACKAGE_LAYERS.length - 1 - index}`,
+  comment:
+    "Packages may import lower layers, but not peers or higher layers. Package tests are exempt.",
+  severity: "error",
+  from: { path: pattern, pathNot: PACKAGE_TESTS },
+  to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, ...layerPatterns.slice(index + 1)] },
+}));
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -103,54 +130,8 @@ module.exports = {
 
     // --- Layering ---------------------------------------------------------------
     // app (src/<app>/) → packages (src/packages/*) → lib (src/lib, infra)
-    // Dependencies point down only: layer 5 → layer 4 → layer 3 → layer 2 → layer 1 → layer 0.
-    // Skipping layers is allowed.
-    // Package tests may import any package.
-    {
-      name: "packages-layer-0",
-      comment: "Layer 0 packages may not import other packages.",
-      severity: "error",
-      from: { path: LAYER_0, pathNot: PACKAGE_TESTS },
-      to: { path: `^${R}/`, pathNot: `^${R}/$1/` },
-    },
-    {
-      name: "packages-layer-1",
-      comment: "Layer 1 packages may import layer 0 packages, but not peers or higher layers.",
-      severity: "error",
-      from: {
-        path: LAYER_1,
-        pathNot: PACKAGE_TESTS,
-      },
-      to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_0] },
-    },
-    {
-      name: "packages-layer-2",
-      comment: "Layer 2 packages may import lower layers, but not peers or higher layers.",
-      severity: "error",
-      from: { path: LAYER_2, pathNot: PACKAGE_TESTS },
-      to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_1, LAYER_0] },
-    },
-    {
-      name: "packages-layer-3",
-      comment: "Layer 3 packages may import lower layers, but not peers or higher layers.",
-      severity: "error",
-      from: { path: LAYER_3, pathNot: PACKAGE_TESTS },
-      to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_2, LAYER_1, LAYER_0] },
-    },
-    {
-      name: "packages-layer-4",
-      comment: "Layer 4 packages may import lower layers, but not peers or higher layers.",
-      severity: "error",
-      from: { path: LAYER_4, pathNot: PACKAGE_TESTS },
-      to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_3, LAYER_2, LAYER_1, LAYER_0] },
-    },
-    {
-      name: "packages-layer-5",
-      comment: "Layer 5 packages may import lower layers, but not peers.",
-      severity: "error",
-      from: { path: LAYER_5, pathNot: PACKAGE_TESTS },
-      to: { path: `^${R}/`, pathNot: [`^${R}/$1/`, LAYER_4, LAYER_3, LAYER_2, LAYER_1, LAYER_0] },
-    },
+    // Package tests may import any package's entry points.
+    ...layerRules,
     {
       name: "lib-is-bottom-layer",
       comment: "src/lib is infrastructure: it may not import packages or app code.",

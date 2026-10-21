@@ -2,7 +2,7 @@
  * Backend-wide server-to-server HTTP API. POST paths identify the owning service and operation;
  * user IDs are supplied by trusted callers, not authenticated here. Services own input validation;
  * their ZodErrors return 400.
- * Run with `bun run api:serve`; API_PORT defaults to 47382.
+ * Run with `bun run serve`; API_PORT defaults to 47382.
  *
  * @packageDocumentation
  */

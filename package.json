@@ -14,7 +14,7 @@
     "check": "bun run --cwd backend check && bun run --cwd frontend typecheck && bun run --cwd frontend lint && bun run --cwd frontend check",
     "frontend:dev": "bun run --cwd frontend dev",
     "frontend:build": "bun run --cwd frontend build",
-    "api:serve": "bun run --cwd backend api:serve",
+    "serve": "bun run --cwd backend serve",
     "db:generate": "bun run --cwd backend db:generate",
     "db:migrate": "bun run --cwd backend db:migrate",
     "restate:serve": "bun run --cwd backend restate:serve",

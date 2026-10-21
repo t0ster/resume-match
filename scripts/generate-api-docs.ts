@@ -41,15 +41,14 @@ function cruiserConstant(name: string): Expression {
   throw new Error(`API docs cannot find ${name} in .dependency-cruiser.cjs`);
 }
 
-function cruiserPackageList(name: string): Set<string> {
-  const value = cruiserConstant(name);
+function cruiserPackageList(value: Expression): Set<string> {
   if (value.type !== "ArrayExpression") {
-    throw new Error(`API docs requires ${name} to be a literal array in .dependency-cruiser.cjs`);
+    throw new Error("API docs requires each package layer to be a literal array");
   }
   return new Set(
     value.elements.map((element) => {
       if (!element || element.spread || element.expression.type !== "StringLiteral") {
-        throw new Error(`API docs requires ${name} to contain literal package names`);
+        throw new Error("API docs requires each package layer to contain literal package names");
       }
       return element.expression.value;
     }),
@@ -61,14 +60,17 @@ if (packageRoot.type !== "StringLiteral") {
   throw new Error("API docs requires a literal PACKAGES_ROOT in .dependency-cruiser.cjs");
 }
 const packagesDir = resolve(root, packageRoot.value);
-const layers = [
-  { label: "Layer 5", rank: 5, packages: cruiserPackageList("LAYER_5_PACKAGES") },
-  { label: "Layer 4", rank: 4, packages: cruiserPackageList("LAYER_4_PACKAGES") },
-  { label: "Layer 3", rank: 3, packages: cruiserPackageList("LAYER_3_PACKAGES") },
-  { label: "Layer 2", rank: 2, packages: cruiserPackageList("LAYER_2_PACKAGES") },
-  { label: "Layer 1", rank: 1, packages: cruiserPackageList("LAYER_1_PACKAGES") },
-  { label: "Layer 0", rank: 0, packages: cruiserPackageList("LAYER_0_PACKAGES") },
-];
+const packageLayers = cruiserConstant("PACKAGE_LAYERS");
+if (packageLayers.type !== "ArrayExpression") {
+  throw new Error("API docs requires a literal PACKAGE_LAYERS array in .dependency-cruiser.cjs");
+}
+const layers = packageLayers.elements.map((element, index) => {
+  if (!element || element.spread) {
+    throw new Error("API docs requires literal package layers without spreads");
+  }
+  const rank = packageLayers.elements.length - 1 - index;
+  return { label: `Layer ${rank}`, rank, packages: cruiserPackageList(element.expression) };
+});
 const assignedPackages = layers.flatMap((layer) => [...layer.packages]);
 if (new Set(assignedPackages).size !== assignedPackages.length) {
   throw new Error("API docs found overlapping package layers in .dependency-cruiser.cjs");
@@ -341,16 +343,15 @@ for (const folder of (await readdir(packagesDir, { withFileTypes: true })).sort(
     const description = moduleDescriptions.get(path);
     if (description) overviews.push({ entryPoint: file, description });
   }
-  if (symbols.length)
-    packages.push({
-      name: folder.name,
-      symbols,
-      overviews,
-      layer: packageLayer(folder.name),
-      dependencies: [...(dependenciesByPackage.get(folder.name) ?? [])]
-        .map(([name, typeOnly]) => ({ name, typeOnly }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    });
+  packages.push({
+    name: folder.name,
+    symbols,
+    overviews,
+    layer: packageLayer(folder.name),
+    dependencies: [...(dependenciesByPackage.get(folder.name) ?? [])]
+      .map(([name, typeOnly]) => ({ name, typeOnly }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  });
 }
 packages.sort((a, b) => b.layer.rank - a.layer.rank || a.name.localeCompare(b.name));
 
@@ -438,7 +439,7 @@ ${layers
 <header class="page-header"><div class="eyebrow">Package reference</div><h1>Public API</h1>
 <div class="counts"><span class="badge" data-variant="outline">${packages.length} packages</span><span class="badge" data-variant="outline">${count} public symbols</span></div>
 <div class="layer-guide" aria-label="Allowed dependency direction">${layers.map((layer) => `<span class="badge" data-variant="secondary">${layer.label}</span>`).join('<span aria-hidden="true">→</span>')}</div>
-<p class="layer-note">Cross-package imports point downward; skipping layers is allowed, peer imports are not.<br>Layer assignments come from <code>.dependency-cruiser.cjs</code>; unlisted packages belong to the middle layer.<br>Dependencies are direct package imports from dependency-cruiser, including type-only imports; tests, evals, infrastructure, and npm dependencies are excluded.</p></header>
+<p class="layer-note">Cross-package imports point downward; skipping layers is allowed, peer imports are not.<br>Layer assignments come from <code>.dependency-cruiser.cjs</code>; every package must belong to exactly one layer.<br>Dependencies are direct package imports from dependency-cruiser, including type-only imports; tests, evals, infrastructure, and npm dependencies are excluded.</p></header>
 ${packages
   .map(
     (
