@@ -37,6 +37,7 @@ export {
 } from "#packages/profile/schema";
 export type {
   Candidate,
+  CandidateMetadata,
   CandidateSummary,
   CreateCandidateInput,
   CreateCandidateOutput,
@@ -44,6 +45,7 @@ export type {
   DeleteCandidateOutput,
   GetCandidateInput,
   ListCandidatesInput,
+  Resume,
 } from "#packages/profile/schema";
 
 /** Expected HTTP client failure; messages never include response bodies or submitted resumes. */
@@ -60,9 +62,9 @@ export type ApiResult<T> =
 /** Backend operations grouped by their owning service, not by HTTP resources. */
 export interface ApiClient {
   profile: {
-    /** Uses metadata.id as the stable creation identity; processing continues asynchronously. */
+    /** Uses input.candidateId as the stable creation identity; resume processing continues asynchronously. */
     createCandidate(input: CreateCandidateInput): Promise<ApiResult<CreateCandidateOutput>>;
-    /** Retrieves only candidates owned by input.userId; absent and not-owned both return not_found. */
+    /** Retrieves a candidate with its root resume, only if owned by input.userId; absent and not-owned both return not_found. */
     getCandidate(input: GetCandidateInput): Promise<ApiResult<Candidate>>;
     /** Lists input.userId's candidates that are not deleted, oldest first; empty for unknown users. */
     listCandidates(input: ListCandidatesInput): Promise<ApiResult<CandidateSummary[]>>;
@@ -72,7 +74,7 @@ export interface ApiClient {
   jobProcessing: {
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
     listLatestJobs(): Promise<ApiResult<JobSummary[]>>;
-    /** Retrieves the match of input.userId's candidate and a job; absent matches and not-owned candidates return not_found. */
+    /** Retrieves the match of input.userId's resume and a job; absent matches and not-owned resumes return not_found. */
     getMatch(input: GetMatchInput): Promise<ApiResult<Match>>;
   };
 }
@@ -97,7 +99,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         const errors: Partial<Record<number, ApiClientError>> = {
           400: { code: "invalid_input", message: "Invalid operation input." },
           404: { code: "not_found", message: "Not found." },
-          409: { code: "conflict", message: "Candidate already exists." },
+          409: { code: "conflict", message: "Candidate or resume already exists." },
         };
         return {
           status: "error",

@@ -13,8 +13,8 @@
     "#packages/matching-core": "./src/packages/matching-core/index.ts",
     "#packages/pdf-to-markdown": "./src/packages/pdf-to-markdown/index.ts",
     "#packages/profile": "./src/packages/profile/index.ts",
-    "#packages/structured-candidate": "./src/packages/structured-candidate/index.ts",
-    "#packages/structured-candidate-v0": "./src/packages/structured-candidate-v0/index.ts",
+    "#packages/structured-resume": "./src/packages/structured-resume/index.ts",
+    "#packages/structured-resume-v0": "./src/packages/structured-resume-v0/index.ts",
     "#packages/structured-job": "./src/packages/structured-job/index.ts",
     "#packages/usecase-v0": "./src/packages/usecase-v0/index.ts",
     "#packages/*": "./src/packages/*.ts",
@@ -24,7 +24,7 @@
     "./api/client": "./src/packages/api/client.ts",
     "./job-processing/schema": "./src/packages/job-processing/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
-    "./structured-candidate/schema": "./src/packages/structured-candidate/schema.ts"
+    "./structured-resume/schema": "./src/packages/structured-resume/schema.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -37,8 +37,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "restate:serve": "bun --watch src/packages/restate-endpoint/serve.ts",
-    "restate:register": "bun src/packages/restate-endpoint/register.ts",
-    "eval:structured-candidate": "promptfoo eval --env-file .env -c src/packages/structured-candidate-v0/evals/promptfooconfig.yaml",
+    "eval:structured-resume": "promptfoo eval --env-file .env -c src/packages/structured-resume-v0/evals/promptfooconfig.yaml",
     "eval:structured-job": "promptfoo eval --env-file .env -c src/packages/structured-job/evals/promptfooconfig.yaml",
     "eval:matching-core": "promptfoo eval --env-file .env -c src/packages/matching-core/evals/promptfooconfig.yaml",
     "eval:classify:seniority-fit": "promptfoo eval --env-file .env -c src/packages/classify/evals/seniority-fit/promptfooconfig.yaml",

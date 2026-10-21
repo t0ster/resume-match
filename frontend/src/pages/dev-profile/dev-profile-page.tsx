@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
-import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { candidatesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { AddResume } from "./ui/add-resume"
 import { ResumeDetail } from "./ui/resume-detail"
 import { ResumeList } from "./ui/resume-list"
@@ -10,21 +10,20 @@ type ProfileView = { kind: "add" } | { kind: "resume"; id: string }
 
 /** Profile page for the fixed development user; owns selection and announcements only. */
 export function DevProfilePage() {
-  const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
+  const { data: candidates } = useSuspenseQuery(candidatesQueryOptions)
   const [chosenView, setView] = useState<ProfileView>()
   const [announcement, setAnnouncement] = useState("")
 
-  // Without a choice, or when the chosen resume is gone, show the first resume or the form.
+  // Without a choice, or when the chosen candidate is gone, show the first one or the form.
   const selectedId =
     chosenView?.kind === "add"
       ? undefined
       : (
-          resumes.find(
-            (resume) =>
-              chosenView?.kind === "resume" &&
-              resume.metadata.id === chosenView.id
-          ) ?? resumes.at(0)
-        )?.metadata.id
+          candidates.find(
+            (candidate) =>
+              chosenView?.kind === "resume" && candidate.id === chosenView.id
+          ) ?? candidates.at(0)
+        )?.id
 
   return (
     <main className="mx-auto min-h-svh max-w-6xl px-5 py-10 sm:px-10 sm:py-16">

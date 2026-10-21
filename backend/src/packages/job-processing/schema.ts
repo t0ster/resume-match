@@ -21,14 +21,14 @@ export type JobSummary = z.infer<typeof jobSummarySchema>;
 /** Temporary, for debugging: the 100 latest stored jobs, newest posting first. */
 export const listLatestJobsOutputSchema = z.array(jobSummarySchema);
 
-/** Input of getMatch: one of the user's candidates and one job. */
+/** Input of getMatch: one of the user's resumes and one job. */
 export const getMatchInputSchema = z.object({
   userId: z.string().min(1),
-  candidateId: z.string().min(1),
+  resumeId: z.string().min(1),
   jobId: z.string().min(1),
 });
 
-/** Match lookup input scoped to one user's candidate. */
+/** Match lookup input scoped to one user's resume. */
 export type GetMatchInput = z.infer<typeof getMatchInputSchema>;
 
 /** A match: its status, criterion assessments and the job's criterions they refer to. */
@@ -48,5 +48,5 @@ export const matchSchema = z.object({
   criterions: z.array(jobCriterionSchema).nullable(),
 });
 
-/** A match of one candidate against one job. */
+/** A match of one resume against one job. */
 export type Match = z.infer<typeof matchSchema>;

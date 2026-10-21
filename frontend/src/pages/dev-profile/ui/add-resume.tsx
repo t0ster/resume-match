@@ -34,8 +34,8 @@ import {
   FieldTitle,
 } from "#components/ui/field"
 import { Input } from "#components/ui/input"
-import { createResume } from "#pages/dev-profile/api/profile.functions.ts"
-import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { createCandidate } from "#pages/dev-profile/api/profile.functions.ts"
+import { candidatesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   resumeCountryOptions,
   resumeWorkArrangements,
@@ -117,7 +117,7 @@ export function AddResume({
 }) {
   const queryClient = useQueryClient()
   const hydrated = useHydrated()
-  const create = useServerFn(createResume)
+  const create = useServerFn(createCandidate)
   const [file, setFile] = useState<File>()
   const [country, setCountry] = useState<CountryOption | null>(null)
   const [error, setError] = useState("")
@@ -150,13 +150,16 @@ export function AddResume({
       format: ResumeFormat
       country: string
       workArrangements: Array<string>
-    }) =>
-      create({
+    }) => {
+      // A new ID per attempt: the backend replays results per candidate ID. The root resume
+      // reuses it.
+      const id = crypto.randomUUID()
+      return create({
         data: {
+          candidateId: id,
+          resumeId: id,
           title: input.title,
           metadata: {
-            // A new ID per attempt: the backend replays results per candidate ID.
-            id: crypto.randomUUID(),
             country: input.country,
             locationTypes: resumeWorkArrangements
               .filter((option) => input.workArrangements.includes(option.value))
@@ -164,10 +167,11 @@ export function AddResume({
           },
           resume: await resumeOf(input.file, input.format),
         },
-      }),
+      })
+    },
     onSuccess: async ({ candidateId }, { title }) => {
       await queryClient.invalidateQueries({
-        queryKey: resumesQueryOptions.queryKey,
+        queryKey: candidatesQueryOptions.queryKey,
       })
       onAdded({ candidateId, title })
     },

@@ -1,31 +1,35 @@
 import { queryOptions } from "@tanstack/react-query"
 import {
-  getResume,
-  listResumes,
+  getCandidate,
+  listCandidates,
 } from "#pages/dev-profile/api/profile.functions.ts"
 
-/** How often processing resumes are read again until they are ready. */
+/** How often candidates with a processing resume are read again until it is ready. */
 const processingPollMs = 2_000
 
 /** Root key of all profile queries; invalidate it after profile mutations. */
 export const profileQueryKey = ["profile"] as const
 
-/** The development user's resumes; polled while any resume is processing. */
-export const resumesQueryOptions = queryOptions({
-  queryKey: [...profileQueryKey, "resumes"],
-  queryFn: () => listResumes(),
+/** The development user's candidates; polled while any root resume is processing. */
+export const candidatesQueryOptions = queryOptions({
+  queryKey: [...profileQueryKey, "candidates"],
+  queryFn: () => listCandidates(),
   refetchInterval: (query) =>
-    query.state.data?.some((resume) => resume.status === "processing")
+    query.state.data?.some(
+      (candidate) => candidate.resume.status === "processing"
+    )
       ? processingPollMs
       : false,
 })
 
-/** One resume with its Markdown once ready; null when absent. Polled while processing. */
-export function resumeQueryOptions(candidateId: string) {
+/** One candidate with its root resume's Markdown once ready; null when absent. Polled while processing. */
+export function candidateQueryOptions(candidateId: string) {
   return queryOptions({
-    queryKey: [...profileQueryKey, "resume", candidateId],
-    queryFn: () => getResume({ data: { candidateId } }),
+    queryKey: [...profileQueryKey, "candidate", candidateId],
+    queryFn: () => getCandidate({ data: { candidateId } }),
     refetchInterval: (query) =>
-      query.state.data?.status === "processing" ? processingPollMs : false,
+      query.state.data?.resume.status === "processing"
+        ? processingPollMs
+        : false,
   })
 }

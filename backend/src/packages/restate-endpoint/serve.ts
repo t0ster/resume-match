@@ -1,13 +1,14 @@
 /**
  * Restate endpoint: serves every Restate service on `RESTATE_ENDPOINT_PORT`. Run with
- * `bun run restate:serve`; register it with the local Restate server once with
- * `bun run restate:register`, and again after adding or changing services or handlers.
+ * `bun run restate:serve`; register it with the Restate CLI
+ * (`restate deployments register --force http://127.0.0.1:9093`), again after adding, removing or
+ * renaming services or handlers.
  *
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
 
-import { candidateProcessing, profileService } from "#packages/profile";
+import { profileService, resumeProcessing } from "#packages/profile";
 
 const port = Number(process.env.RESTATE_ENDPOINT_PORT);
 if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -15,6 +16,6 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 }
 
 await restate.serve({
-  services: [profileService, candidateProcessing],
+  services: [profileService, resumeProcessing],
   port,
 });

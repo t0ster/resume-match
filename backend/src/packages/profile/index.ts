@@ -1,22 +1,23 @@
 /**
- * Profiles of users: a user's candidates, each holding a user-entered title, resume Markdown,
- * candidate metadata and the structured candidate. Candidates are created processing and become
- * ready once; never edited, only soft-deleted. Functions take the external user ID; the profile is created with the user's first
- * candidate.
+ * Profiles of users: a user's candidates, each holding a user-entered title, candidate metadata
+ * and resumes. A candidate is created with its root resume, which is processing until its
+ * Markdown and structured resume are stored, then ready; resumes are never edited. Candidates are
+ * only soft-deleted. Functions take the external user ID; the profile is created with the user's
+ * first candidate.
  *
- * Creation runs on Restate: {@link profileService} stores a processing candidate and returns;
- * {@link candidateProcessing} converts and extracts the resume in the background. Journals are
- * dropped on completion so Restate does not keep resumes.
+ * Creation runs on Restate: {@link profileService} stores the candidate with a processing root
+ * resume and returns; {@link resumeProcessing} converts and extracts the resume in the background.
+ * Journals are dropped on completion so Restate does not keep resumes.
  *
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
 
 import { pdfToMarkdown } from "#packages/pdf-to-markdown";
-import { type CandidateMetadata, extractStructuredCandidate } from "#packages/structured-candidate";
+import { extractStructuredResume } from "#packages/structured-resume";
 
 import {
-  completeCandidate,
+  completeResume,
   ensureProfile,
   findCandidate,
   insertProcessingCandidate,
@@ -38,45 +39,42 @@ import {
   type ListCandidatesInput,
 } from "./schema";
 
-type Resume = CreateCandidateInput["resume"];
+export type { CandidateMetadata } from "./schema";
 
-/** Input of `CandidateProcessing/run`; sent only by `Profile/createCandidate`. */
-interface CandidateProcessingInput {
-  metadata: CandidateMetadata;
-  resume: Resume;
+/** Input of `ResumeProcessing/run`; sent only by `Profile/createCandidate`. */
+interface ResumeProcessingInput {
+  source: CreateCandidateInput["resume"];
 }
 
 /** Restate keeps no journal after completion: inputs and step results hold resumes. */
 const journalRetention = { seconds: 0 };
 
 /**
- * Background processing of one candidate, keyed by candidate ID: resume → Markdown → structured
- * candidate, then marks the candidate ready.
+ * Background processing of one resume, keyed by resume ID: source → Markdown → structured resume,
+ * then marks the resume ready.
  */
-export const candidateProcessing = restate.workflow({
-  name: "CandidateProcessing",
+export const resumeProcessing = restate.workflow({
+  name: "ResumeProcessing",
   handlers: {
-    run: async (ctx: restate.WorkflowContext, input: CandidateProcessingInput): Promise<void> => {
-      const candidateId = ctx.key;
+    run: async (ctx: restate.WorkflowContext, input: ResumeProcessingInput): Promise<void> => {
+      const resumeId = ctx.key;
 
-      // 1. Resume → Markdown (LLM call for PDFs).
-      const { resume } = input;
+      // 1. Source → Markdown (LLM call for PDFs).
+      const { source } = input;
       const markdown =
-        "markdown" in resume
-          ? resume.markdown
+        "markdown" in source
+          ? source.markdown
           : await ctx.run("pdf-to-markdown", () =>
-              pdfToMarkdown(Uint8Array.fromBase64(resume.pdfBase64)),
+              pdfToMarkdown(Uint8Array.fromBase64(source.pdfBase64)),
             );
 
-      // 2. Markdown → structured candidate (LLM call).
-      const structured = await ctx.run("extract-structured-candidate", () =>
-        extractStructuredCandidate({ markdown, metadata: input.metadata }),
+      // 2. Markdown → structured resume (LLM call).
+      const structured = await ctx.run("extract-structured-resume", () =>
+        extractStructuredResume(markdown),
       );
 
-      // 3. Store both; the candidate becomes ready.
-      await ctx.run("complete-candidate", () =>
-        completeCandidate(candidateId, markdown, structured),
-      );
+      // 3. Store both; the resume becomes ready.
+      await ctx.run("complete-resume", () => completeResume(resumeId, markdown, structured));
     },
   },
   options: { journalRetention, ingressPrivate: true },
@@ -87,24 +85,30 @@ export const profileService = restate.service({
   name: "Profile",
   handlers: {
     /**
-     * Creates a processing candidate for the user, and the user's profile with the first one, then
-     * starts {@link candidateProcessing} and returns without waiting. Rejects a taken candidate ID
-     * with 409.
+     * Creates a candidate with a processing root resume for the user, and the user's profile with
+     * the first one, then starts {@link resumeProcessing} and returns without waiting. Rejects a
+     * taken candidate or resume ID with 409.
      */
     createCandidate: restate.handlers.handler(
       { input: restate.serde.schema(createCandidateInputSchema) },
       async (ctx: restate.Context, input): Promise<CreateCandidateOutput> => {
-        const { userId, title, metadata, resume } = input;
+        const { userId, candidateId, resumeId, title, metadata, resume } = input;
         const created = await ctx.run("insert-processing-candidate", async () =>
-          insertProcessingCandidate(await ensureProfile(userId), title, metadata),
+          insertProcessingCandidate(await ensureProfile(userId), {
+            candidateId,
+            resumeId,
+            title,
+            metadata,
+          }),
         );
         if (!created) {
-          throw new restate.TerminalError(`Candidate ${metadata.id} already exists`, {
-            errorCode: 409,
-          });
+          throw new restate.TerminalError(
+            `Candidate ${candidateId} or resume ${resumeId} already exists`,
+            { errorCode: 409 },
+          );
         }
-        ctx.workflowSendClient(candidateProcessing, metadata.id).run({ metadata, resume });
-        return { candidateId: metadata.id };
+        ctx.workflowSendClient(resumeProcessing, resumeId).run({ source: resume });
+        return { candidateId, resumeId };
       },
     ),
   },
@@ -112,7 +116,8 @@ export const profileService = restate.service({
 });
 
 /**
- * One of the user's candidates; undefined when absent, deleted or not owned by the user.
+ * One of the user's candidates with its root resume; undefined when absent, deleted or not owned
+ * by the user.
  * Parses input before querying; invalid input rejects with a ZodError.
  */
 export async function getCandidate(input: GetCandidateInput): Promise<Candidate | undefined> {
@@ -122,7 +127,7 @@ export async function getCandidate(input: GetCandidateInput): Promise<Candidate 
 
 /**
  * The user's candidates that are not deleted, oldest first, without resume Markdown or structured
- * candidates. Parses input before querying; invalid input rejects with a ZodError.
+ * resumes. Parses input before querying; invalid input rejects with a ZodError.
  */
 export async function listCandidates(input: ListCandidatesInput): Promise<CandidateSummary[]> {
   const { userId } = listCandidatesInputSchema.parse(input);
@@ -131,7 +136,7 @@ export async function listCandidates(input: ListCandidatesInput): Promise<Candid
 
 /**
  * Soft-deletes one of the user's candidates; undefined when absent or not owned by the user.
- * Deleting a deleted candidate succeeds. Processing of a deleted candidate still completes.
+ * Deleting a deleted candidate succeeds. Processing of its resumes still completes.
  * Parses input before querying; invalid input rejects with a ZodError.
  */
 export async function deleteCandidate(

@@ -1,9 +1,9 @@
 /**
- * Match store use cases: candidates matched and classified against jobs, keyed by their metadata
- * ids. The store holds `candidates/<candidateId>/{resume.md,candidate.json}`,
+ * Match store use cases: resumes matched and classified against jobs, keyed by their ids. The
+ * store holds `resumes/<resumeId>/{resume.md,resume.json}`,
  * `jobs/<jobId>/{job.md,job.json,<job classifier>.json}` and
- * `matches/<candidateId>/<jobId>/{match.json,<candidate–job classifier>.json}`, ids percent-encoded.
- * candidate.json and job.json are built once, when missing, and never checked for freshness; delete
+ * `matches/<resumeId>/<jobId>/{match.json,<resume–job classifier>.json}`, ids percent-encoded.
+ * resume.json and job.json are built once, when missing, and never checked for freshness; delete
  * one to rebuild it. Matching and classifying overwrite their results.
  *
  * @packageDocumentation
@@ -13,12 +13,8 @@ import type { MatchResult, MatchStore } from "#packages/match-store";
 import {
   type Assessment,
   type CriterionAssessment,
-  matchCandidateToJob,
+  matchResumeToJob,
 } from "#packages/matching-core";
-import {
-  type StructuredCandidate,
-  extractStructuredCandidate,
-} from "#packages/structured-candidate";
 import {
   extractStructuredJob,
   type Job,
@@ -26,6 +22,7 @@ import {
   type JobSalary,
   type StructuredJob,
 } from "#packages/structured-job";
+import { extractStructuredResume, type StructuredResume } from "#packages/structured-resume";
 
 import { readClassifierResults } from "./lib/classifiers";
 
@@ -37,11 +34,11 @@ export interface MetCount {
   total: number;
 }
 
-/** One job of a candidate's job list, with its classifier results and match status. */
+/** One job of a resume's job list, with its classifier results and match status. */
 export interface JobSummary {
   /** Job id from job.md metadata, e.g. "djinni:853533". */
   jobId: string;
-  /** Manual job tags shared by all candidates. */
+  /** Manual job tags shared by all resumes. */
   tags: string[];
   /** Whether the shared message_sent job tag is set. */
   messageSent: boolean;
@@ -50,12 +47,12 @@ export interface JobSummary {
   /** Job posting page. */
   url: string;
   salary?: JobSalary;
-  /** Whether a match.json exists for the candidate and job. */
+  /** Whether a match.json exists for the resume and job. */
   matched: boolean;
   /** Absent while the job is not matched yet. */
   required?: MetCount;
   preferred?: MetCount;
-  /** Classifier results present for the job and candidate. */
+  /** Classifier results present for the job and resume. */
   classifiers: Partial<Record<ClassifierId, ClassifierResult>>;
 }
 
@@ -71,50 +68,46 @@ export interface ResolvedCriterionAssessment {
   criterion: string;
   assessment: Assessment;
   jobEvidence: EvidenceQuote[];
-  candidateEvidence: EvidenceQuote[];
+  resumeEvidence: EvidenceQuote[];
   reason: string;
   followUpQuestion?: string;
 }
 
 /** A match grouped by criterion importance; unresolved criterion ids are omitted. */
-export interface CandidateJobMatch {
+export interface ResumeJobMatch {
   required: ResolvedCriterionAssessment[];
   preferred: ResolvedCriterionAssessment[];
 }
 
 /**
- * Matches the candidate against the job, overwriting the candidate–job match.json. Durations are
- * resolved as of the current month. Builds the candidate's candidate.json and the job's job.json
- * only when missing, so the job's criterion ids stay stable for every candidate's match.
+ * Matches the resume against the job, overwriting the resume–job match.json. Durations are
+ * resolved as of the current month. Builds the resume's resume.json and the job's job.json
+ * only when missing, so the job's criterion ids stay stable for every resume's match.
  */
-export async function matchJob(
-  store: MatchStore,
-  candidateId: string,
-  jobId: string,
-): Promise<void> {
+export async function matchJob(store: MatchStore, resumeId: string, jobId: string): Promise<void> {
   const job = await requireJob(store, jobId);
   let structured = job.structured;
   if (!structured) {
     structured = await extractStructuredJob(job.markdown);
     await store.saveStructuredJob(jobId, structured);
   }
-  const candidate = await requireStructuredCandidate(store, candidateId);
-  const matches = await matchCandidateToJob(candidate, structured, currentMonth());
-  await store.saveMatch({ jobId, candidateId, matches });
+  const resume = await requireStructuredResume(store, resumeId);
+  const matches = await matchResumeToJob(resume, structured, currentMonth());
+  await store.saveMatch({ jobId, resumeId, matches });
 }
 
-async function requireStructuredCandidate(
+async function requireStructuredResume(
   store: MatchStore,
-  candidateId: string,
-): Promise<StructuredCandidate> {
-  const candidate = await store.getStructuredCandidate(candidateId);
-  if (candidate) return candidate;
-  const resume = await store.getCandidateDocument(candidateId);
-  if (resume === undefined) {
-    throw new Error(`Candidate document ${candidateId} not found`);
+  resumeId: string,
+): Promise<StructuredResume> {
+  const stored = await store.getStructuredResume(resumeId);
+  if (stored) return stored;
+  const document = await store.getResumeDocument(resumeId);
+  if (document === undefined) {
+    throw new Error(`Resume document ${resumeId} not found`);
   }
-  const extracted = await extractStructuredCandidate(resume);
-  await store.saveStructuredCandidate(extracted);
+  const extracted = await extractStructuredResume(document.markdown);
+  await store.saveStructuredResume(resumeId, extracted);
   return extracted;
 }
 
@@ -123,9 +116,9 @@ function currentMonth(): string {
   return new Date().toISOString().slice(0, 7);
 }
 
-/** Ids of the store's candidates, sorted. */
-export function listCandidates(store: MatchStore): Promise<string[]> {
-  return store.listCandidates();
+/** Ids of the store's resumes, sorted. */
+export function listResumes(store: MatchStore): Promise<string[]> {
+  return store.listResumes();
 }
 
 /** Sets the shared message_sent job tag idempotently, preserving all other tags. */
@@ -137,15 +130,12 @@ export function setJobMessageSent(
   return sent ? store.addJobTag(jobId, "message_sent") : store.removeJobTag(jobId, "message_sent");
 }
 
-/** Every job of the store for one candidate, newest posting first. */
-export async function listCandidateJobs(
-  store: MatchStore,
-  candidateId: string,
-): Promise<JobSummary[]> {
+/** Every job of the store for one resume, newest posting first. */
+export async function listResumeJobs(store: MatchStore, resumeId: string): Promise<JobSummary[]> {
   return Promise.all(
     (await orderedJobs(store)).map(async (job): Promise<JobSummary> => {
       const { id } = job;
-      const match = await store.getMatch(candidateId, id);
+      const match = await store.getMatch(resumeId, id);
       const groups = match && groupMatch(match, requireStructured(job));
       const tags = await store.getJobTags(id);
       if (tags === undefined) {
@@ -162,26 +152,26 @@ export async function listCandidateJobs(
         matched: match !== undefined,
         required: groups && metCount(groups.required),
         preferred: groups && metCount(groups.preferred),
-        classifiers: await readClassifierResults(store, candidateId, id),
+        classifiers: await readClassifierResults(store, resumeId, id),
       };
     }),
   );
 }
 
-/** The candidate–job match with its references resolved, or null while the job is not matched. */
+/** The resume–job match with its references resolved, or null while the job is not matched. */
 export async function loadJobMatch(
   store: MatchStore,
-  candidateId: string,
+  resumeId: string,
   jobId: string,
-): Promise<CandidateJobMatch | null> {
-  const match = await store.getMatch(candidateId, jobId);
+): Promise<ResumeJobMatch | null> {
+  const match = await store.getMatch(resumeId, jobId);
   if (!match) return null;
   const job = requireStructured(await requireJob(store, jobId));
-  const candidate = await store.getStructuredCandidate(candidateId);
-  if (candidate === undefined) {
-    throw new Error(`Structured candidate ${candidateId} not found`);
+  const resume = await store.getStructuredResume(resumeId);
+  if (resume === undefined) {
+    throw new Error(`Structured resume ${resumeId} not found`);
   }
-  return resolveMatch(match, job, candidate);
+  return resolveMatch(match, job, resume);
 }
 
 async function requireJob(store: MatchStore, jobId: string): Promise<Job> {
@@ -208,9 +198,9 @@ async function orderedJobs(store: MatchStore): Promise<Job[]> {
 function resolveMatch(
   match: MatchResult,
   job: StructuredJob,
-  candidate: StructuredCandidate,
-): CandidateJobMatch {
-  const candidateLines = new Map<string, string>(candidate.lines.map(({ id, text }) => [id, text]));
+  resume: StructuredResume,
+): ResumeJobMatch {
+  const resumeLines = new Map<string, string>(resume.lines.map(({ id, text }) => [id, text]));
   const resolve = (
     criterionAssessment: CriterionAssessment,
     criterion: JobCriterion,
@@ -219,9 +209,9 @@ function resolveMatch(
     criterion: criterion.description,
     assessment: criterionAssessment.assessment,
     jobEvidence: criterion.evidenceIds.map((id) => ({ id, quote: job.evidence[id]?.quote })),
-    candidateEvidence: criterionAssessment.candidateEvidenceIds.map((id) => ({
+    resumeEvidence: criterionAssessment.candidateEvidenceIds.map((id) => ({
       id,
-      quote: candidateLines.get(id),
+      quote: resumeLines.get(id),
     })),
     reason: criterionAssessment.reason,
     followUpQuestion: criterionAssessment.followUpQuestion,

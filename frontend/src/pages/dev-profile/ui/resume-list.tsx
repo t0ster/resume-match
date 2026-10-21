@@ -9,7 +9,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty"
-import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { candidatesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   resumeCountryName,
   resumeStatusLabel,
@@ -29,7 +29,7 @@ export function ResumeList({
   onSelect: (candidateId: string) => void
   onAddRequest: () => void
 }) {
-  const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
+  const { data: candidates } = useSuspenseQuery(candidatesQueryOptions)
   const hydrated = useHydrated()
 
   return (
@@ -37,7 +37,9 @@ export function ResumeList({
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">
           Resumes{" "}
-          <span className="ml-1 text-muted-foreground">({resumes.length})</span>
+          <span className="ml-1 text-muted-foreground">
+            ({candidates.length})
+          </span>
         </h2>
         <Button
           variant="ghost"
@@ -49,7 +51,7 @@ export function ResumeList({
           Add resume
         </Button>
       </div>
-      {resumes.length === 0 ? (
+      {candidates.length === 0 ? (
         <Empty className="border p-5">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -64,14 +66,14 @@ export function ResumeList({
         </Empty>
       ) : (
         <ul className="space-y-2">
-          {resumes.map((resume) => (
-            <li key={resume.metadata.id}>
+          {candidates.map((candidate) => (
+            <li key={candidate.id}>
               <Button
                 variant="outline"
                 type="button"
                 disabled={!hydrated}
-                aria-pressed={selectedId === resume.metadata.id}
-                onClick={() => onSelect(resume.metadata.id)}
+                aria-pressed={selectedId === candidate.id}
+                onClick={() => onSelect(candidate.id)}
                 className="h-auto w-full items-start justify-start gap-3 p-4 text-left font-normal tracking-normal whitespace-normal normal-case aria-pressed:border-foreground aria-pressed:bg-muted"
               >
                 <FileText
@@ -80,11 +82,11 @@ export function ResumeList({
                 />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium break-words">
-                    {resume.title}
+                    {candidate.title}
                   </span>
                   <span className="mt-1 block text-xs text-foreground/75">
-                    {resumeCountryName(resume.metadata.country)} ·{" "}
-                    {resumeStatusLabel[resume.status]}
+                    {resumeCountryName(candidate.metadata.country)} ·{" "}
+                    {resumeStatusLabel[candidate.resume.status]}
                   </span>
                 </span>
               </Button>

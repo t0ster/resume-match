@@ -5,8 +5,8 @@ import { profileUserId } from "#lib/profile-user"
 
 const maxResumeBytes = 10 * 1024 * 1024
 
-/** Enforces the 10 MB resume limit (PDF or Markdown), then creates a resume for the fixed development user. */
-export const createResume = createServerFn({ method: "POST" })
+/** Enforces the 10 MB resume limit (PDF or Markdown), then creates a candidate with its root resume for the fixed development user. */
+export const createCandidate = createServerFn({ method: "POST" })
   .validator((data: Omit<CreateCandidateInput, "userId">) => {
     const resume: unknown = data.resume
     if (
@@ -38,13 +38,14 @@ export const createResume = createServerFn({ method: "POST" })
     )
   )
 
-/** The development user's resumes that are not deleted, oldest first. */
-export const listResumes = createServerFn({ method: "GET" }).handler(async () =>
-  unwrap(await backendApi().profile.listCandidates({ userId: profileUserId }))
+/** The development user's candidates that are not deleted, oldest first. */
+export const listCandidates = createServerFn({ method: "GET" }).handler(
+  async () =>
+    unwrap(await backendApi().profile.listCandidates({ userId: profileUserId }))
 )
 
-/** One of the development user's resumes; null when absent or deleted. */
-export const getResume = createServerFn({ method: "GET" })
+/** One of the development user's candidates with its root resume; null when absent or deleted. */
+export const getCandidate = createServerFn({ method: "GET" })
   .validator((data: { candidateId: string }) => data)
   .handler(async ({ data }) => {
     const result = await backendApi().profile.getCandidate({
@@ -57,8 +58,8 @@ export const getResume = createServerFn({ method: "GET" })
     return unwrap(result)
   })
 
-/** Soft-deletes one of the development user's resumes; already deleted resumes succeed. */
-export const deleteResume = createServerFn({ method: "POST" })
+/** Soft-deletes one of the development user's candidates; already deleted candidates succeed. */
+export const deleteCandidate = createServerFn({ method: "POST" })
   .validator((data: { candidateId: string }) => data)
   .handler(async ({ data }) => {
     unwrap(

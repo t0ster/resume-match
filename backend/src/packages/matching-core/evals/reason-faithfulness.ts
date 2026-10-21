@@ -4,8 +4,8 @@ import { z } from "zod";
 
 import { judgeModelSettings } from "#lib/llm";
 import { parseMarkdownWithMeta } from "#lib/markdown";
-import type { StructuredCandidate } from "#packages/structured-candidate";
 import type { StructuredJob } from "#packages/structured-job";
+import type { StructuredResume } from "#packages/structured-resume";
 
 import { type ProviderMatch, providerMatch } from "./provider";
 
@@ -19,7 +19,7 @@ export default async function reasonFaithfulness(
   _output: string,
   context: AssertionValueFunctionContext,
 ): Promise<GradingResult> {
-  const { match, structuredJob, candidate } = providerMatch(context);
+  const { match, structuredJob, structuredResume } = providerMatch(context);
   const { resume, asOf } = context.vars;
   if (typeof resume !== "string" || typeof asOf !== "string") {
     throw new Error("vars.resume and vars.asOf must be strings");
@@ -31,7 +31,7 @@ export default async function reasonFaithfulness(
   const verdicts = await judgeReasons(
     match,
     structuredJob,
-    candidate,
+    structuredResume,
     parseMarkdownWithMeta(resume).markdown,
     asOf,
   );
@@ -57,12 +57,12 @@ function counts(faithful: number, judged: number): Record<string, number> {
 async function judgeReasons(
   match: ProviderMatch,
   job: StructuredJob,
-  candidate: StructuredCandidate,
+  resume: StructuredResume,
   resumeMarkdown: string,
   asOf: string,
 ) {
   const criterions = new Map(job.criterions.map((criterion) => [criterion.id, criterion]));
-  const candidateLines = new Map<string, string>(candidate.lines.map(({ id, text }) => [id, text]));
+  const resumeLines = new Map<string, string>(resume.lines.map(({ id, text }) => [id, text]));
   // Short refs keep the schema small and stop the judge from echoing UUIDs.
   const items = match.assessments.map((m, index) => ({
     ref: `C${index + 1}`,
@@ -98,7 +98,7 @@ explanation: one sentence; for false, name the unsupported claim.`,
           criterion: description,
           label: m.assessment,
           reason: m.reason,
-          citedLines: m.candidateEvidenceIds.map((id) => `[${id}] ${candidateLines.get(id)}`),
+          citedLines: m.candidateEvidenceIds.map((id) => `[${id}] ${resumeLines.get(id)}`),
         })),
         null,
         2,

@@ -6,14 +6,10 @@ import type {
 } from "promptfoo";
 
 import { parseMarkdownWithMeta } from "#lib/markdown";
-import {
-  type StructuredCandidate,
-  candidateMetadataSchema,
-  extractStructuredCandidate,
-} from "#packages/structured-candidate";
 import { extractStructuredJob, type StructuredJob } from "#packages/structured-job";
+import { extractStructuredResume, type StructuredResume } from "#packages/structured-resume";
 
-import { type CriterionAssessment, matchCandidateToJob } from "../index";
+import { type CriterionAssessment, matchResumeToJob } from "../index";
 
 /** The matcher's answer: one match per job criterion, in job order. */
 export interface ProviderMatch {
@@ -37,19 +33,16 @@ export default class MatchingProvider implements ApiProvider {
     try {
       const jobDocument = parseMarkdownWithMeta(job);
       const resumeDocument = parseMarkdownWithMeta(resume);
-      const [structuredJob, candidate] = await Promise.all([
+      const [structuredJob, structuredResume] = await Promise.all([
         extractStructuredJob(jobDocument.markdown),
-        extractStructuredCandidate({
-          markdown: resumeDocument.markdown,
-          metadata: candidateMetadataSchema.parse(resumeDocument.metadata),
-        }),
+        extractStructuredResume(resumeDocument.markdown),
       ]);
       const match: ProviderMatch = {
-        assessments: await matchCandidateToJob(candidate, structuredJob, asOf),
+        assessments: await matchResumeToJob(structuredResume, structuredJob, asOf),
       };
       return {
         output: formatMatch(match, structuredJob),
-        metadata: { match, structuredJob, candidate },
+        metadata: { match, structuredJob, structuredResume },
       };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
@@ -61,16 +54,17 @@ export default class MatchingProvider implements ApiProvider {
 export function providerMatch(context: AssertionValueFunctionContext): {
   match: ProviderMatch;
   structuredJob: StructuredJob;
-  candidate: StructuredCandidate;
+  structuredResume: StructuredResume;
 } {
   const match: ProviderMatch | undefined = context.providerResponse?.metadata?.match;
   const structuredJob: StructuredJob | undefined =
     context.providerResponse?.metadata?.structuredJob;
-  const candidate: StructuredCandidate | undefined = context.providerResponse?.metadata?.candidate;
+  const structuredResume: StructuredResume | undefined =
+    context.providerResponse?.metadata?.structuredResume;
   if (!match) throw new Error("Provider response has no metadata.match");
-  if (!structuredJob || !candidate)
+  if (!structuredJob || !structuredResume)
     throw new Error("Provider response has no matching input documents");
-  return { match, structuredJob, candidate };
+  return { match, structuredJob, structuredResume };
 }
 
 const LABEL_TEXT: Record<CriterionAssessment["assessment"], string> = {

@@ -7,7 +7,6 @@ import { z } from "zod";
 import { type MarkdownWithMeta, parseMarkdownWithMeta } from "#lib/markdown";
 import type { ClassifierId } from "#packages/classify";
 import { sourceDocumentToJob } from "#packages/job-sources";
-import { candidateMetadataSchema } from "#packages/structured-candidate";
 import { structuredJobSchema } from "#packages/structured-job";
 
 import type { ClassifierResultKey, MatchStore } from "./index";
@@ -20,14 +19,13 @@ const jobTagsSchema = z.array(jobTagSchema).transform((tags) => [...new Set(tags
  * Job tags live in each job's tags.json; overlapping tag mutations can lose updates.
  */
 export function openFileMatchStore(root: string): MatchStore {
-  const candidateFile = (id: string, file: string) =>
-    join(root, "candidates", folderName(id), file);
+  const resumeFile = (id: string, file: string) => join(root, "resumes", folderName(id), file);
   const jobFile = (id: string, file: string) => join(root, "jobs", folderName(id), file);
-  const matchFile = (candidateId: string, jobId: string, file: string) =>
-    join(root, "matches", folderName(candidateId), folderName(jobId), file);
+  const matchFile = (resumeId: string, jobId: string, file: string) =>
+    join(root, "matches", folderName(resumeId), folderName(jobId), file);
   const classifierFile = (key: ClassifierResultKey, classifier: ClassifierId) =>
-    "candidateId" in key
-      ? matchFile(key.candidateId, key.jobId, `${classifier}.json`)
+    "resumeId" in key
+      ? matchFile(key.resumeId, key.jobId, `${classifier}.json`)
       : jobFile(key.jobId, `${classifier}.json`);
 
   const getJobTags = async (jobId: string): Promise<string[] | undefined> => {
@@ -37,18 +35,13 @@ export function openFileMatchStore(root: string): MatchStore {
   };
 
   return {
-    listCandidates: () => listIds(join(root, "candidates"), "resume.md"),
+    listResumes: () => listIds(join(root, "resumes"), "resume.md"),
     listJobs: () => listIds(join(root, "jobs"), "job.md"),
-    async getCandidateDocument(id) {
-      const text = await readIfExists(candidateFile(id, "resume.md"));
-      if (text === undefined) return undefined;
-      const document = parseMarkdownWithMeta(text);
-      return {
-        markdown: document.markdown,
-        metadata: candidateMetadataSchema.parse(document.metadata),
-      };
+    async getResumeDocument(id) {
+      const text = await readIfExists(resumeFile(id, "resume.md"));
+      return text === undefined ? undefined : parseMarkdownWithMeta(text);
     },
-    getStructuredCandidate: (id) => readJson(candidateFile(id, "candidate.json")),
+    getStructuredResume: (id) => readJson(resumeFile(id, "resume.json")),
     async getJob(id) {
       const text = await readIfExists(jobFile(id, "job.md"));
       if (text === undefined) return undefined;
@@ -78,18 +71,15 @@ export function openFileMatchStore(root: string): MatchStore {
         tags.filter((existing) => existing !== parsedTag),
       );
     },
-    getMatch: (candidateId, jobId) => readJson(matchFile(candidateId, jobId, "match.json")),
-    saveCandidateDocument: (document) =>
-      writeDocument(
-        candidateFile(candidateMetadataSchema.parse(document.metadata).id, "resume.md"),
-        document,
-      ),
-    saveStructuredCandidate: (candidate) =>
-      writeJson(candidateFile(candidate.metadata.id, "candidate.json"), candidate),
+    getMatch: (resumeId, jobId) => readJson(matchFile(resumeId, jobId, "match.json")),
+    saveResumeDocument: (resumeId, document) =>
+      writeDocument(resumeFile(resumeId, "resume.md"), document),
+    saveStructuredResume: (resumeId, structured) =>
+      writeJson(resumeFile(resumeId, "resume.json"), structured),
     saveJobDocument: (document) =>
       writeDocument(jobFile(sourceDocumentToJob(document).id, "job.md"), document),
     saveStructuredJob: (jobId, structured) => writeJson(jobFile(jobId, "job.json"), structured),
-    saveMatch: (match) => writeJson(matchFile(match.candidateId, match.jobId, "match.json"), match),
+    saveMatch: (match) => writeJson(matchFile(match.resumeId, match.jobId, "match.json"), match),
     getClassifierResult: (key, classifier) => readJson(classifierFile(key, classifier)),
     saveClassifierResult: (key, result) =>
       writeJson(classifierFile(key, result.classifier), result),

@@ -2,36 +2,30 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 
 import { modelSettings } from "#lib/llm";
-import type { MarkdownWithMeta } from "#lib/markdown";
 
 import type {
-  CandidateMetadata,
   ResumeLine,
   ResumeRole,
   ResumeTimeline,
   StatedRole,
-  StructuredCandidate,
+  StructuredResume,
 } from "./schema";
 
-export { candidateMetadataSchema, structuredCandidateSchema } from "./schema";
+export { structuredResumeSchema } from "./schema";
 export type {
-  CandidateMetadata,
   ResumeLineId,
   ResumeLine,
   StatedRole,
   ResumeRole,
   ResumeTimeline,
-  StructuredCandidate,
+  StructuredResume,
 } from "./schema";
 
 /**
- * Prepares one resume for matching. Metadata is passed through and Markdown is split into
- * numbered lines in code; one LLM call locates the roles and their stated dates by line id.
+ * Prepares one resume's Markdown for matching. Markdown is split into numbered lines in code;
+ * one LLM call locates the roles and their stated dates by line id.
  */
-export async function extractStructuredCandidate(
-  resume: MarkdownWithMeta<CandidateMetadata>,
-): Promise<StructuredCandidate> {
-  const { markdown: body, metadata } = resume;
+export async function extractStructuredResume(body: string): Promise<StructuredResume> {
   const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
   const texts = body
     .split(/\r?\n/)
@@ -41,7 +35,7 @@ export async function extractStructuredCandidate(
     );
   const lines: ResumeLine[] = texts.map((text, index) => ({ id: `L${index + 1}`, text }));
   if (!lines.length) {
-    return { metadata, lines, roles: [] };
+    return { lines, roles: [] };
   }
 
   const lineIds = lines.map(({ id }) => id);
@@ -83,12 +77,12 @@ Omit roles without a supported start and end/current status. A lone date is not 
     if (role.endDate !== null) {
       pattern.parse(role.endDate);
       if (role.endDate < role.startDate) {
-        throw new Error("Candidate resume role end precedes its start");
+        throw new Error("Resume role end precedes its start");
       }
     }
     return role;
   });
-  return { metadata, lines, roles };
+  return { lines, roles };
 }
 
 /**
@@ -106,7 +100,7 @@ export function resolveTimeline(roles: StatedRole[], asOf: string): ResumeTimeli
       role.endDate === null
         ? asOfIndex
         : monthIndex(role.endDate) + (role.datePrecision === "year" ? 11 : 0);
-    if (start > asOfIndex) throw new Error("Candidate resume role starts after asOf");
+    if (start > asOfIndex) throw new Error("Resume role starts after asOf");
     const end = Math.min(statedEnd, asOfIndex);
     ranges.push({ start, end });
     return {

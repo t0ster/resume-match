@@ -26,11 +26,11 @@ const LAYER_2_PACKAGES = ["match-store"];
 const LAYER_1_PACKAGES = ["matching-core", "job-sources"];
 const LAYER_0_PACKAGES = [
   "db",
-  "structured-candidate",
+  "structured-resume",
   "classify",
   "job-scraper",
   "pdf-to-markdown",
-  "structured-candidate-v0",
+  "structured-resume-v0",
   "structured-job",
 ];
 

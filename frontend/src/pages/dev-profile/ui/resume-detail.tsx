@@ -22,10 +22,10 @@ import {
   AlertDialogTrigger,
 } from "#components/ui/alert-dialog"
 import { Separator } from "#components/ui/separator"
-import { deleteResume } from "#pages/dev-profile/api/profile.functions.ts"
+import { deleteCandidate } from "#pages/dev-profile/api/profile.functions.ts"
 import {
-  resumeQueryOptions,
-  resumesQueryOptions,
+  candidateQueryOptions,
+  candidatesQueryOptions,
 } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   resumeCountryName,
@@ -95,26 +95,28 @@ function ResumeDetailCard({
   candidateId: string
   onRemoved: (resume: { title: string }) => void
 }) {
-  const { data: resume } = useSuspenseQuery(resumeQueryOptions(candidateId))
+  const { data: candidate } = useSuspenseQuery(
+    candidateQueryOptions(candidateId)
+  )
   const queryClient = useQueryClient()
   const hydrated = useHydrated()
-  const remove = useServerFn(deleteResume)
+  const remove = useServerFn(deleteCandidate)
 
   const deleteMutation = useMutation({
     mutationFn: () => remove({ data: { candidateId } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
-        queryKey: resumesQueryOptions.queryKey,
+        queryKey: candidatesQueryOptions.queryKey,
       })
-      onRemoved({ title: resume?.title ?? "Resume" })
+      onRemoved({ title: candidate?.title ?? "Resume" })
       // After the parent stops showing this resume, so nothing refetches it.
       queryClient.removeQueries({
-        queryKey: resumeQueryOptions(candidateId).queryKey,
+        queryKey: candidateQueryOptions(candidateId).queryKey,
       })
     },
   })
 
-  if (!resume) {
+  if (!candidate) {
     return (
       <Card>
         <CardContent className="text-sm text-muted-foreground">
@@ -129,10 +131,10 @@ function ResumeDetailCard({
       <CardHeader className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-            Resume · {resumeStatusLabel[resume.status]}
+            Resume · {resumeStatusLabel[candidate.resume.status]}
           </p>
           <CardTitle className="break-words normal-case">
-            <h2>{resume.title}</h2>
+            <h2>{candidate.title}</h2>
           </CardTitle>
         </div>
         <AlertDialog>
@@ -153,7 +155,7 @@ function ResumeDetailCard({
             <AlertDialogHeader>
               <AlertDialogTitle>Remove this resume?</AlertDialogTitle>
               <AlertDialogDescription className="break-words">
-                {resume.title} and its work preferences will be removed from
+                {candidate.title} and its work preferences will be removed from
                 your profile.
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -181,20 +183,20 @@ function ResumeDetailCard({
           <div>
             <dt className="text-muted-foreground">Country of residence</dt>
             <dd className="mt-1">
-              {resumeCountryName(resume.metadata.country)}
+              {resumeCountryName(candidate.metadata.country)}
             </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Work arrangements</dt>
             <dd className="mt-1">
-              {resumeWorkArrangementLabels(resume.metadata.locationTypes)}
+              {resumeWorkArrangementLabels(candidate.metadata.locationTypes)}
             </dd>
           </div>
         </dl>
-        {resume.status === "processing" ? (
+        {candidate.resume.status === "processing" ? (
           <ResumeLoading label="Getting your resume ready…" />
         ) : (
-          <ResumeMarkdown markdown={resume.markdown} />
+          <ResumeMarkdown markdown={candidate.resume.markdown} />
         )}
       </CardContent>
     </Card>

@@ -5,8 +5,8 @@ import { parseMarkdownWithMeta } from "#lib/markdown";
 import { extractCandidateProfile } from "../index";
 
 /** promptfoo provider: runs extractCandidateProfile on `vars.resume`. */
-export default class StructuredCandidateProvider implements ApiProvider {
-  id = () => "structured-candidate-v0";
+export default class StructuredResumeV0Provider implements ApiProvider {
+  id = () => "structured-resume-v0";
 
   async callApi(_prompt: string, context?: CallApiContextParams): Promise<ProviderResponse> {
     const { resume } = context?.vars ?? {};

@@ -25,10 +25,8 @@ const ingress = restate.connect({ url: config.RESTATE_INGRESS_URL });
 
 // Read only the transport's idempotency key; Restate validates the complete operation input.
 function candidateIdempotencyKey(input: unknown): string | undefined {
-  if (typeof input !== "object" || input === null || !("metadata" in input)) return;
-  const { metadata } = input;
-  if (typeof metadata !== "object" || metadata === null || !("id" in metadata)) return;
-  return typeof metadata.id === "string" ? metadata.id : undefined;
+  if (typeof input !== "object" || input === null || !("candidateId" in input)) return;
+  return typeof input.candidateId === "string" ? input.candidateId : undefined;
 }
 
 /**
@@ -135,7 +133,7 @@ Bun.serve({
         return Response.json({ error: "Not found" }, { status: 404 });
       }
       if (error.status === 409) {
-        return Response.json({ error: "Candidate already exists" }, { status: 409 });
+        return Response.json({ error: "Candidate or resume already exists" }, { status: 409 });
       }
       return Response.json({ error: "Restate request failed" }, { status: 502 });
     }
