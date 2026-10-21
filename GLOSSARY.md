@@ -28,6 +28,10 @@ The stated roles resolved as of a month, with their durations and total experien
 
 ### Jobs
 
+**Job source**:
+A site jobs are taken from, such as Djinni; its pages are scraped and its own vocabulary is converted to jobs.
+_Avoid_: Crawler
+
 **Job**:
 A job posting from a job source: its description as Markdown, posting facts such as title, company, salary and work arrangements, and, once extracted, its structured job.
 _Avoid_: Job document, job metadata

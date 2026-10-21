@@ -40,7 +40,7 @@ class Criterion(BaseModel):
 
 
 # Vocabularies match `Job` (src/packages/structured-job/schema.ts) and
-# `DjinniJobMeta` (src/packages/crawler-core/lib/djinni.ts), so synthetic and crawled jobs
+# `DjinniJobMeta` (src/packages/job-scraper/lib/djinni.ts), so synthetic and crawled jobs
 # share one front matter shape.
 EmploymentType = Literal[
     "FULL_TIME",

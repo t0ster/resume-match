@@ -5,10 +5,10 @@
   "type": "module",
   "imports": {
     "#packages/classify": "./src/packages/classify/index.ts",
-    "#packages/crawler": "./src/packages/crawler/index.ts",
-    "#packages/crawler-core": "./src/packages/crawler-core/index.ts",
     "#packages/db": "./src/packages/db/index.ts",
     "#packages/job-processing": "./src/packages/job-processing/index.ts",
+    "#packages/job-scraper": "./src/packages/job-scraper/index.ts",
+    "#packages/job-sources": "./src/packages/job-sources/index.ts",
     "#packages/match-store": "./src/packages/match-store/index.ts",
     "#packages/matching-core": "./src/packages/matching-core/index.ts",
     "#packages/pdf-to-markdown": "./src/packages/pdf-to-markdown/index.ts",

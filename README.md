@@ -37,8 +37,8 @@ lookup accepts `{ candidateId }`. Upload adaptation belongs at the caller, not i
 Pipeline stages are packages under `backend/src/packages/`; call their entry points (see `bun run docs:api`):
 
 - `pdf-to-markdown`: resume PDF → Markdown.
-- `crawler-core`: djinni.co job page URL → Markdown with Djinni job metadata; Djinni job list → job URLs.
-- `crawler`: crawls a job page and saves it to the database, converting source metadata to job metadata (`crawlAndSaveJob`).
+- `job-scraper`: djinni.co job page URL → Markdown with Djinni job metadata; Djinni job list → job URLs.
+- `job-sources`: job page URL → source-independent job and the source's metadata (`fetchJob`), converting each job source's document (`sourceDocumentToJob`); no database.
 - `structured-candidate`: resume → numbered lines and stated roles (`extractStructuredCandidate`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured candidate + job → per-criterion match (`matchCandidateToJob`).
@@ -47,7 +47,7 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `usecase-v0`: imports a resume and job files into a `match-store` and builds their matches.
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
-Job metadata requires a nonempty string `id`. The Djinni crawler generates stable
+Job metadata requires a nonempty string `id`. The Djinni job source generates stable
 source-qualified IDs such as `djinni:853571`; extraction preserves them in `metadata.id`, and
 matching carries them into the match result.
 

@@ -271,7 +271,7 @@ async function readPublicSymbols(
   for (const item of ast.body) {
     if (item.type === "ExportDeclaration") {
       addDeclaration(item.declaration, item.span.start);
-      // Public namespace objects such as crawler-core's djinni expose their referenced methods too.
+      // Public namespace objects such as job-scraper's djinni expose their referenced methods too.
       if (item.declaration.type !== "VariableDeclaration") continue;
       for (const variable of item.declaration.declarations) {
         if (variable.id.type !== "Identifier" || variable.init?.type !== "ObjectExpression")

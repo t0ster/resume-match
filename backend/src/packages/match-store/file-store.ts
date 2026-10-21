@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { type MarkdownWithMeta, parseMarkdownWithMeta } from "#lib/markdown";
 import type { ClassifierId } from "#packages/classify";
-import { sourceDocumentToJob } from "#packages/crawler/source-document-to-job";
+import { sourceDocumentToJob } from "#packages/job-sources";
 import { candidateMetadataSchema } from "#packages/structured-candidate";
 import { structuredJobSchema } from "#packages/structured-job";
 
