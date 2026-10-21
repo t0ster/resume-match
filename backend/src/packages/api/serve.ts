@@ -12,7 +12,7 @@ import { z } from "zod";
 import { getMatch, listLatestJobs } from "#packages/job-processing";
 import {
   deleteResumeBucket,
-  getResumeBucket,
+  getResume,
   listResumeBuckets,
   profileService,
 } from "#packages/profile";
@@ -69,12 +69,12 @@ Bun.serve({
           : Response.json({ error: "Match not found" }, { status: 404 });
       },
     },
-    "/profile/getResumeBucket": {
+    "/profile/getResume": {
       POST: async (req) => {
-        const bucket = await getResumeBucket(serviceInput(await req.json()));
-        return bucket
-          ? Response.json(bucket)
-          : Response.json({ error: "Resume bucket not found" }, { status: 404 });
+        const resume = await getResume(serviceInput(await req.json()));
+        return resume
+          ? Response.json(resume)
+          : Response.json({ error: "Resume not found" }, { status: 404 });
       },
     },
     "/profile/listResumeBuckets": {

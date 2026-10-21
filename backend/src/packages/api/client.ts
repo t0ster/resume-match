@@ -13,11 +13,12 @@ import {
   type JobSummary,
 } from "#packages/job-processing/schema";
 import {
-  resumeBucketSchema,
+  resumeSchema,
   createResumeBucketOutputSchema,
   deleteResumeBucketOutputSchema,
   listResumeBucketsOutputSchema,
-  type ResumeBucket,
+  type Resume,
+  type GetResumeInput,
   type ResumeBucketRef,
   type ResumeBucketSummary,
   type CreateResumeBucketInput,
@@ -29,12 +30,13 @@ import {
 export { getMatchInputSchema } from "#packages/job-processing/schema";
 export type { Match, GetMatchInput, JobSummary } from "#packages/job-processing/schema";
 export {
+  getResumeInputSchema,
   createResumeBucketInputSchema,
   listResumeBucketsInputSchema,
   resumeBucketRefSchema,
 } from "#packages/profile/schema";
 export type {
-  ResumeBucket,
+  GetResumeInput,
   ResumeBucketRef,
   ResumeBucketSummary,
   CreateResumeBucketInput,
@@ -66,8 +68,8 @@ export interface ApiClient {
       input: CreateResumeBucketInput,
       options: { requestId: string },
     ): Promise<ApiResult<CreateResumeBucketOutput>>;
-    /** Retrieves a resume bucket with its original resume, only if owned by input.userId; absent and not-owned both return not_found. */
-    getResumeBucket(input: ResumeBucketRef): Promise<ApiResult<ResumeBucket>>;
+    /** Retrieves an original or derived resume owned by input.userId; absent, deleted and not-owned return not_found. */
+    getResume(input: GetResumeInput): Promise<ApiResult<Resume>>;
     /** Lists input.userId's resume buckets that are not deleted, oldest first; empty for unknown users. */
     listResumeBuckets(input: ListResumeBucketsInput): Promise<ApiResult<ResumeBucketSummary[]>>;
     /** Soft-deletes a resume bucket; repeats succeed, absent and not-owned both return not_found. */
@@ -136,7 +138,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
           { requestId, input },
           createResumeBucketOutputSchema,
         ),
-      getResumeBucket: (input) => request("/profile/getResumeBucket", input, resumeBucketSchema),
+      getResume: (input) => request("/profile/getResume", input, resumeSchema),
       listResumeBuckets: (input) =>
         request("/profile/listResumeBuckets", input, listResumeBucketsOutputSchema),
       deleteResumeBucket: (input) =>

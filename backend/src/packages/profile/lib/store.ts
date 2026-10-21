@@ -5,7 +5,7 @@ import { db } from "#packages/db";
 import { profiles, resumeBuckets, resumes } from "#packages/db/schema";
 import type { StructuredResume } from "#packages/structured-resume";
 
-import type { createResumeBucketInputSchema, ResumeBucket, ResumeBucketSummary } from "../schema";
+import type { createResumeBucketInputSchema, Resume, ResumeBucketSummary } from "../schema";
 
 /** The user's profile ID, inserting the profile on first use. */
 export async function ensureProfile(userId: string): Promise<string> {
@@ -101,39 +101,31 @@ const resumeSummaryColumns = {
 /** Joins each resume bucket to its original resume. */
 const originalResume = and(eq(resumes.bucketId, resumeBuckets.id), isNull(resumes.parentId));
 
-/** A resume bucket with its original resume; undefined unless it belongs to the user and is not deleted. */
-export async function findResumeBucket(
-  userId: string,
-  bucketId: string,
-): Promise<ResumeBucket | undefined> {
+/** One owned resume; hidden when either the resume or its bucket is deleted. */
+export async function findResume(userId: string, resumeId: string): Promise<Resume | undefined> {
   const [row] = await db
     .select({
-      id: resumeBuckets.id,
-      title: resumeBuckets.title,
-      original: {
-        ...resumeSummaryColumns,
-        markdown: resumes.markdown,
-        structured: resumes.structured,
-      },
+      ...resumeSummaryColumns,
+      markdown: resumes.markdown,
+      structured: resumes.structured,
     })
-    .from(resumeBuckets)
-    .innerJoin(resumes, originalResume)
+    .from(resumes)
+    .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
     .where(
       and(
-        eq(resumeBuckets.id, bucketId),
+        eq(resumes.id, resumeId),
         inArray(resumeBuckets.profileId, profileIdsOf(userId)),
+        isNull(resumes.deletedAt),
         isNull(resumeBuckets.deletedAt),
       ),
     );
   if (!row) return undefined;
-  const { markdown, structured, ...summary } = row.original;
-  if (summary.status === "processing") {
-    return { ...row, original: { ...summary, status: "processing" } };
-  }
+  const { markdown, structured, ...summary } = row;
+  if (summary.status === "processing") return { ...summary, status: "processing" };
   if (markdown === null || structured === null) {
     throw new Error(`Ready resume ${summary.id} has no Markdown or structured resume`);
   }
-  return { ...row, original: { ...summary, status: "ready", markdown, structured } };
+  return { ...summary, status: "ready", markdown, structured };
 }
 
 /** The user's resume buckets that are not deleted, oldest first; empty for an unknown user. */

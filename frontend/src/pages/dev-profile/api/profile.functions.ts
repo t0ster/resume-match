@@ -51,13 +51,13 @@ export const listResumeBuckets = createServerFn({ method: "GET" }).handler(
     )
 )
 
-/** One of the development user's resume buckets with its original resume; null when absent or deleted. */
-export const getResumeBucket = createServerFn({ method: "GET" })
-  .validator((data: { bucketId: string }) => data)
+/** One of the development user's resumes; null when absent or deleted. */
+export const getResume = createServerFn({ method: "GET" })
+  .validator((data: { resumeId: string }) => data)
   .handler(async ({ data }) => {
-    const result = await backendApi().profile.getResumeBucket({
+    const result = await backendApi().profile.getResume({
       userId: profileUserId,
-      bucketId: data.bucketId,
+      resumeId: data.resumeId,
     })
     if (result.status === "error" && result.error.code === "not_found") {
       return null

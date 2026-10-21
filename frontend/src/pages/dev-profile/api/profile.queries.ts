@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query"
 import {
-  getResumeBucket,
+  getResume,
   listResumeBuckets,
 } from "#pages/dev-profile/api/profile.functions.ts"
 
@@ -20,14 +20,12 @@ export const resumeBucketsQueryOptions = queryOptions({
       : false,
 })
 
-/** One resume bucket with its original resume's Markdown once ready; null when absent. Polled while processing. */
-export function resumeBucketQueryOptions(bucketId: string) {
+/** One resume with its content once ready; null when absent. Polled while processing. */
+export function resumeQueryOptions(resumeId: string) {
   return queryOptions({
-    queryKey: [...profileQueryKey, "resumeBucket", bucketId],
-    queryFn: () => getResumeBucket({ data: { bucketId } }),
+    queryKey: [...profileQueryKey, "resume", resumeId],
+    queryFn: () => getResume({ data: { resumeId } }),
     refetchInterval: (query) =>
-      query.state.data?.original.status === "processing"
-        ? processingPollMs
-        : false,
+      query.state.data?.status === "processing" ? processingPollMs : false,
   })
 }

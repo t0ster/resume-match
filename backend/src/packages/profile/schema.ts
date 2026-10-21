@@ -62,6 +62,12 @@ export const resumeBucketRefSchema = z.object({ userId: idSchema, bucketId: idSc
 /** One of the user's resume buckets. */
 export type ResumeBucketRef = z.infer<typeof resumeBucketRefSchema>;
 
+/** Input of getResume, scoped to the owning user. */
+export const getResumeInputSchema = z.object({ userId: idSchema, resumeId: idSchema });
+
+/** Lookup of one original or derived resume owned by the user. */
+export type GetResumeInput = z.infer<typeof getResumeInputSchema>;
+
 /** Input of resume bucket listing. */
 export const listResumeBucketsInputSchema = z.object({ userId: idSchema });
 
@@ -85,7 +91,7 @@ const resumeSummarySchema = z.object({
 });
 
 /** One resume; Markdown and structured resume exist only when ready. */
-const resumeSchema = z.discriminatedUnion("status", [
+export const resumeSchema = z.discriminatedUnion("status", [
   resumeSummarySchema.extend({ status: z.literal("processing") }),
   resumeSummarySchema.extend({
     status: z.literal("ready"),
@@ -98,14 +104,11 @@ const resumeSchema = z.discriminatedUnion("status", [
 export type Resume = z.infer<typeof resumeSchema>;
 
 /** One resume bucket with its original resume: the one the bucket was created with. */
-export const resumeBucketSchema = z.object({
+const resumeBucketSchema = z.object({
   id: idSchema,
   title: titleSchema,
   original: resumeSchema,
 });
-
-/** One resume bucket with its original resume. */
-export type ResumeBucket = z.infer<typeof resumeBucketSchema>;
 
 /** The user's resume buckets that are not deleted, oldest first; resumes without content. */
 export const listResumeBucketsOutputSchema = z.array(

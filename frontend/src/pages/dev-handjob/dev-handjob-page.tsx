@@ -25,7 +25,7 @@ import {
   jobsQueryOptions,
 } from "#pages/dev-handjob/api/handjob.queries.ts"
 import {
-  resumeBucketQueryOptions,
+  resumeQueryOptions,
   resumeBucketsQueryOptions,
 } from "#pages/dev-profile/api/profile.queries.ts"
 
@@ -148,7 +148,6 @@ export function DevHandjobPage() {
       {bucket && job ? (
         <MatchPanel
           key={`${bucket.original.id}|${job.id}`}
-          bucketId={bucket.id}
           resumeId={bucket.original.id}
           job={job}
         />
@@ -165,18 +164,10 @@ export function DevHandjobPage() {
  * One match of the bucket's original resume: status and criterion assessments, with resume
  * evidence lines; polls while processing.
  */
-function MatchPanel({
-  bucketId,
-  resumeId,
-  job,
-}: {
-  bucketId: string
-  resumeId: string
-  job: JobSummary
-}) {
+function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
   const match = useQuery(matchQueryOptions(resumeId, job.id))
-  const bucket = useQuery(resumeBucketQueryOptions(bucketId))
-  const original = bucket.data?.original
+  const resume = useQuery(resumeQueryOptions(resumeId))
+  const original = resume.data
   const lines = new Map(
     original?.status === "ready"
       ? original.structured.lines.map((line) => [line.id, line.text])

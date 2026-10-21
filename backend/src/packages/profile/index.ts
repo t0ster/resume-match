@@ -20,20 +20,22 @@ import { extractStructuredResume } from "#packages/structured-resume";
 import {
   completeResume,
   ensureProfile,
-  findResumeBucket,
+  findResume,
   insertProcessingResumeBucket,
   listResumeBuckets as listStoredResumeBuckets,
   softDeleteResumeBucket,
 } from "./lib/store";
 import {
   createResumeBucketInputSchema,
+  getResumeInputSchema,
   listResumeBucketsInputSchema,
   resumeBucketRefSchema,
   type CreateResumeBucketInput,
   type CreateResumeBucketOutput,
   type DeleteResumeBucketOutput,
   type ListResumeBucketsInput,
-  type ResumeBucket,
+  type Resume,
+  type GetResumeInput,
   type ResumeBucketRef,
   type ResumeBucketSummary,
 } from "./schema";
@@ -107,12 +109,12 @@ export const profileService = restate.service({
 });
 
 /**
- * One of the user's resume buckets with its original resume; undefined when absent, deleted or
+ * One of the user's resumes; undefined when absent, deleted or
  * not owned by the user. Invalid input rejects with a ZodError.
  */
-export async function getResumeBucket(input: ResumeBucketRef): Promise<ResumeBucket | undefined> {
-  const { userId, bucketId } = resumeBucketRefSchema.parse(input);
-  return findResumeBucket(userId, bucketId);
+export async function getResume(input: GetResumeInput): Promise<Resume | undefined> {
+  const { userId, resumeId } = getResumeInputSchema.parse(input);
+  return findResume(userId, resumeId);
 }
 
 /**

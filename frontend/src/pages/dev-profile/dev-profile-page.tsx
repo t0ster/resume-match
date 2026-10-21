@@ -25,6 +25,8 @@ export function DevProfilePage() {
           ) ?? buckets.at(0)
         )?.id
 
+  const selectedBucket = buckets.find((bucket) => bucket.id === selectedId)
+
   return (
     <main className="mx-auto min-h-svh max-w-6xl px-5 py-10 sm:px-10 sm:py-16">
       <header className="mb-10 space-y-4 border-b pb-8">
@@ -47,10 +49,12 @@ export function DevProfilePage() {
           onAddRequest={() => setView({ kind: "add" })}
         />
         <section className="min-w-0">
-          {selectedId ? (
+          {selectedBucket ? (
             <ResumeDetail
               key={selectedId}
-              bucketId={selectedId}
+              bucketId={selectedBucket.id}
+              resumeId={selectedBucket.original.id}
+              title={selectedBucket.title}
               onRemoved={({ title }) => {
                 setView(undefined)
                 setAnnouncement(`${title} removed.`)

@@ -24,7 +24,7 @@ import {
 import { Separator } from "#components/ui/separator"
 import { deleteResumeBucket } from "#pages/dev-profile/api/profile.functions.ts"
 import {
-  resumeBucketQueryOptions,
+  resumeQueryOptions,
   resumeBucketsQueryOptions,
 } from "#pages/dev-profile/api/profile.queries.ts"
 import {
@@ -37,21 +37,25 @@ import { ResumeMarkdown } from "./resume-markdown"
 /**
  * Resume bucket detail panel: one bucket's title, and its original resume's preferences and
  * Markdown, with removal. Loads in its own Suspense and error boundaries (streamed during SSR);
- * the bucket query polls while the resume is processing. Reports removal after the bucket list
+ * the resume query polls while the resume is processing. Reports removal after the bucket list
  * is refreshed.
  */
 export function ResumeDetail({
   bucketId,
+  resumeId,
+  title,
   onRemoved,
 }: {
   bucketId: string
+  resumeId: string
+  title: string
   onRemoved: (resume: { title: string }) => void
 }) {
   return (
     <QueryErrorResetBoundary>
       {({ reset }) => (
         <CatchBoundary
-          getResetKey={() => bucketId}
+          getResetKey={() => resumeId}
           errorComponent={({ reset: resetBoundary }) => (
             <Card>
               <CardContent role="alert" className="space-y-3 text-sm">
@@ -81,7 +85,12 @@ export function ResumeDetail({
               </Card>
             }
           >
-            <ResumeDetailCard bucketId={bucketId} onRemoved={onRemoved} />
+            <ResumeDetailCard
+              bucketId={bucketId}
+              resumeId={resumeId}
+              title={title}
+              onRemoved={onRemoved}
+            />
           </Suspense>
         </CatchBoundary>
       )}
@@ -91,12 +100,16 @@ export function ResumeDetail({
 
 function ResumeDetailCard({
   bucketId,
+  resumeId,
+  title,
   onRemoved,
 }: {
   bucketId: string
+  resumeId: string
+  title: string
   onRemoved: (resume: { title: string }) => void
 }) {
-  const { data: bucket } = useSuspenseQuery(resumeBucketQueryOptions(bucketId))
+  const { data: resume } = useSuspenseQuery(resumeQueryOptions(resumeId))
   const queryClient = useQueryClient()
   const hydrated = useHydrated()
   const remove = useServerFn(deleteResumeBucket)
@@ -107,15 +120,15 @@ function ResumeDetailCard({
       await queryClient.invalidateQueries({
         queryKey: resumeBucketsQueryOptions.queryKey,
       })
-      onRemoved({ title: bucket?.title ?? "Resume" })
+      onRemoved({ title })
       // After the parent stops showing this resume, so nothing refetches it.
       queryClient.removeQueries({
-        queryKey: resumeBucketQueryOptions(bucketId).queryKey,
+        queryKey: resumeQueryOptions(resumeId).queryKey,
       })
     },
   })
 
-  if (!bucket) {
+  if (!resume) {
     return (
       <Card>
         <CardContent className="text-sm text-muted-foreground">
@@ -125,8 +138,6 @@ function ResumeDetailCard({
     )
   }
 
-  const resume = bucket.original
-
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-start justify-between gap-4">
@@ -135,7 +146,7 @@ function ResumeDetailCard({
             Resume · {resumeStatusLabel[resume.status]}
           </p>
           <CardTitle className="break-words normal-case">
-            <h2>{bucket.title}</h2>
+            <h2>{title}</h2>
           </CardTitle>
         </div>
         <AlertDialog>
@@ -156,8 +167,8 @@ function ResumeDetailCard({
             <AlertDialogHeader>
               <AlertDialogTitle>Remove this resume?</AlertDialogTitle>
               <AlertDialogDescription className="break-words">
-                {bucket.title} and its work preferences will be removed from
-                your profile.
+                {title} and its work preferences will be removed from your
+                profile.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
