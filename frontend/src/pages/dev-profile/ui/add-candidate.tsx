@@ -37,8 +37,8 @@ import { Input } from "#components/ui/input"
 import { createCandidate } from "#pages/dev-profile/api/profile.functions.ts"
 import { candidatesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
-  resumeCountryOptions,
-  resumeWorkArrangements,
+  countryOptions,
+  workArrangementOptions,
 } from "#pages/dev-profile/profile-options.ts"
 
 /** Accepted resume file formats; Markdown and plain text are sent to the backend as Markdown. */
@@ -103,17 +103,17 @@ async function resumeOf(
   return { pdfBase64: dataUrl.slice(dataUrl.indexOf(",") + 1) }
 }
 
-type CountryOption = (typeof resumeCountryOptions)[number]
+type CountryOption = (typeof countryOptions)[number]
 
 /**
- * Add resume panel: a titled PDF, Markdown or plain-text resume with country and work
- * arrangements. Creates the resume, refreshes the resume list, then reports the new ID.
+ * Add candidate panel: a titled candidate with a PDF, Markdown or plain-text resume, country and
+ * work arrangements. Creates the candidate, refreshes the candidate list, then reports the new ID.
  * Controls stay disabled until hydration and while adding; failures show a retry message.
  */
-export function AddResume({
+export function AddCandidate({
   onAdded,
 }: {
-  onAdded: (resume: { candidateId: string; title: string }) => void
+  onAdded: (candidate: { candidateId: string; title: string }) => void
 }) {
   const queryClient = useQueryClient()
   const hydrated = useHydrated()
@@ -161,7 +161,7 @@ export function AddResume({
           title: input.title,
           metadata: {
             country: input.country,
-            locationTypes: resumeWorkArrangements
+            locationTypes: workArrangementOptions
               .filter((option) => input.workArrangements.includes(option.value))
               .map((option) => option.value),
           },
@@ -191,12 +191,12 @@ export function AddResume({
         setCountryError("")
         setArrangementsError("")
         if (!title) {
-          setNameError("Enter a name for this resume.")
+          setNameError("Enter a name for this candidate.")
           nameInput.current?.focus()
           return
         }
         if (title.length > 200) {
-          setNameError("Choose a resume name of 200 characters or fewer.")
+          setNameError("Choose a candidate name of 200 characters or fewer.")
           nameInput.current?.focus()
           return
         }
@@ -244,7 +244,7 @@ export function AddResume({
             workArrangements: arrangements,
           })
         } catch {
-          setError("Your resume could not be added. Please try again.")
+          setError("This candidate could not be added. Please try again.")
         } finally {
           setBusy(false)
         }
@@ -253,33 +253,34 @@ export function AddResume({
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2>Add a resume</h2>
+            <h2>Add a candidate</h2>
           </CardTitle>
           <CardDescription>
-            Name your resume, choose its file, then add your work preferences.
+            Name the kind of role, choose your resume file, then add your work
+            preferences.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="resume-title">Resume name</FieldLabel>
+              <FieldLabel htmlFor="candidate-title">Candidate name</FieldLabel>
               <Input
                 ref={nameInput}
-                id="resume-title"
+                id="candidate-title"
                 name="title"
                 required
                 maxLength={200}
                 autoComplete="off"
                 placeholder="e.g. Backend engineer…"
                 disabled={inactive}
-                aria-describedby="resume-title-hint resume-name-error"
+                aria-describedby="candidate-title-hint candidate-name-error"
                 aria-invalid={Boolean(nameError)}
                 onChange={() => setNameError("")}
               />
-              <FieldDescription id="resume-title-hint">
-                A name to help you recognize this resume.
+              <FieldDescription id="candidate-title-hint">
+                The kind of role you apply for, e.g. “Backend engineer”.
               </FieldDescription>
-              <FieldError id="resume-name-error">{nameError}</FieldError>
+              <FieldError id="candidate-name-error">{nameError}</FieldError>
             </Field>
             <Field>
               <FieldLabel id="resume-file-label" htmlFor="resume-file-button">
@@ -394,7 +395,7 @@ export function AddResume({
               </FieldLabel>
               <Combobox
                 modal={false}
-                items={resumeCountryOptions}
+                items={countryOptions}
                 value={country}
                 onValueChange={(value) => {
                   setCountry(value)
@@ -443,7 +444,7 @@ export function AddResume({
                 Choose at least one. Select all arrangements you would consider.
               </FieldDescription>
               <FieldGroup className="grid gap-3 sm:grid-cols-3">
-                {resumeWorkArrangements.map((arrangement) => (
+                {workArrangementOptions.map((arrangement) => (
                   <FieldLabel
                     key={arrangement.value}
                     htmlFor={`arrangement-${arrangement.value}`}
@@ -451,7 +452,7 @@ export function AddResume({
                     <Field orientation="horizontal">
                       <Checkbox
                         ref={
-                          arrangement.value === resumeWorkArrangements[0].value
+                          arrangement.value === workArrangementOptions[0].value
                             ? firstArrangement
                             : undefined
                         }
@@ -490,7 +491,7 @@ export function AddResume({
             <Field>
               <Button type="submit" disabled={inactive} className="w-fit">
                 <Plus aria-hidden="true" />
-                {busy ? "Adding resume…" : "Add resume"}
+                {busy ? "Adding candidate…" : "Add candidate"}
               </Button>
             </Field>
           </FieldGroup>

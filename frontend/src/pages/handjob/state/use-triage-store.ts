@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react"
-import type { Fit, Job, Label, LabelColor, Resume } from "../model/types"
+import type { Candidate, Fit, Job, Label, LabelColor } from "../model/types"
 import type { FitChange } from "./fit-changes"
-import { mockFits, mockJobs, mockLabels, mockResumes } from "./mock-data"
+import { mockCandidates, mockFits, mockJobs, mockLabels } from "./mock-data"
 
 /** Fits by `candidateId|jobId`, the table's primary key. */
 type FitTable = Record<string, Fit | undefined>
@@ -20,13 +20,13 @@ export interface TriageRow {
 }
 
 /**
- * In-memory triage state for one user: resumes, jobs, labels and fits. Stands in for the
- * triage API; every change applies to fits of one resume.
+ * In-memory triage state for one user: candidates, jobs, labels and fits. Stands in for the
+ * triage API; every change applies to fits of one candidate.
  */
 export function useTriageStore() {
   const [fits, setFits] = useState(initialFits)
   const [labels, setLabels] = useState<Array<Label>>(mockLabels)
-  const resumes: Array<Resume> = mockResumes
+  const candidates: Array<Candidate> = mockCandidates
   const jobs: Array<Job> = mockJobs
 
   const rowsOf = useCallback(
@@ -72,5 +72,5 @@ export function useTriageStore() {
     return label
   }, [])
 
-  return { resumes, labels, rowsOf, change, restore, createLabel }
+  return { candidates, labels, rowsOf, change, restore, createLabel }
 }

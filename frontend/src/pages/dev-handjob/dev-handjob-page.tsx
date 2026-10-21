@@ -56,8 +56,8 @@ function currentMonth() {
 }
 
 /**
- * Development page for job matches: pick one of the development user's resumes and a stored job,
- * and view their match, polled while processing.
+ * Development page for job matches: pick one of the development user's candidates and a stored
+ * job, and view their root resume's match, polled while processing.
  */
 export function DevHandjobPage() {
   const { data: candidates } = useSuspenseQuery(candidatesQueryOptions)
@@ -82,7 +82,7 @@ export function DevHandjobPage() {
 
       <div className="mb-8 grid items-end gap-4 sm:grid-cols-[220px_minmax(0,1fr)]">
         <Field>
-          <FieldLabel id="handjob-resume-label">Resume</FieldLabel>
+          <FieldLabel id="handjob-candidate-label">Candidate</FieldLabel>
           <Select
             items={candidates.map((item) => ({
               value: item.id,
@@ -92,10 +92,10 @@ export function DevHandjobPage() {
             onValueChange={(value) => value && setCandidateId(value)}
           >
             <SelectTrigger
-              aria-labelledby="handjob-resume-label"
+              aria-labelledby="handjob-candidate-label"
               className="w-full"
             >
-              <SelectValue placeholder="No resumes" />
+              <SelectValue placeholder="No candidates" />
             </SelectTrigger>
             <SelectContent>
               {candidates.map((item) => (
@@ -156,7 +156,7 @@ export function DevHandjobPage() {
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          Pick a resume and a job to see their match.
+          Pick a candidate and a job to see their root resume's match.
         </p>
       )}
     </main>
@@ -297,9 +297,9 @@ function MatchCriteria({
                   Ask: {item.followUpQuestion}
                 </p>
               )}
-              {item.candidateEvidenceIds.length > 0 && (
+              {item.resumeEvidenceIds.length > 0 && (
                 <ul className="space-y-0.5 text-xs text-muted-foreground">
-                  {item.candidateEvidenceIds.map((id) => (
+                  {item.resumeEvidenceIds.map((id) => (
                     <li key={id}>
                       <span className="font-mono">{id}</span>{" "}
                       {lines.get(id) ?? ""}

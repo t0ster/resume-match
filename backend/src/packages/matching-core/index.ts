@@ -145,7 +145,7 @@ mention refs (C1, L1).`,
   return job.criterions.map((criterion): CriterionAssessment => {
     const match = output[criterionRefs.toRef.get(criterion.id) ?? ""];
     if (!match) throw new Error(`Match does not assess criterion: ${criterion.description}`);
-    const candidateEvidenceIds = [...new Set(match.evidence)].map((id) => {
+    const resumeEvidenceIds = [...new Set(match.evidence)].map((id) => {
       if (!resumeLineIds.has(id)) {
         throw new Error(`Match references unknown resume evidence: ${id}`);
       }
@@ -154,7 +154,7 @@ mention refs (C1, L1).`,
     return {
       criterionId: criterion.id,
       assessment: match.assessment,
-      candidateEvidenceIds,
+      resumeEvidenceIds,
       reason: match.reason,
       ...(match.assessment === "unknown" && match.followUpQuestion
         ? { followUpQuestion: match.followUpQuestion }

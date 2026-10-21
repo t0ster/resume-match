@@ -209,7 +209,7 @@ function resolveMatch(
     criterion: criterion.description,
     assessment: criterionAssessment.assessment,
     jobEvidence: criterion.evidenceIds.map((id) => ({ id, quote: job.evidence[id]?.quote })),
-    resumeEvidence: criterionAssessment.candidateEvidenceIds.map((id) => ({
+    resumeEvidence: criterionAssessment.resumeEvidenceIds.map((id) => ({
       id,
       quote: resumeLines.get(id),
     })),

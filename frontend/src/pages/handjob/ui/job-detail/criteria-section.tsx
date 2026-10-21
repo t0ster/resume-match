@@ -1,11 +1,11 @@
 import { Loader, MessageCircleQuestion } from "lucide-react"
 import { summarizeFit } from "../../model/fit-summary"
 import type {
+  Candidate,
   CriterionMatch,
   Fit,
   Job,
   JobCriterion,
-  Resume,
 } from "../../model/types"
 import { AssessmentIcon, assessmentLabel } from "../shared/assessment-icon"
 import { FitMeter } from "../shared/fit-meter"
@@ -13,11 +13,11 @@ import { FitMeter } from "../shared/fit-meter"
 export function CriteriaSection({
   job,
   fit,
-  resume,
+  candidate,
 }: {
   job: Job
   fit: Fit
-  resume: Resume
+  candidate: Candidate
 }) {
   const summary = summarizeFit(job, fit)
   const matches = fit.criterionMatches
@@ -38,8 +38,8 @@ export function CriteriaSection({
           Screening in progress
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Criterion-by-criterion results for “{resume.title}” appear here once
-          matching finishes.
+          Criterion-by-criterion results for “{candidate.title}” appear here
+          once matching finishes.
         </p>
       </section>
     )
@@ -47,14 +47,16 @@ export function CriteriaSection({
   const criterionById = new Map(
     job.criteria.map((criterion) => [criterion.id, criterion])
   )
-  const lineById = new Map(resume.lines.map((line) => [line.id, line.text]))
+  const lineById = new Map(
+    candidate.resume.lines.map((line) => [line.id, line.text])
+  )
 
   return (
     <section aria-labelledby="fit-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h3 id="fit-heading" className="text-sm font-semibold">
-            Fit for “{resume.title}”
+            Fit for “{candidate.title}”
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {summary.met} of {summary.total} criteria met
@@ -95,7 +97,7 @@ function CriterionItem({
   match: CriterionMatch
   lineById: Map<string, string>
 }) {
-  const evidence = match.candidateEvidenceIds.flatMap((id) => {
+  const evidence = match.resumeEvidenceIds.flatMap((id) => {
     const text = lineById.get(id)
     return text ? [{ id, text }] : []
   })

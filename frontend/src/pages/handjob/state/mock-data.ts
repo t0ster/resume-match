@@ -1,11 +1,11 @@
 import type {
   Assessment,
+  Candidate,
   CriterionMatch,
   Fit,
   Job,
   JobCriterion,
   Label,
-  Resume,
   Stage,
 } from "../model/types"
 
@@ -26,51 +26,57 @@ function lines(texts: Array<string>) {
   return texts.map((text, index) => ({ id: `L${index + 1}`, text }))
 }
 
-export const mockResumes: Array<Resume> = [
+export const mockCandidates: Array<Candidate> = [
   {
-    id: "resume-backend",
+    id: "candidate-backend",
     title: "Backend engineer",
-    lines: lines([
-      "# Alex Example",
-      "Senior backend engineer · Kyiv, Ukraine · English C1",
-      "## Experience",
-      "### Staff Engineer — Northwind Labs",
-      "2022-03 – present",
-      "Designed a TypeScript and Bun event pipeline processing 40M call transcripts a month.",
-      "Led a team of 5 engineers; introduced code review standards and on-call rotation.",
-      "Migrated batch jobs to durable workflows on Restate, cutting failure recovery from hours to minutes.",
-      "Owned PostgreSQL schema design and query tuning for multi-tenant analytics.",
-      "### Senior Python Developer — Grammarly",
-      "2018-06 – 2022-02",
-      "Built Python and Django services behind the editor's suggestion API (p99 < 80 ms).",
-      "Ran services on AWS (ECS, SQS, RDS) with Terraform.",
-      "Mentored 3 junior engineers.",
-      "### Software Engineer — EPAM",
-      "2015-09 – 2018-05",
-      "Developed REST APIs in Node.js and Express for retail clients.",
-      "## Skills",
-      "TypeScript, Node.js, Bun, Python, PostgreSQL, Redis, Kafka, AWS, Docker, Kubernetes",
-      "## Education",
-      "MSc Computer Science, Kyiv Polytechnic Institute, 2015",
-    ]),
+    resume: {
+      id: "candidate-backend",
+      lines: lines([
+        "# Alex Example",
+        "Senior backend engineer · Kyiv, Ukraine · English C1",
+        "## Experience",
+        "### Staff Engineer — Northwind Labs",
+        "2022-03 – present",
+        "Designed a TypeScript and Bun event pipeline processing 40M call transcripts a month.",
+        "Led a team of 5 engineers; introduced code review standards and on-call rotation.",
+        "Migrated batch jobs to durable workflows on Restate, cutting failure recovery from hours to minutes.",
+        "Owned PostgreSQL schema design and query tuning for multi-tenant analytics.",
+        "### Senior Python Developer — Grammarly",
+        "2018-06 – 2022-02",
+        "Built Python and Django services behind the editor's suggestion API (p99 < 80 ms).",
+        "Ran services on AWS (ECS, SQS, RDS) with Terraform.",
+        "Mentored 3 junior engineers.",
+        "### Software Engineer — EPAM",
+        "2015-09 – 2018-05",
+        "Developed REST APIs in Node.js and Express for retail clients.",
+        "## Skills",
+        "TypeScript, Node.js, Bun, Python, PostgreSQL, Redis, Kafka, AWS, Docker, Kubernetes",
+        "## Education",
+        "MSc Computer Science, Kyiv Polytechnic Institute, 2015",
+      ]),
+    },
   },
   {
-    id: "resume-fullstack",
+    id: "candidate-fullstack",
     title: "Full-stack (React)",
-    lines: lines([
-      "# Alex Example",
-      "Full-stack engineer · Kyiv, Ukraine · English C1",
-      "## Experience",
-      "### Staff Engineer — Northwind Labs",
-      "2022-03 – present",
-      "Built the customer analytics UI in React and TanStack Query, used by 300+ contact centers.",
-      "Designed TypeScript APIs and a shared typed client for the web app.",
-      "### Senior Python Developer — Grammarly",
-      "2018-06 – 2022-02",
-      "Shipped editor features end to end, from Django services to React components.",
-      "## Skills",
-      "React, TypeScript, Next.js, TanStack, Tailwind CSS, Node.js, PostgreSQL",
-    ]),
+    resume: {
+      id: "candidate-fullstack",
+      lines: lines([
+        "# Alex Example",
+        "Full-stack engineer · Kyiv, Ukraine · English C1",
+        "## Experience",
+        "### Staff Engineer — Northwind Labs",
+        "2022-03 – present",
+        "Built the customer analytics UI in React and TanStack Query, used by 300+ contact centers.",
+        "Designed TypeScript APIs and a shared typed client for the web app.",
+        "### Senior Python Developer — Grammarly",
+        "2018-06 – 2022-02",
+        "Shipped editor features end to end, from Django services to React components.",
+        "## Skills",
+        "React, TypeScript, Next.js, TanStack, Tailwind CSS, Node.js, PostgreSQL",
+      ]),
+    },
   },
 ]
 
@@ -86,11 +92,11 @@ function criteria(
 
 function m(
   assessment: Assessment,
-  candidateEvidenceIds: Array<string>,
+  resumeEvidenceIds: Array<string>,
   reason: string,
   followUpQuestion?: string
 ): Omit<CriterionMatch, "criterionId"> {
-  return { assessment, candidateEvidenceIds, reason, followUpQuestion }
+  return { assessment, resumeEvidenceIds, reason, followUpQuestion }
 }
 
 function matches(
@@ -429,7 +435,7 @@ export const mockJobs: Array<Job> = [
   },
 ]
 
-/** Screening and triage per resume; jobs without a row are not shown for that resume. */
+/** Match and triage per candidate; jobs without a row are not shown for that candidate. */
 type FitSeed = Partial<
   Omit<Fit, "jobId" | "candidateId" | "criterionMatches" | "stage">
 > & {
@@ -454,8 +460,8 @@ function fit(candidateId: string, jobId: string, seed: FitSeed): Fit {
   }
 }
 
-const backend = "resume-backend"
-const fullstack = "resume-fullstack"
+const backend = "candidate-backend"
+const fullstack = "candidate-fullstack"
 
 export const mockFits: Array<Fit> = [
   fit(backend, "djinni:853571", {

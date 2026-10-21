@@ -1,9 +1,9 @@
 /**
- * Triage view model, shaped after the `job_candidate_fits`, `jobs` and `labels` tables: one fit
- * per resume and job, holding screening results and the user's triage state.
+ * Triage view model, shaped after the `candidate_jobs`, `matches`, `jobs` and `labels` tables: one
+ * fit per candidate and job, holding the root resume's match and the user's triage state.
  */
 
-/** Pipeline stage of a job for a resume; declaration order is board order. */
+/** Pipeline stage of a job for a candidate; declaration order is board order. */
 export const stages = [
   "applied",
   "interviewing",
@@ -40,7 +40,7 @@ export interface CriterionMatch {
   criterionId: string
   assessment: Assessment
   /** Resume line IDs ("L1", ...); empty when nothing in the resume relates. */
-  candidateEvidenceIds: Array<string>
+  resumeEvidenceIds: Array<string>
   reason: string
   /** Question to ask the candidate when the assessment is unknown. */
   followUpQuestion?: string
@@ -72,7 +72,7 @@ export interface Job {
   criteria: Array<JobCriterion> | null
 }
 
-/** One resume–job row: screening results and triage state. */
+/** One candidate–job row: the root resume's match and triage state. */
 export interface Fit {
   jobId: string
   candidateId: string
@@ -114,9 +114,15 @@ export interface ResumeLine {
   text: string
 }
 
-/** A user's resume as the triage view needs it. */
+/** A resume as the triage view needs it: its numbered lines. */
 export interface Resume {
   id: string
-  title: string
   lines: Array<ResumeLine>
+}
+
+/** One of the user's candidates with its root resume, as the triage view needs it. */
+export interface Candidate {
+  id: string
+  title: string
+  resume: Resume
 }

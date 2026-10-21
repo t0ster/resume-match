@@ -2,11 +2,11 @@ import { useState } from "react"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
 import { candidatesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
-import { AddResume } from "./ui/add-resume"
-import { ResumeDetail } from "./ui/resume-detail"
-import { ResumeList } from "./ui/resume-list"
+import { AddCandidate } from "./ui/add-candidate"
+import { CandidateDetail } from "./ui/candidate-detail"
+import { CandidateList } from "./ui/candidate-list"
 
-type ProfileView = { kind: "add" } | { kind: "resume"; id: string }
+type ProfileView = { kind: "add" } | { kind: "candidate"; id: string }
 
 /** Profile page for the fixed development user; owns selection and announcements only. */
 export function DevProfilePage() {
@@ -21,7 +21,7 @@ export function DevProfilePage() {
       : (
           candidates.find(
             (candidate) =>
-              chosenView?.kind === "resume" && candidate.id === chosenView.id
+              chosenView?.kind === "candidate" && candidate.id === chosenView.id
           ) ?? candidates.at(0)
         )?.id
 
@@ -33,21 +33,22 @@ export function DevProfilePage() {
           Resume match / Profile
         </div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Your resumes
+          Your candidates
         </h1>
         <p className="max-w-xl text-sm leading-6 text-muted-foreground">
-          Add your resume and tell us where and how you want to work.
+          Add a candidate for each kind of role you apply for, with its resume
+          and where and how you want to work.
         </p>
       </header>
       <div className="grid items-start gap-8 md:grid-cols-[260px_minmax(0,1fr)]">
-        <ResumeList
+        <CandidateList
           selectedId={selectedId}
-          onSelect={(id) => setView({ kind: "resume", id })}
+          onSelect={(id) => setView({ kind: "candidate", id })}
           onAddRequest={() => setView({ kind: "add" })}
         />
         <section className="min-w-0">
           {selectedId ? (
-            <ResumeDetail
+            <CandidateDetail
               key={selectedId}
               candidateId={selectedId}
               onRemoved={({ title }) => {
@@ -56,9 +57,9 @@ export function DevProfilePage() {
               }}
             />
           ) : (
-            <AddResume
+            <AddCandidate
               onAdded={({ candidateId, title }) => {
-                setView({ kind: "resume", id: candidateId })
+                setView({ kind: "candidate", id: candidateId })
                 setAnnouncement(`${title} added.`)
               }}
             />

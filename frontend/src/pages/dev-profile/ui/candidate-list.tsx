@@ -11,20 +11,21 @@ import {
 } from "#components/ui/empty"
 import { candidatesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
-  resumeCountryName,
+  countryName,
   resumeStatusLabel,
 } from "#pages/dev-profile/profile-options.ts"
 
 /**
- * Resume list panel: the user's resumes with country and status, read from the resume list
- * query (polled while any resume is processing). Reports selection and requests to add one.
+ * Candidate list panel: the user's candidates with country and resume status, read from the
+ * candidate list query (polled while any resume is processing). Reports selection and requests
+ * to add one.
  */
-export function ResumeList({
+export function CandidateList({
   selectedId,
   onSelect,
   onAddRequest,
 }: {
-  /** Highlighted resume; undefined while the add form is shown. */
+  /** Highlighted candidate; undefined while the add form is shown. */
   selectedId: string | undefined
   onSelect: (candidateId: string) => void
   onAddRequest: () => void
@@ -33,10 +34,10 @@ export function ResumeList({
   const hydrated = useHydrated()
 
   return (
-    <aside aria-label="Resumes" className="space-y-5">
+    <aside aria-label="Candidates" className="space-y-5">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">
-          Resumes{" "}
+          Candidates{" "}
           <span className="ml-1 text-muted-foreground">
             ({candidates.length})
           </span>
@@ -48,7 +49,7 @@ export function ResumeList({
           onClick={onAddRequest}
         >
           <Plus aria-hidden="true" />
-          Add resume
+          Add candidate
         </Button>
       </div>
       {candidates.length === 0 ? (
@@ -57,10 +58,9 @@ export function ResumeList({
             <EmptyMedia variant="icon">
               <FileText aria-hidden="true" />
             </EmptyMedia>
-            <EmptyTitle className="text-sm">No resumes yet</EmptyTitle>
+            <EmptyTitle className="text-sm">No candidates yet</EmptyTitle>
             <EmptyDescription>
-              Add a resume to keep your experience and work preferences
-              together.
+              Add a candidate to keep your resume and work preferences together.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -85,7 +85,7 @@ export function ResumeList({
                     {candidate.title}
                   </span>
                   <span className="mt-1 block text-xs text-foreground/75">
-                    {resumeCountryName(candidate.metadata.country)} ·{" "}
+                    {countryName(candidate.metadata.country)} ·{" "}
                     {resumeStatusLabel[candidate.resume.status]}
                   </span>
                 </span>

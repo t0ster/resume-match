@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { longDate } from "../../model/format"
-import type { Label, Resume } from "../../model/types"
+import type { Candidate, Label } from "../../model/types"
 import type { FitActions } from "../../state/use-triage-actions"
 import type { TriageRow } from "../../state/use-triage-store"
 import { CriteriaSection } from "./criteria-section"
@@ -13,7 +13,7 @@ const titleId = "job-detail-title"
 /** Reading pane: triage controls, criterion-by-criterion fit, note and job description. */
 export function JobDetail({
   row: { job, fit },
-  resume,
+  candidate,
   labels,
   actions,
   onMarkUnseen,
@@ -25,7 +25,7 @@ export function JobDetail({
   className,
 }: {
   row: TriageRow
-  resume: Resume
+  candidate: Candidate
   labels: Array<Label>
   actions: FitActions
   onMarkUnseen: () => void
@@ -59,7 +59,7 @@ export function JobDetail({
             labels={fit.labelIds.flatMap((id) => labelById.get(id) ?? [])}
             titleId={titleId}
           />
-          <CriteriaSection job={job} fit={fit} resume={resume} />
+          <CriteriaSection job={job} fit={fit} candidate={candidate} />
           {/* Remounts per fit so a draft never carries over to another job. */}
           <NoteEditor
             key={`${fit.candidateId}|${fit.jobId}`}

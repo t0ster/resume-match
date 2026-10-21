@@ -28,23 +28,24 @@ import {
   candidatesQueryOptions,
 } from "#pages/dev-profile/api/profile.queries.ts"
 import {
-  resumeCountryName,
+  countryName,
   resumeStatusLabel,
-  resumeWorkArrangementLabels,
+  workArrangementLabels,
 } from "#pages/dev-profile/profile-options.ts"
 import { ResumeMarkdown } from "./resume-markdown"
 
 /**
- * Resume detail panel: one resume's title, preferences and converted Markdown, with removal.
- * Loads in its own Suspense and error boundaries (streamed during SSR); the resume query polls
- * while processing. Reports removal after the resume list is refreshed.
+ * Candidate detail panel: one candidate's title, preferences and root resume Markdown, with
+ * removal. Loads in its own Suspense and error boundaries (streamed during SSR); the candidate
+ * query polls while the resume is processing. Reports removal after the candidate list is
+ * refreshed.
  */
-export function ResumeDetail({
+export function CandidateDetail({
   candidateId,
   onRemoved,
 }: {
   candidateId: string
-  onRemoved: (resume: { title: string }) => void
+  onRemoved: (candidate: { title: string }) => void
 }) {
   return (
     <QueryErrorResetBoundary>
@@ -55,7 +56,7 @@ export function ResumeDetail({
             <Card>
               <CardContent role="alert" className="space-y-3 text-sm">
                 <p className="text-red-700 dark:text-red-300">
-                  This resume could not be loaded.
+                  This candidate could not be loaded.
                 </p>
                 <Button
                   variant="outline"
@@ -75,12 +76,15 @@ export function ResumeDetail({
             fallback={
               <Card>
                 <CardContent>
-                  <ResumeLoading label="Loading resume…" />
+                  <ResumeLoading label="Loading candidate…" />
                 </CardContent>
               </Card>
             }
           >
-            <ResumeDetailCard candidateId={candidateId} onRemoved={onRemoved} />
+            <CandidateDetailCard
+              candidateId={candidateId}
+              onRemoved={onRemoved}
+            />
           </Suspense>
         </CatchBoundary>
       )}
@@ -88,12 +92,12 @@ export function ResumeDetail({
   )
 }
 
-function ResumeDetailCard({
+function CandidateDetailCard({
   candidateId,
   onRemoved,
 }: {
   candidateId: string
-  onRemoved: (resume: { title: string }) => void
+  onRemoved: (candidate: { title: string }) => void
 }) {
   const { data: candidate } = useSuspenseQuery(
     candidateQueryOptions(candidateId)
@@ -108,8 +112,8 @@ function ResumeDetailCard({
       await queryClient.invalidateQueries({
         queryKey: candidatesQueryOptions.queryKey,
       })
-      onRemoved({ title: candidate?.title ?? "Resume" })
-      // After the parent stops showing this resume, so nothing refetches it.
+      onRemoved({ title: candidate?.title ?? "Candidate" })
+      // After the parent stops showing this candidate, so nothing refetches it.
       queryClient.removeQueries({
         queryKey: candidateQueryOptions(candidateId).queryKey,
       })
@@ -120,7 +124,7 @@ function ResumeDetailCard({
     return (
       <Card>
         <CardContent className="text-sm text-muted-foreground">
-          This resume is no longer available.
+          This candidate is no longer available.
         </CardContent>
       </Card>
     )
@@ -131,7 +135,7 @@ function ResumeDetailCard({
       <CardHeader className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-            Resume · {resumeStatusLabel[candidate.resume.status]}
+            Candidate · {resumeStatusLabel[candidate.resume.status]}
           </p>
           <CardTitle className="break-words normal-case">
             <h2>{candidate.title}</h2>
@@ -153,20 +157,20 @@ function ResumeDetailCard({
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Remove this resume?</AlertDialogTitle>
+              <AlertDialogTitle>Remove this candidate?</AlertDialogTitle>
               <AlertDialogDescription className="break-words">
-                {candidate.title} and its work preferences will be removed from
-                your profile.
+                {candidate.title}, its resume and work preferences will be
+                removed from your profile.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Keep resume</AlertDialogCancel>
+              <AlertDialogCancel>Keep candidate</AlertDialogCancel>
               <AlertDialogAction
                 variant="destructive"
                 className="text-red-700 dark:text-red-300"
                 onClick={() => deleteMutation.mutate()}
               >
-                Remove resume
+                Remove candidate
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -175,21 +179,19 @@ function ResumeDetailCard({
       <CardContent className="space-y-6">
         {deleteMutation.isError && (
           <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-            This resume could not be removed. Please try again.
+            This candidate could not be removed. Please try again.
           </p>
         )}
         <Separator />
         <dl className="grid gap-5 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted-foreground">Country of residence</dt>
-            <dd className="mt-1">
-              {resumeCountryName(candidate.metadata.country)}
-            </dd>
+            <dd className="mt-1">{countryName(candidate.metadata.country)}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Work arrangements</dt>
             <dd className="mt-1">
-              {resumeWorkArrangementLabels(candidate.metadata.locationTypes)}
+              {workArrangementLabels(candidate.metadata.locationTypes)}
             </dd>
           </div>
         </dl>
