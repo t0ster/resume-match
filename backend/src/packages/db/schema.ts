@@ -16,56 +16,28 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 
 // ---------- enums (TS-only; stored as text, not enforced in DB) ----------
 
-/** Pipeline stage of a job for a resume; declaration order = board order. Never rename stored values. */
-const Stage = {
-  Applied: "applied",
-  Interviewing: "interviewing",
-  Offer: "offer",
-  Accepted: "accepted",
-  Rejected: "rejected",
-  Withdrawn: "withdrawn",
-} as const;
-type Stage = (typeof Stage)[keyof typeof Stage];
+/** Pipeline stage of a job for a resume. Never rename stored values. */
+type Stage = "applied" | "interviewing" | "offer" | "accepted" | "rejected" | "withdrawn";
 
 /** schema.org JobPosting `employmentType`, snake_case; same values as jobs and resumes. */
-const EmploymentType = {
-  FullTime: "full_time",
-  PartTime: "part_time",
-  Contractor: "contractor",
-  Temporary: "temporary",
-  Intern: "intern",
-  Volunteer: "volunteer",
-  PerDiem: "per_diem",
-  Other: "other",
-} as const;
-type EmploymentType = (typeof EmploymentType)[keyof typeof EmploymentType];
+type EmploymentType =
+  | "full_time"
+  | "part_time"
+  | "contractor"
+  | "temporary"
+  | "intern"
+  | "volunteer"
+  | "per_diem"
+  | "other";
 
 /** Work arrangement; "telecommute" is remote. */
-const LocationType = {
-  Telecommute: "telecommute",
-  Onsite: "onsite",
-  Hybrid: "hybrid",
-} as const;
-type LocationType = (typeof LocationType)[keyof typeof LocationType];
+type LocationType = "telecommute" | "onsite" | "hybrid";
 
 /** CEFR level, or native speaker. */
-const LanguageLevel = {
-  A1: "a1",
-  A2: "a2",
-  B1: "b1",
-  B2: "b2",
-  C1: "c1",
-  C2: "c2",
-  Native: "native",
-} as const;
-type LanguageLevel = (typeof LanguageLevel)[keyof typeof LanguageLevel];
+type LanguageLevel = "a1" | "a2" | "b1" | "b2" | "c1" | "c2" | "native";
 
 /** Lifecycle of a background-computed result: processing until stored, then ready. */
-const ProcessingStatus = {
-  Processing: "processing",
-  Ready: "ready",
-} as const;
-type ProcessingStatus = (typeof ProcessingStatus)[keyof typeof ProcessingStatus];
+type ProcessingStatus = "processing" | "ready";
 
 /** Resume line id: "L" + 1-based position. */
 type ResumeLineId = `L${number}`;
@@ -111,12 +83,7 @@ interface StructuredJobColumn {
 // ---------- resume-match matching types ----------
 
 /** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
-const Assessment = {
-  Met: "met",
-  NotMet: "not_met",
-  Unknown: "unknown",
-} as const;
-type Assessment = (typeof Assessment)[keyof typeof Assessment];
+type Assessment = "met" | "not_met" | "unknown";
 
 /** Assessment of one job criterion against a candidate resume (resume-match `CriterionAssessment`). */
 interface CriterionAssessment {
