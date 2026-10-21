@@ -9,6 +9,10 @@ Domain docs and agent skills remain at repository root.
 Use native `package.json#imports` (`#...`) for workspace-internal absolute imports;
 cross-workspace imports use package exports (`@repo/backend/...`), not TypeScript path aliases.
 
+## Dev processes
+
+Dev servers (`frontend:dev`, `api:serve`, `restate:serve`) run in Herdr tab `run`, one pane each. Read, restart and debug them there with `herdr pane`; reuse those panes for every server run. Restart a pane after `package.json#imports` changes: `bun --watch` misses them.
+
 ## Agent skills
 
 ### Issue tracker
