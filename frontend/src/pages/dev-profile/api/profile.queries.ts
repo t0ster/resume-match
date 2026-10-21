@@ -1,5 +1,8 @@
 import { queryOptions } from "@tanstack/react-query"
-import { getResume, listResumes } from "#features/profile/api/profile.functions"
+import {
+  getResume,
+  listResumes,
+} from "#pages/dev-profile/api/profile.functions.ts"
 
 /** How often processing resumes are read again until they are ready. */
 const processingPollMs = 2_000

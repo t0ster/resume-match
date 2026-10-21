@@ -28,15 +28,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "#components/ui/select"
-import { matchJob } from "#features/handjob/api/handjob.functions"
+import { matchJob } from "#pages/dev-handjob/api/handjob.functions.ts"
 import {
   matchQueryOptions,
   jobsQueryOptions,
-} from "#features/handjob/api/handjob.queries"
+} from "#pages/dev-handjob/api/handjob.queries.ts"
 import {
   resumeQueryOptions,
   resumesQueryOptions,
-} from "#features/profile/api/profile.queries"
+} from "#pages/dev-profile/api/profile.queries.ts"
 
 const assessmentLabels = {
   met: "Met",

@@ -34,12 +34,12 @@ import {
   FieldTitle,
 } from "#components/ui/field"
 import { Input } from "#components/ui/input"
-import { createResume } from "#features/profile/api/profile.functions"
-import { resumesQueryOptions } from "#features/profile/api/profile.queries"
+import { createResume } from "#pages/dev-profile/api/profile.functions.ts"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   resumeCountryOptions,
   resumeWorkArrangements,
-} from "#features/profile/profile-options"
+} from "#pages/dev-profile/profile-options.ts"
 
 /** Accepted resume file formats; Markdown and plain text are sent to the backend as Markdown. */
 type ResumeFormat = "pdf" | "markdown" | "text"

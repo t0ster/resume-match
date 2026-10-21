@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { resumesQueryOptions } from "#features/profile/api/profile.queries"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { DevProfilePage } from "#pages/dev-profile/dev-profile-page"
 
 export const Route = createFileRoute("/dev-profile")({

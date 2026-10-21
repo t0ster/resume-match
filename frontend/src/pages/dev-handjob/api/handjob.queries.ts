@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
-import { getMatch, listJobs } from "#features/handjob/api/handjob.functions"
+import { getMatch, listJobs } from "#pages/dev-handjob/api/handjob.functions.ts"
 
 /** How often a processing match is read again until it is ready. */
 const processingPollMs = 3_000

@@ -17,14 +17,14 @@ Local data lives in `backend/data/`; shared scratch files live in root `.scratch
 Shared tooling lives in root `scripts/`.
 
 Internal absolute imports use native `package.json#imports`: backend `#packages/*` and `#lib/*`;
-frontend `#components/*`, `#features/*`, `#pages/*`, `#widgets/*`, `#lib/*`, and `#hooks/*`.
+frontend `#components/*`, `#pages/*`, `#lib/*`, and `#hooks/*`.
 Cross-workspace imports use package exports, such as `@repo/backend/api/client`.
 
 Start the frontend with `bun run frontend:dev` (`http://localhost:47381`);
 build with `bun run frontend:build`.
 
-Profile server functions live in `frontend/src/features/profile/api/profile.functions.ts`;
-the widget does not call them yet. They use the workspace client `@repo/backend/api/client`,
+Profile server functions live in `frontend/src/pages/dev-profile/api/profile.functions.ts`.
+They use the workspace client `@repo/backend/api/client`,
 hardcoded user ID `dev-user`, and server-only
 `BACKEND_API_URL` (default `http://127.0.0.1:47382`; see `frontend/.env.example`).
 Both are thin wrappers over the corresponding client methods: callers provide the API input

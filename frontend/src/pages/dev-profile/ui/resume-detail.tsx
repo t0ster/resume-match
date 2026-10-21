@@ -22,16 +22,16 @@ import {
   AlertDialogTrigger,
 } from "#components/ui/alert-dialog"
 import { Separator } from "#components/ui/separator"
-import { deleteResume } from "#features/profile/api/profile.functions"
+import { deleteResume } from "#pages/dev-profile/api/profile.functions.ts"
 import {
   resumeQueryOptions,
   resumesQueryOptions,
-} from "#features/profile/api/profile.queries"
+} from "#pages/dev-profile/api/profile.queries.ts"
 import {
   resumeCountryName,
   resumeStatusLabel,
   resumeWorkArrangementLabels,
-} from "#features/profile/profile-options"
+} from "#pages/dev-profile/profile-options.ts"
 import { ResumeMarkdown } from "./resume-markdown"
 
 /**

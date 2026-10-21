@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
-import { resumesQueryOptions } from "#features/profile/api/profile.queries"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { AddResume } from "./ui/add-resume"
 import { ResumeDetail } from "./ui/resume-detail"
 import { ResumeList } from "./ui/resume-list"

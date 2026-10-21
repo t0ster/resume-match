@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { jobsQueryOptions } from "#features/handjob/api/handjob.queries"
-import { resumesQueryOptions } from "#features/profile/api/profile.queries"
+import { jobsQueryOptions } from "#pages/dev-handjob/api/handjob.queries.ts"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { DevHandjobPage } from "#pages/dev-handjob/dev-handjob-page"
 
 export const Route = createFileRoute("/dev-handjob")({

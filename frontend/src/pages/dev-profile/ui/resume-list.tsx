@@ -9,11 +9,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty"
-import { resumesQueryOptions } from "#features/profile/api/profile.queries"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   resumeCountryName,
   resumeStatusLabel,
-} from "#features/profile/profile-options"
+} from "#pages/dev-profile/profile-options.ts"
 
 /**
  * Resume list panel: the user's resumes with country and status, read from the resume list
