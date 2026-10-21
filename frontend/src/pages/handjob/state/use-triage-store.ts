@@ -3,15 +3,15 @@ import type { Resume, Fit, Job, Label, LabelColor } from "../model/types"
 import type { FitChange } from "./fit-changes"
 import { mockResumes, mockFits, mockJobs, mockLabels } from "./mock-data"
 
-/** Fits by `resumeId|jobId`, the table's primary key. */
+/** Fits by `variantId|jobId`, the table's primary key. */
 type FitTable = Record<string, Fit | undefined>
 
-export const fitKey = (resumeId: string, jobId: string) =>
-  `${resumeId}|${jobId}`
+export const fitKey = (variantId: string, jobId: string) =>
+  `${variantId}|${jobId}`
 
 const initialFits = (): FitTable =>
   Object.fromEntries(
-    mockFits.map((fit) => [fitKey(fit.resumeId, fit.jobId), fit])
+    mockFits.map((fit) => [fitKey(fit.variantId, fit.jobId), fit])
   )
 
 export interface TriageRow {
@@ -21,7 +21,7 @@ export interface TriageRow {
 
 /**
  * In-memory triage state for one user: resumes, jobs, labels and fits. Stands in for the
- * triage API; every change applies to fits of one resume.
+ * triage API; every change applies to fits of one resume variant.
  */
 export function useTriageStore() {
   const [fits, setFits] = useState(initialFits)
@@ -30,9 +30,9 @@ export function useTriageStore() {
   const jobs: Array<Job> = mockJobs
 
   const rowsOf = useCallback(
-    (resumeId: string): Array<TriageRow> =>
+    (variantId: string): Array<TriageRow> =>
       jobs.flatMap((job) => {
-        const fit = fits[fitKey(resumeId, job.id)]
+        const fit = fits[fitKey(variantId, job.id)]
         return fit ? [{ job, fit }] : []
       }),
     [fits, jobs]
@@ -40,9 +40,9 @@ export function useTriageStore() {
 
   /** Applies a change to the given jobs' fits; returns their previous values. */
   const change = useCallback(
-    (resumeId: string, jobIds: Iterable<string>, apply: FitChange) => {
+    (variantId: string, jobIds: Iterable<string>, apply: FitChange) => {
       const now = new Date().toISOString()
-      const keys = [...jobIds].map((jobId) => fitKey(resumeId, jobId))
+      const keys = [...jobIds].map((jobId) => fitKey(variantId, jobId))
       const previous = keys.flatMap((key) => fits[key] ?? [])
       // Several changes may run in one event (e.g. auto-advance marks the next job seen).
       setFits((current) => {
@@ -61,7 +61,7 @@ export function useTriageStore() {
   const restore = useCallback((previous: Array<Fit>) => {
     setFits((current) => {
       const next = { ...current }
-      for (const fit of previous) next[fitKey(fit.resumeId, fit.jobId)] = fit
+      for (const fit of previous) next[fitKey(fit.variantId, fit.jobId)] = fit
       return next
     })
   }, [])

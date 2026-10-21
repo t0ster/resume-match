@@ -8,7 +8,7 @@ import {
 } from "#components/ui/select"
 import type { Resume } from "../../model/types"
 
-/** Picks the resume whose job list is shown. */
+/** Picks the resume whose original variant's job list is shown. */
 export function ResumePicker({
   resumes,
   resumeId,

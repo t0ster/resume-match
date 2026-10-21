@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { db } from "#packages/db";
-import { jobs, matches, profiles, resumes, resumeVariants } from "#packages/db/schema";
+import { jobs, profiles, resumes, resumeVariantJobs, resumeVariants } from "#packages/db/schema";
 
 import type { Match, JobSummary } from "../schema";
 
@@ -26,20 +26,20 @@ export async function findMatch(
 ): Promise<Match | undefined> {
   const [row] = await db
     .select({
-      status: matches.status,
-      asOf: matches.asOf,
-      criterionAssessments: matches.criterionAssessments,
+      status: resumeVariantJobs.matchStatus,
+      asOf: resumeVariantJobs.matchedAsOf,
+      criterionAssessments: resumeVariantJobs.criterionAssessments,
       structuredJob: jobs.structured,
     })
-    .from(matches)
-    .innerJoin(resumeVariants, eq(resumeVariants.id, matches.variantId))
-    .innerJoin(resumes, eq(resumes.id, matches.resumeId))
+    .from(resumeVariantJobs)
+    .innerJoin(resumeVariants, eq(resumeVariants.id, resumeVariantJobs.variantId))
+    .innerJoin(resumes, eq(resumes.id, resumeVariants.resumeId))
     .innerJoin(profiles, eq(profiles.id, resumes.profileId))
-    .innerJoin(jobs, eq(jobs.id, matches.jobId))
+    .innerJoin(jobs, eq(jobs.id, resumeVariantJobs.jobId))
     .where(
       and(
-        eq(matches.variantId, variantId),
-        eq(matches.jobId, jobId),
+        eq(resumeVariantJobs.variantId, variantId),
+        eq(resumeVariantJobs.jobId, jobId),
         eq(profiles.userId, userId),
         isNull(resumeVariants.deletedAt),
         isNull(resumes.deletedAt),

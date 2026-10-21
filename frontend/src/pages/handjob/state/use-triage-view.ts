@@ -28,8 +28,10 @@ export function useTriageView(store: ReturnType<typeof useTriageStore>) {
   const [openJobId, setOpenJobId] = useState<string>()
 
   const resume = store.resumes.find((item) => item.id === resumeId)
-  /** Every job of the resume, whatever the folder. */
-  const rows = store.rowsOf(resumeId)
+  /** The variant whose jobs are shown: the resume's original variant. */
+  const variantId = resume?.original.id ?? ""
+  /** Every job of the variant, whatever the folder. */
+  const rows = store.rowsOf(variantId)
   /** The current folder's jobs matching the search, in sort order. */
   const visible = rows
     .filter((row) => inFolder(row.fit, folder) && matchesQuery(row, query))
@@ -58,6 +60,7 @@ export function useTriageView(store: ReturnType<typeof useTriageStore>) {
   return {
     resumeId,
     resume,
+    variantId,
     folder,
     query,
     sort,

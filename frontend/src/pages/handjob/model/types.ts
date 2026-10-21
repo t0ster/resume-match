@@ -1,9 +1,9 @@
 /**
- * Triage view model, shaped after the `resume_jobs`, `matches`, `jobs` and `labels` tables: one
- * fit per resume and job, holding the original variant's match and the user's triage state.
+ * Triage view model, shaped after the `resume_variant_jobs`, `jobs` and `labels` tables: one
+ * fit per resume variant and job, holding the variant's match and the user's triage state.
  */
 
-/** Pipeline stage of a job for a resume; declaration order is board order. */
+/** Pipeline stage of a job for a resume variant; declaration order is board order. */
 export const stages = [
   "applied",
   "interviewing",
@@ -72,10 +72,10 @@ export interface Job {
   criteria: Array<JobCriterion> | null
 }
 
-/** One resume–job row: the original variant's match and triage state. */
+/** One resume variant–job row: the variant's match and triage state. */
 export interface Fit {
   jobId: string
-  resumeId: string
+  variantId: string
   /** One entry per criterion, in job order; null until computed. */
   criterionMatches: Array<CriterionMatch> | null
   seenAt: string | null

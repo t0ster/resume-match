@@ -7,14 +7,14 @@ Matching candidates' resumes to job descriptions: criterion by criterion with ev
 ### Resumes
 
 **Resume**:
-One of the user's resumes: a resume title, candidate metadata, resume variants and a job list. A user may keep several, e.g. one per kind of role, or for different people when testing.
+One of the user's resumes: a resume title, candidate metadata and resume variants. A user may keep several, e.g. one per kind of role, or for different people when testing.
 _Avoid_: Candidate, persona, track, CV
 
 **Resume title**:
 The user's own label for a resume, e.g. "Backend engineer"; not used for matching.
 
 **Resume variant**:
-One text version of a resume as Markdown, with its structured resume once ready. A variant may have a parent variant it was derived from, e.g. by auto-tuning or editing; the original variant has none.
+One text version of a resume as Markdown, with its structured resume once ready, and its job list. A variant may have a parent variant it was derived from, e.g. by auto-tuning or editing; the original variant has none.
 _Avoid_: Revision, version, resume document
 
 **Original variant**:
@@ -50,7 +50,7 @@ _Avoid_: Job document, job metadata
 A job's criterions, each with the description quotes it rests on; extracted once and shared by every resume variant matched against the job.
 
 **Job list**:
-The jobs considered for one resume, each with its triage.
+The jobs considered for one resume variant, each with its match and triage.
 
 ### Matching
 
@@ -63,5 +63,5 @@ One job criterion judged against a resume variant: met, not met or unknown, with
 _Avoid_: Criterion match
 
 **Triage**:
-The user's handling of one job for one resume, whichever variant was used: whether it was seen, its stage, star, hidden state, note and labels.
+The user's handling of one job for one resume variant: whether it was seen, its stage, star, hidden state, note and labels.
 _Avoid_: Fit

@@ -435,18 +435,18 @@ export const mockJobs: Array<Job> = [
   },
 ]
 
-/** Match and triage per resume; jobs without a row are not shown for that resume. */
+/** Match and triage per resume variant; jobs without a row are not shown for that variant. */
 type FitSeed = Partial<
-  Omit<Fit, "jobId" | "resumeId" | "criterionMatches" | "stage">
+  Omit<Fit, "jobId" | "variantId" | "criterionMatches" | "stage">
 > & {
   stage?: Stage
   criterionMatches: Array<CriterionMatch> | null
 }
 
-function fit(resumeId: string, jobId: string, seed: FitSeed): Fit {
+function fit(variantId: string, jobId: string, seed: FitSeed): Fit {
   return {
     jobId,
-    resumeId,
+    variantId,
     seenAt: null,
     stageChangedAt: seed.stage ? ago(20) : null,
     hiddenAt: null,
@@ -460,8 +460,8 @@ function fit(resumeId: string, jobId: string, seed: FitSeed): Fit {
   }
 }
 
-const backend = "resume-backend"
-const fullstack = "resume-fullstack"
+/** Original variants of the mock resumes. */
+const [backend, fullstack] = mockResumes.map((resume) => resume.original.id)
 
 export const mockFits: Array<Fit> = [
   fit(backend, "djinni:853571", {

@@ -45,7 +45,7 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `job-processing`: reads stored matches of users' resumes (`getMatch`) and the latest jobs (`listLatestJobs`, debugging only).
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `usecase-v0`: imports resume and job files into a `match-store` and builds their matches.
-- `profile`: users' resumes (title, candidate metadata, job list) and their resume variants; see [ADR 0005](docs/adr/0005-resumes-own-the-job-list-variants-own-matches.md).
+- `profile`: users' resumes (title, candidate metadata) and their resume variants; see [ADR 0005](docs/adr/0005-resumes-own-the-job-list-variants-own-matches.md).
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable

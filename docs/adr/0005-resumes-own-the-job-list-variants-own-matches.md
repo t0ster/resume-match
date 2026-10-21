@@ -1,10 +1,10 @@
-# 5. Resumes own the job list, resume variants own matches
+# 5. Resume variants own the job list and matches
 
-Status: accepted (2026-10-21); revised 2026-10-22
+Status: accepted (2026-10-21); revised 2026-10-22: the job list and triage moved from the resume to the resume variant
 
-A profile holds resumes; a resume holds a title, candidate metadata, its job list with triage, and one or more resume variants. A variant holds Markdown and its structured resume, and may name a parent variant it was derived from (auto-tuning, manual edits, tailoring). Matches belong to a variant and a job, so variants of one resume are compared against the same job; triage belongs to the resume and a job, so there is one stage, note and label set per job whichever variant was used.
+A profile holds resumes; a resume holds a title, candidate metadata and one or more resume variants. A variant holds Markdown, its structured resume and its job list, and may name a parent variant it was derived from (auto-tuning, manual edits, tailoring). Matches and triage belong to a variant and a job.
 
-`resume_jobs` holds triage only; `matches` holds criterion assessments per `(variant_id, job_id)`, and composite foreign keys keep a match inside its resume's job list and its variant inside the same resume. Each resume has exactly one original variant (`parent_id` null), enforced by a partial unique index. There is no revision table and no "current variant" pointer: a derived variant is just another row.
+One `resume_variant_jobs` row per `(variant_id, job_id)` holds the match and the triage; there is no resume-level job table. Each resume has exactly one original variant (`parent_id` null), enforced by a partial unique index. There is no revision table and no "current variant" pointer: a derived variant is just another row.
 
 Candidate metadata belongs to the resume, not the variant: improving the text does not change where the person lives or works. The structured resume carries no metadata. There is no candidate (person) table: a resume is not a person, and one user may keep resumes for one person's different directions or, when testing, for different people.
 

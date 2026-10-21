@@ -177,107 +177,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.matches": {
-      "name": "matches",
-      "schema": "",
-      "columns": {
-        "variant_id": {
-          "name": "variant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resume_id": {
-          "name": "resume_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "criterion_assessments": {
-          "name": "criterion_assessments",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "as_of": {
-          "name": "as_of",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "classifier_results": {
-          "name": "classifier_results",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "matches_variant_fk": {
-          "name": "matches_variant_fk",
-          "tableFrom": "matches",
-          "tableTo": "resume_variants",
-          "columnsFrom": [
-            "resume_id",
-            "variant_id"
-          ],
-          "columnsTo": [
-            "resume_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "matches_resume_job_fk": {
-          "name": "matches_resume_job_fk",
-          "tableFrom": "matches",
-          "tableTo": "resume_jobs",
-          "columnsFrom": [
-            "resume_id",
-            "job_id"
-          ],
-          "columnsTo": [
-            "resume_id",
-            "job_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "matches_variant_id_job_id_pk": {
-          "name": "matches_variant_id_job_id_pk",
-          "columns": [
-            "variant_id",
-            "job_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.profiles": {
       "name": "profiles",
       "schema": "",
@@ -312,8 +211,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.resume_job_labels": {
-      "name": "resume_job_labels",
+    "public.resume_variant_job_labels": {
+      "name": "resume_variant_job_labels",
       "schema": "",
       "columns": {
         "job_id": {
@@ -322,8 +221,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "resume_id": {
-          "name": "resume_id",
+        "variant_id": {
+          "name": "variant_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -344,9 +243,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "resume_job_labels_label_id_labels_id_fk": {
-          "name": "resume_job_labels_label_id_labels_id_fk",
-          "tableFrom": "resume_job_labels",
+        "resume_variant_job_labels_label_id_labels_id_fk": {
+          "name": "resume_variant_job_labels_label_id_labels_id_fk",
+          "tableFrom": "resume_variant_job_labels",
           "tableTo": "labels",
           "columnsFrom": [
             "label_id"
@@ -357,16 +256,16 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "rjl_resume_job_fk": {
-          "name": "rjl_resume_job_fk",
-          "tableFrom": "resume_job_labels",
-          "tableTo": "resume_jobs",
+        "rvjl_resume_variant_job_fk": {
+          "name": "rvjl_resume_variant_job_fk",
+          "tableFrom": "resume_variant_job_labels",
+          "tableTo": "resume_variant_jobs",
           "columnsFrom": [
-            "resume_id",
+            "variant_id",
             "job_id"
           ],
           "columnsTo": [
-            "resume_id",
+            "variant_id",
             "job_id"
           ],
           "onDelete": "cascade",
@@ -374,10 +273,10 @@
         }
       },
       "compositePrimaryKeys": {
-        "resume_job_labels_resume_id_job_id_label_id_pk": {
-          "name": "resume_job_labels_resume_id_job_id_label_id_pk",
+        "resume_variant_job_labels_variant_id_job_id_label_id_pk": {
+          "name": "resume_variant_job_labels_variant_id_job_id_label_id_pk",
           "columns": [
-            "resume_id",
+            "variant_id",
             "job_id",
             "label_id"
           ]
@@ -388,8 +287,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.resume_jobs": {
-      "name": "resume_jobs",
+    "public.resume_variant_jobs": {
+      "name": "resume_variant_jobs",
       "schema": "",
       "columns": {
         "job_id": {
@@ -398,11 +297,35 @@
           "primaryKey": false,
           "notNull": true
         },
-        "resume_id": {
-          "name": "resume_id",
+        "variant_id": {
+          "name": "variant_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "match_status": {
+          "name": "match_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "criterion_assessments": {
+          "name": "criterion_assessments",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "matched_as_of": {
+          "name": "matched_as_of",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "classifier_results": {
+          "name": "classifier_results",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "seen_at": {
           "name": "seen_at",
@@ -456,9 +379,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "resume_jobs_job_id_jobs_id_fk": {
-          "name": "resume_jobs_job_id_jobs_id_fk",
-          "tableFrom": "resume_jobs",
+        "resume_variant_jobs_job_id_jobs_id_fk": {
+          "name": "resume_variant_jobs_job_id_jobs_id_fk",
+          "tableFrom": "resume_variant_jobs",
           "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
@@ -469,12 +392,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "resume_jobs_resume_id_resumes_id_fk": {
-          "name": "resume_jobs_resume_id_resumes_id_fk",
-          "tableFrom": "resume_jobs",
-          "tableTo": "resumes",
+        "resume_variant_jobs_variant_id_resume_variants_id_fk": {
+          "name": "resume_variant_jobs_variant_id_resume_variants_id_fk",
+          "tableFrom": "resume_variant_jobs",
+          "tableTo": "resume_variants",
           "columnsFrom": [
-            "resume_id"
+            "variant_id"
           ],
           "columnsTo": [
             "id"
@@ -484,10 +407,10 @@
         }
       },
       "compositePrimaryKeys": {
-        "resume_jobs_resume_id_job_id_pk": {
-          "name": "resume_jobs_resume_id_job_id_pk",
+        "resume_variant_jobs_variant_id_job_id_pk": {
+          "name": "resume_variant_jobs_variant_id_job_id_pk",
           "columns": [
-            "resume_id",
+            "variant_id",
             "job_id"
           ]
         }

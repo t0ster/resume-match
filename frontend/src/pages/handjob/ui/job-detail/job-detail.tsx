@@ -62,7 +62,7 @@ export function JobDetail({
           <CriteriaSection job={job} fit={fit} resume={resume} />
           {/* Remounts per fit so a draft never carries over to another job. */}
           <NoteEditor
-            key={`${fit.resumeId}|${fit.jobId}`}
+            key={`${fit.variantId}|${fit.jobId}`}
             note={fit.note}
             onSave={onSaveNote}
           />
