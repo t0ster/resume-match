@@ -58,9 +58,13 @@ export type ApiResult<T> =
 /** Backend operations grouped by their owning service, not by HTTP resources. */
 export interface ApiClient {
   profile: {
-    /** Uses input.bucketId as the stable creation identity; resume processing continues asynchronously. */
+    /**
+     * Creates a resume bucket; resume processing continues asynchronously. Retries of one creation
+     * reuse requestId and receive the first attempt's result.
+     */
     createResumeBucket(
       input: CreateResumeBucketInput,
+      options: { requestId: string },
     ): Promise<ApiResult<CreateResumeBucketOutput>>;
     /** Retrieves a resume bucket with its original resume, only if owned by input.userId; absent and not-owned both return not_found. */
     getResumeBucket(input: ResumeBucketRef): Promise<ApiResult<ResumeBucket>>;
@@ -126,8 +130,12 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
 
   return {
     profile: {
-      createResumeBucket: (input) =>
-        request("/profile/createResumeBucket", input, createResumeBucketOutputSchema),
+      createResumeBucket: (input, { requestId }) =>
+        request(
+          "/profile/createResumeBucket",
+          { requestId, input },
+          createResumeBucketOutputSchema,
+        ),
       getResumeBucket: (input) => request("/profile/getResumeBucket", input, resumeBucketSchema),
       listResumeBuckets: (input) =>
         request("/profile/listResumeBuckets", input, listResumeBucketsOutputSchema),

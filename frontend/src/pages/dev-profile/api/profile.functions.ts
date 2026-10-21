@@ -5,36 +5,41 @@ import { profileUserId } from "#lib/profile-user"
 
 const maxResumeBytes = 10 * 1024 * 1024
 
-/** Enforces the 10 MB resume limit (PDF or Markdown), then creates a resume bucket with its original resume for the fixed development user. */
+/**
+ * Enforces the 10 MB resume limit (PDF or Markdown), then creates a resume bucket with its original
+ * resume for the fixed development user. Retries of one creation reuse requestId.
+ */
 export const createResumeBucket = createServerFn({ method: "POST" })
-  .validator((data: Omit<CreateResumeBucketInput, "userId">) => {
-    const resume: unknown = data.source
-    if (
-      typeof resume === "object" &&
-      resume !== null &&
-      "pdfBase64" in resume &&
-      typeof resume.pdfBase64 === "string" &&
-      Buffer.byteLength(resume.pdfBase64, "base64") > maxResumeBytes
-    ) {
-      throw new Error("Resume PDF must be no larger than 10 MB.")
+  .validator(
+    (data: Omit<CreateResumeBucketInput, "userId"> & { requestId: string }) => {
+      const resume: unknown = data.source
+      if (
+        typeof resume === "object" &&
+        resume !== null &&
+        "pdfBase64" in resume &&
+        typeof resume.pdfBase64 === "string" &&
+        Buffer.byteLength(resume.pdfBase64, "base64") > maxResumeBytes
+      ) {
+        throw new Error("Resume PDF must be no larger than 10 MB.")
+      }
+      if (
+        typeof resume === "object" &&
+        resume !== null &&
+        "markdown" in resume &&
+        typeof resume.markdown === "string" &&
+        Buffer.byteLength(resume.markdown, "utf8") > maxResumeBytes
+      ) {
+        throw new Error("Resume Markdown must be no larger than 10 MB.")
+      }
+      return data
     }
-    if (
-      typeof resume === "object" &&
-      resume !== null &&
-      "markdown" in resume &&
-      typeof resume.markdown === "string" &&
-      Buffer.byteLength(resume.markdown, "utf8") > maxResumeBytes
-    ) {
-      throw new Error("Resume Markdown must be no larger than 10 MB.")
-    }
-    return data
-  })
-  .handler(async ({ data }) =>
+  )
+  .handler(async ({ data: { requestId, ...data } }) =>
     unwrap(
-      await backendApi().profile.createResumeBucket({
-        ...data,
-        userId: profileUserId,
-      })
+      await backendApi().profile.createResumeBucket(
+        { ...data, userId: profileUserId },
+        { requestId }
+      )
     )
   )
 

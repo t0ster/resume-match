@@ -75,7 +75,7 @@ export const resumeProcessing = restate.workflow({
   options: { journalRetention, ingressPrivate: true },
 });
 
-/** Resume bucket creation; call with the bucket ID as the idempotency key. */
+/** Resume bucket creation; call with the caller's creation request ID as the idempotency key. */
 export const profileService = restate.service({
   name: "Profile",
   handlers: {

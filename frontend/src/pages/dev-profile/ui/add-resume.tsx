@@ -134,6 +134,9 @@ export function AddResume({
   const fileInput = useRef<HTMLInputElement>(null)
   const fileButton = useRef<HTMLButtonElement>(null)
   const dragDepth = useRef(0)
+  // One creation request: retries after a failure reuse it, so a lost response cannot create a
+  // second bucket. Cleared once the creation succeeds.
+  const requestId = useRef<string>(undefined)
   const inactive = busy || !hydrated
 
   function selectResumeFile(files: ReadonlyArray<File>) {
@@ -152,11 +155,12 @@ export function AddResume({
       country: string
       workArrangements: Array<string>
     }) => {
-      // A new ID per attempt: the backend replays results per bucket ID. The original resume
-      // reuses it.
+      requestId.current ??= crypto.randomUUID()
+      // The original resume reuses the bucket ID.
       const id = crypto.randomUUID()
       return create({
         data: {
+          requestId: requestId.current,
           bucketId: id,
           resumeId: id,
           title: input.title,
@@ -169,6 +173,7 @@ export function AddResume({
       })
     },
     onSuccess: async ({ bucketId }, { title }) => {
+      requestId.current = undefined
       await queryClient.invalidateQueries({
         queryKey: resumeBucketsQueryOptions.queryKey,
       })

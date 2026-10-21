@@ -28,11 +28,14 @@ const config = z
   });
 const ingress = restate.connect({ url: config.RESTATE_INGRESS_URL });
 
-// Read only the transport's idempotency key; Restate validates the complete operation input.
-function bucketIdempotencyKey(input: unknown): string | undefined {
-  if (typeof input !== "object" || input === null || !("bucketId" in input)) return;
-  return typeof input.bucketId === "string" ? input.bucketId : undefined;
-}
+/**
+ * Body of an idempotent operation: its input and the caller's request ID, reused across retries of
+ * one logical request as the Restate idempotency key. The handler validates `input`.
+ */
+const idempotentRequestSchema = z.object({
+  requestId: z.string().regex(/\S/),
+  input: z.unknown(),
+});
 
 /**
  * Calls a Restate handler with raw JSON; the handler validates it. Restate HTTP errors propagate
@@ -78,10 +81,10 @@ Bun.serve({
   routes: {
     "/profile/createResumeBucket": {
       POST: async (req) => {
-        const input: unknown = await req.json();
+        const { requestId, input } = idempotentRequestSchema.parse(await req.json());
         return Response.json(
           await callRestate(profileService.name, "createResumeBucket", input, {
-            idempotencyKey: bucketIdempotencyKey(input),
+            idempotencyKey: requestId,
           }),
           { status: 202 },
         );
