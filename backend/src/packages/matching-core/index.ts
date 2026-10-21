@@ -10,7 +10,7 @@ import { type Assessment, assessmentSchema, type CriterionAssessment } from "./s
 export type { Assessment, CriterionAssessment } from "./schema";
 
 /** LLM answer for one criterion; `evidence` holds resume line ids (L1, L2, ...). */
-export type CriterionAssessmentOutput = {
+type CriterionAssessmentOutput = {
   assessment: Assessment;
   evidence: string[];
   reason: string;
@@ -72,8 +72,8 @@ function matchOutputSchema(criterionRefs: string[], evidenceRefs: string[]) {
 
 /**
  * Assesses job criteria against numbered resume lines and their timeline as of `asOf`
- * ("YYYY-MM", usually the current month); metadata is not assessed. Returns one match per
- * criterion, in job order.
+ * ("YYYY-MM", usually the current month); metadata is not assessed. Returns one criterion
+ * assessment per criterion, in job order.
  */
 export async function matchCandidateToJob(
   candidate: StructuredCandidate,

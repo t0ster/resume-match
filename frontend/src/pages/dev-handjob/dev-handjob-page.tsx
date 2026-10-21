@@ -50,6 +50,20 @@ const assessmentStyles = {
   unknown: "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-200",
 } as const
 
+/** "YYYY-MM" as e.g. "Oct 2026"; months carry no time zone. */
+function monthLabel(month: string) {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  })
+}
+
+/** The current month as "YYYY-MM", UTC, as the backend matches. */
+function currentMonth() {
+  return new Date().toISOString().slice(0, 7)
+}
+
 /**
  * Development page for job matching: pick one of the development user's resumes and a stored job,
  * start a match, and watch it until its criterion assessments are ready.
@@ -283,8 +297,15 @@ function MatchCriteria({
       <p className="text-muted-foreground">
         {count("met")} met · {count("not_met")} not met · {count("unknown")}{" "}
         unknown · {match.criterionAssessments.length} criteria
+        {match.asOf && ` · as of ${monthLabel(match.asOf)}`}
         {match.status === "processing" && " · re-matching, showing previous"}
       </p>
+      {match.asOf && match.asOf < currentMonth() && (
+        <p className="text-amber-700 dark:text-amber-300">
+          Matched in an earlier month: durations of current roles have grown
+          since. Match again to update.
+        </p>
+      )}
       <ol className="space-y-4">
         {match.criterionAssessments.map((item) => {
           const criterion = criterions.get(item.criterionId)

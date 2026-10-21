@@ -38,7 +38,7 @@ A job's criterions, each with the description quotes it rests on; extracted once
 ### Matching
 
 **Match**:
-A resume assessed against one job: one criterion assessment per criterion of the job; either being matched or matched.
+A resume assessed against one job as of a month: one criterion assessment per criterion of the job; either being matched or matched.
 _Avoid_: Fit, screening result
 
 **Criterion assessment**:

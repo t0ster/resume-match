@@ -49,6 +49,14 @@ export type GetMatchInput = z.infer<typeof getMatchInputSchema>;
 /** A match: its status, criterion assessments and the job's criterions they refer to. */
 export const matchSchema = z.object({
   status: z.enum(["processing", "ready"]),
+  /**
+   * Month the criterion assessments are as of, "YYYY-MM"; null until first matched. Durations of
+   * current roles count up to it, so assessments from an earlier month may be outdated.
+   */
+  asOf: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .nullable(),
   /** One entry per job criterion, in job order; null until first matched. */
   criterionAssessments: z.array(criterionAssessmentSchema).nullable(),
   /** The job's structured job criterions; null until extracted. */

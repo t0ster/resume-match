@@ -71,7 +71,7 @@ export const jobMatching = restate.object({
 
       // 3. Store the criterion assessments; the match becomes ready.
       await ctx.run("complete-matching", () =>
-        completeMatching(candidateId, jobId, criterionAssessments),
+        completeMatching(candidateId, jobId, criterionAssessments, asOf),
       );
     },
   },

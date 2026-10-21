@@ -224,6 +224,8 @@ export const candidateJobs = pgTable(
     matchStatus: text("match_status").$type<ProcessingStatus>().notNull(),
     /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL until first matched. */
     criterionAssessments: jsonb("criterion_assessments").$type<CriterionAssessment[]>(),
+    /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL until first matched. */
+    matchedAsOf: text("matched_as_of"),
     /** resume-match candidate–job classifier results by classifier id; shapes owned by `classify`. */
     classifierResults: jsonb("classifier_results").$type<Record<string, unknown>>(),
     // triage

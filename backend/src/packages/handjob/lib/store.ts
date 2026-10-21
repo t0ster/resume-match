@@ -77,15 +77,16 @@ export async function readMatchInputs(candidateId: string, jobId: string): Promi
   };
 }
 
-/** Stores a match's criterion assessments and marks it ready. */
+/** Stores a match's criterion assessments and the month they are as of; marks it ready. */
 export async function completeMatching(
   candidateId: string,
   jobId: string,
   criterionAssessments: CriterionAssessment[],
+  asOf: string,
 ): Promise<void> {
   await db
     .update(candidateJobs)
-    .set({ criterionAssessments, matchStatus: "ready" })
+    .set({ criterionAssessments, matchedAsOf: asOf, matchStatus: "ready" })
     .where(and(eq(candidateJobs.candidateId, candidateId), eq(candidateJobs.jobId, jobId)));
 }
 
@@ -107,6 +108,7 @@ export async function findMatch(
   const [row] = await db
     .select({
       matchStatus: candidateJobs.matchStatus,
+      matchedAsOf: candidateJobs.matchedAsOf,
       criterionAssessments: candidateJobs.criterionAssessments,
       structuredJob: jobs.structured,
     })
@@ -125,6 +127,7 @@ export async function findMatch(
   if (!row) return undefined;
   return {
     status: row.matchStatus,
+    asOf: row.matchedAsOf,
     criterionAssessments: row.criterionAssessments,
     criterions: row.structuredJob?.criterions ?? null,
   };

@@ -108,6 +108,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "matched_as_of": {
+          "name": "matched_as_of",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "classifier_results": {
           "name": "classifier_results",
           "type": "jsonb",

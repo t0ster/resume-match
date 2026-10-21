@@ -11,6 +11,7 @@ CREATE TABLE "candidate_jobs" (
 	"candidate_id" text NOT NULL,
 	"match_status" text NOT NULL,
 	"criterion_assessments" jsonb,
+	"matched_as_of" text,
 	"classifier_results" jsonb,
 	"seen_at" timestamp with time zone,
 	"stage" text,
