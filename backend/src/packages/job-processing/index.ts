@@ -1,5 +1,6 @@
 /**
- * Job processing: stored jobs and matches of users' resumes against them, read from the database.
+ * Job processing: stored jobs and matches of users' resume variants against them, read from the
+ * database.
  *
  * @packageDocumentation
  */
@@ -17,11 +18,11 @@ export async function listLatestJobs(): Promise<JobSummary[]> {
 }
 
 /**
- * The match of one of the user's resumes against a job; undefined when the resume or its candidate
- * is absent, deleted or not owned by the user, or the job was never matched. Parses input before
+ * The match of one of the user's resume variants against a job; undefined when the variant or its
+ * resume is absent, deleted or not owned by the user, or the job was never matched. Parses input before
  * querying; invalid input rejects with a ZodError.
  */
 export async function getMatch(input: GetMatchInput): Promise<Match | undefined> {
-  const { userId, resumeId, jobId } = getMatchInputSchema.parse(input);
-  return findMatch(userId, resumeId, jobId);
+  const { userId, variantId, jobId } = getMatchInputSchema.parse(input);
+  return findMatch(userId, variantId, jobId);
 }

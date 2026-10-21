@@ -1,28 +1,28 @@
 import { useState } from "react"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
-import { candidatesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
-import { AddCandidate } from "./ui/add-candidate"
-import { CandidateDetail } from "./ui/candidate-detail"
-import { CandidateList } from "./ui/candidate-list"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { AddResume } from "./ui/add-resume"
+import { ResumeDetail } from "./ui/resume-detail"
+import { ResumeList } from "./ui/resume-list"
 
-type ProfileView = { kind: "add" } | { kind: "candidate"; id: string }
+type ProfileView = { kind: "add" } | { kind: "resume"; id: string }
 
 /** Profile page for the fixed development user; owns selection and announcements only. */
 export function DevProfilePage() {
-  const { data: candidates } = useSuspenseQuery(candidatesQueryOptions)
+  const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
   const [chosenView, setView] = useState<ProfileView>()
   const [announcement, setAnnouncement] = useState("")
 
-  // Without a choice, or when the chosen candidate is gone, show the first one or the form.
+  // Without a choice, or when the chosen resume is gone, show the first one or the form.
   const selectedId =
     chosenView?.kind === "add"
       ? undefined
       : (
-          candidates.find(
-            (candidate) =>
-              chosenView?.kind === "candidate" && candidate.id === chosenView.id
-          ) ?? candidates.at(0)
+          resumes.find(
+            (resume) =>
+              chosenView?.kind === "resume" && resume.id === chosenView.id
+          ) ?? resumes.at(0)
         )?.id
 
   return (
@@ -33,33 +33,33 @@ export function DevProfilePage() {
           Resume match / Profile
         </div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Your candidates
+          Your resumes
         </h1>
         <p className="max-w-xl text-sm leading-6 text-muted-foreground">
-          Add a candidate for each kind of role you apply for, with its resume
-          and where and how you want to work.
+          Add a resume for each kind of role you apply for, and tell us where
+          and how you want to work.
         </p>
       </header>
       <div className="grid items-start gap-8 md:grid-cols-[260px_minmax(0,1fr)]">
-        <CandidateList
+        <ResumeList
           selectedId={selectedId}
-          onSelect={(id) => setView({ kind: "candidate", id })}
+          onSelect={(id) => setView({ kind: "resume", id })}
           onAddRequest={() => setView({ kind: "add" })}
         />
         <section className="min-w-0">
           {selectedId ? (
-            <CandidateDetail
+            <ResumeDetail
               key={selectedId}
-              candidateId={selectedId}
+              resumeId={selectedId}
               onRemoved={({ title }) => {
                 setView(undefined)
                 setAnnouncement(`${title} removed.`)
               }}
             />
           ) : (
-            <AddCandidate
-              onAdded={({ candidateId, title }) => {
-                setView({ kind: "candidate", id: candidateId })
+            <AddResume
+              onAdded={({ resumeId, title }) => {
+                setView({ kind: "resume", id: resumeId })
                 setAnnouncement(`${title} added.`)
               }}
             />

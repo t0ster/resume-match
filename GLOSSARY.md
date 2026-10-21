@@ -4,25 +4,31 @@ Matching candidates' resumes to job descriptions: criterion by criterion with ev
 
 ## Language
 
-### Candidates
-
-**Candidate**:
-A person applying for one kind of role, as one of the user's profile entries: a candidate title, candidate metadata, resumes and a job list. One real person applying in two directions is two candidates.
-_Avoid_: Persona, track
-
-**Candidate title**:
-The user's own label for a candidate, e.g. "Backend engineer"; not used for matching.
-_Avoid_: Resume title
-
-**Candidate metadata**:
-Facts about a candidate that a resume usually omits, such as country, accepted work arrangements and languages.
+### Resumes
 
 **Resume**:
-One version of a candidate's resume as Markdown, with its structured resume once ready. A resume may have a parent resume it was derived from; the root resume has none and is the one matched against the job list.
-_Avoid_: Candidate document, resume document, CV, revision
+One of the user's resumes: a resume title, candidate metadata, resume variants and a job list. A user may keep several, e.g. one per kind of role, or for different people when testing.
+_Avoid_: Candidate, persona, track, CV
+
+**Resume title**:
+The user's own label for a resume, e.g. "Backend engineer"; not used for matching.
+
+**Resume variant**:
+One text version of a resume as Markdown, with its structured resume once ready. A variant may have a parent variant it was derived from, e.g. by auto-tuning or editing; the original variant has none and is the one matched against the job list.
+_Avoid_: Revision, version, resume document
+
+**Original variant**:
+The variant a resume was created with; it has no parent.
+_Avoid_: Root resume
+
+**Candidate**:
+The person behind a resume; not stored on its own.
+
+**Candidate metadata**:
+Facts about the candidate that a resume usually omits, such as country, accepted work arrangements and languages; kept on the resume.
 
 **Structured resume**:
-A resume prepared for matching: its numbered lines and its roles as stated; independent of the current date.
+A resume variant prepared for matching: its numbered lines and its roles as stated; independent of the current date.
 _Avoid_: Structured candidate, prepared resume
 
 **Stated role**:
@@ -41,21 +47,21 @@ A job posting from a job source: its description as Markdown, posting facts such
 _Avoid_: Job document, job metadata
 
 **Structured job**:
-A job's criterions, each with the description quotes it rests on; extracted once and shared by every resume matched against the job.
+A job's criterions, each with the description quotes it rests on; extracted once and shared by every resume variant matched against the job.
 
 **Job list**:
-The jobs considered for one candidate, each with its triage.
+The jobs considered for one resume, each with its triage.
 
 ### Matching
 
 **Match**:
-A resume assessed against one job: its criterion assessments as of a month, and its resume–job classifier results.
+A resume variant assessed against one job: its criterion assessments as of a month, and its variant–job classifier results.
 _Avoid_: Fit, screening result
 
 **Criterion assessment**:
-One job criterion judged against a resume: met, not met or unknown, with the resume lines it rests on and why.
+One job criterion judged against a resume variant: met, not met or unknown, with the resume lines it rests on and why.
 _Avoid_: Criterion match
 
 **Triage**:
-The user's handling of one job for one candidate: whether it was seen, its stage, star, hidden state, note and labels.
+The user's handling of one job for one resume, whichever variant was used: whether it was seen, its stage, star, hidden state, note and labels.
 _Avoid_: Fit

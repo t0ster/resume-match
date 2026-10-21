@@ -1,34 +1,32 @@
 import { queryOptions } from "@tanstack/react-query"
 import {
-  getCandidate,
-  listCandidates,
+  getResume,
+  listResumes,
 } from "#pages/dev-profile/api/profile.functions.ts"
 
-/** How often candidates with a processing resume are read again until it is ready. */
+/** How often resumes with a processing original variant are read again until it is ready. */
 const processingPollMs = 2_000
 
 /** Root key of all profile queries; invalidate it after profile mutations. */
 export const profileQueryKey = ["profile"] as const
 
-/** The development user's candidates; polled while any root resume is processing. */
-export const candidatesQueryOptions = queryOptions({
-  queryKey: [...profileQueryKey, "candidates"],
-  queryFn: () => listCandidates(),
+/** The development user's resumes; polled while any original variant is processing. */
+export const resumesQueryOptions = queryOptions({
+  queryKey: [...profileQueryKey, "resumes"],
+  queryFn: () => listResumes(),
   refetchInterval: (query) =>
-    query.state.data?.some(
-      (candidate) => candidate.resume.status === "processing"
-    )
+    query.state.data?.some((resume) => resume.original.status === "processing")
       ? processingPollMs
       : false,
 })
 
-/** One candidate with its root resume's Markdown once ready; null when absent. Polled while processing. */
-export function candidateQueryOptions(candidateId: string) {
+/** One resume with its original variant's Markdown once ready; null when absent. Polled while processing. */
+export function resumeQueryOptions(resumeId: string) {
   return queryOptions({
-    queryKey: [...profileQueryKey, "candidate", candidateId],
-    queryFn: () => getCandidate({ data: { candidateId } }),
+    queryKey: [...profileQueryKey, "resume", resumeId],
+    queryFn: () => getResume({ data: { resumeId } }),
     refetchInterval: (query) =>
-      query.state.data?.resume.status === "processing"
+      query.state.data?.original.status === "processing"
         ? processingPollMs
         : false,
   })

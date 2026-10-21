@@ -29,8 +29,8 @@ hardcoded user ID `dev-user`, and server-only
 `BACKEND_API_URL` (default `http://127.0.0.1:47382`; see `frontend/.env.example`).
 Both are thin wrappers over the corresponding client methods: callers provide the API input
 without `userId`, and receive the API result unchanged. Creation enforces a 10 MB decoded PDF
-limit in its server-function validator and accepts `{ candidateId, resumeId, title, metadata, resume }`;
-lookup accepts `{ candidateId }`. Upload adaptation belongs at the caller, not in these wrappers.
+limit in its server-function validator and accepts `{ resumeId, variantId, title, metadata, source }`;
+lookup accepts `{ resumeId }`. Upload adaptation belongs at the caller, not in these wrappers.
 
 ## Usage
 
@@ -45,7 +45,7 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `job-processing`: reads stored matches of users' resumes (`getMatch`) and the latest jobs (`listLatestJobs`, debugging only).
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `usecase-v0`: imports resume and job files into a `match-store` and builds their matches.
-- `profile`: users' candidates (title, candidate metadata, job list) and their resumes; see [ADR 0005](docs/adr/0005-candidates-own-the-job-list-resumes-own-matches.md).
+- `profile`: users' resumes (title, candidate metadata, job list) and their resume variants; see [ADR 0005](docs/adr/0005-resumes-own-the-job-list-variants-own-matches.md).
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable
@@ -80,14 +80,14 @@ Run `bun run serve` for the API only. `API_PORT` defaults to `47382`; configurat
 This server-to-server API trusts the caller-supplied `userId`; it does not authenticate users.
 POST JSON to service-owned operation paths:
 
-- `/profile/createCandidate`: `{ userId, candidateId, resumeId, title, metadata, resume }` →
-  `202 { candidateId, resumeId }`. Creates the candidate with its root resume; calls Restate through
-  its client SDK using `candidateId` as the idempotency key.
-- `/profile/getCandidate`: `{ userId, candidateId }` → `200 Candidate` with its root resume
+- `/profile/createResume`: `{ userId, resumeId, variantId, title, metadata, source }` →
+  `202 { resumeId, variantId }`. Creates the resume with its original variant; calls Restate through
+  its client SDK using `resumeId` as the idempotency key.
+- `/profile/getResume`: `{ userId, resumeId }` → `200 Resume` with its original variant
   (`processing` or `ready`), or `404` when absent or owned by another user. Reads directly through `profile`.
-- `/job-processing/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
+- `/job-processing/getMatch`: `{ userId, variantId, jobId }` → `200 Match`, or `404`.
 
-Services own input validation. HTTP maps invalid input to `400`, taken candidate or resume IDs to `409`,
+Services own input validation. HTTP maps invalid input to `400`, taken resume or variant IDs to `409`,
 and Restate failures to `502`.
 
 The side-effect-free client entrypoint is `backend/src/packages/api/client.ts`, exported as
@@ -97,7 +97,7 @@ The side-effect-free client entrypoint is `backend/src/packages/api/client.ts`, 
 import { createApiClient } from "@repo/backend/api/client";
 
 const api = createApiClient({ baseUrl: "http://127.0.0.1:47382" });
-const result = await api.profile.getCandidate({ userId: "dev-user", candidateId: "resume-1" });
+const result = await api.profile.getResume({ userId: "dev-user", resumeId: "resume-1" });
 ```
 
 Both profile methods return `{ status: "success", data }` or `{ status: "error", error }`.

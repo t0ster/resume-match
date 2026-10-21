@@ -4,276 +4,6 @@
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.candidate_job_labels": {
-      "name": "candidate_job_labels",
-      "schema": "",
-      "columns": {
-        "job_id": {
-          "name": "job_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "candidate_id": {
-          "name": "candidate_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "label_id": {
-          "name": "label_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_at": {
-          "name": "added_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "candidate_job_labels_label_id_labels_id_fk": {
-          "name": "candidate_job_labels_label_id_labels_id_fk",
-          "tableFrom": "candidate_job_labels",
-          "tableTo": "labels",
-          "columnsFrom": [
-            "label_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "cjl_candidate_job_fk": {
-          "name": "cjl_candidate_job_fk",
-          "tableFrom": "candidate_job_labels",
-          "tableTo": "candidate_jobs",
-          "columnsFrom": [
-            "candidate_id",
-            "job_id"
-          ],
-          "columnsTo": [
-            "candidate_id",
-            "job_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "candidate_job_labels_candidate_id_job_id_label_id_pk": {
-          "name": "candidate_job_labels_candidate_id_job_id_label_id_pk",
-          "columns": [
-            "candidate_id",
-            "job_id",
-            "label_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.candidate_jobs": {
-      "name": "candidate_jobs",
-      "schema": "",
-      "columns": {
-        "job_id": {
-          "name": "job_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "candidate_id": {
-          "name": "candidate_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seen_at": {
-          "name": "seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stage": {
-          "name": "stage",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stage_changed_at": {
-          "name": "stage_changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hidden_at": {
-          "name": "hidden_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "starred_at": {
-          "name": "starred_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_at": {
-          "name": "applied_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "candidate_jobs_job_id_jobs_id_fk": {
-          "name": "candidate_jobs_job_id_jobs_id_fk",
-          "tableFrom": "candidate_jobs",
-          "tableTo": "jobs",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "candidate_jobs_candidate_id_candidates_id_fk": {
-          "name": "candidate_jobs_candidate_id_candidates_id_fk",
-          "tableFrom": "candidate_jobs",
-          "tableTo": "candidates",
-          "columnsFrom": [
-            "candidate_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "candidate_jobs_candidate_id_job_id_pk": {
-          "name": "candidate_jobs_candidate_id_job_id_pk",
-          "columns": [
-            "candidate_id",
-            "job_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.candidates": {
-      "name": "candidates",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "profile_id": {
-          "name": "profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "country": {
-          "name": "country",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "employment_types": {
-          "name": "employment_types",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "location_types": {
-          "name": "location_types",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "languages": {
-          "name": "languages",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "candidates_profile_id_profiles_id_fk": {
-          "name": "candidates_profile_id_profiles_id_fk",
-          "tableFrom": "candidates",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.jobs": {
       "name": "jobs",
       "schema": "",
@@ -451,8 +181,8 @@
       "name": "matches",
       "schema": "",
       "columns": {
-        "resume_id": {
-          "name": "resume_id",
+        "variant_id": {
+          "name": "variant_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -463,8 +193,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "candidate_id": {
-          "name": "candidate_id",
+        "resume_id": {
+          "name": "resume_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -503,31 +233,31 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "matches_resume_fk": {
-          "name": "matches_resume_fk",
+        "matches_variant_fk": {
+          "name": "matches_variant_fk",
           "tableFrom": "matches",
-          "tableTo": "resumes",
+          "tableTo": "resume_variants",
           "columnsFrom": [
-            "candidate_id",
-            "resume_id"
+            "resume_id",
+            "variant_id"
           ],
           "columnsTo": [
-            "candidate_id",
+            "resume_id",
             "id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "matches_candidate_job_fk": {
-          "name": "matches_candidate_job_fk",
+        "matches_resume_job_fk": {
+          "name": "matches_resume_job_fk",
           "tableFrom": "matches",
-          "tableTo": "candidate_jobs",
+          "tableTo": "resume_jobs",
           "columnsFrom": [
-            "candidate_id",
+            "resume_id",
             "job_id"
           ],
           "columnsTo": [
-            "candidate_id",
+            "resume_id",
             "job_id"
           ],
           "onDelete": "cascade",
@@ -535,10 +265,10 @@
         }
       },
       "compositePrimaryKeys": {
-        "matches_resume_id_job_id_pk": {
-          "name": "matches_resume_id_job_id_pk",
+        "matches_variant_id_job_id_pk": {
+          "name": "matches_variant_id_job_id_pk",
           "columns": [
-            "resume_id",
+            "variant_id",
             "job_id"
           ]
         }
@@ -582,8 +312,193 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.resumes": {
-      "name": "resumes",
+    "public.resume_job_labels": {
+      "name": "resume_job_labels",
+      "schema": "",
+      "columns": {
+        "job_id": {
+          "name": "job_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resume_id": {
+          "name": "resume_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label_id": {
+          "name": "label_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_at": {
+          "name": "added_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "resume_job_labels_label_id_labels_id_fk": {
+          "name": "resume_job_labels_label_id_labels_id_fk",
+          "tableFrom": "resume_job_labels",
+          "tableTo": "labels",
+          "columnsFrom": [
+            "label_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "rjl_resume_job_fk": {
+          "name": "rjl_resume_job_fk",
+          "tableFrom": "resume_job_labels",
+          "tableTo": "resume_jobs",
+          "columnsFrom": [
+            "resume_id",
+            "job_id"
+          ],
+          "columnsTo": [
+            "resume_id",
+            "job_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "resume_job_labels_resume_id_job_id_label_id_pk": {
+          "name": "resume_job_labels_resume_id_job_id_label_id_pk",
+          "columns": [
+            "resume_id",
+            "job_id",
+            "label_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.resume_jobs": {
+      "name": "resume_jobs",
+      "schema": "",
+      "columns": {
+        "job_id": {
+          "name": "job_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resume_id": {
+          "name": "resume_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seen_at": {
+          "name": "seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stage": {
+          "name": "stage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stage_changed_at": {
+          "name": "stage_changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hidden_at": {
+          "name": "hidden_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "starred_at": {
+          "name": "starred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "applied_at": {
+          "name": "applied_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "resume_jobs_job_id_jobs_id_fk": {
+          "name": "resume_jobs_job_id_jobs_id_fk",
+          "tableFrom": "resume_jobs",
+          "tableTo": "jobs",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "resume_jobs_resume_id_resumes_id_fk": {
+          "name": "resume_jobs_resume_id_resumes_id_fk",
+          "tableFrom": "resume_jobs",
+          "tableTo": "resumes",
+          "columnsFrom": [
+            "resume_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "resume_jobs_resume_id_job_id_pk": {
+          "name": "resume_jobs_resume_id_job_id_pk",
+          "columns": [
+            "resume_id",
+            "job_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.resume_variants": {
+      "name": "resume_variants",
       "schema": "",
       "columns": {
         "id": {
@@ -592,8 +507,8 @@
           "primaryKey": true,
           "notNull": true
         },
-        "candidate_id": {
-          "name": "candidate_id",
+        "resume_id": {
+          "name": "resume_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -637,30 +552,30 @@
         }
       },
       "indexes": {
-        "resumes_one_root_per_candidate": {
-          "name": "resumes_one_root_per_candidate",
+        "resume_variants_one_original_per_resume": {
+          "name": "resume_variants_one_original_per_resume",
           "columns": [
             {
-              "expression": "candidate_id",
+              "expression": "resume_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"resumes\".\"parent_id\" is null",
+          "where": "\"resume_variants\".\"parent_id\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "resumes_candidate_id_candidates_id_fk": {
-          "name": "resumes_candidate_id_candidates_id_fk",
-          "tableFrom": "resumes",
-          "tableTo": "candidates",
+        "resume_variants_resume_id_resumes_id_fk": {
+          "name": "resume_variants_resume_id_resumes_id_fk",
+          "tableFrom": "resume_variants",
+          "tableTo": "resumes",
           "columnsFrom": [
-            "candidate_id"
+            "resume_id"
           ],
           "columnsTo": [
             "id"
@@ -668,16 +583,16 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "resumes_parent_fk": {
-          "name": "resumes_parent_fk",
-          "tableFrom": "resumes",
-          "tableTo": "resumes",
+        "resume_variants_parent_fk": {
+          "name": "resume_variants_parent_fk",
+          "tableFrom": "resume_variants",
+          "tableTo": "resume_variants",
           "columnsFrom": [
-            "candidate_id",
+            "resume_id",
             "parent_id"
           ],
           "columnsTo": [
-            "candidate_id",
+            "resume_id",
             "id"
           ],
           "onDelete": "cascade",
@@ -686,15 +601,100 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "resumes_candidate_id_id_unique": {
-          "name": "resumes_candidate_id_id_unique",
+        "resume_variants_resume_id_id_unique": {
+          "name": "resume_variants_resume_id_id_unique",
           "nullsNotDistinct": false,
           "columns": [
-            "candidate_id",
+            "resume_id",
             "id"
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.resumes": {
+      "name": "resumes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "employment_types": {
+          "name": "employment_types",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "location_types": {
+          "name": "location_types",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "languages": {
+          "name": "languages",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "resumes_profile_id_profiles_id_fk": {
+          "name": "resumes_profile_id_profiles_id_fk",
+          "tableFrom": "resumes",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

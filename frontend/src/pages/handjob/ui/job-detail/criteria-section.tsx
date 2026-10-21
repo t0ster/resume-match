@@ -1,7 +1,7 @@
 import { Loader, MessageCircleQuestion } from "lucide-react"
 import { summarizeFit } from "../../model/fit-summary"
 import type {
-  Candidate,
+  Resume,
   CriterionMatch,
   Fit,
   Job,
@@ -13,11 +13,11 @@ import { FitMeter } from "../shared/fit-meter"
 export function CriteriaSection({
   job,
   fit,
-  candidate,
+  resume,
 }: {
   job: Job
   fit: Fit
-  candidate: Candidate
+  resume: Resume
 }) {
   const summary = summarizeFit(job, fit)
   const matches = fit.criterionMatches
@@ -33,13 +33,13 @@ export function CriteriaSection({
         >
           <Loader
             aria-hidden="true"
-            className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none"
+            className="size-4 animate-spin text-muted-foreground"
           />
           Screening in progress
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Criterion-by-criterion results for “{candidate.title}” appear here
-          once matching finishes.
+          Criterion-by-criterion results for “{resume.title}” appear here once
+          matching finishes.
         </p>
       </section>
     )
@@ -48,7 +48,7 @@ export function CriteriaSection({
     job.criteria.map((criterion) => [criterion.id, criterion])
   )
   const lineById = new Map(
-    candidate.resume.lines.map((line) => [line.id, line.text])
+    resume.original.lines.map((line) => [line.id, line.text])
   )
 
   return (
@@ -56,7 +56,7 @@ export function CriteriaSection({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h3 id="fit-heading" className="text-sm font-semibold">
-            Fit for “{candidate.title}”
+            Fit for “{resume.title}”
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {summary.met} of {summary.total} criteria met

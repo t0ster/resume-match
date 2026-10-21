@@ -18,12 +18,12 @@ import { stageLabels } from "../../model/display"
 import { sameFolder } from "../../model/folders"
 import type { Folder } from "../../model/folders"
 import { stages } from "../../model/types"
-import type { Candidate, Label, LabelColor, Stage } from "../../model/types"
+import type { Resume, Label, LabelColor, Stage } from "../../model/types"
 import { LabelDot } from "../shared/label-chip"
 import { CreateLabel } from "./create-label"
 import { FolderLink } from "./folder-link"
 import type { FolderCount } from "./folder-link"
-import { CandidatePicker } from "./candidate-picker"
+import { ResumePicker } from "./resume-picker"
 
 const stageIcons: Record<Stage, LucideIcon> = {
   applied: Send,
@@ -34,11 +34,11 @@ const stageIcons: Record<Stage, LucideIcon> = {
   withdrawn: Undo2,
 }
 
-/** Candidate picker, folders, pipeline stages and labels. */
+/** Resume picker, folders, pipeline stages and labels. */
 export function TriageSidebar({
-  candidates,
-  candidateId,
-  onCandidateChange,
+  resumes,
+  resumeId,
+  onResumeChange,
   labels,
   folder,
   onFolderChange,
@@ -46,9 +46,9 @@ export function TriageSidebar({
   onCreateLabel,
   className,
 }: {
-  candidates: Array<Candidate>
-  candidateId: string
-  onCandidateChange: (candidateId: string) => void
+  resumes: Array<Resume>
+  resumeId: string
+  onResumeChange: (resumeId: string) => void
   labels: Array<Label>
   folder: Folder
   onFolderChange: (folder: Folder) => void
@@ -72,12 +72,12 @@ export function TriageSidebar({
     >
       <div className="px-5 pt-1">
         <p className="mb-1 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
-          Candidate
+          Resume
         </p>
-        <CandidatePicker
-          candidates={candidates}
-          candidateId={candidateId}
-          onChange={onCandidateChange}
+        <ResumePicker
+          resumes={resumes}
+          resumeId={resumeId}
+          onChange={onResumeChange}
         />
       </div>
 

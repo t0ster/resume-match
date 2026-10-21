@@ -25,8 +25,8 @@ import {
   jobsQueryOptions,
 } from "#pages/dev-handjob/api/handjob.queries.ts"
 import {
-  candidateQueryOptions,
-  candidatesQueryOptions,
+  resumeQueryOptions,
+  resumesQueryOptions,
 } from "#pages/dev-profile/api/profile.queries.ts"
 
 const assessmentLabels = {
@@ -56,17 +56,15 @@ function currentMonth() {
 }
 
 /**
- * Development page for job matches: pick one of the development user's candidates and a stored
- * job, and view their root resume's match, polled while processing.
+ * Development page for job matches: pick one of the development user's resumes and a stored
+ * job, and view its original variant's match, polled while processing.
  */
 export function DevHandjobPage() {
-  const { data: candidates } = useSuspenseQuery(candidatesQueryOptions)
+  const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
   const { data: jobs } = useSuspenseQuery(jobsQueryOptions)
-  const [candidateId, setCandidateId] = useState(
-    () => candidates.at(0)?.id ?? ""
-  )
+  const [resumeId, setResumeId] = useState(() => resumes.at(0)?.id ?? "")
   const [job, setJob] = useState<JobSummary | null>(null)
-  const candidate = candidates.find((item) => item.id === candidateId)
+  const resume = resumes.find((item) => item.id === resumeId)
 
   return (
     <main className="mx-auto min-h-svh max-w-5xl px-5 py-10 sm:px-10 sm:py-16">
@@ -82,26 +80,26 @@ export function DevHandjobPage() {
 
       <div className="mb-8 grid items-end gap-4 sm:grid-cols-[220px_minmax(0,1fr)]">
         <Field>
-          <FieldLabel id="handjob-candidate-label">Candidate</FieldLabel>
+          <FieldLabel id="handjob-resume-label">Resume</FieldLabel>
           <Select
-            items={candidates.map((item) => ({
+            items={resumes.map((item) => ({
               value: item.id,
-              label: `${item.title}${item.resume.status === "processing" ? " (processing)" : ""}`,
+              label: `${item.title}${item.original.status === "processing" ? " (processing)" : ""}`,
             }))}
-            value={candidateId}
-            onValueChange={(value) => value && setCandidateId(value)}
+            value={resumeId}
+            onValueChange={(value) => value && setResumeId(value)}
           >
             <SelectTrigger
-              aria-labelledby="handjob-candidate-label"
+              aria-labelledby="handjob-resume-label"
               className="w-full"
             >
-              <SelectValue placeholder="No candidates" />
+              <SelectValue placeholder="No resumes" />
             </SelectTrigger>
             <SelectContent>
-              {candidates.map((item) => (
+              {resumes.map((item) => (
                 <SelectItem key={item.id} value={item.id}>
                   {item.title}
-                  {item.resume.status === "processing" && " (processing)"}
+                  {item.original.status === "processing" && " (processing)"}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -147,16 +145,16 @@ export function DevHandjobPage() {
         </Field>
       </div>
 
-      {candidate && job ? (
+      {resume && job ? (
         <MatchPanel
-          key={`${candidate.resume.id}|${job.id}`}
-          candidateId={candidate.id}
-          resumeId={candidate.resume.id}
+          key={`${resume.original.id}|${job.id}`}
+          resumeId={resume.id}
+          variantId={resume.original.id}
           job={job}
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          Pick a candidate and a job to see their root resume's match.
+          Pick a resume and a job to see its original variant's match.
         </p>
       )}
     </main>
@@ -164,24 +162,24 @@ export function DevHandjobPage() {
 }
 
 /**
- * One match of the candidate's root resume: status and criterion assessments, with resume evidence
+ * One match of the resume's original variant: status and criterion assessments, with resume evidence
  * lines; polls while processing.
  */
 function MatchPanel({
-  candidateId,
   resumeId,
+  variantId,
   job,
 }: {
-  candidateId: string
   resumeId: string
+  variantId: string
   job: JobSummary
 }) {
-  const match = useQuery(matchQueryOptions(resumeId, job.id))
-  const candidate = useQuery(candidateQueryOptions(candidateId))
-  const resume = candidate.data?.resume
+  const match = useQuery(matchQueryOptions(variantId, job.id))
+  const resume = useQuery(resumeQueryOptions(resumeId))
+  const original = resume.data?.original
   const lines = new Map(
-    resume?.status === "ready"
-      ? resume.structured.lines.map((line) => [line.id, line.text])
+    original?.status === "ready"
+      ? original.structured.lines.map((line) => [line.id, line.text])
       : []
   )
 

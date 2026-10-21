@@ -27,14 +27,13 @@ export function useTriageActions(
   store: ReturnType<typeof useTriageStore>,
   view: TriageView
 ) {
-  const { candidateId, folder, rows, visible, openRow, openIndex, checked } =
-    view
+  const { resumeId, folder, rows, visible, openRow, openIndex, checked } = view
 
   const open = (jobId: string | undefined) => {
     view.setOpenJobId(jobId)
     const row = rows.find((item) => item.job.id === jobId)
     if (jobId && row && !row.fit.seenAt)
-      store.change(candidateId, [jobId], fitChanges.seen(true))
+      store.change(resumeId, [jobId], fitChanges.seen(true))
   }
 
   /** Applies a change; jobs leaving the folder are unchecked, and the open one advances. */
@@ -58,7 +57,7 @@ export function useTriageActions(
     )
     if ([...leavingIds].some((id) => checked.has(id)))
       view.setChecked(new Set([...checked].filter((id) => !leavingIds.has(id))))
-    const previous = store.change(candidateId, jobIds, apply)
+    const previous = store.change(resumeId, jobIds, apply)
     if (message)
       toast(message, {
         action: { label: "Undo", onClick: () => store.restore(previous) },
@@ -126,12 +125,12 @@ export function useTriageActions(
     /** Marks the open job unseen and returns to the list, like Gmail. */
     markOpenUnseen: () => {
       if (!openRow) return
-      store.change(candidateId, [openRow.job.id], fitChanges.seen(false))
+      store.change(resumeId, [openRow.job.id], fitChanges.seen(false))
       view.setOpenJobId(undefined)
     },
     saveOpenNote: (note: string) => {
       if (openRow)
-        store.change(candidateId, [openRow.job.id], fitChanges.note(note))
+        store.change(resumeId, [openRow.job.id], fitChanges.note(note))
     },
     createLabel: (name: string, color: LabelColor) => {
       const label = store.createLabel(name, color)

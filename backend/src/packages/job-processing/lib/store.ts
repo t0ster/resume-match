@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { db } from "#packages/db";
-import { candidates, jobs, matches, profiles, resumes } from "#packages/db/schema";
+import { jobs, matches, profiles, resumes, resumeVariants } from "#packages/db/schema";
 
 import type { Match, JobSummary } from "../schema";
 
@@ -18,10 +18,10 @@ export async function listLatestJobs(): Promise<JobSummary[]> {
   return rows.map((row) => ({ ...row, datePosted: row.datePosted.toISOString() }));
 }
 
-/** A match of the user's resume; undefined unless the resume and its candidate are not deleted. */
+/** A match of the user's resume variant; undefined unless the variant and its resume are not deleted. */
 export async function findMatch(
   userId: string,
-  resumeId: string,
+  variantId: string,
   jobId: string,
 ): Promise<Match | undefined> {
   const [row] = await db
@@ -32,17 +32,17 @@ export async function findMatch(
       structuredJob: jobs.structured,
     })
     .from(matches)
+    .innerJoin(resumeVariants, eq(resumeVariants.id, matches.variantId))
     .innerJoin(resumes, eq(resumes.id, matches.resumeId))
-    .innerJoin(candidates, eq(candidates.id, matches.candidateId))
-    .innerJoin(profiles, eq(profiles.id, candidates.profileId))
+    .innerJoin(profiles, eq(profiles.id, resumes.profileId))
     .innerJoin(jobs, eq(jobs.id, matches.jobId))
     .where(
       and(
-        eq(matches.resumeId, resumeId),
+        eq(matches.variantId, variantId),
         eq(matches.jobId, jobId),
         eq(profiles.userId, userId),
+        isNull(resumeVariants.deletedAt),
         isNull(resumes.deletedAt),
-        isNull(candidates.deletedAt),
       ),
     );
   if (!row) return undefined;

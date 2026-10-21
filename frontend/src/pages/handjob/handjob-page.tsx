@@ -11,12 +11,12 @@ import { NoJobOpen } from "./ui/job-detail/no-job-open"
 import { JobList } from "./ui/job-list/job-list"
 import { useShortcuts } from "./ui/shortcuts/use-shortcuts"
 import { FolderPicker } from "./ui/sidebar/folder-picker"
-import { CandidatePicker } from "./ui/sidebar/candidate-picker"
+import { ResumePicker } from "./ui/sidebar/resume-picker"
 import { TriageSidebar } from "./ui/sidebar/triage-sidebar"
 import { TriageHeader } from "./ui/triage-header"
 
 /**
- * Gmail-like triage of screened jobs for one of the user's candidates: folders by triage state,
+ * Gmail-like triage of screened jobs for one of the user's resumes: folders by triage state,
  * a job list and a reading pane. Runs on in-memory sample data.
  */
 export function HandjobPage() {
@@ -57,12 +57,12 @@ export function HandjobPage() {
           onHelpOpenChange={setHelpOpen}
         />
 
-        {/* Without the sidebar, candidate and folder are chosen here. */}
+        {/* Without the sidebar, resume and folder are chosen here. */}
         <div className="flex gap-2 px-3 pb-2 lg:hidden">
-          <CandidatePicker
-            candidates={store.candidates}
-            candidateId={view.candidateId}
-            onChange={view.selectCandidate}
+          <ResumePicker
+            resumes={store.resumes}
+            resumeId={view.resumeId}
+            onChange={view.selectResume}
             className="h-9 flex-1"
           />
           <FolderPicker
@@ -75,9 +75,9 @@ export function HandjobPage() {
         <div className="flex min-h-0 flex-1">
           <TriageSidebar
             className="hidden w-64 shrink-0 lg:flex"
-            candidates={store.candidates}
-            candidateId={view.candidateId}
-            onCandidateChange={view.selectCandidate}
+            resumes={store.resumes}
+            resumeId={view.resumeId}
+            onResumeChange={view.selectResume}
             labels={store.labels}
             folder={view.folder}
             onFolderChange={view.selectFolder}
@@ -108,11 +108,11 @@ export function HandjobPage() {
                 view.folder.kind !== "stage" && view.folder.kind !== "inbox"
               }
             />
-            {openRow && view.candidate && actions.single ? (
+            {openRow && view.resume && actions.single ? (
               <JobDetail
                 className="min-w-0 flex-1"
                 row={openRow}
-                candidate={view.candidate}
+                resume={view.resume}
                 labels={store.labels}
                 actions={actions.single}
                 onMarkUnseen={actions.markOpenUnseen}
@@ -131,7 +131,7 @@ export function HandjobPage() {
               />
             ) : (
               <NoJobOpen
-                candidateTitle={view.candidate?.title}
+                resumeTitle={view.resume?.title}
                 className="hidden md:flex"
               />
             )}

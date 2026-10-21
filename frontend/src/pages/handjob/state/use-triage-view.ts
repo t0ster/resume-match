@@ -16,22 +16,20 @@ function matchesQuery({ job }: TriageRow, query: string) {
 }
 
 /**
- * What the user is looking at: candidate, folder, search, sort, checked jobs and the open job,
- * with the rows they select. Switching candidate or folder clears checks and closes the job.
+ * What the user is looking at: resume, folder, search, sort, checked jobs and the open job,
+ * with the rows they select. Switching resume or folder clears checks and closes the job.
  */
 export function useTriageView(store: ReturnType<typeof useTriageStore>) {
-  const [candidateId, setCandidateId] = useState(
-    store.candidates.at(0)?.id ?? ""
-  )
+  const [resumeId, setResumeId] = useState(store.resumes.at(0)?.id ?? "")
   const [folder, setFolder] = useState<Folder>({ kind: "inbox" })
   const [query, setQueryState] = useState("")
   const [sort, setSort] = useState<SortOrder>("newest")
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [openJobId, setOpenJobId] = useState<string>()
 
-  const candidate = store.candidates.find((item) => item.id === candidateId)
-  /** Every job of the candidate, whatever the folder. */
-  const rows = store.rowsOf(candidateId)
+  const resume = store.resumes.find((item) => item.id === resumeId)
+  /** Every job of the resume, whatever the folder. */
+  const rows = store.rowsOf(resumeId)
   /** The current folder's jobs matching the search, in sort order. */
   const visible = rows
     .filter((row) => inFolder(row.fit, folder) && matchesQuery(row, query))
@@ -58,8 +56,8 @@ export function useTriageView(store: ReturnType<typeof useTriageStore>) {
   }
 
   return {
-    candidateId,
-    candidate,
+    resumeId,
+    resume,
     folder,
     query,
     sort,
@@ -70,8 +68,8 @@ export function useTriageView(store: ReturnType<typeof useTriageStore>) {
     openRow,
     openIndex,
     countOf,
-    selectCandidate: (id: string) => {
-      setCandidateId(id)
+    selectResume: (id: string) => {
+      setResumeId(id)
       reset()
     },
     selectFolder: (next: Folder) => {

@@ -22,10 +22,10 @@ import {
   AlertDialogTrigger,
 } from "#components/ui/alert-dialog"
 import { Separator } from "#components/ui/separator"
-import { deleteCandidate } from "#pages/dev-profile/api/profile.functions.ts"
+import { deleteResume } from "#pages/dev-profile/api/profile.functions.ts"
 import {
-  candidateQueryOptions,
-  candidatesQueryOptions,
+  resumeQueryOptions,
+  resumesQueryOptions,
 } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   countryName,
@@ -35,28 +35,28 @@ import {
 import { ResumeMarkdown } from "./resume-markdown"
 
 /**
- * Candidate detail panel: one candidate's title, preferences and root resume Markdown, with
- * removal. Loads in its own Suspense and error boundaries (streamed during SSR); the candidate
- * query polls while the resume is processing. Reports removal after the candidate list is
+ * Resume detail panel: one resume's title, preferences and original variant Markdown, with
+ * removal. Loads in its own Suspense and error boundaries (streamed during SSR); the resume
+ * query polls while the resume is processing. Reports removal after the resume list is
  * refreshed.
  */
-export function CandidateDetail({
-  candidateId,
+export function ResumeDetail({
+  resumeId,
   onRemoved,
 }: {
-  candidateId: string
-  onRemoved: (candidate: { title: string }) => void
+  resumeId: string
+  onRemoved: (resume: { title: string }) => void
 }) {
   return (
     <QueryErrorResetBoundary>
       {({ reset }) => (
         <CatchBoundary
-          getResetKey={() => candidateId}
+          getResetKey={() => resumeId}
           errorComponent={({ reset: resetBoundary }) => (
             <Card>
               <CardContent role="alert" className="space-y-3 text-sm">
                 <p className="text-red-700 dark:text-red-300">
-                  This candidate could not be loaded.
+                  This resume could not be loaded.
                 </p>
                 <Button
                   variant="outline"
@@ -76,15 +76,12 @@ export function CandidateDetail({
             fallback={
               <Card>
                 <CardContent>
-                  <ResumeLoading label="Loading candidate…" />
+                  <ResumeLoading label="Loading resume…" />
                 </CardContent>
               </Card>
             }
           >
-            <CandidateDetailCard
-              candidateId={candidateId}
-              onRemoved={onRemoved}
-            />
+            <ResumeDetailCard resumeId={resumeId} onRemoved={onRemoved} />
           </Suspense>
         </CatchBoundary>
       )}
@@ -92,39 +89,37 @@ export function CandidateDetail({
   )
 }
 
-function CandidateDetailCard({
-  candidateId,
+function ResumeDetailCard({
+  resumeId,
   onRemoved,
 }: {
-  candidateId: string
-  onRemoved: (candidate: { title: string }) => void
+  resumeId: string
+  onRemoved: (resume: { title: string }) => void
 }) {
-  const { data: candidate } = useSuspenseQuery(
-    candidateQueryOptions(candidateId)
-  )
+  const { data: resume } = useSuspenseQuery(resumeQueryOptions(resumeId))
   const queryClient = useQueryClient()
   const hydrated = useHydrated()
-  const remove = useServerFn(deleteCandidate)
+  const remove = useServerFn(deleteResume)
 
   const deleteMutation = useMutation({
-    mutationFn: () => remove({ data: { candidateId } }),
+    mutationFn: () => remove({ data: { resumeId } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
-        queryKey: candidatesQueryOptions.queryKey,
+        queryKey: resumesQueryOptions.queryKey,
       })
-      onRemoved({ title: candidate?.title ?? "Candidate" })
-      // After the parent stops showing this candidate, so nothing refetches it.
+      onRemoved({ title: resume?.title ?? "Resume" })
+      // After the parent stops showing this resume, so nothing refetches it.
       queryClient.removeQueries({
-        queryKey: candidateQueryOptions(candidateId).queryKey,
+        queryKey: resumeQueryOptions(resumeId).queryKey,
       })
     },
   })
 
-  if (!candidate) {
+  if (!resume) {
     return (
       <Card>
         <CardContent className="text-sm text-muted-foreground">
-          This candidate is no longer available.
+          This resume is no longer available.
         </CardContent>
       </Card>
     )
@@ -135,10 +130,10 @@ function CandidateDetailCard({
       <CardHeader className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-            Candidate · {resumeStatusLabel[candidate.resume.status]}
+            Resume · {resumeStatusLabel[resume.original.status]}
           </p>
           <CardTitle className="break-words normal-case">
-            <h2>{candidate.title}</h2>
+            <h2>{resume.title}</h2>
           </CardTitle>
         </div>
         <AlertDialog>
@@ -157,20 +152,20 @@ function CandidateDetailCard({
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Remove this candidate?</AlertDialogTitle>
+              <AlertDialogTitle>Remove this resume?</AlertDialogTitle>
               <AlertDialogDescription className="break-words">
-                {candidate.title}, its resume and work preferences will be
-                removed from your profile.
+                {resume.title} and its work preferences will be removed from
+                your profile.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Keep candidate</AlertDialogCancel>
+              <AlertDialogCancel>Keep resume</AlertDialogCancel>
               <AlertDialogAction
                 variant="destructive"
                 className="text-red-700 dark:text-red-300"
                 onClick={() => deleteMutation.mutate()}
               >
-                Remove candidate
+                Remove resume
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -179,26 +174,26 @@ function CandidateDetailCard({
       <CardContent className="space-y-6">
         {deleteMutation.isError && (
           <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-            This candidate could not be removed. Please try again.
+            This resume could not be removed. Please try again.
           </p>
         )}
         <Separator />
         <dl className="grid gap-5 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted-foreground">Country of residence</dt>
-            <dd className="mt-1">{countryName(candidate.metadata.country)}</dd>
+            <dd className="mt-1">{countryName(resume.metadata.country)}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Work arrangements</dt>
             <dd className="mt-1">
-              {workArrangementLabels(candidate.metadata.locationTypes)}
+              {workArrangementLabels(resume.metadata.locationTypes)}
             </dd>
           </div>
         </dl>
-        {candidate.resume.status === "processing" ? (
+        {resume.original.status === "processing" ? (
           <ResumeLoading label="Getting your resume ready…" />
         ) : (
-          <ResumeMarkdown markdown={candidate.resume.markdown} />
+          <ResumeMarkdown markdown={resume.original.markdown} />
         )}
       </CardContent>
     </Card>
@@ -208,10 +203,7 @@ function CandidateDetailCard({
 function ResumeLoading({ label }: { label: string }) {
   return (
     <p className="flex items-center gap-2 text-sm text-muted-foreground">
-      <LoaderCircle
-        className="size-4 animate-spin motion-reduce:animate-none"
-        aria-hidden="true"
-      />
+      <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
       {label}
     </p>
   )

@@ -17,11 +17,11 @@ export const jobsQueryOptions = queryOptions({
   staleTime: 60_000,
 })
 
-/** A resume–job match; null until first matched. Polled while processing. */
-export function matchQueryOptions(resumeId: string, jobId: string) {
+/** A resume variant–job match; null until first matched. Polled while processing. */
+export function matchQueryOptions(variantId: string, jobId: string) {
   return queryOptions({
-    queryKey: [...handjobQueryKey, "match", resumeId, jobId],
-    queryFn: () => getMatch({ data: { resumeId, jobId } }),
+    queryKey: [...handjobQueryKey, "match", variantId, jobId],
+    queryFn: () => getMatch({ data: { variantId, jobId } }),
     refetchInterval: (query) =>
       query.state.data?.status === "processing" ? processingPollMs : false,
   })

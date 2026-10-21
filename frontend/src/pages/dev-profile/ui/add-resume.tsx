@@ -4,7 +4,7 @@ import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { FileText, Plus, Upload } from "lucide-react"
 import { cn } from "cn"
-import type { CreateCandidateInput } from "@repo/backend/api/client"
+import type { CreateResumeInput } from "@repo/backend/api/client"
 import { Button } from "#components/ui/button"
 import {
   Card,
@@ -34,8 +34,8 @@ import {
   FieldTitle,
 } from "#components/ui/field"
 import { Input } from "#components/ui/input"
-import { createCandidate } from "#pages/dev-profile/api/profile.functions.ts"
-import { candidatesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { createResume } from "#pages/dev-profile/api/profile.functions.ts"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   countryOptions,
   workArrangementOptions,
@@ -88,10 +88,10 @@ async function resumeFileError(file: File, format: ResumeFormat) {
 }
 
 /** The file as the backend accepts it: PDF as base64, Markdown and plain text as Markdown. */
-async function resumeOf(
+async function sourceOf(
   file: File,
   format: ResumeFormat
-): Promise<CreateCandidateInput["resume"]> {
+): Promise<CreateResumeInput["source"]> {
   if (format !== "pdf") return { markdown: await file.text() }
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
@@ -106,18 +106,18 @@ async function resumeOf(
 type CountryOption = (typeof countryOptions)[number]
 
 /**
- * Add candidate panel: a titled candidate with a PDF, Markdown or plain-text resume, country and
- * work arrangements. Creates the candidate, refreshes the candidate list, then reports the new ID.
+ * Add resume panel: a titled PDF, Markdown or plain-text resume file, country and
+ * work arrangements. Creates the resume, refreshes the resume list, then reports the new ID.
  * Controls stay disabled until hydration and while adding; failures show a retry message.
  */
-export function AddCandidate({
+export function AddResume({
   onAdded,
 }: {
-  onAdded: (candidate: { candidateId: string; title: string }) => void
+  onAdded: (resume: { resumeId: string; title: string }) => void
 }) {
   const queryClient = useQueryClient()
   const hydrated = useHydrated()
-  const create = useServerFn(createCandidate)
+  const create = useServerFn(createResume)
   const [file, setFile] = useState<File>()
   const [country, setCountry] = useState<CountryOption | null>(null)
   const [error, setError] = useState("")
@@ -151,13 +151,13 @@ export function AddCandidate({
       country: string
       workArrangements: Array<string>
     }) => {
-      // A new ID per attempt: the backend replays results per candidate ID. The root resume
+      // A new ID per attempt: the backend replays results per resume ID. The original variant
       // reuses it.
       const id = crypto.randomUUID()
       return create({
         data: {
-          candidateId: id,
           resumeId: id,
+          variantId: id,
           title: input.title,
           metadata: {
             country: input.country,
@@ -165,15 +165,15 @@ export function AddCandidate({
               .filter((option) => input.workArrangements.includes(option.value))
               .map((option) => option.value),
           },
-          resume: await resumeOf(input.file, input.format),
+          source: await sourceOf(input.file, input.format),
         },
       })
     },
-    onSuccess: async ({ candidateId }, { title }) => {
+    onSuccess: async ({ resumeId }, { title }) => {
       await queryClient.invalidateQueries({
-        queryKey: candidatesQueryOptions.queryKey,
+        queryKey: resumesQueryOptions.queryKey,
       })
-      onAdded({ candidateId, title })
+      onAdded({ resumeId, title })
     },
   })
 
@@ -191,12 +191,12 @@ export function AddCandidate({
         setCountryError("")
         setArrangementsError("")
         if (!title) {
-          setNameError("Enter a name for this candidate.")
+          setNameError("Enter a name for this resume.")
           nameInput.current?.focus()
           return
         }
         if (title.length > 200) {
-          setNameError("Choose a candidate name of 200 characters or fewer.")
+          setNameError("Choose a resume name of 200 characters or fewer.")
           nameInput.current?.focus()
           return
         }
@@ -244,7 +244,7 @@ export function AddCandidate({
             workArrangements: arrangements,
           })
         } catch {
-          setError("This candidate could not be added. Please try again.")
+          setError("This resume could not be added. Please try again.")
         } finally {
           setBusy(false)
         }
@@ -253,7 +253,7 @@ export function AddCandidate({
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2>Add a candidate</h2>
+            <h2>Add a resume</h2>
           </CardTitle>
           <CardDescription>
             Name the kind of role, choose your resume file, then add your work
@@ -263,24 +263,24 @@ export function AddCandidate({
         <CardContent>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="candidate-title">Candidate name</FieldLabel>
+              <FieldLabel htmlFor="resume-title">Resume name</FieldLabel>
               <Input
                 ref={nameInput}
-                id="candidate-title"
+                id="resume-title"
                 name="title"
                 required
                 maxLength={200}
                 autoComplete="off"
                 placeholder="e.g. Backend engineer…"
                 disabled={inactive}
-                aria-describedby="candidate-title-hint candidate-name-error"
+                aria-describedby="resume-title-hint resume-name-error"
                 aria-invalid={Boolean(nameError)}
                 onChange={() => setNameError("")}
               />
-              <FieldDescription id="candidate-title-hint">
+              <FieldDescription id="resume-title-hint">
                 The kind of role you apply for, e.g. “Backend engineer”.
               </FieldDescription>
-              <FieldError id="candidate-name-error">{nameError}</FieldError>
+              <FieldError id="resume-name-error">{nameError}</FieldError>
             </Field>
             <Field>
               <FieldLabel id="resume-file-label" htmlFor="resume-file-button">
@@ -491,7 +491,7 @@ export function AddCandidate({
             <Field>
               <Button type="submit" disabled={inactive} className="w-fit">
                 <Plus aria-hidden="true" />
-                {busy ? "Adding candidate…" : "Add candidate"}
+                {busy ? "Adding resume…" : "Add resume"}
               </Button>
             </Field>
           </FieldGroup>

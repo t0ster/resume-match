@@ -1,6 +1,6 @@
 import type {
   Assessment,
-  Candidate,
+  Resume,
   CriterionMatch,
   Fit,
   Job,
@@ -26,12 +26,12 @@ function lines(texts: Array<string>) {
   return texts.map((text, index) => ({ id: `L${index + 1}`, text }))
 }
 
-export const mockCandidates: Array<Candidate> = [
+export const mockResumes: Array<Resume> = [
   {
-    id: "candidate-backend",
+    id: "resume-backend",
     title: "Backend engineer",
-    resume: {
-      id: "candidate-backend",
+    original: {
+      id: "resume-backend",
       lines: lines([
         "# Alex Example",
         "Senior backend engineer · Kyiv, Ukraine · English C1",
@@ -58,10 +58,10 @@ export const mockCandidates: Array<Candidate> = [
     },
   },
   {
-    id: "candidate-fullstack",
+    id: "resume-fullstack",
     title: "Full-stack (React)",
-    resume: {
-      id: "candidate-fullstack",
+    original: {
+      id: "resume-fullstack",
       lines: lines([
         "# Alex Example",
         "Full-stack engineer · Kyiv, Ukraine · English C1",
@@ -435,18 +435,18 @@ export const mockJobs: Array<Job> = [
   },
 ]
 
-/** Match and triage per candidate; jobs without a row are not shown for that candidate. */
+/** Match and triage per resume; jobs without a row are not shown for that resume. */
 type FitSeed = Partial<
-  Omit<Fit, "jobId" | "candidateId" | "criterionMatches" | "stage">
+  Omit<Fit, "jobId" | "resumeId" | "criterionMatches" | "stage">
 > & {
   stage?: Stage
   criterionMatches: Array<CriterionMatch> | null
 }
 
-function fit(candidateId: string, jobId: string, seed: FitSeed): Fit {
+function fit(resumeId: string, jobId: string, seed: FitSeed): Fit {
   return {
     jobId,
-    candidateId,
+    resumeId,
     seenAt: null,
     stageChangedAt: seed.stage ? ago(20) : null,
     hiddenAt: null,
@@ -460,8 +460,8 @@ function fit(candidateId: string, jobId: string, seed: FitSeed): Fit {
   }
 }
 
-const backend = "candidate-backend"
-const fullstack = "candidate-fullstack"
+const backend = "resume-backend"
+const fullstack = "resume-fullstack"
 
 export const mockFits: Array<Fit> = [
   fit(backend, "djinni:853571", {

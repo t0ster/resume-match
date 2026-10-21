@@ -1,16 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { jobsQueryOptions } from "#pages/dev-handjob/api/handjob.queries.ts"
-import { candidatesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { DevHandjobPage } from "#pages/dev-handjob/dev-handjob-page"
 
 export const Route = createFileRoute("/dev-handjob")({
   loader: async ({ context }) => {
     await Promise.all([
-      context.queryClient.query(candidatesQueryOptions),
+      context.queryClient.query(resumesQueryOptions),
       context.queryClient.query(jobsQueryOptions),
     ])
   },
-  // The page shows one user's candidates and matches.
+  // The page shows one user's resumes and matches.
   headers: () => ({ "Cache-Control": "private, no-store" }),
   component: DevHandjobPage,
   head: () => ({

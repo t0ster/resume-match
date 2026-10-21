@@ -39,119 +39,119 @@ export const candidateMetadataSchema = z.object({
     .optional(),
 });
 
-/** Candidate metadata inferred from `candidateMetadataSchema`. */
+/** Facts about the candidate behind a resume, inferred from `candidateMetadataSchema`. */
 export type CandidateMetadata = z.infer<typeof candidateMetadataSchema>;
 
-/** Caller-supplied candidate or resume ID, e.g. "local:alex-example"; nonblank. */
+/** Caller-supplied resume or variant ID, e.g. "local:alex-example"; nonblank. */
 const idSchema = z.string().min(1).regex(/\S/);
 
-/** Uploaded resume source: a PDF or Markdown. */
+/** Uploaded resume file: a PDF or Markdown. */
 const resumeSourceSchema = z.union([
   z.object({ pdfBase64: z.base64().min(1) }),
   z.object({ markdown: z.string() }),
 ]);
 
-/** User-entered candidate title; surrounding whitespace is trimmed. */
+/** User-entered resume title; surrounding whitespace is trimmed. */
 const titleSchema = z.string().trim().min(1).max(200);
 
 /**
- * Input of Profile/createCandidate: a candidate and its root resume. The caller supplies stable
- * IDs for both; the root resume may reuse the candidate ID.
+ * Input of Profile/createResume: a resume and its original variant, made from `source`. The caller
+ * supplies stable IDs for both; the original variant may reuse the resume ID.
  */
-export const createCandidateInputSchema = z.object({
+export const createResumeInputSchema = z.object({
   userId: z.string().min(1),
-  candidateId: idSchema,
   resumeId: idSchema,
+  variantId: idSchema,
   title: titleSchema,
   metadata: candidateMetadataSchema,
-  resume: resumeSourceSchema,
+  source: resumeSourceSchema,
 });
 
-/** Candidate creation input, including user ownership, title and PDF or Markdown. */
-export type CreateCandidateInput = z.infer<typeof createCandidateInputSchema>;
+/** Resume creation input, including user ownership, title and PDF or Markdown. */
+export type CreateResumeInput = z.infer<typeof createResumeInputSchema>;
 
-/** Acknowledges creation without waiting for resume processing. */
-export const createCandidateOutputSchema = z.object({
-  candidateId: z.string().min(1),
+/** Acknowledges creation without waiting for variant processing. */
+export const createResumeOutputSchema = z.object({
+  resumeId: z.string().min(1),
+  variantId: z.string().min(1),
+});
+
+/** Resume creation acknowledgement, not the completed resume. */
+export type CreateResumeOutput = z.infer<typeof createResumeOutputSchema>;
+
+/** Resume lookup input; both IDs must be nonempty. */
+export const getResumeInputSchema = z.object({
+  userId: z.string().min(1),
   resumeId: z.string().min(1),
 });
 
-/** Candidate creation acknowledgement, not the completed candidate. */
-export type CreateCandidateOutput = z.infer<typeof createCandidateOutputSchema>;
+/** Lookup input scoped to one user's resume. */
+export type GetResumeInput = z.infer<typeof getResumeInputSchema>;
 
-/** Candidate lookup input; both IDs must be nonempty. */
-export const getCandidateInputSchema = z.object({
-  userId: z.string().min(1),
-  candidateId: z.string().min(1),
-});
-
-/** Lookup input scoped to one user's candidate. */
-export type GetCandidateInput = z.infer<typeof getCandidateInputSchema>;
-
-/** Candidate listing input; the user ID must be nonempty. */
-export const listCandidatesInputSchema = z.object({ userId: z.string().min(1) });
+/** Resume listing input; the user ID must be nonempty. */
+export const listResumesInputSchema = z.object({ userId: z.string().min(1) });
 
 /** Listing input scoped to one user. */
-export type ListCandidatesInput = z.infer<typeof listCandidatesInputSchema>;
+export type ListResumesInput = z.infer<typeof listResumesInputSchema>;
 
 /** Soft-deletion input; both IDs must be nonempty. */
-export const deleteCandidateInputSchema = z.object({
+export const deleteResumeInputSchema = z.object({
   userId: z.string().min(1),
-  candidateId: z.string().min(1),
+  resumeId: z.string().min(1),
 });
 
-/** Soft-deletion input scoped to one user's candidate. */
-export type DeleteCandidateInput = z.infer<typeof deleteCandidateInputSchema>;
+/** Soft-deletion input scoped to one user's resume. */
+export type DeleteResumeInput = z.infer<typeof deleteResumeInputSchema>;
 
-/** Acknowledges deletion; also returned when the candidate was already deleted. */
-export const deleteCandidateOutputSchema = z.object({ candidateId: z.string().min(1) });
+/** Acknowledges deletion; also returned when the resume was already deleted. */
+export const deleteResumeOutputSchema = z.object({ resumeId: z.string().min(1) });
 
-/** Candidate deletion acknowledgement. */
-export type DeleteCandidateOutput = z.infer<typeof deleteCandidateOutputSchema>;
+/** Resume deletion acknowledgement. */
+export type DeleteResumeOutput = z.infer<typeof deleteResumeOutputSchema>;
 
-const resumeRefSchema = z.object({
+const variantRefSchema = z.object({
   id: z.string().min(1),
-  /** Resume it was derived from; null for the root resume. */
+  /** Variant it was derived from; null for the original variant. */
   parentId: z.string().min(1).nullable(),
 });
 
-/** Resume lifecycle contract; Markdown and structured resume exist only when ready. */
-export const resumeSchema = z.discriminatedUnion("status", [
-  resumeRefSchema.extend({ status: z.literal("processing") }),
-  resumeRefSchema.extend({
+/** Resume variant lifecycle contract; Markdown and structured resume exist only when ready. */
+export const resumeVariantSchema = z.discriminatedUnion("status", [
+  variantRefSchema.extend({ status: z.literal("processing") }),
+  variantRefSchema.extend({
     status: z.literal("ready"),
     markdown: z.string(),
     structured: structuredResumeSchema,
   }),
 ]);
 
-/** One resume, processing or ready, independent of its persistence representation. */
-export type Resume = z.infer<typeof resumeSchema>;
+/** One resume variant, processing or ready, independent of its persistence representation. */
+export type ResumeVariant = z.infer<typeof resumeVariantSchema>;
 
-/** One candidate with its root resume, independent of its persistence representation. */
-export const candidateSchema = z.object({
+/** One resume with its original variant, independent of its persistence representation. */
+export const resumeSchema = z.object({
   id: z.string().min(1),
   title: titleSchema,
   metadata: candidateMetadataSchema,
-  /** The root resume, matched against the job list. */
-  resume: resumeSchema,
+  /** The original variant, matched against the job list. */
+  original: resumeVariantSchema,
 });
 
-/** One candidate with its root resume, processing or ready. */
-export type Candidate = z.infer<typeof candidateSchema>;
+/** One resume with its original variant, processing or ready. */
+export type Resume = z.infer<typeof resumeSchema>;
 
-/** One listed candidate: its root resume's ID and status, no Markdown or structured resume. */
-export const candidateSummarySchema = z.object({
+/** One listed resume: its original variant's ID and status, no Markdown or structured resume. */
+export const resumeSummarySchema = z.object({
   id: z.string().min(1),
   title: titleSchema,
   metadata: candidateMetadataSchema,
-  resume: resumeRefSchema.extend({ status: z.enum(["processing", "ready"]) }),
+  original: variantRefSchema.extend({ status: z.enum(["processing", "ready"]) }),
   /** ISO 8601 creation time. */
   createdAt: z.iso.datetime({ offset: true }),
 });
 
-/** A listed candidate, independent of its persistence representation. */
-export type CandidateSummary = z.infer<typeof candidateSummarySchema>;
+/** A listed resume, independent of its persistence representation. */
+export type ResumeSummary = z.infer<typeof resumeSummarySchema>;
 
-/** The user's candidates that are not deleted, oldest first. */
-export const listCandidatesOutputSchema = z.array(candidateSummarySchema);
+/** The user's resumes that are not deleted, oldest first. */
+export const listResumesOutputSchema = z.array(resumeSummarySchema);

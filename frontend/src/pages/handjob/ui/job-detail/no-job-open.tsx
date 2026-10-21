@@ -11,10 +11,10 @@ import { Kbd } from "#components/ui/kbd"
 
 /** Reading pane placeholder while no job is open. */
 export function NoJobOpen({
-  candidateTitle,
+  resumeTitle,
   className,
 }: {
-  candidateTitle: string | undefined
+  resumeTitle: string | undefined
   className?: string
 }) {
   return (
@@ -26,8 +26,8 @@ export function NoJobOpen({
         <EmptyTitle>No job open</EmptyTitle>
         <EmptyDescription>
           Pick a job to see how{" "}
-          {candidateTitle ? `“${candidateTitle}”` : "your resume"} fits it,
-          criterion by criterion. Press <Kbd>j</Kbd> to open the first one.
+          {resumeTitle ? `“${resumeTitle}”` : "your resume"} fits it, criterion
+          by criterion. Press <Kbd>j</Kbd> to open the first one.
         </EmptyDescription>
       </EmptyHeader>
     </Empty>
