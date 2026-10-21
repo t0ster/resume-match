@@ -41,7 +41,7 @@ export function openFileMatchStore(root: string): MatchStore {
       const text = await readIfExists(resumeFile(id, "resume.md"));
       return text === undefined ? undefined : parseMarkdownWithMeta(text);
     },
-    getStructuredResume: (id) => readJson(resumeFile(id, "resume.json")),
+    getStructuredVariant: (id) => readJson(resumeFile(id, "resume.json")),
     async getJob(id) {
       const text = await readIfExists(jobFile(id, "job.md"));
       if (text === undefined) return undefined;
@@ -74,7 +74,7 @@ export function openFileMatchStore(root: string): MatchStore {
     getMatch: (resumeId, jobId) => readJson(matchFile(resumeId, jobId, "match.json")),
     saveResumeDocument: (resumeId, document) =>
       writeDocument(resumeFile(resumeId, "resume.md"), document),
-    saveStructuredResume: (resumeId, structured) =>
+    saveStructuredVariant: (resumeId, structured) =>
       writeJson(resumeFile(resumeId, "resume.json"), structured),
     saveJobDocument: (document) =>
       writeDocument(jobFile(sourceDocumentToJob(document).id, "job.md"), document),

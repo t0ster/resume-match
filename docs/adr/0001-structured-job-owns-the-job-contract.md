@@ -8,4 +8,4 @@ Source-independent fields without a column (offices, languages, experience, spec
 
 The structured job no longer carries metadata: extraction reads only Markdown, and callers already hold the job ID.
 
-Shared vocabularies (employment type, location type, CEFR levels, ISO codes) stay duplicated as literal unions in each producer, in candidate metadata and in the database schema, until a package needs a single source; parsing catches drift.
+Shared vocabularies (employment type, location type, CEFR levels, ISO codes) stay duplicated as literal unions in each producer, in resume schemas and in the database schema, until a package needs a single source; parsing catches drift.

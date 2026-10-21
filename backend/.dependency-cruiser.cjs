@@ -25,7 +25,7 @@ const PACKAGE_LAYERS = [
   ["matching-core", "job-sources"],
   [
     "db",
-    "structured-resume",
+    "structured-variant",
     "classify",
     "job-scraper",
     "pdf-to-markdown",

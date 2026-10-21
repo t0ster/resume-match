@@ -83,7 +83,7 @@ export function ResumeList({
                     {resume.title}
                   </span>
                   <span className="mt-1 block text-xs text-foreground/75">
-                    {countryName(resume.metadata.country)} ·{" "}
+                    {countryName(resume.country)} ·{" "}
                     {resumeStatusLabel[resume.original.status]}
                   </span>
                 </span>

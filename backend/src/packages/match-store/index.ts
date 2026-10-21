@@ -2,7 +2,7 @@ import type { MarkdownWithMeta } from "#lib/markdown";
 import type { ClassifierId, ClassifierResult } from "#packages/classify";
 import type { CriterionAssessment } from "#packages/matching-core";
 import type { Job, StructuredJob } from "#packages/structured-job";
-import type { StructuredResume } from "#packages/structured-resume";
+import type { StructuredVariant } from "#packages/structured-variant";
 
 /**
  * Where a classifier result is stored: shared by all resumes of a job, or owned by one
@@ -29,7 +29,7 @@ export interface MatchStore {
   /** Source resume Markdown with its frontmatter as written. */
   getResumeDocument(resumeId: string): Promise<MarkdownWithMeta | undefined>;
   /** Resume lines and stated roles. */
-  getStructuredResume(resumeId: string): Promise<StructuredResume | undefined>;
+  getStructuredVariant(resumeId: string): Promise<StructuredVariant | undefined>;
   /** The source job document converted to a job, with its stored structured job (null when absent). */
   getJob(jobId: string): Promise<Job | undefined>;
   /**
@@ -51,8 +51,8 @@ export interface MatchStore {
   getMatch(resumeId: string, jobId: string): Promise<MatchResult | undefined>;
   /** Overwrites the source resume. */
   saveResumeDocument(resumeId: string, document: MarkdownWithMeta): Promise<void>;
-  /** Overwrites the structured resume. */
-  saveStructuredResume(resumeId: string, structured: StructuredResume): Promise<void>;
+  /** Overwrites the structured variant. */
+  saveStructuredVariant(resumeId: string, structured: StructuredVariant): Promise<void>;
   /**
    * Overwrites the source job document, keyed by its job ID. Frontmatter is stored as the source
    * wrote it (`source` selects the conversion); rejects documents that do not convert to a job.

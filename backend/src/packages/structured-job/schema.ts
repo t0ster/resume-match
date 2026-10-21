@@ -59,7 +59,7 @@ const countryCodeSchema = z.string().regex(/^[A-Z]{2}$/);
  * Parses a source-independent job: posting facts, description Markdown and, once extracted, its
  * structured job. Each job source converts its own vocabulary to these; source-specific fields
  * stay with the source. Enum values are snake_case (schema.org `employmentType`); ISO codes stay as
- * published. Vocabularies are shared with candidate metadata.
+ * published. Vocabularies are shared with resumes.
  */
 export const jobSchema = z.object({
   /** Stable source-supplied job ID, e.g. "djinni:853571". */

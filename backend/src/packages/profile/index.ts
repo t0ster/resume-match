@@ -1,7 +1,8 @@
 /**
- * Profiles of users: a user's resumes, each holding a user-entered title, candidate metadata and
- * resume variants. A resume is created with its original variant, which is processing until its
- * Markdown and structured resume are stored, then ready; variants are never edited. Resumes are
+ * Profiles of users: a user's resumes, each holding a user-entered title, facts the text usually
+ * omits (country, accepted employment types and work arrangements, languages) and resume variants.
+ * A resume is created with its original variant, which is processing until its Markdown and
+ * structured variant are stored, then ready; variants are never edited. Resumes are
  * only soft-deleted. Functions take the external user ID; the profile is created with the user's
  * first resume.
  *
@@ -14,7 +15,7 @@
 import * as restate from "@restatedev/restate-sdk";
 
 import { pdfToMarkdown } from "#packages/pdf-to-markdown";
-import { extractStructuredResume } from "#packages/structured-resume";
+import { extractStructuredVariant } from "#packages/structured-variant";
 
 import {
   completeVariant,
@@ -39,8 +40,6 @@ import {
   type ResumeSummary,
 } from "./schema";
 
-export type { CandidateMetadata } from "./schema";
-
 /** Input of `ResumeVariantProcessing/run`; sent only by `Profile/createResume`. */
 interface ResumeVariantProcessingInput {
   source: CreateResumeInput["source"];
@@ -51,7 +50,7 @@ const journalRetention = { seconds: 0 };
 
 /**
  * Background processing of one resume variant, keyed by variant ID: source → Markdown →
- * structured resume, then marks the variant ready.
+ * structured variant, then marks the variant ready.
  */
 export const resumeVariantProcessing = restate.workflow({
   name: "ResumeVariantProcessing",
@@ -71,9 +70,9 @@ export const resumeVariantProcessing = restate.workflow({
               pdfToMarkdown(Uint8Array.fromBase64(source.pdfBase64)),
             );
 
-      // 2. Markdown → structured resume (LLM call).
-      const structured = await ctx.run("extract-structured-resume", () =>
-        extractStructuredResume(markdown),
+      // 2. Markdown → structured variant (LLM call).
+      const structured = await ctx.run("extract-structured-variant", () =>
+        extractStructuredVariant(markdown),
       );
 
       // 3. Store both; the variant becomes ready.
@@ -95,14 +94,10 @@ export const profileService = restate.service({
     createResume: restate.handlers.handler(
       { input: restate.serde.schema(createResumeInputSchema) },
       async (ctx: restate.Context, input): Promise<CreateResumeOutput> => {
-        const { userId, resumeId, variantId, title, metadata, source } = input;
+        const { userId, source, ...resume } = input;
+        const { resumeId, variantId } = resume;
         const created = await ctx.run("insert-processing-resume", async () =>
-          insertProcessingResume(await ensureProfile(userId), {
-            resumeId,
-            variantId,
-            title,
-            metadata,
-          }),
+          insertProcessingResume(await ensureProfile(userId), resume),
         );
         if (!created) {
           throw new restate.TerminalError(

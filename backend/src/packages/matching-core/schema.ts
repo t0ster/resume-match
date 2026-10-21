@@ -15,7 +15,7 @@ export const criterionAssessmentSchema = z.object({
   /** Criterion ID in the matched structured job. */
   criterionId: z.string().min(1),
   assessment: assessmentSchema,
-  /** Line IDs in the matched structured resume; empty when nothing in the resume relates. */
+  /** Line IDs in the matched structured variant; empty when nothing in the resume relates. */
   resumeEvidenceIds: z.array(z.string()),
   /** Short justification grounded in the cited evidence. */
   reason: z.string(),

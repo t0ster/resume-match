@@ -159,12 +159,10 @@ export function AddResume({
           resumeId: id,
           variantId: id,
           title: input.title,
-          metadata: {
-            country: input.country,
-            locationTypes: workArrangementOptions
-              .filter((option) => input.workArrangements.includes(option.value))
-              .map((option) => option.value),
-          },
+          country: input.country,
+          locationTypes: workArrangementOptions
+            .filter((option) => input.workArrangements.includes(option.value))
+            .map((option) => option.value),
           source: await sourceOf(input.file, input.format),
         },
       })

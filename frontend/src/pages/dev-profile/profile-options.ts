@@ -15,17 +15,15 @@ export const workArrangementOptions = [
 ] as const
 
 /** English country name of an ISO code; a placeholder when the resume has none. */
-export function countryName(code: string | undefined) {
+export function countryName(code: string | null) {
   if (!code) return "Country not set"
   return countryOptions.find((country) => country.code === code)?.name ?? code
 }
 
 /** Labels of the selected work arrangements, in option order. */
-export function workArrangementLabels(
-  locationTypes: ReadonlyArray<string> | undefined
-) {
+export function workArrangementLabels(locationTypes: ReadonlyArray<string>) {
   return workArrangementOptions
-    .filter((option) => locationTypes?.includes(option.value))
+    .filter((option) => locationTypes.includes(option.value))
     .map((option) => option.label)
     .join(", ")
 }

@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { modelSettings } from "#lib/llm";
 import type { StructuredJob } from "#packages/structured-job";
-import { resolveTimeline, type StructuredResume } from "#packages/structured-resume";
+import { resolveTimeline, type StructuredVariant } from "#packages/structured-variant";
 
 import { type Assessment, assessmentSchema, type CriterionAssessment } from "./schema";
 
@@ -76,7 +76,7 @@ function matchOutputSchema(criterionRefs: string[], evidenceRefs: string[]) {
  * assessment per criterion, in job order.
  */
 export async function matchResumeToJob(
-  resume: StructuredResume,
+  resume: StructuredVariant,
   job: StructuredJob,
   asOf: string,
 ): Promise<CriterionAssessment[]> {

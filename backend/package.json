@@ -13,7 +13,7 @@
     "#packages/matching-core": "./src/packages/matching-core/index.ts",
     "#packages/pdf-to-markdown": "./src/packages/pdf-to-markdown/index.ts",
     "#packages/profile": "./src/packages/profile/index.ts",
-    "#packages/structured-resume": "./src/packages/structured-resume/index.ts",
+    "#packages/structured-variant": "./src/packages/structured-variant/index.ts",
     "#packages/structured-resume-v0": "./src/packages/structured-resume-v0/index.ts",
     "#packages/structured-job": "./src/packages/structured-job/index.ts",
     "#packages/usecase-v0": "./src/packages/usecase-v0/index.ts",
@@ -24,7 +24,7 @@
     "./api/client": "./src/packages/api/client.ts",
     "./job-processing/schema": "./src/packages/job-processing/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
-    "./structured-resume/schema": "./src/packages/structured-resume/schema.ts"
+    "./structured-variant/schema": "./src/packages/structured-variant/schema.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -2,9 +2,9 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { db } from "#packages/db";
 import { profiles, resumes, resumeVariants } from "#packages/db/schema";
-import type { StructuredResume } from "#packages/structured-resume";
+import type { StructuredVariant } from "#packages/structured-variant";
 
-import type { CandidateMetadata, Resume, ResumeSummary, ResumeVariant } from "../schema";
+import type { CreateResumeInput, Resume, ResumeSummary, ResumeVariant } from "../schema";
 
 /** The user's profile ID, inserting the profile on first use. */
 export async function ensureProfile(userId: string): Promise<string> {
@@ -19,23 +19,25 @@ export async function ensureProfile(userId: string): Promise<string> {
 }
 
 /** A new resume and its original variant, before the variant is processed. */
-interface ProcessingResume {
-  resumeId: string;
-  variantId: string;
-  title: string;
-  metadata: CandidateMetadata;
-}
+type ProcessingResume = Omit<CreateResumeInput, "userId" | "source">;
 
 /**
- * Inserts a resume (title and metadata) with a processing original variant into the profile.
+ * Inserts a resume (title and facts) with a processing original variant into the profile.
  * Returns false when either ID is taken, except by this profile's same resume whose original
  * variant is still processing: a retried insert succeeds.
  */
 export async function insertProcessingResume(
   profileId: string,
-  { resumeId, variantId, title, metadata }: ProcessingResume,
+  {
+    resumeId,
+    variantId,
+    title,
+    country,
+    employmentTypes = [],
+    locationTypes = [],
+    languages = {},
+  }: ProcessingResume,
 ): Promise<boolean> {
-  const { country, employmentTypes = [], locationTypes = [], languages = {} } = metadata;
   return db.transaction(async (tx) => {
     const [existing] = await tx
       .select({
@@ -76,11 +78,11 @@ export async function insertProcessingResume(
   });
 }
 
-/** Stores a processing variant's Markdown and structured resume; marks it ready. */
+/** Stores a processing variant's Markdown and structured variant; marks it ready. */
 export async function completeVariant(
   variantId: string,
   markdown: string,
-  structured: StructuredResume,
+  structured: StructuredVariant,
 ): Promise<void> {
   await db
     .update(resumeVariants)
@@ -100,13 +102,9 @@ function profileIdsOf(userId: string) {
 type ResumeRow = typeof resumes.$inferSelect;
 type VariantRow = typeof resumeVariants.$inferSelect;
 
-function metadataOf(resume: ResumeRow): CandidateMetadata {
-  return {
-    country: resume.country ?? undefined,
-    employmentTypes: resume.employmentTypes,
-    locationTypes: resume.locationTypes,
-    languages: resume.languages,
-  };
+function factsOf(resume: ResumeRow) {
+  const { country, employmentTypes, locationTypes, languages } = resume;
+  return { country, employmentTypes, locationTypes, languages };
 }
 
 function variantOf(variant: VariantRow): ResumeVariant {
@@ -114,7 +112,7 @@ function variantOf(variant: VariantRow): ResumeVariant {
   if (variant.status === "processing") return { id, parentId, status: "processing" };
   const { markdown, structured } = variant;
   if (markdown === null || structured === null) {
-    throw new Error(`Ready resume variant ${id} has no Markdown or structured resume`);
+    throw new Error(`Ready resume variant ${id} has no Markdown or structured variant`);
   }
   return {
     id,
@@ -149,7 +147,7 @@ export async function findResume(userId: string, resumeId: string): Promise<Resu
   return {
     id: resume.id,
     title: resume.title,
-    metadata: metadataOf(resume),
+    ...factsOf(resume),
     original: variantOf(row.resume_variants),
   };
 }
@@ -172,7 +170,7 @@ export async function listResumes(userId: string): Promise<ResumeSummary[]> {
   return rows.map(({ resume, original }) => ({
     id: resume.id,
     title: resume.title,
-    metadata: metadataOf(resume),
+    ...factsOf(resume),
     original,
     createdAt: resume.createdAt.toISOString(),
   }));

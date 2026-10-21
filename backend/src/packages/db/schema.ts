@@ -27,7 +27,7 @@ const Stage = {
 } as const;
 type Stage = (typeof Stage)[keyof typeof Stage];
 
-/** schema.org JobPosting `employmentType`, snake_case; same values as job and candidate metadata. */
+/** schema.org JobPosting `employmentType`, snake_case; same values as jobs and resumes. */
 const EmploymentType = {
   FullTime: "full_time",
   PartTime: "part_time",
@@ -70,8 +70,8 @@ type ProcessingStatus = (typeof ProcessingStatus)[keyof typeof ProcessingStatus]
 /** Resume line id: "L" + 1-based position. */
 type ResumeLineId = `L${number}`;
 
-/** resume-match `StructuredResume`: numbered lines and stated roles. */
-interface StructuredResumeColumn {
+/** resume-match `StructuredVariant`: numbered lines and stated roles. */
+interface StructuredVariantColumn {
   lines: { id: ResumeLineId; text: string }[];
   roles: {
     titleLineId: ResumeLineId;
@@ -140,7 +140,7 @@ export const profiles = pgTable("profiles", {
 
 // ---------- resumes ----------
 
-/** A user's resume: title, candidate metadata and variants. */
+/** A user's resume: title, facts the text usually omits, and variants. */
 export const resumes = pgTable("resumes", {
   /** Caller-supplied resume ID, e.g. "local:alex-example". */
   id: text("id").primaryKey(),
@@ -182,8 +182,8 @@ export const resumeVariants = pgTable(
     status: text("status").$type<ProcessingStatus>().notNull(),
     /** Variant body, Markdown (no frontmatter); null until ready. */
     markdown: text("markdown"),
-    /** resume-match `StructuredResume`: numbered lines and stated roles; independent of the date. Null until ready. */
-    structured: jsonb("structured").$type<StructuredResumeColumn>(),
+    /** resume-match `StructuredVariant`: numbered lines and stated roles; independent of the date. Null until ready. */
+    structured: jsonb("structured").$type<StructuredVariantColumn>(),
     createdAt: createdAt(),
     /** Soft deletion: deleted variants are never read. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

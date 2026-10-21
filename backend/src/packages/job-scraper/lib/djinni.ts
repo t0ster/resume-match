@@ -33,10 +33,10 @@ type DjinniSalary =
     }
   | { level: 1 | 2 | 3 | 4; maxLevel: 4 };
 
-/** Work arrangement; same vocabulary as candidate metadata `locationTypes`. */
+/** Work arrangement; same vocabulary as resume `locationTypes`. */
 type LocationType = "TELECOMMUTE" | "ONSITE" | "HYBRID";
 
-/** CEFR level, or native speaker; same vocabulary as candidate metadata `languages`. */
+/** CEFR level, or native speaker; same vocabulary as resume `languages`. */
 type LanguageLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | "NATIVE";
 
 type CompanyType =

@@ -4,43 +4,48 @@
  */
 import { z } from "zod";
 
-import { structuredResumeSchema } from "#packages/structured-resume/schema";
+import { structuredVariantSchema } from "#packages/structured-variant/schema";
+
+/** Country of residence: ISO 3166-1 alpha-2, e.g. "UA". */
+const countrySchema = z.string().regex(/^[A-Z]{2}$/);
+
+/** Accepted employment types: schema.org JobPosting `employmentType`, snake_case; same values as jobs. */
+const employmentTypesSchema = z.array(
+  z.enum([
+    "full_time",
+    "part_time",
+    "contractor",
+    "temporary",
+    "intern",
+    "volunteer",
+    "per_diem",
+    "other",
+  ]),
+);
+
+/** Accepted work arrangements; "telecommute" is remote; same values as jobs. */
+const locationTypesSchema = z.array(z.enum(["telecommute", "onsite", "hybrid"]));
+
+/** Level per ISO 639-1 code: CEFR level or native speaker, e.g. { uk: "native", en: "c1" }. */
+const languagesSchema = z.record(
+  z.string().length(2),
+  z.enum(["a1", "a2", "b1", "b2", "c1", "c2", "native"]),
+);
 
 /**
- * Parses candidate metadata: optional source-independent fields; other fields are stripped.
- * Enum values are snake_case; ISO codes stay as published. Vocabularies are shared with jobs.
+ * Resume facts the text usually omits, stored on the resume, not the variant. Enum values are
+ * snake_case; ISO codes stay as published. Null or empty when not stated, like job posting facts.
  */
-export const candidateMetadataSchema = z.object({
-  /** Country of residence: ISO 3166-1 alpha-2, e.g. "UA". */
-  country: z
-    .string()
-    .regex(/^[A-Z]{2}$/)
-    .optional(),
-  /** Employment types the candidate accepts; schema.org JobPosting `employmentType`, snake_case. */
-  employmentTypes: z
-    .array(
-      z.enum([
-        "full_time",
-        "part_time",
-        "contractor",
-        "temporary",
-        "intern",
-        "volunteer",
-        "per_diem",
-        "other",
-      ]),
-    )
-    .optional(),
-  /** Work arrangements the candidate accepts; "telecommute" is remote. */
-  locationTypes: z.array(z.enum(["telecommute", "onsite", "hybrid"])).optional(),
-  /** Level per ISO 639-1 code: CEFR level or native speaker, e.g. { uk: "native", en: "c1" }. */
-  languages: z
-    .record(z.string().length(2), z.enum(["a1", "a2", "b1", "b2", "c1", "c2", "native"]))
-    .optional(),
-});
-
-/** Facts about the candidate behind a resume, inferred from `candidateMetadataSchema`. */
-export type CandidateMetadata = z.infer<typeof candidateMetadataSchema>;
+const resumeFactsShape = {
+  /** Null when not stated. */
+  country: countrySchema.nullable(),
+  /** Empty when not stated. */
+  employmentTypes: employmentTypesSchema,
+  /** Empty when not stated. */
+  locationTypes: locationTypesSchema,
+  /** Empty when not stated. */
+  languages: languagesSchema,
+};
 
 /** Caller-supplied resume or variant ID, e.g. "local:alex-example"; nonblank. */
 const idSchema = z.string().min(1).regex(/\S/);
@@ -63,7 +68,11 @@ export const createResumeInputSchema = z.object({
   resumeId: idSchema,
   variantId: idSchema,
   title: titleSchema,
-  metadata: candidateMetadataSchema,
+  /** Omitted facts are not stated. */
+  country: countrySchema.optional(),
+  employmentTypes: employmentTypesSchema.optional(),
+  locationTypes: locationTypesSchema.optional(),
+  languages: languagesSchema.optional(),
   source: resumeSourceSchema,
 });
 
@@ -115,13 +124,13 @@ const variantRefSchema = z.object({
   parentId: z.string().min(1).nullable(),
 });
 
-/** Resume variant lifecycle contract; Markdown and structured resume exist only when ready. */
+/** Resume variant lifecycle contract; Markdown and structured variant exist only when ready. */
 export const resumeVariantSchema = z.discriminatedUnion("status", [
   variantRefSchema.extend({ status: z.literal("processing") }),
   variantRefSchema.extend({
     status: z.literal("ready"),
     markdown: z.string(),
-    structured: structuredResumeSchema,
+    structured: structuredVariantSchema,
   }),
 ]);
 
@@ -132,7 +141,7 @@ export type ResumeVariant = z.infer<typeof resumeVariantSchema>;
 export const resumeSchema = z.object({
   id: z.string().min(1),
   title: titleSchema,
-  metadata: candidateMetadataSchema,
+  ...resumeFactsShape,
   /** The original variant: the one the resume was created with. */
   original: resumeVariantSchema,
 });
@@ -140,11 +149,11 @@ export const resumeSchema = z.object({
 /** One resume with its original variant, processing or ready. */
 export type Resume = z.infer<typeof resumeSchema>;
 
-/** One listed resume: its original variant's ID and status, no Markdown or structured resume. */
+/** One listed resume: its original variant's ID and status, no Markdown or structured variant. */
 export const resumeSummarySchema = z.object({
   id: z.string().min(1),
   title: titleSchema,
-  metadata: candidateMetadataSchema,
+  ...resumeFactsShape,
   original: variantRefSchema.extend({ status: z.enum(["processing", "ready"]) }),
   /** ISO 8601 creation time. */
   createdAt: z.iso.datetime({ offset: true }),

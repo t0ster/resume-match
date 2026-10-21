@@ -181,12 +181,12 @@ function ResumeDetailCard({
         <dl className="grid gap-5 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted-foreground">Country of residence</dt>
-            <dd className="mt-1">{countryName(resume.metadata.country)}</dd>
+            <dd className="mt-1">{countryName(resume.country)}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Work arrangements</dt>
             <dd className="mt-1">
-              {workArrangementLabels(resume.metadata.locationTypes)}
+              {workArrangementLabels(resume.locationTypes)}
             </dd>
           </div>
         </dl>

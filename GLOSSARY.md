@@ -1,35 +1,29 @@
 # resume-match
 
-Matching candidates' resumes to job descriptions: criterion by criterion with evidence, plus scored classifiers.
+Matching resumes to job descriptions: criterion by criterion with evidence, plus scored classifiers.
 
 ## Language
 
 ### Resumes
 
 **Resume**:
-One of the user's resumes: a resume title, candidate metadata and resume variants. A user may keep several, e.g. one per kind of role, or for different people when testing.
-_Avoid_: Candidate, persona, track, CV
+One of the user's resumes: a resume title, facts the text usually omits (country, accepted employment types and work arrangements, languages) and resume variants. A user may keep several, e.g. one per kind of role, or for different people when testing.
+_Avoid_: Persona, track, CV
 
 **Resume title**:
 The user's own label for a resume, e.g. "Backend engineer"; not used for matching.
 
 **Resume variant**:
-One text version of a resume as Markdown, with its structured resume once ready, and its job list. A variant may have a parent variant it was derived from, e.g. by auto-tuning or editing; the original variant has none.
+One text version of a resume as Markdown, with its structured variant once ready, and its job list. A variant may have a parent variant it was derived from, e.g. by auto-tuning or editing; the original variant has none.
 _Avoid_: Revision, version, resume document
 
 **Original variant**:
 The variant a resume was created with; it has no parent.
 _Avoid_: Root resume
 
-**Candidate**:
-The person behind a resume; not stored on its own.
-
-**Candidate metadata**:
-Facts about the candidate that a resume usually omits, such as country, accepted work arrangements and languages; kept on the resume.
-
-**Structured resume**:
+**Structured variant**:
 A resume variant prepared for matching: its numbered lines and its roles as stated; independent of the current date.
-_Avoid_: Structured candidate, prepared resume
+_Avoid_: Structured resume, structured candidate, prepared resume
 
 **Stated role**:
 One job in a resume, with the dates the resume states; a current role has no end date.
