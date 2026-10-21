@@ -9,6 +9,7 @@
 import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
+import { NotFoundError } from "#lib/errors";
 import { getMatch } from "#packages/handjob";
 import { listLatestJobs } from "#packages/job-processing";
 import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
@@ -60,9 +61,7 @@ Bun.serve({
     "/handjob/getMatch": {
       POST: async (req) => {
         const match = await getMatch(serviceInput(await req.json()));
-        return match
-          ? Response.json(match)
-          : Response.json({ error: "Match not found" }, { status: 404 });
+        return Response.json(match);
       },
     },
     "/profile/getResume": {
@@ -91,6 +90,9 @@ Bun.serve({
     return Response.json({ error: "Not found" }, { status: 404 });
   },
   error(error) {
+    if (error instanceof NotFoundError) {
+      return Response.json({ error: error.message }, { status: 404 });
+    }
     if (error instanceof SyntaxError) {
       return Response.json({ error: "Invalid JSON" }, { status: 400 });
     }

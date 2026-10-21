@@ -1,11 +1,76 @@
 /**
- * Side-effect-free handjob match-reading contracts, shared by the service and HTTP clients.
+ * Side-effect-free handjob job-list and match-reading contracts, shared by the service and HTTP clients.
  * @packageDocumentation
  */
 import { z } from "zod";
 
 import { criterionAssessmentSchema } from "#packages/matching-core/schema";
-import { jobCriterionSchema } from "#packages/structured-job/schema";
+import { jobCriterionSchema, jobSchema } from "#packages/structured-job/schema";
+
+/** Job list lookup scoped to one user's resume. */
+export const listJobEntriesInputSchema = z.object({
+  userId: z.string().min(1),
+  resumeId: z.string().min(1),
+});
+
+/** Input of listJobEntries. */
+export type ListJobEntriesInput = z.infer<typeof listJobEntriesInputSchema>;
+
+/** Posting facts for a job list, without description or extracted criterions. */
+export const jobListJobSchema = jobSchema.omit({ markdown: true, structured: true });
+
+/** Shared posting facts in a job list entry. */
+export type JobListJob = z.infer<typeof jobListJobSchema>;
+
+/** Pipeline stage; null on an entry means untriaged (inbox). */
+export const stageSchema = z.enum([
+  "applied",
+  "interviewing",
+  "offer",
+  "accepted",
+  "rejected",
+  "withdrawn",
+]);
+
+/** Pipeline stage of a job for a resume. */
+export type Stage = z.infer<typeof stageSchema>;
+
+/** One job's posting facts and flat resume-specific match summary and triage. */
+export const jobListEntrySchema = z.object({
+  resumeId: z.string().min(1),
+  job: jobListJobSchema,
+  matchStatus: z.enum(["processing", "ready"]),
+  /** Month of the retained assessments; null until first matched. */
+  matchedAsOf: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .nullable(),
+  /** Null until first matched; previous counts remain available during re-matching. */
+  matchSummary: z
+    .object({
+      met: z.number().int().nonnegative(),
+      notMet: z.number().int().nonnegative(),
+      unknown: z.number().int().nonnegative(),
+    })
+    .nullable(),
+  seenAt: z.iso.datetime().nullable(),
+  stage: stageSchema.nullable(),
+  stageChangedAt: z.iso.datetime().nullable(),
+  hiddenAt: z.iso.datetime().nullable(),
+  starredAt: z.iso.datetime().nullable(),
+  appliedAt: z.iso.datetime().nullable(),
+  note: z.string().nullable(),
+  labelIds: z.array(z.string().min(1)),
+});
+
+/** One job in a resume's job list; timestamps are ISO UTC strings. */
+export type JobListEntry = z.infer<typeof jobListEntrySchema>;
+
+/** Successful response body: the complete job list, empty when no jobs exist. */
+export const listJobEntriesOutputSchema = z.array(jobListEntrySchema);
+
+/** Successful job list response; resume unavailability is a separate service outcome. */
+export type ListJobEntriesOutput = z.infer<typeof listJobEntriesOutputSchema>;
 
 /** Input of getMatch: one of the user's resumes and one job. */
 export const getMatchInputSchema = z.object({
