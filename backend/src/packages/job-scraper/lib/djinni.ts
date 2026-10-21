@@ -318,7 +318,7 @@ export async function listJobUrls(listUrl: URL): Promise<URL[]> {
 /**
  * Converts a djinni.co job page to separate metadata and Markdown title, company and description.
  */
-export async function jobToMarkdown(url: URL): Promise<MarkdownWithMeta<DjinniJobMeta>> {
+export async function jobPageToMarkdown(url: URL): Promise<MarkdownWithMeta<DjinniJobMeta>> {
   const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
   if (!listingId) throw new Error(`Djinni job URL has no valid listing ID: ${url.href}`);
   const page = await fetchDjinniPage(url);

@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 import type { MarkdownWithMeta } from "#lib/markdown";
-import { jobDescriptionToMarkdown } from "#packages/job-scraper";
+import { jobPageToMarkdown } from "#packages/job-scraper";
 import { type Job, jobSchema } from "#packages/structured-job";
 
 import * as djinni from "./lib/djinni";
@@ -33,7 +33,7 @@ export interface FetchedJob {
  * unsupported sites and pages that do not convert to a valid job.
  */
 export async function fetchJob(url: URL): Promise<FetchedJob> {
-  const { markdown, metadata } = await jobDescriptionToMarkdown(url);
+  const { markdown, metadata } = await jobPageToMarkdown(url);
   const sourceMetadata = { ...metadata };
   return { job: sourceDocumentToJob({ markdown, metadata: sourceMetadata }), sourceMetadata };
 }

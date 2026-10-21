@@ -13,10 +13,10 @@ export const djinni = {
 export type CrawledJob = { source: "djinni" } & MarkdownWithMeta<djinniModule.DjinniJobMeta>;
 
 /** Fetches a job description web page and converts it to Markdown, dispatching on hostname to a site module. */
-export async function jobDescriptionToMarkdown(url: URL): Promise<CrawledJob> {
+export async function jobPageToMarkdown(url: URL): Promise<CrawledJob> {
   switch (url.hostname) {
     case "djinni.co":
-      return { source: "djinni", ...(await djinniModule.jobToMarkdown(url)) };
+      return { source: "djinni", ...(await djinniModule.jobPageToMarkdown(url)) };
     default:
       throw new Error(`Unsupported job site: ${url.href}`);
   }
