@@ -2,7 +2,8 @@
  * Event bus on Restate: publishers emit domain events without knowing who handles them; the
  * `EventBus` service delivers each event to every subscriber of its type.
  *
- * Subscriptions are code, wired once where Restate services are served (see
+ * Subscriptions are code: each subscriber package exports its {@link EventSubscriptions} next to
+ * its handlers, and the bus is created with all of them where Restate services are served (see
  * {@link createEventBus}). Publishing and each delivery are durable one-way sends: every subscriber
  * runs at least once per event, so subscribers must be idempotent. No event log is kept; a new
  * subscriber does not receive past events.
@@ -38,25 +39,31 @@ export type EventSubscriber<T extends DomainEventType> = (
   payload: DomainEventPayloads[T],
 ) => void;
 
-/** Subscribers of every domain event type; an event type without subscribers lists none. */
+/**
+ * One subscriber package's event subscriptions: its subscribers by domain event type, e.g.
+ * `{ "job-crawled": [(ctx, payload) => ctx.serviceSendClient(service).onJobCrawled(payload)] }`.
+ */
 export type EventSubscriptions = {
-  readonly [T in DomainEventType]: readonly EventSubscriber<T>[];
+  readonly [T in DomainEventType]?: readonly EventSubscriber<T>[];
 };
 
-/** Calls every subscriber of the event's type with its payload. */
+/** Calls every subscriber of the event's type with its payload, in subscription order. */
 function deliverDomainEvent<T extends DomainEventType>(
   ctx: restate.Context,
-  subscriptions: EventSubscriptions,
+  subscriptions: readonly EventSubscriptions[],
   event: { type: T; payload: DomainEventPayloads[T] },
 ): void {
-  for (const subscriber of subscriptions[event.type]) subscriber(ctx, event.payload);
+  for (const packageSubscriptions of subscriptions) {
+    for (const subscriber of packageSubscriptions[event.type] ?? []) subscriber(ctx, event.payload);
+  }
 }
 
 /**
- * The `EventBus` Restate service, delivering each published event to the given subscribers.
- * Reachable only from other Restate services: publish with {@link publishDomainEvent}.
+ * The `EventBus` Restate service, delivering each published event to the subscribers of every
+ * given subscriber package. Reachable only from other Restate services: publish with
+ * {@link publishDomainEvent}.
  */
-export function createEventBus(subscriptions: EventSubscriptions) {
+export function createEventBus(subscriptions: readonly EventSubscriptions[]) {
   return restate.service({
     name: eventBusServiceName,
     handlers: {

@@ -16,10 +16,8 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
   throw new Error("RESTATE_ENDPOINT_PORT must be an integer between 1 and 65535");
 }
 
-/** Event subscriptions: who handles each domain event. */
-const eventBus = createEventBus({
-  "job-crawled": [],
-});
+/** Delivers domain events to the subscriptions exported by subscriber packages. */
+const eventBus = createEventBus([]);
 
 await restate.serve({
   services: [profileService, candidateProcessing, handjobService, jobMatching, eventBus],
