@@ -25,14 +25,7 @@ src/packages/<name>/
 
 `src/<app>/` (app) → `src/packages/*` → `src/lib/` (infra). Dependencies point down only: `src/lib` imports no packages or app code; packages import no app code.
 
-Packages may also have dependency layers; `.dependency-cruiser.cjs` is the source of truth.
-
-- Layer 5: `api`
-- Layer 4: `restate-endpoint`
-- Layer 3: `usecase-v0`, `profile`, `job-processing`
-- Layer 2: `match-store`
-- Layer 1: `matching-core`, `crawler`
-- Layer 0: `db`, `eventbus`, `structured-candidate`, `structured-candidate-v0`, `structured-job`, `classify`, `crawler-core`, `pdf-to-markdown`
+Packages are also assigned to numbered dependency layers in `.dependency-cruiser.cjs` (`LAYER_*_PACKAGES`), the only list of them.
 
 Package imports point down only, with layer skipping allowed and no peer imports.
 Package tests are exempt from layer restrictions.
