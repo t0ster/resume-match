@@ -1,6 +1,7 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
 
+import { yearMonthSchema } from "#lib/dates";
 import { modelSettings } from "#lib/llm";
 
 import type {
@@ -72,7 +73,7 @@ Omit roles without a supported start and end/current status. A lone date is not 
   });
 
   const roles: StatedRole[] = schema.parse(output).roles.map((role) => {
-    const pattern = role.datePrecision === "month" ? monthSchema : yearSchema;
+    const pattern = role.datePrecision === "month" ? yearMonthSchema : yearSchema;
     pattern.parse(role.startDate);
     if (role.endDate !== null) {
       pattern.parse(role.endDate);
@@ -92,7 +93,7 @@ Omit roles without a supported start and end/current status. A lone date is not 
  * Rejects roles starting after `asOf`.
  */
 export function resolveTimeline(roles: StatedRole[], asOf: string): ResumeTimeline {
-  const asOfIndex = monthIndex(monthSchema.parse(asOf));
+  const asOfIndex = monthIndex(yearMonthSchema.parse(asOf));
   const ranges: Array<{ start: number; end: number }> = [];
   const resolved: ResumeRole[] = roles.map((role) => {
     const start = monthIndex(role.startDate);
@@ -119,7 +120,6 @@ export function resolveTimeline(roles: StatedRole[], asOf: string): ResumeTimeli
   return { roles: resolved, totalMonths };
 }
 
-const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const yearSchema = z.string().regex(/^\d{4}$/);
 
 // Year-only dates are approximate calendar-year bounds: January start, December end.

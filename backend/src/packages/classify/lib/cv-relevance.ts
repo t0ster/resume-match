@@ -3,15 +3,12 @@ import { experimental_decide } from "ai";
 
 import type { MarkdownWithMeta } from "#lib/markdown";
 
+import type { CvRelevanceResult } from "../schema";
+
 export interface CvRelevanceInput {
   /** Job description Markdown; nonempty after trimming. */
   jobMarkdown: string;
   resume: MarkdownWithMeta;
-}
-
-export interface CvRelevanceResult {
-  /** Documented CV relevance, 0 … 1; not actual ability or success probability. */
-  score: number;
 }
 
 /** Scores documented relevance of the resume body to the job description body. */

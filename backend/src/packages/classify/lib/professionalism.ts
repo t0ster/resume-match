@@ -1,14 +1,11 @@
 import { typeSafeAi } from "@ai-sdk/typesafe-ai";
 import { experimental_decide } from "ai";
 
+import type { ProfessionalismResult } from "../schema";
+
 export interface ProfessionalismInput {
   /** Job description Markdown; nonempty after trimming. */
   jobMarkdown: string;
-}
-
-export interface ProfessionalismResult {
-  /** One holistic Jev judgment, 0 … 1. */
-  score: number;
 }
 
 /** Scores the description body with one holistic Jev judgment. */

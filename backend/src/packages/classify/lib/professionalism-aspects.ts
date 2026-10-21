@@ -1,28 +1,11 @@
 import { typeSafeAi } from "@ai-sdk/typesafe-ai";
 import { experimental_decide } from "ai";
 
+import type { AspectRating, ProfessionalismAspect, ProfessionalismAspectsResult } from "../schema";
+
 export interface ProfessionalismAspectsInput {
   /** Job description Markdown; nonempty after trimming. */
   jobMarkdown: string;
-}
-
-/** Professionalism of one job description, judged by the Jev evaluation model alone. */
-export interface ProfessionalismAspectsResult {
-  /** Equal-weight mean of the seven aspect scores, 0 … 1; weights are policy, not research estimates. */
-  score: number;
-  aspects: Record<ProfessionalismAspect, AspectRating>;
-}
-
-/**
- * Aspects of job description professionalism. Jev rates each on its own rubric (one dimension
- * per question, per Jev guidance); the overall score combines them with fixed weights in code.
- */
-export type ProfessionalismAspect = keyof typeof professionalismAspectQuestions;
-
-/** Jev's answer for one aspect. */
-export interface AspectRating {
-  /** Rubric position scaled to 0 (worst level) … 1 (best level). */
-  score: number;
 }
 
 /** Rates the description body on seven Jev aspects and returns their equal-weight average. */
@@ -135,4 +118,7 @@ const professionalismAspectQuestions = {
       "Substantive statements can coexist as written; conditional or alternative arrangements are distinguished, or no substantive conflict is present.",
     ],
   },
-} satisfies Record<string, { type: "score"; instructions: string; criteria: string[] }>;
+} satisfies Record<
+  ProfessionalismAspect,
+  { type: "score"; instructions: string; criteria: string[] }
+>;

@@ -4,6 +4,8 @@
  */
 import { z } from "zod";
 
+import { yearMonthSchema } from "#lib/dates";
+import { classifierResultsSchema } from "#packages/classify/schema";
 import { criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { jobCriterionSchema, jobSchema } from "#packages/structured-job/schema";
 
@@ -35,24 +37,25 @@ export const stageSchema = z.enum([
 /** Pipeline stage of a job for a resume. */
 export type Stage = z.infer<typeof stageSchema>;
 
-/** One job's posting facts and flat resume-specific match summary and triage. */
+/** One job's posting facts, match summary and flat triage fields. */
 export const jobListEntrySchema = z.object({
   resumeId: z.string().min(1),
   job: jobListJobSchema,
-  matchStatus: z.enum(["processing", "ready"]),
-  /** Month of the retained assessments; null until first matched. */
-  matchedAsOf: z
-    .string()
-    .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
-    .nullable(),
-  /** Null until first matched; previous counts remain available during re-matching. */
-  matchSummary: z
-    .object({
-      met: z.number().int().nonnegative(),
-      notMet: z.number().int().nonnegative(),
-      unknown: z.number().int().nonnegative(),
-    })
-    .nullable(),
+  /** Job-only and resume–job results, keyed by classifier ID; empty until any are stored. */
+  classifiers: classifierResultsSchema,
+  match: z.object({
+    status: z.enum(["processing", "ready"]),
+    /** Month of the retained assessments; null until first matched. */
+    asOf: yearMonthSchema.nullable(),
+    /** Null until first matched; previous counts remain available during re-matching. */
+    summary: z
+      .object({
+        met: z.number().int().nonnegative(),
+        notMet: z.number().int().nonnegative(),
+        unknown: z.number().int().nonnegative(),
+      })
+      .nullable(),
+  }),
   seenAt: z.iso.datetime().nullable(),
   stage: stageSchema.nullable(),
   stageChangedAt: z.iso.datetime().nullable(),
@@ -89,10 +92,7 @@ export const matchSchema = z.object({
    * Month the criterion assessments are as of, "YYYY-MM"; null until first matched. Durations of
    * current roles count up to it, so assessments from an earlier month may be outdated.
    */
-  asOf: z
-    .string()
-    .regex(/^\d{4}-\d{2}$/)
-    .nullable(),
+  asOf: yearMonthSchema.nullable(),
   /** One entry per job criterion, in job order; null until first matched. */
   criterionAssessments: z.array(criterionAssessmentSchema).nullable(),
   /** The job's structured job criterions; null until extracted. */

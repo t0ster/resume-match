@@ -3,15 +3,12 @@ import { experimental_decide } from "ai";
 
 import type { MarkdownWithMeta } from "#lib/markdown";
 
+import type { SeniorityFitResult } from "../schema";
+
 export interface SeniorityFitInput {
   /** Job description Markdown; nonempty after trimming. */
   jobMarkdown: string;
   resume: MarkdownWithMeta;
-}
-
-export interface SeniorityFitResult {
-  /** Fit of the candidate's documented level to the job's level, 0 … 1; low when far off either way. */
-  score: number;
 }
 
 /** Scores how well the resume body's seniority fits the job description body's; two-sided. */

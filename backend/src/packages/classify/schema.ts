@@ -1,0 +1,58 @@
+/**
+ * Side-effect-free schemas for stored classifier results.
+ * @packageDocumentation
+ */
+import { z } from "zod";
+
+const classifierScoreSchema = z.object({ score: z.number().min(0).max(1) });
+
+const professionalismAspectsResultSchema = classifierScoreSchema.extend({
+  aspects: z.object({
+    roleSpecificity: classifierScoreSchema,
+    requirementAssessability: classifierScoreSchema,
+    requirementPriority: classifierScoreSchema,
+    requirementRelevance: classifierScoreSchema,
+    organizationalContext: classifierScoreSchema,
+    realisticExpectationDisclosure: classifierScoreSchema,
+    internalConsistency: classifierScoreSchema,
+  }),
+});
+
+/** Stored results by classifier ID; absent keys mean no result, not a zero score. */
+export const classifierResultsSchema = z.object({
+  professionalism: classifierScoreSchema.optional(),
+  "professionalism-aspects": professionalismAspectsResultSchema.optional(),
+  "cv-relevance": classifierScoreSchema.optional(),
+  "seniority-fit": classifierScoreSchema.optional(),
+});
+
+/** Job-only and resume–job classifier results available for a job list entry. */
+export type ClassifierResults = z.infer<typeof classifierResultsSchema>;
+
+/** One holistic professionalism judgment, 0–1. */
+export type ProfessionalismResult = NonNullable<ClassifierResults["professionalism"]>;
+
+/** Documented resume relevance, 0–1; not actual ability or success probability. */
+export type CvRelevanceResult = NonNullable<ClassifierResults["cv-relevance"]>;
+
+/** Documented seniority fit, 0–1; low when far off in either direction. */
+export type SeniorityFitResult = NonNullable<ClassifierResults["seniority-fit"]>;
+
+/** Seven aspect scores and their equal-weight mean, all 0–1. */
+export type ProfessionalismAspectsResult = NonNullable<
+  ClassifierResults["professionalism-aspects"]
+>;
+
+/** One dimension of job description professionalism. */
+export type ProfessionalismAspect = keyof ProfessionalismAspectsResult["aspects"];
+
+/** Rubric position scaled from 0 (worst) to 1 (best). */
+export type AspectRating = ProfessionalismAspectsResult["aspects"][ProfessionalismAspect];
+
+/** Identifier of a classifier defined by the result schemas. */
+export type ClassifierId = keyof ClassifierResults;
+
+/** Result tagged with its classifier ID; a discriminated union when K is a union. */
+export type ClassifierResult<K extends ClassifierId = ClassifierId> = {
+  [P in K]: { classifier: P } & NonNullable<ClassifierResults[P]>;
+}[K];

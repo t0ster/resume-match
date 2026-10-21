@@ -5,56 +5,40 @@
  * @packageDocumentation
  */
 
-import {
-  type CvRelevanceInput,
-  type CvRelevanceResult,
-  scoreCvRelevance,
-} from "./lib/cv-relevance";
-import {
-  type ProfessionalismInput,
-  type ProfessionalismResult,
-  scoreProfessionalism,
-} from "./lib/professionalism";
+import { type CvRelevanceInput, scoreCvRelevance } from "./lib/cv-relevance";
+import { type ProfessionalismInput, scoreProfessionalism } from "./lib/professionalism";
 import {
   type ProfessionalismAspectsInput,
-  type ProfessionalismAspectsResult,
   rateProfessionalismAspects,
 } from "./lib/professionalism-aspects";
-import {
-  type SeniorityFitInput,
-  type SeniorityFitResult,
-  scoreSeniorityFit,
-} from "./lib/seniority-fit";
+import { type SeniorityFitInput, scoreSeniorityFit } from "./lib/seniority-fit";
 
+export type { ProfessionalismAspectsInput } from "./lib/professionalism-aspects";
+export type { ProfessionalismInput } from "./lib/professionalism";
+export type { CvRelevanceInput } from "./lib/cv-relevance";
+export type { SeniorityFitInput } from "./lib/seniority-fit";
 export type {
-  ProfessionalismAspectsInput,
+  ClassifierId,
+  ClassifierResult,
+  CvRelevanceResult,
   ProfessionalismAspectsResult,
-} from "./lib/professionalism-aspects";
-export type { ProfessionalismInput, ProfessionalismResult } from "./lib/professionalism";
-export type { CvRelevanceInput, CvRelevanceResult } from "./lib/cv-relevance";
-export type { SeniorityFitInput, SeniorityFitResult } from "./lib/seniority-fit";
+  ProfessionalismResult,
+  SeniorityFitResult,
+} from "./schema";
 
-/** Input and result of each classifier, by classifier id. */
-interface Classifiers {
-  "professionalism-aspects": {
-    input: ProfessionalismAspectsInput;
-    result: ProfessionalismAspectsResult;
-  };
-  professionalism: { input: ProfessionalismInput; result: ProfessionalismResult };
-  "cv-relevance": { input: CvRelevanceInput; result: CvRelevanceResult };
-  "seniority-fit": { input: SeniorityFitInput; result: SeniorityFitResult };
+import type { ClassifierId, ClassifierResult, ClassifierResults } from "./schema";
+
+/** Inputs by classifier ID; result shapes are owned by the schemas. */
+interface ClassifierInputs {
+  "professionalism-aspects": ProfessionalismAspectsInput;
+  professionalism: ProfessionalismInput;
+  "cv-relevance": CvRelevanceInput;
+  "seniority-fit": SeniorityFitInput;
 }
 
-export type ClassifierId = keyof Classifiers;
-
-/** Input of classifier `K`, tagged with its id; a discriminated union when `K` is a union. */
+/** Input tagged with its classifier ID; a discriminated union when K is a union. */
 export type ClassifierInput<K extends ClassifierId = ClassifierId> = {
-  [P in K]: { classifier: P } & Classifiers[P]["input"];
-}[K];
-
-/** Result of classifier `K`, tagged with its id; a discriminated union when `K` is a union. */
-export type ClassifierResult<K extends ClassifierId = ClassifierId> = {
-  [P in K]: { classifier: P } & Classifiers[P]["result"];
+  [P in K]: { classifier: P } & ClassifierInputs[P];
 }[K];
 
 /** Runs the classifier named by `input.classifier`. */
@@ -68,7 +52,7 @@ export async function classify<K extends ClassifierId>(
 
 /** Classifier function by id. */
 const classifiers: {
-  [K in ClassifierId]: (input: Classifiers[K]["input"]) => Promise<Classifiers[K]["result"]>;
+  [K in ClassifierId]: (input: ClassifierInputs[K]) => Promise<NonNullable<ClassifierResults[K]>>;
 } = {
   "professionalism-aspects": rateProfessionalismAspects,
   professionalism: scoreProfessionalism,
