@@ -38,7 +38,7 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 
 - `pdf-to-markdown`: resume PDF → Markdown.
 - `crawler-core`: djinni.co job page URL → Markdown with Djinni job metadata; Djinni job list → job URLs.
-- `crawler`: Restate virtual object `Crawler/<userId>/crawlJobs`, keyed by user ID: crawls job pages, saves them to the database (converting source metadata to job metadata).
+- `crawler`: crawls a job page and saves it to the database, converting source metadata to job metadata (`crawlAndSaveJob`).
 - `structured-candidate`: resume → numbered lines and stated roles (`extractStructuredCandidate`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured candidate + job → per-criterion match (`matchCandidateToJob`).

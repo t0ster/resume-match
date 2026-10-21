@@ -9,8 +9,6 @@
 import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
-import { crawler } from "#packages/crawler";
-import { getCrawlStatusInputSchema, startCrawlInputSchema } from "#packages/crawler/schema";
 import { getMatch, listLatestJobs } from "#packages/job-processing";
 import { deleteCandidate, getCandidate, listCandidates, profileService } from "#packages/profile";
 
@@ -44,8 +42,8 @@ async function callRestate(
   { idempotencyKey }: { idempotencyKey?: string } = {},
 ): Promise<unknown> {
   // The generic SDK call accepts raw JSON without asserting that it is already validated.
-  return withRestateErrors(() =>
-    ingress.call<unknown, unknown>({
+  try {
+    return await ingress.call<unknown, unknown>({
       service,
       handler,
       parameter: input,
@@ -54,14 +52,7 @@ async function callRestate(
         input: restate.serde.json,
         output: restate.serde.json,
       }),
-    }),
-  );
-}
-
-/** Runs a Restate ingress request; transport failures reject with RestateUnavailableError. */
-async function withRestateErrors<T>(request: () => PromiseLike<T>): Promise<T> {
-  try {
-    return await request();
+    });
   } catch (error) {
     if (error instanceof restate.HttpCallError) throw error;
     throw new RestateUnavailableError();
@@ -102,23 +93,6 @@ Bun.serve({
         return match
           ? Response.json(match)
           : Response.json({ error: "Match not found" }, { status: 404 });
-      },
-    },
-    "/crawler/crawlJobs": {
-      POST: async (req) => {
-        const { userId, urls } = startCrawlInputSchema.parse(await req.json());
-        await withRestateErrors(() =>
-          ingress.objectSendClient(crawler, userId).crawlJobs({ urls }),
-        );
-        return Response.json({ userId }, { status: 202 });
-      },
-    },
-    "/crawler/getCrawlStatus": {
-      POST: async (req) => {
-        const { userId } = getCrawlStatusInputSchema.parse(await req.json());
-        return Response.json(
-          await withRestateErrors(() => ingress.objectClient(crawler, userId).getCrawlStatus()),
-        );
       },
     },
     "/profile/getCandidate": {

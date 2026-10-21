@@ -7,7 +7,6 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 
-import { crawler } from "#packages/crawler";
 import { candidateProcessing, profileService } from "#packages/profile";
 
 const port = Number(process.env.RESTATE_ENDPOINT_PORT);
@@ -16,6 +15,6 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 }
 
 await restate.serve({
-  services: [profileService, candidateProcessing, crawler],
+  services: [profileService, candidateProcessing],
   port,
 });
