@@ -11,8 +11,8 @@ import type { CandidateMetadata } from "#packages/structured-candidate";
 
 /** Stored documents a classifier may read; the resume loads only when a classifier asks. */
 interface ClassifierSources {
-  /** Job description Markdown; classifiers read no job metadata. */
-  jobDescription: MarkdownWithMeta;
+  /** Job description Markdown. */
+  jobMarkdown: string;
   resume(): Promise<MarkdownWithMeta<CandidateMetadata>>;
 }
 
@@ -28,28 +28,28 @@ const classifierScopes: {
 } = {
   "professionalism-aspects": {
     scope: "job",
-    input: async ({ jobDescription }) => ({
+    input: async ({ jobMarkdown }) => ({
       classifier: "professionalism-aspects",
-      jobDescription,
+      jobMarkdown,
     }),
   },
   professionalism: {
     scope: "job",
-    input: async ({ jobDescription }) => ({ classifier: "professionalism", jobDescription }),
+    input: async ({ jobMarkdown }) => ({ classifier: "professionalism", jobMarkdown }),
   },
   "cv-relevance": {
     scope: "candidate-job",
-    input: async ({ jobDescription, resume }) => ({
+    input: async ({ jobMarkdown, resume }) => ({
       classifier: "cv-relevance",
-      jobDescription,
+      jobMarkdown,
       resume: await resume(),
     }),
   },
   "seniority-fit": {
     scope: "candidate-job",
-    input: async ({ jobDescription, resume }) => ({
+    input: async ({ jobMarkdown, resume }) => ({
       classifier: "seniority-fit",
-      jobDescription,
+      jobMarkdown,
       resume: await resume(),
     }),
   },
@@ -73,10 +73,10 @@ export async function runClassifier<K extends ClassifierId>(
 ): Promise<void> {
   const job = await store.getJob(jobId);
   if (job === undefined) {
-    throw new Error(`Job document ${jobId} not found`);
+    throw new Error(`Job ${jobId} not found`);
   }
   const input = await classifierScopes[classifier].input({
-    jobDescription: { markdown: job.markdown, metadata: {} },
+    jobMarkdown: job.markdown,
     resume: async () => {
       const resume = await store.getCandidateDocument(candidateId);
       if (resume === undefined) {

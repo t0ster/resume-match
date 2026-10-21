@@ -17,7 +17,7 @@ export default class SeniorityFitProvider implements ApiProvider {
       const { score } = await classify({
         classifier: "seniority-fit",
         resume: parseMarkdownWithMeta(resume),
-        jobDescription: parseMarkdownWithMeta(job),
+        jobMarkdown: parseMarkdownWithMeta(job).markdown,
       });
       return { output: score };
     } catch (error) {

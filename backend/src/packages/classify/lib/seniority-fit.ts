@@ -4,7 +4,8 @@ import { experimental_decide } from "ai";
 import type { MarkdownWithMeta } from "#lib/markdown";
 
 export interface SeniorityFitInput {
-  jobDescription: MarkdownWithMeta;
+  /** Job description Markdown; nonempty after trimming. */
+  jobMarkdown: string;
   resume: MarkdownWithMeta;
 }
 
@@ -16,7 +17,7 @@ export interface SeniorityFitResult {
 /** Scores how well the resume body's seniority fits the job description body's; two-sided. */
 export async function scoreSeniorityFit(input: SeniorityFitInput): Promise<SeniorityFitResult> {
   const resume = input.resume.markdown.trim();
-  const jobDescription = input.jobDescription.markdown.trim();
+  const jobDescription = input.jobMarkdown.trim();
   if (!resume) throw new Error("Seniority fit scoring requires a nonempty resume body");
   if (!jobDescription) {
     throw new Error("Seniority fit scoring requires a nonempty job description body");

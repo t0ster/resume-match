@@ -1,10 +1,9 @@
 import { typeSafeAi } from "@ai-sdk/typesafe-ai";
 import { experimental_decide } from "ai";
 
-import type { MarkdownWithMeta } from "#lib/markdown";
-
 export interface ProfessionalismInput {
-  jobDescription: MarkdownWithMeta;
+  /** Job description Markdown; nonempty after trimming. */
+  jobMarkdown: string;
 }
 
 export interface ProfessionalismResult {
@@ -16,7 +15,7 @@ export interface ProfessionalismResult {
 export async function scoreProfessionalism(
   input: ProfessionalismInput,
 ): Promise<ProfessionalismResult> {
-  const body = input.jobDescription.markdown.trim();
+  const body = input.jobMarkdown.trim();
   if (!body) throw new Error("Job professionalism rating requires a nonempty description body");
   const result = await experimental_decide({
     model: typeSafeAi.decisionModel("jev-latest"),

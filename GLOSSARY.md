@@ -28,8 +28,23 @@ The stated roles resolved as of a month, with their durations and total experien
 
 ### Jobs
 
-**Job document**:
-A job description as Markdown, together with its job metadata.
+**Job**:
+A job posting from a job source: its description as Markdown, posting facts such as title, company, salary and work arrangements, and, once extracted, its structured job.
+_Avoid_: Job document, job metadata
 
 **Structured job**:
-A job document prepared for matching: its criterions with evidence quotes.
+A job's criterions, each with the description quotes it rests on; extracted once and shared by every resume matched against the job.
+
+### Matching
+
+**Match**:
+A resume assessed against one job: one criterion assessment per criterion of the job; either being matched or matched.
+_Avoid_: Fit, screening result
+
+**Criterion assessment**:
+One job criterion judged against a resume: met, not met or unknown, with the resume lines it rests on and why.
+_Avoid_: Criterion match
+
+**Triage**:
+The user's handling of one job for one resume: whether it was seen, its stage, star, hidden state, note and labels.
+_Avoid_: Fit

@@ -4,7 +4,8 @@ import { experimental_decide } from "ai";
 import type { MarkdownWithMeta } from "#lib/markdown";
 
 export interface CvRelevanceInput {
-  jobDescription: MarkdownWithMeta;
+  /** Job description Markdown; nonempty after trimming. */
+  jobMarkdown: string;
   resume: MarkdownWithMeta;
 }
 
@@ -16,7 +17,7 @@ export interface CvRelevanceResult {
 /** Scores documented relevance of the resume body to the job description body. */
 export async function scoreCvRelevance(input: CvRelevanceInput): Promise<CvRelevanceResult> {
   const resume = input.resume.markdown.trim();
-  const jobDescription = input.jobDescription.markdown.trim();
+  const jobDescription = input.jobMarkdown.trim();
   if (!resume) throw new Error("CV relevance scoring requires a nonempty resume body");
   if (!jobDescription) {
     throw new Error("CV relevance scoring requires a nonempty job description body");

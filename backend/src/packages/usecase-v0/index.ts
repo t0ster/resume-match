@@ -183,7 +183,7 @@ export async function loadJobMatch(
 async function requireJob(store: MatchStore, jobId: string): Promise<Job> {
   const job = await store.getJob(jobId);
   if (job === undefined) {
-    throw new Error(`Job document ${jobId} not found`);
+    throw new Error(`Job ${jobId} not found`);
   }
   return job;
 }

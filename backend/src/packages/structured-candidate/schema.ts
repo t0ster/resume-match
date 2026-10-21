@@ -53,7 +53,7 @@ export interface ResumeTimeline {
 /**
  * Parses candidate metadata: required nonblank ID, plus optional source-independent fields;
  * other fields are stripped. Enum values are snake_case; ISO codes stay as published.
- * Vocabularies are shared with job metadata.
+ * Vocabularies are shared with jobs.
  */
 export const candidateMetadataSchema = z.object({
   /** Stable candidate ID, e.g. "local:alex-example". */
