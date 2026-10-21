@@ -105,7 +105,7 @@ interface StructuredJobColumn {
   evidence: Record<string, { quote: string }>;
 }
 
-// ---------- resume-match screening types ----------
+// ---------- resume-match matching types ----------
 
 /** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
 const Assessment = {
@@ -115,8 +115,8 @@ const Assessment = {
 } as const;
 type Assessment = (typeof Assessment)[keyof typeof Assessment];
 
-/** Assessment of one job criterion against a candidate resume (resume-match `CriterionMatch`). */
-interface CriterionMatch {
+/** Assessment of one job criterion against a candidate resume (resume-match `CriterionAssessment`). */
+interface CriterionAssessment {
   /** Criterion id in the matched structured job. */
   criterionId: string;
   assessment: Assessment;
@@ -200,15 +200,15 @@ export const jobs = pgTable("jobs", {
   createdAt: createdAt(),
 });
 
-// ---------- job ↔ candidate (screening + triage; stages are app-level, see Stage) ----------
+// ---------- candidate jobs (match + triage; stages are app-level, see Stage) ----------
 
 /**
- * One candidate's relationship to a job: resume-match screening results and triage state.
+ * One job in a candidate's job list: its resume-match match and the user's triage.
  * stage NULL     => untriaged (inbox).
  * hidden_at set  => "don't show again"; never hard-delete, or the job resurfaces.
  */
-export const jobCandidateFits = pgTable(
-  "job_candidate_fits",
+export const candidateJobs = pgTable(
+  "candidate_jobs",
   {
     jobId: text("job_id")
       .notNull()
@@ -216,14 +216,14 @@ export const jobCandidateFits = pgTable(
     candidateId: text("candidate_id")
       .notNull()
       .references(() => candidates.id, { onDelete: "cascade" }),
-    // screening (resume-match); NULL = not computed yet
+    // match (resume-match)
     /**
      * Processing while a match runs, then ready; re-matching returns it to processing and
-     * criterion_matches keeps the previous match until replaced.
+     * criterion_assessments keeps the previous match until replaced.
      */
     matchStatus: text("match_status").$type<ProcessingStatus>().notNull(),
-    /** resume-match `CriterionMatch[]`: one entry per job criterion, in job order; no overall score. */
-    criterionMatches: jsonb("criterion_matches").$type<CriterionMatch[]>(),
+    /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL until first matched. */
+    criterionAssessments: jsonb("criterion_assessments").$type<CriterionAssessment[]>(),
     /** resume-match candidate–job classifier results by classifier id; shapes owned by `classify`. */
     classifierResults: jsonb("classifier_results").$type<Record<string, unknown>>(),
     // triage
@@ -252,9 +252,9 @@ export const labels = pgTable("labels", {
   createdAt: createdAt(),
 });
 
-/** Labels on a job–candidate row. */
-export const jobCandidateFitLabels = pgTable(
-  "job_candidate_fit_labels",
+/** Labels on a candidate job. */
+export const candidateJobLabels = pgTable(
+  "candidate_job_labels",
   {
     jobId: text("job_id").notNull(),
     candidateId: text("candidate_id").notNull(),
@@ -266,9 +266,9 @@ export const jobCandidateFitLabels = pgTable(
   (t) => [
     primaryKey({ columns: [t.candidateId, t.jobId, t.labelId] }),
     foreignKey({
-      name: "jcfl_fit_fk",
+      name: "cjl_candidate_job_fk",
       columns: [t.candidateId, t.jobId],
-      foreignColumns: [jobCandidateFits.candidateId, jobCandidateFits.jobId],
+      foreignColumns: [candidateJobs.candidateId, candidateJobs.jobId],
     }).onDelete("cascade"),
   ],
 );

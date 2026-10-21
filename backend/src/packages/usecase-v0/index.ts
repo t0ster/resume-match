@@ -10,7 +10,11 @@
  */
 import type { ClassifierId, ClassifierResult } from "#packages/classify";
 import type { MatchResult, MatchStore } from "#packages/match-store";
-import { type Assessment, type CriterionMatch, matchCandidateToJob } from "#packages/matching-core";
+import {
+  type Assessment,
+  type CriterionAssessment,
+  matchCandidateToJob,
+} from "#packages/matching-core";
 import {
   type StructuredCandidate,
   extractStructuredCandidate,
@@ -62,7 +66,7 @@ export interface EvidenceQuote {
 }
 
 /** One criterion assessment with its job and resume evidence resolved. */
-export interface CriterionAssessment {
+export interface ResolvedCriterionAssessment {
   criterionId: string;
   criterion: string;
   assessment: Assessment;
@@ -74,8 +78,8 @@ export interface CriterionAssessment {
 
 /** A match grouped by criterion importance; unresolved criterion ids are omitted. */
 export interface CandidateJobMatch {
-  required: CriterionAssessment[];
-  preferred: CriterionAssessment[];
+  required: ResolvedCriterionAssessment[];
+  preferred: ResolvedCriterionAssessment[];
 }
 
 /**
@@ -208,19 +212,19 @@ function resolveMatch(
 ): CandidateJobMatch {
   const candidateLines = new Map<string, string>(candidate.lines.map(({ id, text }) => [id, text]));
   const resolve = (
-    criterionMatch: CriterionMatch,
+    criterionAssessment: CriterionAssessment,
     criterion: JobCriterion,
-  ): CriterionAssessment => ({
-    criterionId: criterionMatch.criterionId,
+  ): ResolvedCriterionAssessment => ({
+    criterionId: criterionAssessment.criterionId,
     criterion: criterion.description,
-    assessment: criterionMatch.assessment,
+    assessment: criterionAssessment.assessment,
     jobEvidence: criterion.evidenceIds.map((id) => ({ id, quote: job.evidence[id]?.quote })),
-    candidateEvidence: criterionMatch.candidateEvidenceIds.map((id) => ({
+    candidateEvidence: criterionAssessment.candidateEvidenceIds.map((id) => ({
       id,
       quote: candidateLines.get(id),
     })),
-    reason: criterionMatch.reason,
-    followUpQuestion: criterionMatch.followUpQuestion,
+    reason: criterionAssessment.reason,
+    followUpQuestion: criterionAssessment.followUpQuestion,
   });
   const groups = groupMatch(match, job);
   return {
@@ -230,7 +234,7 @@ function resolveMatch(
 }
 
 interface MatchedCriterion {
-  match: CriterionMatch;
+  match: CriterionAssessment;
   criterion: JobCriterion;
 }
 
@@ -240,9 +244,9 @@ function groupMatch(match: MatchResult, job: StructuredJob) {
     required: [],
     preferred: [],
   };
-  for (const criterionMatch of match.matches) {
-    const criterion = criterions.get(criterionMatch.criterionId);
-    if (criterion) groups[criterion.importance].push({ match: criterionMatch, criterion });
+  for (const criterionAssessment of match.matches) {
+    const criterion = criterions.get(criterionAssessment.criterionId);
+    if (criterion) groups[criterion.importance].push({ match: criterionAssessment, criterion });
   }
   return groups;
 }

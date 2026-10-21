@@ -10,7 +10,7 @@ export const Route = createFileRoute("/dev-handjob")({
       context.queryClient.query(jobsQueryOptions),
     ])
   },
-  // The page shows one user's resumes and screening results.
+  // The page shows one user's resumes and matches.
   headers: () => ({ "Cache-Control": "private, no-store" }),
   component: DevHandjobPage,
   head: () => ({

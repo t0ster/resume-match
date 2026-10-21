@@ -6,11 +6,11 @@
 import { z } from "zod";
 
 import {
-  fitSchema,
+  matchSchema,
   listJobsOutputSchema,
   matchJobOutputSchema,
-  type Fit,
-  type GetFitInput,
+  type Match,
+  type GetMatchInput,
   type JobSummary,
   type MatchJobInput,
   type MatchJobOutput,
@@ -30,10 +30,10 @@ import {
   type ListCandidatesInput,
 } from "#packages/profile/schema";
 
-export { getFitInputSchema, matchJobInputSchema } from "#packages/handjob/schema";
+export { getMatchInputSchema, matchJobInputSchema } from "#packages/handjob/schema";
 export type {
-  Fit,
-  GetFitInput,
+  Match,
+  GetMatchInput,
   JobSummary,
   MatchJobInput,
   MatchJobOutput,
@@ -86,8 +86,8 @@ export interface ApiClient {
     matchJob(input: MatchJobInput): Promise<ApiResult<MatchJobOutput>>;
     /** Lists every stored job, newest posting first. */
     listJobs(): Promise<ApiResult<JobSummary[]>>;
-    /** Retrieves a fit of input.userId's candidate; absent fits and not-owned candidates return not_found. */
-    getFit(input: GetFitInput): Promise<ApiResult<Fit>>;
+    /** Retrieves the match of input.userId's candidate and a job; absent matches and not-owned candidates return not_found. */
+    getMatch(input: GetMatchInput): Promise<ApiResult<Match>>;
   };
 }
 
@@ -151,7 +151,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
     handjob: {
       matchJob: (input) => request("/handjob/matchJob", input, matchJobOutputSchema),
       listJobs: () => request("/handjob/listJobs", {}, listJobsOutputSchema),
-      getFit: (input) => request("/handjob/getFit", input, fitSchema),
+      getMatch: (input) => request("/handjob/getMatch", input, matchSchema),
     },
   };
 }

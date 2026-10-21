@@ -9,7 +9,7 @@
 import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
-import { getFit, handjobService, listJobs } from "#packages/handjob";
+import { getMatch, handjobService, listJobs } from "#packages/handjob";
 import { deleteCandidate, getCandidate, listCandidates, profileService } from "#packages/profile";
 
 const config = z
@@ -95,12 +95,12 @@ Bun.serve({
     "/handjob/listJobs": {
       POST: async () => Response.json(await listJobs()),
     },
-    "/handjob/getFit": {
+    "/handjob/getMatch": {
       POST: async (req) => {
-        const fit = await getFit(serviceInput(await req.json()));
-        return fit
-          ? Response.json(fit)
-          : Response.json({ error: "Fit not found" }, { status: 404 });
+        const match = await getMatch(serviceInput(await req.json()));
+        return match
+          ? Response.json(match)
+          : Response.json({ error: "Match not found" }, { status: 404 });
       },
     },
     "/profile/getCandidate": {

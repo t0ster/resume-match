@@ -1,6 +1,6 @@
 import type { MarkdownWithMeta } from "#lib/markdown";
 import type { ClassifierId, ClassifierResult } from "#packages/classify";
-import type { CriterionMatch } from "#packages/matching-core";
+import type { CriterionAssessment } from "#packages/matching-core";
 import type { CandidateMetadata, StructuredCandidate } from "#packages/structured-candidate";
 import type { Job, StructuredJob } from "#packages/structured-job";
 
@@ -17,7 +17,7 @@ export type ClassifierResultKey = { jobId: string } | { candidateId: string; job
 export interface MatchResult {
   jobId: string;
   candidateId: string;
-  matches: CriterionMatch[];
+  matches: CriterionAssessment[];
 }
 
 /** Stored source documents, their structured forms, and results; missing reads return undefined. */

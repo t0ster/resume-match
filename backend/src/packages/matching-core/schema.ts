@@ -11,7 +11,7 @@ export const assessmentSchema = z.enum(["met", "not_met", "unknown"]);
 export type Assessment = z.infer<typeof assessmentSchema>;
 
 /** Assessment of one job criterion against a candidate resume. Missing evidence is `unknown`, not `not_met`. */
-export const criterionMatchSchema = z.object({
+export const criterionAssessmentSchema = z.object({
   /** Criterion ID in the matched structured job. */
   criterionId: z.string().min(1),
   assessment: assessmentSchema,
@@ -23,5 +23,5 @@ export const criterionMatchSchema = z.object({
   followUpQuestion: z.string().optional(),
 });
 
-/** Criterion match inferred from `criterionMatchSchema`. */
-export type CriterionMatch = z.infer<typeof criterionMatchSchema>;
+/** Criterion assessment inferred from `criterionAssessmentSchema`. */
+export type CriterionAssessment = z.infer<typeof criterionAssessmentSchema>;

@@ -5,12 +5,12 @@ import { modelSettings } from "#lib/llm";
 import { type StructuredCandidate, resolveTimeline } from "#packages/structured-candidate";
 import type { StructuredJob } from "#packages/structured-job";
 
-import { type Assessment, assessmentSchema, type CriterionMatch } from "./schema";
+import { type Assessment, assessmentSchema, type CriterionAssessment } from "./schema";
 
-export type { Assessment, CriterionMatch } from "./schema";
+export type { Assessment, CriterionAssessment } from "./schema";
 
 /** LLM answer for one criterion; `evidence` holds resume line ids (L1, L2, ...). */
-export type CriterionMatchOutput = {
+export type CriterionAssessmentOutput = {
   assessment: Assessment;
   evidence: string[];
   reason: string;
@@ -58,15 +58,15 @@ function matchOutputSchema(criterionRefs: string[], evidenceRefs: string[]) {
     ? z.array(z.enum(evidenceRefs as [string, ...string[]]))
     : z.array(z.string()).max(0);
   // Strict objects reject unknown keys when validating, matching `additionalProperties: false`.
-  const criterionMatch = z.strictObject({
+  const criterionAssessment = z.strictObject({
     assessment: assessmentSchema,
     evidence,
     reason: z.string().min(1),
     followUpQuestion: z.string().nullable(),
   });
   const output = z.strictObject(
-    Object.fromEntries(criterionRefs.map((ref) => [ref, criterionMatch])),
-  ) as z.ZodType<Record<string, CriterionMatchOutput>>;
+    Object.fromEntries(criterionRefs.map((ref) => [ref, criterionAssessment])),
+  ) as z.ZodType<Record<string, CriterionAssessmentOutput>>;
   return zodSchema(output, { useReferences: true });
 }
 
@@ -79,7 +79,7 @@ export async function matchCandidateToJob(
   candidate: StructuredCandidate,
   job: StructuredJob,
   asOf: string,
-): Promise<CriterionMatch[]> {
+): Promise<CriterionAssessment[]> {
   const timeline = resolveTimeline(candidate.roles, asOf);
   if (!job.criterions.length) return [];
 
@@ -142,7 +142,7 @@ mention refs (C1, L1).`,
   });
 
   // The schema guarantees keys and refs; these checks only guard against a provider ignoring it.
-  return job.criterions.map((criterion): CriterionMatch => {
+  return job.criterions.map((criterion): CriterionAssessment => {
     const match = output[criterionRefs.toRef.get(criterion.id) ?? ""];
     if (!match) throw new Error(`Match does not assess criterion: ${criterion.description}`);
     const candidateEvidenceIds = [...new Set(match.evidence)].map((id) => {

@@ -13,11 +13,11 @@ import {
 } from "#packages/structured-candidate";
 import { extractStructuredJob, type StructuredJob } from "#packages/structured-job";
 
-import { type CriterionMatch, matchCandidateToJob } from "../index";
+import { type CriterionAssessment, matchCandidateToJob } from "../index";
 
 /** The matcher's answer: one match per job criterion, in job order. */
 export interface ProviderMatch {
-  matches: CriterionMatch[];
+  assessments: CriterionAssessment[];
 }
 
 /**
@@ -45,7 +45,7 @@ export default class MatchingProvider implements ApiProvider {
         }),
       ]);
       const match: ProviderMatch = {
-        matches: await matchCandidateToJob(candidate, structuredJob, asOf),
+        assessments: await matchCandidateToJob(candidate, structuredJob, asOf),
       };
       return {
         output: formatMatch(match, structuredJob),
@@ -73,7 +73,7 @@ export function providerMatch(context: AssertionValueFunctionContext): {
   return { match, structuredJob, candidate };
 }
 
-const LABEL_TEXT: Record<ProviderMatch["matches"][number]["assessment"], string> = {
+const LABEL_TEXT: Record<CriterionAssessment["assessment"], string> = {
   met: "MET",
   not_met: "NOT MET",
   unknown: "UNKNOWN",
@@ -82,7 +82,7 @@ const LABEL_TEXT: Record<ProviderMatch["matches"][number]["assessment"], string>
 /** One block per criterion: label, criterion, reason, and the follow-up question if any. */
 function formatMatch(match: ProviderMatch, job: StructuredJob): string {
   const criterions = new Map(job.criterions.map((criterion) => [criterion.id, criterion]));
-  return match.matches
+  return match.assessments
     .map((m) => {
       const criterion = criterions.get(m.criterionId);
       const lines = [

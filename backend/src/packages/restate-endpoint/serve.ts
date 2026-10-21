@@ -7,7 +7,7 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 
-import { fitMatching, handjobService } from "#packages/handjob";
+import { jobMatching, handjobService } from "#packages/handjob";
 import { candidateProcessing, profileService } from "#packages/profile";
 
 const port = Number(process.env.RESTATE_ENDPOINT_PORT);
@@ -16,6 +16,6 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 }
 
 await restate.serve({
-  services: [profileService, candidateProcessing, handjobService, fitMatching],
+  services: [profileService, candidateProcessing, handjobService, jobMatching],
   port,
 });

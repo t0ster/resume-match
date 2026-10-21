@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { criterionMatchSchema } from "#packages/matching-core/schema";
+import { criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { jobCriterionSchema, jobSchema } from "#packages/structured-job/schema";
 
 /** Input of Handjob/matchJob: one of the user's candidates and one stored job. */
@@ -17,7 +17,7 @@ export const matchJobInputSchema = z.object({
 /** Matching input scoped to one user's candidate. */
 export type MatchJobInput = z.infer<typeof matchJobInputSchema>;
 
-/** Acknowledges a started match without waiting for it; the fit is processing until matched. */
+/** Acknowledges a started match without waiting for it; the match is processing until done. */
 export const matchJobOutputSchema = z.object({
   candidateId: z.string().min(1),
   jobId: z.string().min(1),
@@ -40,20 +40,20 @@ export type JobSummary = z.infer<typeof jobSummarySchema>;
 /** Every stored job, newest posting first. */
 export const listJobsOutputSchema = z.array(jobSummarySchema);
 
-/** Input of Handjob/getFit: one of the user's candidates and one job. */
-export const getFitInputSchema = matchJobInputSchema;
+/** Input of Handjob/getMatch: one of the user's candidates and one job. */
+export const getMatchInputSchema = matchJobInputSchema;
 
-/** Fit lookup input scoped to one user's candidate. */
-export type GetFitInput = z.infer<typeof getFitInputSchema>;
+/** Match lookup input scoped to one user's candidate. */
+export type GetMatchInput = z.infer<typeof getMatchInputSchema>;
 
-/** A fit's screening: match status, criterion matches and the job's criterions they refer to. */
-export const fitSchema = z.object({
-  matchStatus: z.enum(["processing", "ready"]),
+/** A match: its status, criterion assessments and the job's criterions they refer to. */
+export const matchSchema = z.object({
+  status: z.enum(["processing", "ready"]),
   /** One entry per job criterion, in job order; null until first matched. */
-  criterionMatches: z.array(criterionMatchSchema).nullable(),
+  criterionAssessments: z.array(criterionAssessmentSchema).nullable(),
   /** The job's structured job criterions; null until extracted. */
   criterions: z.array(jobCriterionSchema).nullable(),
 });
 
-/** A fit's screening. */
-export type Fit = z.infer<typeof fitSchema>;
+/** A match of one candidate against one job. */
+export type Match = z.infer<typeof matchSchema>;

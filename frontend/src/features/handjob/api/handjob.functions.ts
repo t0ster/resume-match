@@ -7,11 +7,11 @@ export const listJobs = createServerFn({ method: "GET" }).handler(async () =>
   unwrap(await backendApi().handjob.listJobs())
 )
 
-/** The development user's fit of a resume and job; null until first matched. */
-export const getFit = createServerFn({ method: "GET" })
+/** The development user's match of a resume and job; null until first matched. */
+export const getMatch = createServerFn({ method: "GET" })
   .validator((data: { candidateId: string; jobId: string }) => data)
   .handler(async ({ data }) => {
-    const result = await backendApi().handjob.getFit({
+    const result = await backendApi().handjob.getMatch({
       userId: profileUserId,
       ...data,
     })

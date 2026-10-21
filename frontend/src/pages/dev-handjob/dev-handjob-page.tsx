@@ -9,7 +9,7 @@ import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { cn } from "cn"
 import { BriefcaseBusiness, LoaderCircle } from "lucide-react"
-import type { Fit, JobSummary } from "@repo/backend/api/client"
+import type { Match, JobSummary } from "@repo/backend/api/client"
 import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import {
@@ -30,7 +30,7 @@ import {
 } from "#components/ui/select"
 import { matchJob } from "#features/handjob/api/handjob.functions"
 import {
-  fitQueryOptions,
+  matchQueryOptions,
   jobsQueryOptions,
 } from "#features/handjob/api/handjob.queries"
 import {
@@ -52,7 +52,7 @@ const assessmentStyles = {
 
 /**
  * Development page for job matching: pick one of the development user's resumes and a stored job,
- * start a match, and watch the fit until its criterion matches are ready.
+ * start a match, and watch it until its criterion assessments are ready.
  */
 export function DevHandjobPage() {
   const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
@@ -70,7 +70,7 @@ export function DevHandjobPage() {
       startMatch({ data }),
     onSuccess: (_result, data) =>
       queryClient.invalidateQueries(
-        fitQueryOptions(data.candidateId, data.jobId)
+        matchQueryOptions(data.candidateId, data.jobId)
       ),
   })
 
@@ -179,29 +179,29 @@ export function DevHandjobPage() {
       )}
 
       {candidateId && job ? (
-        <FitPanel
+        <MatchPanel
           key={`${candidateId}|${job.id}`}
           candidateId={candidateId}
           job={job}
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          Pick a resume and a job to see their fit.
+          Pick a resume and a job to see their match.
         </p>
       )}
     </main>
   )
 }
 
-/** One fit's match status and criterion matches, with resume evidence lines; polls while processing. */
-function FitPanel({
+/** One match's status and criterion assessments, with resume evidence lines; polls while processing. */
+function MatchPanel({
   candidateId,
   job,
 }: {
   candidateId: string
   job: JobSummary
 }) {
-  const fit = useQuery(fitQueryOptions(candidateId, job.id))
+  const match = useQuery(matchQueryOptions(candidateId, job.id))
   const resume = useQuery(resumeQueryOptions(candidateId))
   const lines = new Map(
     resume.data?.status === "ready"
@@ -216,28 +216,28 @@ function FitPanel({
           <span>
             {job.title} · {job.company}
           </span>
-          {fit.data && <MatchStatus status={fit.data.matchStatus} />}
+          {match.data && <MatchStatus status={match.data.status} />}
         </CardTitle>
         <p className="text-xs text-muted-foreground">{job.id}</p>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        {fit.isPending ? (
-          <p className="text-muted-foreground">Loading fit…</p>
-        ) : fit.error ? (
+        {match.isPending ? (
+          <p className="text-muted-foreground">Loading match…</p>
+        ) : match.error ? (
           <p role="alert" className="text-red-700 dark:text-red-300">
-            {fit.error.message}
+            {match.error.message}
           </p>
-        ) : !fit.data ? (
+        ) : !match.data ? (
           <p className="text-muted-foreground">Not matched yet.</p>
         ) : (
-          <FitMatches fit={fit.data} lines={lines} />
+          <MatchCriteria match={match.data} lines={lines} />
         )}
       </CardContent>
     </Card>
   )
 }
 
-function MatchStatus({ status }: { status: Fit["matchStatus"] }) {
+function MatchStatus({ status }: { status: Match["status"] }) {
   return (
     <span
       className={cn(
@@ -255,52 +255,52 @@ function MatchStatus({ status }: { status: Fit["matchStatus"] }) {
   )
 }
 
-function FitMatches({
-  fit,
+function MatchCriteria({
+  match,
   lines,
 }: {
-  fit: Fit
+  match: Match
   lines: ReadonlyMap<string, string>
 }) {
-  if (!fit.criterionMatches) {
+  if (!match.criterionAssessments) {
     return (
       <p className="text-muted-foreground">
-        {fit.criterions
+        {match.criterions
           ? "Matching…"
           : "Waiting for the job's criteria to be extracted…"}
       </p>
     )
   }
   const criterions = new Map(
-    fit.criterions?.map((criterion) => [criterion.id, criterion])
+    match.criterions?.map((criterion) => [criterion.id, criterion])
   )
   const count = (assessment: keyof typeof assessmentLabels) =>
-    fit.criterionMatches?.filter((match) => match.assessment === assessment)
+    match.criterionAssessments?.filter((item) => item.assessment === assessment)
       .length ?? 0
 
   return (
     <>
       <p className="text-muted-foreground">
         {count("met")} met · {count("not_met")} not met · {count("unknown")}{" "}
-        unknown · {fit.criterionMatches.length} criteria
-        {fit.matchStatus === "processing" && " · re-matching, showing previous"}
+        unknown · {match.criterionAssessments.length} criteria
+        {match.status === "processing" && " · re-matching, showing previous"}
       </p>
       <ol className="space-y-4">
-        {fit.criterionMatches.map((match) => {
-          const criterion = criterions.get(match.criterionId)
+        {match.criterionAssessments.map((item) => {
+          const criterion = criterions.get(item.criterionId)
           return (
-            <li key={match.criterionId} className="space-y-1.5 border-t pt-4">
+            <li key={item.criterionId} className="space-y-1.5 border-t pt-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={cn(
                     "rounded px-1.5 py-0.5 text-xs font-medium",
-                    assessmentStyles[match.assessment]
+                    assessmentStyles[item.assessment]
                   )}
                 >
-                  {assessmentLabels[match.assessment]}
+                  {assessmentLabels[item.assessment]}
                 </span>
                 <span className="font-medium">
-                  {criterion?.description ?? match.criterionId}
+                  {criterion?.description ?? item.criterionId}
                 </span>
                 {criterion && (
                   <span className="text-xs text-muted-foreground">
@@ -308,15 +308,15 @@ function FitMatches({
                   </span>
                 )}
               </div>
-              <p>{match.reason}</p>
-              {match.followUpQuestion && (
+              <p>{item.reason}</p>
+              {item.followUpQuestion && (
                 <p className="text-muted-foreground">
-                  Ask: {match.followUpQuestion}
+                  Ask: {item.followUpQuestion}
                 </p>
               )}
-              {match.candidateEvidenceIds.length > 0 && (
+              {item.candidateEvidenceIds.length > 0 && (
                 <ul className="space-y-0.5 text-xs text-muted-foreground">
-                  {match.candidateEvidenceIds.map((id) => (
+                  {item.candidateEvidenceIds.map((id) => (
                     <li key={id}>
                       <span className="font-mono">{id}</span>{" "}
                       {lines.get(id) ?? ""}

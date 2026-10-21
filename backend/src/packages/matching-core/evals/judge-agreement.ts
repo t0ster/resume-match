@@ -6,7 +6,7 @@ import { judgeModelSettings } from "#lib/llm";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 import type { StructuredJob } from "#packages/structured-job";
 
-import type { CriterionMatch } from "../index";
+import type { CriterionAssessment } from "../index";
 import { type ProviderMatch, providerMatch } from "./provider";
 
 const LABELS = ["met", "not_met", "unknown"] as const;
@@ -28,7 +28,7 @@ export default async function judgeAgreement(
   if (typeof resume !== "string" || typeof asOf !== "string") {
     throw new Error("vars.resume and vars.asOf must be strings");
   }
-  if (!match.matches.length) {
+  if (!match.assessments.length) {
     return { pass: true, score: 1, reason: "No criterions to judge", namedScores: counts([]) };
   }
 
@@ -41,7 +41,7 @@ export default async function judgeAgreement(
   const criterions = new Map(
     structuredJob.criterions.map((criterion) => [criterion.id, criterion]),
   );
-  const pairs = match.matches.map((m) => ({ match: m, judge: judged.get(m.criterionId)! }));
+  const pairs = match.assessments.map((m) => ({ match: m, judge: judged.get(m.criterionId)! }));
   const disagreements = pairs.filter(({ match: m, judge }) => m.assessment !== judge.label);
   const score = 1 - disagreements.length / pairs.length;
 
@@ -78,7 +78,7 @@ async function judgeLabels(
   asOf: string,
 ): Promise<Map<string, { label: Label; reason: string }>> {
   // Short refs keep the schema small and stop the judge from echoing UUIDs.
-  const refs = match.matches.map((m: CriterionMatch, index) => ({
+  const refs = match.assessments.map((m: CriterionAssessment, index) => ({
     ref: `C${index + 1}`,
     criterionId: m.criterionId,
   }));

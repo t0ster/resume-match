@@ -24,7 +24,7 @@ export default async function reasonFaithfulness(
   if (typeof resume !== "string" || typeof asOf !== "string") {
     throw new Error("vars.resume and vars.asOf must be strings");
   }
-  if (!match.matches.length) {
+  if (!match.assessments.length) {
     return { pass: true, score: 1, reason: "No reasons to judge", namedScores: counts(0, 0) };
   }
 
@@ -64,7 +64,7 @@ async function judgeReasons(
   const criterions = new Map(job.criterions.map((criterion) => [criterion.id, criterion]));
   const candidateLines = new Map<string, string>(candidate.lines.map(({ id, text }) => [id, text]));
   // Short refs keep the schema small and stop the judge from echoing UUIDs.
-  const items = match.matches.map((m, index) => ({
+  const items = match.assessments.map((m, index) => ({
     ref: `C${index + 1}`,
     description: criterions.get(m.criterionId)?.description ?? m.criterionId,
     match: m,

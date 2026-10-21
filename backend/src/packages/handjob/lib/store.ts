@@ -1,19 +1,19 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { db } from "#packages/db";
-import { candidates, jobCandidateFits, jobs, profiles } from "#packages/db/schema";
-import type { CriterionMatch } from "#packages/matching-core";
+import { candidates, candidateJobs, jobs, profiles } from "#packages/db/schema";
+import type { CriterionAssessment } from "#packages/matching-core";
 import type { StructuredCandidate } from "#packages/structured-candidate";
 import type { StructuredJob } from "#packages/structured-job";
 
-import type { Fit, JobSummary } from "../schema";
+import type { Match, JobSummary } from "../schema";
 
 /**
- * Marks the fit of an owned, not deleted candidate and an existing job as processing, inserting
- * it untriaged when missing; existing triage state and criterion matches are kept. Returns false
- * when the candidate or job is not found.
+ * Marks the match of an owned, not deleted candidate and an existing job as processing, inserting
+ * the candidate job untriaged when missing; existing triage state and criterion assessments are
+ * kept. Returns false when the candidate or job is not found.
  */
-export async function startFitMatching(
+export async function startMatching(
   userId: string,
   candidateId: string,
   jobId: string,
@@ -32,10 +32,10 @@ export async function startFitMatching(
     );
   if (!found) return false;
   await db
-    .insert(jobCandidateFits)
+    .insert(candidateJobs)
     .values({ candidateId, jobId, matchStatus: "processing" })
     .onConflictDoUpdate({
-      target: [jobCandidateFits.candidateId, jobCandidateFits.jobId],
+      target: [candidateJobs.candidateId, candidateJobs.jobId],
       set: { matchStatus: "processing" },
     });
   return true;
@@ -46,17 +46,17 @@ export type MatchInputs =
   | { status: "ready"; candidate: StructuredCandidate; job: StructuredJob }
   /** Candidate still processing or job not extracted yet. */
   | { status: "waiting" }
-  /** Candidate deleted, or candidate, job or fit removed. */
+  /** Candidate deleted, or candidate, job or candidate job removed. */
   | { status: "gone" };
 
-/** The structured candidate and structured job of a processing fit, when both exist. */
+/** The structured candidate and structured job of a processing match, when both exist. */
 export async function readMatchInputs(candidateId: string, jobId: string): Promise<MatchInputs> {
   const [row] = await db
     .select({ candidate: candidates, structuredJob: jobs.structured })
-    .from(jobCandidateFits)
-    .innerJoin(candidates, eq(candidates.id, jobCandidateFits.candidateId))
-    .innerJoin(jobs, eq(jobs.id, jobCandidateFits.jobId))
-    .where(and(eq(jobCandidateFits.candidateId, candidateId), eq(jobCandidateFits.jobId, jobId)));
+    .from(candidateJobs)
+    .innerJoin(candidates, eq(candidates.id, candidateJobs.candidateId))
+    .innerJoin(jobs, eq(jobs.id, candidateJobs.jobId))
+    .where(and(eq(candidateJobs.candidateId, candidateId), eq(candidateJobs.jobId, jobId)));
   if (!row || row.candidate.deletedAt !== null) return { status: "gone" };
   const { candidate, structuredJob } = row;
   if (candidate.structured === null || structuredJob === null) return { status: "waiting" };
@@ -77,16 +77,16 @@ export async function readMatchInputs(candidateId: string, jobId: string): Promi
   };
 }
 
-/** Stores a fit's criterion matches and marks it ready. */
-export async function completeFitMatching(
+/** Stores a match's criterion assessments and marks it ready. */
+export async function completeMatching(
   candidateId: string,
   jobId: string,
-  criterionMatches: CriterionMatch[],
+  criterionAssessments: CriterionAssessment[],
 ): Promise<void> {
   await db
-    .update(jobCandidateFits)
-    .set({ criterionMatches, matchStatus: "ready" })
-    .where(and(eq(jobCandidateFits.candidateId, candidateId), eq(jobCandidateFits.jobId, jobId)));
+    .update(candidateJobs)
+    .set({ criterionAssessments, matchStatus: "ready" })
+    .where(and(eq(candidateJobs.candidateId, candidateId), eq(candidateJobs.jobId, jobId)));
 }
 
 /** Every stored job, newest posting first. */
@@ -98,34 +98,34 @@ export async function listJobs(): Promise<JobSummary[]> {
   return rows.map((row) => ({ ...row, datePosted: row.datePosted.toISOString() }));
 }
 
-/** A fit of the user's candidate that is not deleted; undefined otherwise. */
-export async function findFit(
+/** A match of the user's candidate that is not deleted; undefined otherwise. */
+export async function findMatch(
   userId: string,
   candidateId: string,
   jobId: string,
-): Promise<Fit | undefined> {
+): Promise<Match | undefined> {
   const [row] = await db
     .select({
-      matchStatus: jobCandidateFits.matchStatus,
-      criterionMatches: jobCandidateFits.criterionMatches,
+      matchStatus: candidateJobs.matchStatus,
+      criterionAssessments: candidateJobs.criterionAssessments,
       structuredJob: jobs.structured,
     })
-    .from(jobCandidateFits)
-    .innerJoin(candidates, eq(candidates.id, jobCandidateFits.candidateId))
+    .from(candidateJobs)
+    .innerJoin(candidates, eq(candidates.id, candidateJobs.candidateId))
     .innerJoin(profiles, eq(profiles.id, candidates.profileId))
-    .innerJoin(jobs, eq(jobs.id, jobCandidateFits.jobId))
+    .innerJoin(jobs, eq(jobs.id, candidateJobs.jobId))
     .where(
       and(
-        eq(jobCandidateFits.candidateId, candidateId),
-        eq(jobCandidateFits.jobId, jobId),
+        eq(candidateJobs.candidateId, candidateId),
+        eq(candidateJobs.jobId, jobId),
         eq(profiles.userId, userId),
         isNull(candidates.deletedAt),
       ),
     );
   if (!row) return undefined;
   return {
-    matchStatus: row.matchStatus,
-    criterionMatches: row.criterionMatches,
+    status: row.matchStatus,
+    criterionAssessments: row.criterionAssessments,
     criterions: row.structuredJob?.criterions ?? null,
   };
 }
