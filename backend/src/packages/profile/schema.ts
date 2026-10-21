@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { structuredVariantSchema } from "#packages/structured-variant/schema";
+import { structuredResumeSchema } from "#packages/structured-resume/schema";
 
 /** Country of residence: ISO 3166-1 alpha-2, e.g. "UA". */
 const countrySchema = z.string().regex(/^[A-Z]{2}$/);
@@ -33,8 +33,8 @@ const languagesSchema = z.record(
 );
 
 /**
- * Resume facts the text usually omits, stored on the resume, not the variant. Enum values are
- * snake_case; ISO codes stay as published. Null or empty when not stated, like job posting facts.
+ * Resume facts the text usually omits, stored on the resume. Enum values are snake_case; ISO codes
+ * stay as published. Null or empty when not stated, like job posting facts.
  */
 const resumeFactsShape = {
   /** Null when not stated. */
@@ -47,7 +47,7 @@ const resumeFactsShape = {
   languages: languagesSchema,
 };
 
-/** Caller-supplied resume or variant ID, e.g. "local:alex-example"; nonblank. */
+/** Caller-supplied resume bucket or resume ID, e.g. "local:alex-example"; nonblank. */
 const idSchema = z.string().min(1).regex(/\S/);
 
 /** Uploaded resume file: a PDF or Markdown. */
@@ -56,19 +56,19 @@ const resumeSourceSchema = z.union([
   z.object({ markdown: z.string() }),
 ]);
 
-/** User-entered resume title; surrounding whitespace is trimmed. */
+/** User-entered resume bucket title; surrounding whitespace is trimmed. */
 const titleSchema = z.string().trim().min(1).max(200);
 
 /**
- * Input of Profile/createResume: a resume and its original variant, made from `source`. The caller
- * supplies stable IDs for both; the original variant may reuse the resume ID.
+ * Input of Profile/createResumeBucket: a resume bucket and its original resume, made from
+ * `source`. The caller supplies stable IDs for both; the original resume may reuse the bucket ID.
  */
-export const createResumeInputSchema = z.object({
+export const createResumeBucketInputSchema = z.object({
   userId: z.string().min(1),
+  bucketId: idSchema,
   resumeId: idSchema,
-  variantId: idSchema,
   title: titleSchema,
-  /** Omitted facts are not stated. */
+  /** Facts of the original resume; omitted facts are not stated. */
   country: countrySchema.optional(),
   employmentTypes: employmentTypesSchema.optional(),
   locationTypes: locationTypesSchema.optional(),
@@ -76,91 +76,98 @@ export const createResumeInputSchema = z.object({
   source: resumeSourceSchema,
 });
 
-/** Resume creation input, including user ownership, title and PDF or Markdown. */
-export type CreateResumeInput = z.infer<typeof createResumeInputSchema>;
+/** Resume bucket creation input: user ownership, title, original resume facts and PDF or Markdown. */
+export type CreateResumeBucketInput = z.infer<typeof createResumeBucketInputSchema>;
 
-/** Acknowledges creation without waiting for variant processing. */
-export const createResumeOutputSchema = z.object({
+/** Acknowledges creation without waiting for resume processing. */
+export const createResumeBucketOutputSchema = z.object({
+  bucketId: z.string().min(1),
   resumeId: z.string().min(1),
-  variantId: z.string().min(1),
 });
 
-/** Resume creation acknowledgement, not the completed resume. */
-export type CreateResumeOutput = z.infer<typeof createResumeOutputSchema>;
+/** Resume bucket creation acknowledgement, not the completed resume. */
+export type CreateResumeBucketOutput = z.infer<typeof createResumeBucketOutputSchema>;
 
-/** Resume lookup input; both IDs must be nonempty. */
-export const getResumeInputSchema = z.object({
+/** Resume bucket lookup input; both IDs must be nonempty. */
+export const getResumeBucketInputSchema = z.object({
   userId: z.string().min(1),
-  resumeId: z.string().min(1),
+  bucketId: z.string().min(1),
 });
 
-/** Lookup input scoped to one user's resume. */
-export type GetResumeInput = z.infer<typeof getResumeInputSchema>;
+/** Lookup input scoped to one user's resume bucket. */
+export type GetResumeBucketInput = z.infer<typeof getResumeBucketInputSchema>;
 
-/** Resume listing input; the user ID must be nonempty. */
-export const listResumesInputSchema = z.object({ userId: z.string().min(1) });
+/** Resume bucket listing input; the user ID must be nonempty. */
+export const listResumeBucketsInputSchema = z.object({ userId: z.string().min(1) });
 
 /** Listing input scoped to one user. */
-export type ListResumesInput = z.infer<typeof listResumesInputSchema>;
+export type ListResumeBucketsInput = z.infer<typeof listResumeBucketsInputSchema>;
 
 /** Soft-deletion input; both IDs must be nonempty. */
-export const deleteResumeInputSchema = z.object({
+export const deleteResumeBucketInputSchema = z.object({
   userId: z.string().min(1),
-  resumeId: z.string().min(1),
+  bucketId: z.string().min(1),
 });
 
-/** Soft-deletion input scoped to one user's resume. */
-export type DeleteResumeInput = z.infer<typeof deleteResumeInputSchema>;
+/** Soft-deletion input scoped to one user's resume bucket. */
+export type DeleteResumeBucketInput = z.infer<typeof deleteResumeBucketInputSchema>;
 
-/** Acknowledges deletion; also returned when the resume was already deleted. */
-export const deleteResumeOutputSchema = z.object({ resumeId: z.string().min(1) });
+/** Acknowledges deletion; also returned when the bucket was already deleted. */
+export const deleteResumeBucketOutputSchema = z.object({ bucketId: z.string().min(1) });
 
-/** Resume deletion acknowledgement. */
-export type DeleteResumeOutput = z.infer<typeof deleteResumeOutputSchema>;
+/** Resume bucket deletion acknowledgement. */
+export type DeleteResumeBucketOutput = z.infer<typeof deleteResumeBucketOutputSchema>;
 
-const variantRefSchema = z.object({
+const resumeRefSchema = z.object({
   id: z.string().min(1),
-  /** Variant it was derived from; null for the original variant. */
+  /** Resume it was derived from; null for the original resume. */
   parentId: z.string().min(1).nullable(),
+  ...resumeFactsShape,
 });
 
-/** Resume variant lifecycle contract; Markdown and structured variant exist only when ready. */
-export const resumeVariantSchema = z.discriminatedUnion("status", [
-  variantRefSchema.extend({ status: z.literal("processing") }),
-  variantRefSchema.extend({
+/** Resume lifecycle contract; Markdown and structured resume exist only when ready. */
+export const resumeSchema = z.discriminatedUnion("status", [
+  resumeRefSchema.extend({ status: z.literal("processing") }),
+  resumeRefSchema.extend({
     status: z.literal("ready"),
     markdown: z.string(),
-    structured: structuredVariantSchema,
+    structured: structuredResumeSchema,
   }),
 ]);
 
-/** One resume variant, processing or ready, independent of its persistence representation. */
-export type ResumeVariant = z.infer<typeof resumeVariantSchema>;
-
-/** One resume with its original variant, independent of its persistence representation. */
-export const resumeSchema = z.object({
-  id: z.string().min(1),
-  title: titleSchema,
-  ...resumeFactsShape,
-  /** The original variant: the one the resume was created with. */
-  original: resumeVariantSchema,
-});
-
-/** One resume with its original variant, processing or ready. */
+/** One resume, processing or ready, independent of its persistence representation. */
 export type Resume = z.infer<typeof resumeSchema>;
 
-/** One listed resume: its original variant's ID and status, no Markdown or structured variant. */
-export const resumeSummarySchema = z.object({
-  id: z.string().min(1),
-  title: titleSchema,
-  ...resumeFactsShape,
-  original: variantRefSchema.extend({ status: z.enum(["processing", "ready"]) }),
-  /** ISO 8601 creation time. */
-  createdAt: z.iso.datetime({ offset: true }),
+/** One listed resume: its facts and status, no Markdown or structured resume. */
+export const resumeSummarySchema = resumeRefSchema.extend({
+  status: z.enum(["processing", "ready"]),
 });
 
 /** A listed resume, independent of its persistence representation. */
 export type ResumeSummary = z.infer<typeof resumeSummarySchema>;
 
-/** The user's resumes that are not deleted, oldest first. */
-export const listResumesOutputSchema = z.array(resumeSummarySchema);
+/** One resume bucket with its original resume, independent of its persistence representation. */
+export const resumeBucketSchema = z.object({
+  id: z.string().min(1),
+  title: titleSchema,
+  /** The original resume: the one the bucket was created with. */
+  original: resumeSchema,
+});
+
+/** One resume bucket with its original resume, processing or ready. */
+export type ResumeBucket = z.infer<typeof resumeBucketSchema>;
+
+/** One listed resume bucket: its original resume's summary. */
+export const resumeBucketSummarySchema = z.object({
+  id: z.string().min(1),
+  title: titleSchema,
+  original: resumeSummarySchema,
+  /** ISO 8601 creation time. */
+  createdAt: z.iso.datetime({ offset: true }),
+});
+
+/** A listed resume bucket, independent of its persistence representation. */
+export type ResumeBucketSummary = z.infer<typeof resumeBucketSummarySchema>;
+
+/** The user's resume buckets that are not deleted, oldest first. */
+export const listResumeBucketsOutputSchema = z.array(resumeBucketSummarySchema);

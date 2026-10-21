@@ -22,7 +22,7 @@ import {
   type JobSalary,
   type StructuredJob,
 } from "#packages/structured-job";
-import { extractStructuredVariant, type StructuredVariant } from "#packages/structured-variant";
+import { extractStructuredResume, type StructuredResume } from "#packages/structured-resume";
 
 import { readClassifierResults } from "./lib/classifiers";
 
@@ -91,23 +91,23 @@ export async function matchJob(store: MatchStore, resumeId: string, jobId: strin
     structured = await extractStructuredJob(job.markdown);
     await store.saveStructuredJob(jobId, structured);
   }
-  const resume = await requireStructuredVariant(store, resumeId);
+  const resume = await requireStructuredResume(store, resumeId);
   const matches = await matchResumeToJob(resume, structured, currentMonth());
   await store.saveMatch({ jobId, resumeId, matches });
 }
 
-async function requireStructuredVariant(
+async function requireStructuredResume(
   store: MatchStore,
   resumeId: string,
-): Promise<StructuredVariant> {
-  const stored = await store.getStructuredVariant(resumeId);
+): Promise<StructuredResume> {
+  const stored = await store.getStructuredResume(resumeId);
   if (stored) return stored;
   const document = await store.getResumeDocument(resumeId);
   if (document === undefined) {
     throw new Error(`Resume document ${resumeId} not found`);
   }
-  const extracted = await extractStructuredVariant(document.markdown);
-  await store.saveStructuredVariant(resumeId, extracted);
+  const extracted = await extractStructuredResume(document.markdown);
+  await store.saveStructuredResume(resumeId, extracted);
   return extracted;
 }
 
@@ -167,9 +167,9 @@ export async function loadJobMatch(
   const match = await store.getMatch(resumeId, jobId);
   if (!match) return null;
   const job = requireStructured(await requireJob(store, jobId));
-  const resume = await store.getStructuredVariant(resumeId);
+  const resume = await store.getStructuredResume(resumeId);
   if (resume === undefined) {
-    throw new Error(`Structured variant ${resumeId} not found`);
+    throw new Error(`Structured resume ${resumeId} not found`);
   }
   return resolveMatch(match, job, resume);
 }
@@ -198,7 +198,7 @@ async function orderedJobs(store: MatchStore): Promise<Job[]> {
 function resolveMatch(
   match: MatchResult,
   job: StructuredJob,
-  resume: StructuredVariant,
+  resume: StructuredResume,
 ): ResumeJobMatch {
   const resumeLines = new Map<string, string>(resume.lines.map(({ id, text }) => [id, text]));
   const resolve = (

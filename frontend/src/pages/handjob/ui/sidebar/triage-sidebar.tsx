@@ -18,7 +18,7 @@ import { stageLabels } from "../../model/display"
 import { sameFolder } from "../../model/folders"
 import type { Folder } from "../../model/folders"
 import { stages } from "../../model/types"
-import type { Resume, Label, LabelColor, Stage } from "../../model/types"
+import type { ResumeBucket, Label, LabelColor, Stage } from "../../model/types"
 import { LabelDot } from "../shared/label-chip"
 import { CreateLabel } from "./create-label"
 import { FolderLink } from "./folder-link"
@@ -36,9 +36,9 @@ const stageIcons: Record<Stage, LucideIcon> = {
 
 /** Resume picker, folders, pipeline stages and labels. */
 export function TriageSidebar({
-  resumes,
-  resumeId,
-  onResumeChange,
+  buckets,
+  bucketId,
+  onBucketChange,
   labels,
   folder,
   onFolderChange,
@@ -46,9 +46,9 @@ export function TriageSidebar({
   onCreateLabel,
   className,
 }: {
-  resumes: Array<Resume>
-  resumeId: string
-  onResumeChange: (resumeId: string) => void
+  buckets: Array<ResumeBucket>
+  bucketId: string
+  onBucketChange: (bucketId: string) => void
   labels: Array<Label>
   folder: Folder
   onFolderChange: (folder: Folder) => void
@@ -75,9 +75,9 @@ export function TriageSidebar({
           Resume
         </p>
         <ResumePicker
-          resumes={resumes}
-          resumeId={resumeId}
-          onChange={onResumeChange}
+          buckets={buckets}
+          bucketId={bucketId}
+          onChange={onBucketChange}
         />
       </div>
 

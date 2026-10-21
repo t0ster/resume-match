@@ -1,6 +1,6 @@
 # resume-match
 
-LLM pipeline that matches resumes to job descriptions: PDF/URL → Markdown → structured variant and job criteria → per-criterion match with evidence.
+LLM pipeline that matches resumes to job descriptions: PDF/URL → Markdown → structured resume and job criteria → per-criterion match with evidence.
 
 ## Setup
 
@@ -29,8 +29,8 @@ hardcoded user ID `dev-user`, and server-only
 `BACKEND_API_URL` (default `http://127.0.0.1:47382`; see `frontend/.env.example`).
 Both are thin wrappers over the corresponding client methods: callers provide the API input
 without `userId`, and receive the API result unchanged. Creation enforces a 10 MB decoded PDF
-limit in its server-function validator and accepts `{ resumeId, variantId, title, country?, employmentTypes?, locationTypes?, languages?, source }`;
-lookup accepts `{ resumeId }`. Upload adaptation belongs at the caller, not in these wrappers.
+limit in its server-function validator and accepts `{ bucketId, resumeId, title, country?, employmentTypes?, locationTypes?, languages?, source }`;
+lookup accepts `{ bucketId }`. Upload adaptation belongs at the caller, not in these wrappers.
 
 ## Usage
 
@@ -39,13 +39,13 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `pdf-to-markdown`: resume PDF → Markdown.
 - `job-scraper`: djinni.co job page URL → Markdown with Djinni job metadata; Djinni job list → job URLs.
 - `job-sources`: job page URL → source-independent job and the source's metadata (`fetchJob`), converting each job source's document (`sourceDocumentToJob`); no database.
-- `structured-variant`: resume Markdown → numbered lines and stated roles (`extractStructuredVariant`); roles → timeline as of a month (`resolveTimeline`).
+- `structured-resume`: resume Markdown → numbered lines and stated roles (`extractStructuredResume`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
-- `matching-core`: structured variant + job → per-criterion match (`matchResumeToJob`).
+- `matching-core`: structured resume + job → per-criterion match (`matchResumeToJob`).
 - `job-processing`: reads stored matches of users' resumes (`getMatch`) and the latest jobs (`listLatestJobs`, debugging only).
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `usecase-v0`: imports resume and job files into a `match-store` and builds their matches.
-- `profile`: users' resumes (title, country, employment types, work arrangements, languages) and their resume variants; see [ADR 0005](docs/adr/0005-resumes-own-the-job-list-variants-own-matches.md).
+- `profile`: users' resume buckets (title) and their resumes (Markdown, country, employment types, work arrangements, languages); see [ADR 0005](docs/adr/0005-resumes-own-their-facts-job-list-and-matches.md).
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable
@@ -80,14 +80,16 @@ Run `bun run serve` for the API only. `API_PORT` defaults to `47382`; configurat
 This server-to-server API trusts the caller-supplied `userId`; it does not authenticate users.
 POST JSON to service-owned operation paths:
 
-- `/profile/createResume`: `{ userId, resumeId, variantId, title, country?, employmentTypes?, locationTypes?, languages?, source }` →
-  `202 { resumeId, variantId }`. Creates the resume with its original variant; calls Restate through
-  its client SDK using `resumeId` as the idempotency key.
-- `/profile/getResume`: `{ userId, resumeId }` → `200 Resume` with its original variant
+- `/profile/createResumeBucket`: `{ userId, bucketId, resumeId, title, country?, employmentTypes?, locationTypes?, languages?, source }` →
+  `202 { bucketId, resumeId }`. Creates the resume bucket with its original resume; calls Restate through
+  its client SDK using `bucketId` as the idempotency key.
+- `/profile/getResumeBucket`: `{ userId, bucketId }` → `200 ResumeBucket` with its original resume
   (`processing` or `ready`), or `404` when absent or owned by another user. Reads directly through `profile`.
-- `/job-processing/getMatch`: `{ userId, variantId, jobId }` → `200 Match`, or `404`.
+- `/profile/listResumeBuckets`: `{ userId }` → `200 ResumeBucketSummary[]`, oldest first.
+- `/profile/deleteResumeBucket`: `{ userId, bucketId }` → `200 { bucketId }`, or `404`.
+- `/job-processing/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
 
-Services own input validation. HTTP maps invalid input to `400`, taken resume or variant IDs to `409`,
+Services own input validation. HTTP maps invalid input to `400`, taken bucket or resume IDs to `409`,
 and Restate failures to `502`.
 
 The side-effect-free client entrypoint is `backend/src/packages/api/client.ts`, exported as
@@ -97,11 +99,11 @@ The side-effect-free client entrypoint is `backend/src/packages/api/client.ts`, 
 import { createApiClient } from "@repo/backend/api/client";
 
 const api = createApiClient({ baseUrl: "http://127.0.0.1:47382" });
-const result = await api.profile.getResume({ userId: "dev-user", resumeId: "resume-1" });
+const result = await api.profile.getResumeBucket({ userId: "dev-user", bucketId: "resume-1" });
 ```
 
 Both profile methods return `{ status: "success", data }` or `{ status: "error", error }`.
-Profile and structured variant contracts have side-effect-free `schema.ts` entrypoints;
+Profile and structured resume contracts have side-effect-free `schema.ts` entrypoints;
 the client imports no database, Restate, or LLM implementation.
 
 Professionalism classifiers use Jev (`jev-latest` at `https://api.typesafe.ai/v1/systemone` via
@@ -110,7 +112,7 @@ seven aspect scores plus their equal-weight mean, or one overall judgment; score
 Rubrics are based on [job-ad quality research](docs/research/job-description-quality.md), not a
 validated scale.
 
-Structured variants store roles as stated, so they do not go stale; matching resolves the timeline
+Structured resumes store roles as stated, so they do not go stale; matching resolves the timeline
 with a reference month (the current month in use cases) that bounds duration calculations. Months are
 inclusive; overlapping roles count once in the total. Year-only ranges use approximate
 January–December bounds. Roles without a stated end date or explicit current status are omitted

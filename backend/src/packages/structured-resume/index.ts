@@ -8,24 +8,24 @@ import type {
   ResumeRole,
   ResumeTimeline,
   StatedRole,
-  StructuredVariant,
+  StructuredResume,
 } from "./schema";
 
-export { structuredVariantSchema } from "./schema";
+export { structuredResumeSchema } from "./schema";
 export type {
   ResumeLineId,
   ResumeLine,
   StatedRole,
   ResumeRole,
   ResumeTimeline,
-  StructuredVariant,
+  StructuredResume,
 } from "./schema";
 
 /**
  * Prepares one resume's Markdown for matching. Markdown is split into numbered lines in code;
  * one LLM call locates the roles and their stated dates by line id.
  */
-export async function extractStructuredVariant(body: string): Promise<StructuredVariant> {
+export async function extractStructuredResume(body: string): Promise<StructuredResume> {
   const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
   const texts = body
     .split(/\r?\n/)

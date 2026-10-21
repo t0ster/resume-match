@@ -1,5 +1,5 @@
 /**
- * Side-effect-free structured variant contracts, shared by extraction and HTTP clients.
+ * Side-effect-free structured resume contracts, shared by extraction and HTTP clients.
  * @packageDocumentation
  */
 import { z } from "zod";
@@ -51,18 +51,18 @@ export interface ResumeTimeline {
 }
 
 /**
- * A resume variant prepared for matching: numbered body lines and roles as stated. Independent of the
+ * A resume prepared for matching: numbered body lines and roles as stated. Independent of the
  * current date, so it never goes stale; durations come from {@link resolveTimeline}.
  */
-export interface StructuredVariant {
+export interface StructuredResume {
   /** Every non-empty body line in order; over-long lines are split into sentences. */
   lines: ResumeLine[];
   /** Roles in resume order. */
   roles: StatedRole[];
 }
 
-/** Validates a structured variant returned across a serialized interface. */
-export const structuredVariantSchema: z.ZodType<StructuredVariant> = z.object({
+/** Validates a structured resume returned across a serialized interface. */
+export const structuredResumeSchema: z.ZodType<StructuredResume> = z.object({
   lines: z.array(z.object({ id: z.templateLiteral(["L", z.number()]), text: z.string() })),
   roles: z.array(
     z.object({

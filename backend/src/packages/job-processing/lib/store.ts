@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { db } from "#packages/db";
-import { jobs, profiles, resumes, resumeVariantJobs, resumeVariants } from "#packages/db/schema";
+import { jobs, profiles, resumeBuckets, resumeJobs, resumes } from "#packages/db/schema";
 
 import type { Match, JobSummary } from "../schema";
 
@@ -18,31 +18,31 @@ export async function listLatestJobs(): Promise<JobSummary[]> {
   return rows.map((row) => ({ ...row, datePosted: row.datePosted.toISOString() }));
 }
 
-/** A match of the user's resume variant; undefined unless the variant and its resume are not deleted. */
+/** A match of the user's resume; undefined unless the resume and its bucket are not deleted. */
 export async function findMatch(
   userId: string,
-  variantId: string,
+  resumeId: string,
   jobId: string,
 ): Promise<Match | undefined> {
   const [row] = await db
     .select({
-      status: resumeVariantJobs.matchStatus,
-      asOf: resumeVariantJobs.matchedAsOf,
-      criterionAssessments: resumeVariantJobs.criterionAssessments,
+      status: resumeJobs.matchStatus,
+      asOf: resumeJobs.matchedAsOf,
+      criterionAssessments: resumeJobs.criterionAssessments,
       structuredJob: jobs.structured,
     })
-    .from(resumeVariantJobs)
-    .innerJoin(resumeVariants, eq(resumeVariants.id, resumeVariantJobs.variantId))
-    .innerJoin(resumes, eq(resumes.id, resumeVariants.resumeId))
-    .innerJoin(profiles, eq(profiles.id, resumes.profileId))
-    .innerJoin(jobs, eq(jobs.id, resumeVariantJobs.jobId))
+    .from(resumeJobs)
+    .innerJoin(resumes, eq(resumes.id, resumeJobs.resumeId))
+    .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
+    .innerJoin(profiles, eq(profiles.id, resumeBuckets.profileId))
+    .innerJoin(jobs, eq(jobs.id, resumeJobs.jobId))
     .where(
       and(
-        eq(resumeVariantJobs.variantId, variantId),
-        eq(resumeVariantJobs.jobId, jobId),
+        eq(resumeJobs.resumeId, resumeId),
+        eq(resumeJobs.jobId, jobId),
         eq(profiles.userId, userId),
-        isNull(resumeVariants.deletedAt),
         isNull(resumes.deletedAt),
+        isNull(resumeBuckets.deletedAt),
       ),
     );
   if (!row) return undefined;

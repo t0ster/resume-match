@@ -211,8 +211,66 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.resume_variant_job_labels": {
-      "name": "resume_variant_job_labels",
+    "public.resume_buckets": {
+      "name": "resume_buckets",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "resume_buckets_profile_id_profiles_id_fk": {
+          "name": "resume_buckets_profile_id_profiles_id_fk",
+          "tableFrom": "resume_buckets",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.resume_job_labels": {
+      "name": "resume_job_labels",
       "schema": "",
       "columns": {
         "job_id": {
@@ -221,8 +279,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "variant_id": {
-          "name": "variant_id",
+        "resume_id": {
+          "name": "resume_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -243,9 +301,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "resume_variant_job_labels_label_id_labels_id_fk": {
-          "name": "resume_variant_job_labels_label_id_labels_id_fk",
-          "tableFrom": "resume_variant_job_labels",
+        "resume_job_labels_label_id_labels_id_fk": {
+          "name": "resume_job_labels_label_id_labels_id_fk",
+          "tableFrom": "resume_job_labels",
           "tableTo": "labels",
           "columnsFrom": [
             "label_id"
@@ -256,16 +314,16 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "rvjl_resume_variant_job_fk": {
-          "name": "rvjl_resume_variant_job_fk",
-          "tableFrom": "resume_variant_job_labels",
-          "tableTo": "resume_variant_jobs",
+        "resume_job_labels_resume_job_fk": {
+          "name": "resume_job_labels_resume_job_fk",
+          "tableFrom": "resume_job_labels",
+          "tableTo": "resume_jobs",
           "columnsFrom": [
-            "variant_id",
+            "resume_id",
             "job_id"
           ],
           "columnsTo": [
-            "variant_id",
+            "resume_id",
             "job_id"
           ],
           "onDelete": "cascade",
@@ -273,10 +331,10 @@
         }
       },
       "compositePrimaryKeys": {
-        "resume_variant_job_labels_variant_id_job_id_label_id_pk": {
-          "name": "resume_variant_job_labels_variant_id_job_id_label_id_pk",
+        "resume_job_labels_resume_id_job_id_label_id_pk": {
+          "name": "resume_job_labels_resume_id_job_id_label_id_pk",
           "columns": [
-            "variant_id",
+            "resume_id",
             "job_id",
             "label_id"
           ]
@@ -287,8 +345,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.resume_variant_jobs": {
-      "name": "resume_variant_jobs",
+    "public.resume_jobs": {
+      "name": "resume_jobs",
       "schema": "",
       "columns": {
         "job_id": {
@@ -297,8 +355,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "variant_id": {
-          "name": "variant_id",
+        "resume_id": {
+          "name": "resume_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -379,9 +437,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "resume_variant_jobs_job_id_jobs_id_fk": {
-          "name": "resume_variant_jobs_job_id_jobs_id_fk",
-          "tableFrom": "resume_variant_jobs",
+        "resume_jobs_job_id_jobs_id_fk": {
+          "name": "resume_jobs_job_id_jobs_id_fk",
+          "tableFrom": "resume_jobs",
           "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
@@ -392,110 +450,9 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "resume_variant_jobs_variant_id_resume_variants_id_fk": {
-          "name": "resume_variant_jobs_variant_id_resume_variants_id_fk",
-          "tableFrom": "resume_variant_jobs",
-          "tableTo": "resume_variants",
-          "columnsFrom": [
-            "variant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "resume_variant_jobs_variant_id_job_id_pk": {
-          "name": "resume_variant_jobs_variant_id_job_id_pk",
-          "columns": [
-            "variant_id",
-            "job_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.resume_variants": {
-      "name": "resume_variants",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "resume_id": {
-          "name": "resume_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "markdown": {
-          "name": "markdown",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "structured": {
-          "name": "structured",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "resume_variants_one_original_per_resume": {
-          "name": "resume_variants_one_original_per_resume",
-          "columns": [
-            {
-              "expression": "resume_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"resume_variants\".\"parent_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "resume_variants_resume_id_resumes_id_fk": {
-          "name": "resume_variants_resume_id_resumes_id_fk",
-          "tableFrom": "resume_variants",
+        "resume_jobs_resume_id_resumes_id_fk": {
+          "name": "resume_jobs_resume_id_resumes_id_fk",
+          "tableFrom": "resume_jobs",
           "tableTo": "resumes",
           "columnsFrom": [
             "resume_id"
@@ -505,34 +462,18 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "resume_variants_parent_fk": {
-          "name": "resume_variants_parent_fk",
-          "tableFrom": "resume_variants",
-          "tableTo": "resume_variants",
-          "columnsFrom": [
-            "resume_id",
-            "parent_id"
-          ],
-          "columnsTo": [
-            "resume_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "resume_variants_resume_id_id_unique": {
-          "name": "resume_variants_resume_id_id_unique",
-          "nullsNotDistinct": false,
+      "compositePrimaryKeys": {
+        "resume_jobs_resume_id_job_id_pk": {
+          "name": "resume_jobs_resume_id_job_id_pk",
           "columns": [
             "resume_id",
-            "id"
+            "job_id"
           ]
         }
       },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -547,14 +488,20 @@
           "primaryKey": true,
           "notNull": true
         },
-        "profile_id": {
-          "name": "profile_id",
-          "type": "uuid",
+        "bucket_id": {
+          "name": "bucket_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "title": {
-          "name": "title",
+        "parent_id": {
+          "name": "parent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -586,6 +533,18 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
+        "markdown": {
+          "name": "markdown",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "structured": {
+          "name": "structured",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -600,16 +559,48 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "resumes_one_original_per_bucket": {
+          "name": "resumes_one_original_per_bucket",
+          "columns": [
+            {
+              "expression": "bucket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"resumes\".\"parent_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
-        "resumes_profile_id_profiles_id_fk": {
-          "name": "resumes_profile_id_profiles_id_fk",
+        "resumes_bucket_id_resume_buckets_id_fk": {
+          "name": "resumes_bucket_id_resume_buckets_id_fk",
           "tableFrom": "resumes",
-          "tableTo": "profiles",
+          "tableTo": "resume_buckets",
           "columnsFrom": [
-            "profile_id"
+            "bucket_id"
           ],
           "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "resumes_parent_fk": {
+          "name": "resumes_parent_fk",
+          "tableFrom": "resumes",
+          "tableTo": "resumes",
+          "columnsFrom": [
+            "bucket_id",
+            "parent_id"
+          ],
+          "columnsTo": [
+            "bucket_id",
             "id"
           ],
           "onDelete": "cascade",
@@ -617,7 +608,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "resumes_bucket_id_id_unique": {
+          "name": "resumes_bucket_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "bucket_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

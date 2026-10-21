@@ -1,6 +1,6 @@
 /**
  * Legacy candidate profile extraction; not used by the current matching flow.
- * Matching uses structured-variant's full numbered Markdown and computed role timeline instead.
+ * Matching uses structured-resume's full numbered Markdown and computed role timeline instead.
  *
  * @packageDocumentation
  */

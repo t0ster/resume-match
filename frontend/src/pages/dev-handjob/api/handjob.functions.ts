@@ -7,9 +7,9 @@ export const listLatestJobs = createServerFn({ method: "GET" }).handler(
   async () => unwrap(await backendApi().jobProcessing.listLatestJobs())
 )
 
-/** The development user's match of a resume variant and job; null until first matched. */
+/** The development user's match of a resume and job; null until first matched. */
 export const getMatch = createServerFn({ method: "GET" })
-  .validator((data: { variantId: string; jobId: string }) => data)
+  .validator((data: { resumeId: string; jobId: string }) => data)
   .handler(async ({ data }) => {
     const result = await backendApi().jobProcessing.getMatch({
       userId: profileUserId,

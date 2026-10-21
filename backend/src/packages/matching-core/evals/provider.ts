@@ -7,7 +7,7 @@ import type {
 
 import { parseMarkdownWithMeta } from "#lib/markdown";
 import { extractStructuredJob, type StructuredJob } from "#packages/structured-job";
-import { extractStructuredVariant, type StructuredVariant } from "#packages/structured-variant";
+import { extractStructuredResume, type StructuredResume } from "#packages/structured-resume";
 
 import { type CriterionAssessment, matchResumeToJob } from "../index";
 
@@ -33,16 +33,16 @@ export default class MatchingProvider implements ApiProvider {
     try {
       const jobDocument = parseMarkdownWithMeta(job);
       const resumeDocument = parseMarkdownWithMeta(resume);
-      const [structuredJob, structuredVariant] = await Promise.all([
+      const [structuredJob, structuredResume] = await Promise.all([
         extractStructuredJob(jobDocument.markdown),
-        extractStructuredVariant(resumeDocument.markdown),
+        extractStructuredResume(resumeDocument.markdown),
       ]);
       const match: ProviderMatch = {
-        assessments: await matchResumeToJob(structuredVariant, structuredJob, asOf),
+        assessments: await matchResumeToJob(structuredResume, structuredJob, asOf),
       };
       return {
         output: formatMatch(match, structuredJob),
-        metadata: { match, structuredJob, structuredVariant },
+        metadata: { match, structuredJob, structuredResume },
       };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
@@ -54,17 +54,17 @@ export default class MatchingProvider implements ApiProvider {
 export function providerMatch(context: AssertionValueFunctionContext): {
   match: ProviderMatch;
   structuredJob: StructuredJob;
-  structuredVariant: StructuredVariant;
+  structuredResume: StructuredResume;
 } {
   const match: ProviderMatch | undefined = context.providerResponse?.metadata?.match;
   const structuredJob: StructuredJob | undefined =
     context.providerResponse?.metadata?.structuredJob;
-  const structuredVariant: StructuredVariant | undefined =
-    context.providerResponse?.metadata?.structuredVariant;
+  const structuredResume: StructuredResume | undefined =
+    context.providerResponse?.metadata?.structuredResume;
   if (!match) throw new Error("Provider response has no metadata.match");
-  if (!structuredJob || !structuredVariant)
+  if (!structuredJob || !structuredResume)
     throw new Error("Provider response has no matching input documents");
-  return { match, structuredJob, structuredVariant };
+  return { match, structuredJob, structuredResume };
 }
 
 const LABEL_TEXT: Record<CriterionAssessment["assessment"], string> = {

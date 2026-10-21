@@ -1,6 +1,6 @@
 import type {
   Assessment,
-  Resume,
+  ResumeBucket,
   CriterionMatch,
   Fit,
   Job,
@@ -26,7 +26,7 @@ function lines(texts: Array<string>) {
   return texts.map((text, index) => ({ id: `L${index + 1}`, text }))
 }
 
-export const mockResumes: Array<Resume> = [
+export const mockResumeBuckets: Array<ResumeBucket> = [
   {
     id: "resume-backend",
     title: "Backend engineer",
@@ -435,18 +435,18 @@ export const mockJobs: Array<Job> = [
   },
 ]
 
-/** Match and triage per resume variant; jobs without a row are not shown for that variant. */
+/** Match and triage per resume; jobs without a row are not shown for that resume. */
 type FitSeed = Partial<
-  Omit<Fit, "jobId" | "variantId" | "criterionMatches" | "stage">
+  Omit<Fit, "jobId" | "resumeId" | "criterionMatches" | "stage">
 > & {
   stage?: Stage
   criterionMatches: Array<CriterionMatch> | null
 }
 
-function fit(variantId: string, jobId: string, seed: FitSeed): Fit {
+function fit(resumeId: string, jobId: string, seed: FitSeed): Fit {
   return {
     jobId,
-    variantId,
+    resumeId,
     seenAt: null,
     stageChangedAt: seed.stage ? ago(20) : null,
     hiddenAt: null,
@@ -460,8 +460,10 @@ function fit(variantId: string, jobId: string, seed: FitSeed): Fit {
   }
 }
 
-/** Original variants of the mock resumes. */
-const [backend, fullstack] = mockResumes.map((resume) => resume.original.id)
+/** Original resumes of the mock resume buckets. */
+const [backend, fullstack] = mockResumeBuckets.map(
+  (bucket) => bucket.original.id
+)
 
 export const mockFits: Array<Fit> = [
   fit(backend, "djinni:853571", {

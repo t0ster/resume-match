@@ -10,7 +10,12 @@ import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
 import { getMatch, listLatestJobs } from "#packages/job-processing";
-import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
+import {
+  deleteResumeBucket,
+  getResumeBucket,
+  listResumeBuckets,
+  profileService,
+} from "#packages/profile";
 
 const config = z
   .object({
@@ -24,9 +29,9 @@ const config = z
 const ingress = restate.connect({ url: config.RESTATE_INGRESS_URL });
 
 // Read only the transport's idempotency key; Restate validates the complete operation input.
-function resumeIdempotencyKey(input: unknown): string | undefined {
-  if (typeof input !== "object" || input === null || !("resumeId" in input)) return;
-  return typeof input.resumeId === "string" ? input.resumeId : undefined;
+function bucketIdempotencyKey(input: unknown): string | undefined {
+  if (typeof input !== "object" || input === null || !("bucketId" in input)) return;
+  return typeof input.bucketId === "string" ? input.bucketId : undefined;
 }
 
 /**
@@ -71,12 +76,12 @@ function serviceInput<T>(body: unknown): T {
 Bun.serve({
   port: config.API_PORT,
   routes: {
-    "/profile/createResume": {
+    "/profile/createResumeBucket": {
       POST: async (req) => {
         const input: unknown = await req.json();
         return Response.json(
-          await callRestate(profileService.name, "createResume", input, {
-            idempotencyKey: resumeIdempotencyKey(input),
+          await callRestate(profileService.name, "createResumeBucket", input, {
+            idempotencyKey: bucketIdempotencyKey(input),
           }),
           { status: 202 },
         );
@@ -93,25 +98,25 @@ Bun.serve({
           : Response.json({ error: "Match not found" }, { status: 404 });
       },
     },
-    "/profile/getResume": {
+    "/profile/getResumeBucket": {
       POST: async (req) => {
-        const resume = await getResume(serviceInput(await req.json()));
-        return resume
-          ? Response.json(resume)
-          : Response.json({ error: "Resume not found" }, { status: 404 });
+        const bucket = await getResumeBucket(serviceInput(await req.json()));
+        return bucket
+          ? Response.json(bucket)
+          : Response.json({ error: "Resume bucket not found" }, { status: 404 });
       },
     },
-    "/profile/listResumes": {
+    "/profile/listResumeBuckets": {
       POST: async (req) => {
-        return Response.json(await listResumes(serviceInput(await req.json())));
+        return Response.json(await listResumeBuckets(serviceInput(await req.json())));
       },
     },
-    "/profile/deleteResume": {
+    "/profile/deleteResumeBucket": {
       POST: async (req) => {
-        const deleted = await deleteResume(serviceInput(await req.json()));
+        const deleted = await deleteResumeBucket(serviceInput(await req.json()));
         return deleted
           ? Response.json(deleted)
-          : Response.json({ error: "Resume not found" }, { status: 404 });
+          : Response.json({ error: "Resume bucket not found" }, { status: 404 });
       },
     },
   },
@@ -133,7 +138,7 @@ Bun.serve({
         return Response.json({ error: "Not found" }, { status: 404 });
       }
       if (error.status === 409) {
-        return Response.json({ error: "Resume or resume variant already exists" }, { status: 409 });
+        return Response.json({ error: "Resume bucket or resume already exists" }, { status: 409 });
       }
       return Response.json({ error: "Restate request failed" }, { status: 502 });
     }

@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { jobsQueryOptions } from "#pages/dev-handjob/api/handjob.queries.ts"
-import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { resumeBucketsQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { DevHandjobPage } from "#pages/dev-handjob/dev-handjob-page"
 
 export const Route = createFileRoute("/dev-handjob")({
   loader: async ({ context }) => {
     await Promise.all([
-      context.queryClient.query(resumesQueryOptions),
+      context.queryClient.query(resumeBucketsQueryOptions),
       context.queryClient.query(jobsQueryOptions),
     ])
   },

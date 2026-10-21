@@ -13,38 +13,39 @@ import {
   type JobSummary,
 } from "#packages/job-processing/schema";
 import {
-  resumeSchema,
-  createResumeOutputSchema,
-  deleteResumeOutputSchema,
-  listResumesOutputSchema,
-  type Resume,
-  type ResumeSummary,
-  type CreateResumeInput,
-  type CreateResumeOutput,
-  type DeleteResumeInput,
-  type DeleteResumeOutput,
-  type GetResumeInput,
-  type ListResumesInput,
+  resumeBucketSchema,
+  createResumeBucketOutputSchema,
+  deleteResumeBucketOutputSchema,
+  listResumeBucketsOutputSchema,
+  type ResumeBucket,
+  type ResumeBucketSummary,
+  type CreateResumeBucketInput,
+  type CreateResumeBucketOutput,
+  type DeleteResumeBucketInput,
+  type DeleteResumeBucketOutput,
+  type GetResumeBucketInput,
+  type ListResumeBucketsInput,
 } from "#packages/profile/schema";
 
 export { getMatchInputSchema } from "#packages/job-processing/schema";
 export type { Match, GetMatchInput, JobSummary } from "#packages/job-processing/schema";
 export {
-  createResumeInputSchema,
-  deleteResumeInputSchema,
-  getResumeInputSchema,
-  listResumesInputSchema,
+  createResumeBucketInputSchema,
+  deleteResumeBucketInputSchema,
+  getResumeBucketInputSchema,
+  listResumeBucketsInputSchema,
 } from "#packages/profile/schema";
 export type {
+  ResumeBucket,
+  ResumeBucketSummary,
+  CreateResumeBucketInput,
+  CreateResumeBucketOutput,
+  DeleteResumeBucketInput,
+  DeleteResumeBucketOutput,
+  GetResumeBucketInput,
+  ListResumeBucketsInput,
   Resume,
   ResumeSummary,
-  CreateResumeInput,
-  CreateResumeOutput,
-  DeleteResumeInput,
-  DeleteResumeOutput,
-  GetResumeInput,
-  ListResumesInput,
-  ResumeVariant,
 } from "#packages/profile/schema";
 
 /** Expected HTTP client failure; messages never include response bodies or submitted resumes. */
@@ -61,19 +62,23 @@ export type ApiResult<T> =
 /** Backend operations grouped by their owning service, not by HTTP resources. */
 export interface ApiClient {
   profile: {
-    /** Uses input.resumeId as the stable creation identity; variant processing continues asynchronously. */
-    createResume(input: CreateResumeInput): Promise<ApiResult<CreateResumeOutput>>;
-    /** Retrieves a resume with its original variant, only if owned by input.userId; absent and not-owned both return not_found. */
-    getResume(input: GetResumeInput): Promise<ApiResult<Resume>>;
-    /** Lists input.userId's resumes that are not deleted, oldest first; empty for unknown users. */
-    listResumes(input: ListResumesInput): Promise<ApiResult<ResumeSummary[]>>;
-    /** Soft-deletes a resume; repeats succeed, absent and not-owned both return not_found. */
-    deleteResume(input: DeleteResumeInput): Promise<ApiResult<DeleteResumeOutput>>;
+    /** Uses input.bucketId as the stable creation identity; resume processing continues asynchronously. */
+    createResumeBucket(
+      input: CreateResumeBucketInput,
+    ): Promise<ApiResult<CreateResumeBucketOutput>>;
+    /** Retrieves a resume bucket with its original resume, only if owned by input.userId; absent and not-owned both return not_found. */
+    getResumeBucket(input: GetResumeBucketInput): Promise<ApiResult<ResumeBucket>>;
+    /** Lists input.userId's resume buckets that are not deleted, oldest first; empty for unknown users. */
+    listResumeBuckets(input: ListResumeBucketsInput): Promise<ApiResult<ResumeBucketSummary[]>>;
+    /** Soft-deletes a resume bucket; repeats succeed, absent and not-owned both return not_found. */
+    deleteResumeBucket(
+      input: DeleteResumeBucketInput,
+    ): Promise<ApiResult<DeleteResumeBucketOutput>>;
   };
   jobProcessing: {
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
     listLatestJobs(): Promise<ApiResult<JobSummary[]>>;
-    /** Retrieves the match of input.userId's resume variant and a job; absent matches and not-owned variants return not_found. */
+    /** Retrieves the match of input.userId's resume and a job; absent matches and not-owned resumes return not_found. */
     getMatch(input: GetMatchInput): Promise<ApiResult<Match>>;
   };
 }
@@ -98,7 +103,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         const errors: Partial<Record<number, ApiClientError>> = {
           400: { code: "invalid_input", message: "Invalid operation input." },
           404: { code: "not_found", message: "Not found." },
-          409: { code: "conflict", message: "Resume or resume variant already exists." },
+          409: { code: "conflict", message: "Resume bucket or resume already exists." },
         };
         return {
           status: "error",
@@ -127,10 +132,13 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
 
   return {
     profile: {
-      createResume: (input) => request("/profile/createResume", input, createResumeOutputSchema),
-      getResume: (input) => request("/profile/getResume", input, resumeSchema),
-      listResumes: (input) => request("/profile/listResumes", input, listResumesOutputSchema),
-      deleteResume: (input) => request("/profile/deleteResume", input, deleteResumeOutputSchema),
+      createResumeBucket: (input) =>
+        request("/profile/createResumeBucket", input, createResumeBucketOutputSchema),
+      getResumeBucket: (input) => request("/profile/getResumeBucket", input, resumeBucketSchema),
+      listResumeBuckets: (input) =>
+        request("/profile/listResumeBuckets", input, listResumeBucketsOutputSchema),
+      deleteResumeBucket: (input) =>
+        request("/profile/deleteResumeBucket", input, deleteResumeBucketOutputSchema),
     },
     jobProcessing: {
       listLatestJobs: () =>

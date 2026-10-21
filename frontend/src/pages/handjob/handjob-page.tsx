@@ -16,7 +16,7 @@ import { TriageSidebar } from "./ui/sidebar/triage-sidebar"
 import { TriageHeader } from "./ui/triage-header"
 
 /**
- * Gmail-like triage of screened jobs for one of the user's resumes: folders by triage state,
+ * Gmail-like triage of screened jobs for one of the user's resume buckets: folders by triage state,
  * a job list and a reading pane. Runs on in-memory sample data.
  */
 export function HandjobPage() {
@@ -60,9 +60,9 @@ export function HandjobPage() {
         {/* Without the sidebar, resume and folder are chosen here. */}
         <div className="flex gap-2 px-3 pb-2 lg:hidden">
           <ResumePicker
-            resumes={store.resumes}
-            resumeId={view.resumeId}
-            onChange={view.selectResume}
+            buckets={store.buckets}
+            bucketId={view.bucketId}
+            onChange={view.selectBucket}
             className="h-9 flex-1"
           />
           <FolderPicker
@@ -75,9 +75,9 @@ export function HandjobPage() {
         <div className="flex min-h-0 flex-1">
           <TriageSidebar
             className="hidden w-64 shrink-0 lg:flex"
-            resumes={store.resumes}
-            resumeId={view.resumeId}
-            onResumeChange={view.selectResume}
+            buckets={store.buckets}
+            bucketId={view.bucketId}
+            onBucketChange={view.selectBucket}
             labels={store.labels}
             folder={view.folder}
             onFolderChange={view.selectFolder}
@@ -108,11 +108,11 @@ export function HandjobPage() {
                 view.folder.kind !== "stage" && view.folder.kind !== "inbox"
               }
             />
-            {openRow && view.resume && actions.single ? (
+            {openRow && view.bucket && actions.single ? (
               <JobDetail
                 className="min-w-0 flex-1"
                 row={openRow}
-                resume={view.resume}
+                bucket={view.bucket}
                 labels={store.labels}
                 actions={actions.single}
                 onMarkUnseen={actions.markOpenUnseen}
@@ -131,7 +131,7 @@ export function HandjobPage() {
               />
             ) : (
               <NoJobOpen
-                resumeTitle={view.resume?.title}
+                bucketTitle={view.bucket?.title}
                 className="hidden md:flex"
               />
             )}

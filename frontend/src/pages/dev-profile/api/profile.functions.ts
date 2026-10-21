@@ -1,13 +1,13 @@
 import { createServerFn } from "@tanstack/react-start"
-import type { CreateResumeInput } from "@repo/backend/api/client"
+import type { CreateResumeBucketInput } from "@repo/backend/api/client"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
 const maxResumeBytes = 10 * 1024 * 1024
 
-/** Enforces the 10 MB resume limit (PDF or Markdown), then creates a resume with its original variant for the fixed development user. */
-export const createResume = createServerFn({ method: "POST" })
-  .validator((data: Omit<CreateResumeInput, "userId">) => {
+/** Enforces the 10 MB resume limit (PDF or Markdown), then creates a resume bucket with its original resume for the fixed development user. */
+export const createResumeBucket = createServerFn({ method: "POST" })
+  .validator((data: Omit<CreateResumeBucketInput, "userId">) => {
     const resume: unknown = data.source
     if (
       typeof resume === "object" &&
@@ -31,25 +31,28 @@ export const createResume = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) =>
     unwrap(
-      await backendApi().profile.createResume({
+      await backendApi().profile.createResumeBucket({
         ...data,
         userId: profileUserId,
       })
     )
   )
 
-/** The development user's resumes that are not deleted, oldest first. */
-export const listResumes = createServerFn({ method: "GET" }).handler(async () =>
-  unwrap(await backendApi().profile.listResumes({ userId: profileUserId }))
+/** The development user's resume buckets that are not deleted, oldest first. */
+export const listResumeBuckets = createServerFn({ method: "GET" }).handler(
+  async () =>
+    unwrap(
+      await backendApi().profile.listResumeBuckets({ userId: profileUserId })
+    )
 )
 
-/** One of the development user's resumes with its original variant; null when absent or deleted. */
-export const getResume = createServerFn({ method: "GET" })
-  .validator((data: { resumeId: string }) => data)
+/** One of the development user's resume buckets with its original resume; null when absent or deleted. */
+export const getResumeBucket = createServerFn({ method: "GET" })
+  .validator((data: { bucketId: string }) => data)
   .handler(async ({ data }) => {
-    const result = await backendApi().profile.getResume({
+    const result = await backendApi().profile.getResumeBucket({
       userId: profileUserId,
-      resumeId: data.resumeId,
+      bucketId: data.bucketId,
     })
     if (result.status === "error" && result.error.code === "not_found") {
       return null
@@ -57,14 +60,14 @@ export const getResume = createServerFn({ method: "GET" })
     return unwrap(result)
   })
 
-/** Soft-deletes one of the development user's resumes; already deleted resumes succeed. */
-export const deleteResume = createServerFn({ method: "POST" })
-  .validator((data: { resumeId: string }) => data)
+/** Soft-deletes one of the development user's resume buckets; already deleted buckets succeed. */
+export const deleteResumeBucket = createServerFn({ method: "POST" })
+  .validator((data: { bucketId: string }) => data)
   .handler(async ({ data }) => {
     unwrap(
-      await backendApi().profile.deleteResume({
+      await backendApi().profile.deleteResumeBucket({
         userId: profileUserId,
-        resumeId: data.resumeId,
+        bucketId: data.bucketId,
       })
     )
   })

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { judgeModelSettings } from "#lib/llm";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 import type { StructuredJob } from "#packages/structured-job";
-import type { StructuredVariant } from "#packages/structured-variant";
+import type { StructuredResume } from "#packages/structured-resume";
 
 import { type ProviderMatch, providerMatch } from "./provider";
 
@@ -19,7 +19,7 @@ export default async function reasonFaithfulness(
   _output: string,
   context: AssertionValueFunctionContext,
 ): Promise<GradingResult> {
-  const { match, structuredJob, structuredVariant } = providerMatch(context);
+  const { match, structuredJob, structuredResume } = providerMatch(context);
   const { resume, asOf } = context.vars;
   if (typeof resume !== "string" || typeof asOf !== "string") {
     throw new Error("vars.resume and vars.asOf must be strings");
@@ -31,7 +31,7 @@ export default async function reasonFaithfulness(
   const verdicts = await judgeReasons(
     match,
     structuredJob,
-    structuredVariant,
+    structuredResume,
     parseMarkdownWithMeta(resume).markdown,
     asOf,
   );
@@ -57,7 +57,7 @@ function counts(faithful: number, judged: number): Record<string, number> {
 async function judgeReasons(
   match: ProviderMatch,
   job: StructuredJob,
-  resume: StructuredVariant,
+  resume: StructuredResume,
   resumeMarkdown: string,
   asOf: string,
 ) {

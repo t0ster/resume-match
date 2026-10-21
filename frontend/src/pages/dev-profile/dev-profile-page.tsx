@@ -1,28 +1,28 @@
 import { useState } from "react"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
-import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { resumeBucketsQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { AddResume } from "./ui/add-resume"
 import { ResumeDetail } from "./ui/resume-detail"
 import { ResumeList } from "./ui/resume-list"
 
-type ProfileView = { kind: "add" } | { kind: "resume"; id: string }
+type ProfileView = { kind: "add" } | { kind: "bucket"; id: string }
 
 /** Profile page for the fixed development user; owns selection and announcements only. */
 export function DevProfilePage() {
-  const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
+  const { data: buckets } = useSuspenseQuery(resumeBucketsQueryOptions)
   const [chosenView, setView] = useState<ProfileView>()
   const [announcement, setAnnouncement] = useState("")
 
-  // Without a choice, or when the chosen resume is gone, show the first one or the form.
+  // Without a choice, or when the chosen bucket is gone, show the first one or the form.
   const selectedId =
     chosenView?.kind === "add"
       ? undefined
       : (
-          resumes.find(
-            (resume) =>
-              chosenView?.kind === "resume" && resume.id === chosenView.id
-          ) ?? resumes.at(0)
+          buckets.find(
+            (bucket) =>
+              chosenView?.kind === "bucket" && bucket.id === chosenView.id
+          ) ?? buckets.at(0)
         )?.id
 
   return (
@@ -43,14 +43,14 @@ export function DevProfilePage() {
       <div className="grid items-start gap-8 md:grid-cols-[260px_minmax(0,1fr)]">
         <ResumeList
           selectedId={selectedId}
-          onSelect={(id) => setView({ kind: "resume", id })}
+          onSelect={(id) => setView({ kind: "bucket", id })}
           onAddRequest={() => setView({ kind: "add" })}
         />
         <section className="min-w-0">
           {selectedId ? (
             <ResumeDetail
               key={selectedId}
-              resumeId={selectedId}
+              bucketId={selectedId}
               onRemoved={({ title }) => {
                 setView(undefined)
                 setAnnouncement(`${title} removed.`)
@@ -58,8 +58,8 @@ export function DevProfilePage() {
             />
           ) : (
             <AddResume
-              onAdded={({ resumeId, title }) => {
-                setView({ kind: "resume", id: resumeId })
+              onAdded={({ bucketId, title }) => {
+                setView({ kind: "bucket", id: bucketId })
                 setAnnouncement(`${title} added.`)
               }}
             />

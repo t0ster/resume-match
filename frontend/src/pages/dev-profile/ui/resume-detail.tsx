@@ -22,10 +22,10 @@ import {
   AlertDialogTrigger,
 } from "#components/ui/alert-dialog"
 import { Separator } from "#components/ui/separator"
-import { deleteResume } from "#pages/dev-profile/api/profile.functions.ts"
+import { deleteResumeBucket } from "#pages/dev-profile/api/profile.functions.ts"
 import {
-  resumeQueryOptions,
-  resumesQueryOptions,
+  resumeBucketQueryOptions,
+  resumeBucketsQueryOptions,
 } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   countryName,
@@ -35,23 +35,23 @@ import {
 import { ResumeMarkdown } from "./resume-markdown"
 
 /**
- * Resume detail panel: one resume's title, preferences and original variant Markdown, with
- * removal. Loads in its own Suspense and error boundaries (streamed during SSR); the resume
- * query polls while the resume is processing. Reports removal after the resume list is
- * refreshed.
+ * Resume bucket detail panel: one bucket's title, and its original resume's preferences and
+ * Markdown, with removal. Loads in its own Suspense and error boundaries (streamed during SSR);
+ * the bucket query polls while the resume is processing. Reports removal after the bucket list
+ * is refreshed.
  */
 export function ResumeDetail({
-  resumeId,
+  bucketId,
   onRemoved,
 }: {
-  resumeId: string
+  bucketId: string
   onRemoved: (resume: { title: string }) => void
 }) {
   return (
     <QueryErrorResetBoundary>
       {({ reset }) => (
         <CatchBoundary
-          getResetKey={() => resumeId}
+          getResetKey={() => bucketId}
           errorComponent={({ reset: resetBoundary }) => (
             <Card>
               <CardContent role="alert" className="space-y-3 text-sm">
@@ -81,7 +81,7 @@ export function ResumeDetail({
               </Card>
             }
           >
-            <ResumeDetailCard resumeId={resumeId} onRemoved={onRemoved} />
+            <ResumeDetailCard bucketId={bucketId} onRemoved={onRemoved} />
           </Suspense>
         </CatchBoundary>
       )}
@@ -90,32 +90,32 @@ export function ResumeDetail({
 }
 
 function ResumeDetailCard({
-  resumeId,
+  bucketId,
   onRemoved,
 }: {
-  resumeId: string
+  bucketId: string
   onRemoved: (resume: { title: string }) => void
 }) {
-  const { data: resume } = useSuspenseQuery(resumeQueryOptions(resumeId))
+  const { data: bucket } = useSuspenseQuery(resumeBucketQueryOptions(bucketId))
   const queryClient = useQueryClient()
   const hydrated = useHydrated()
-  const remove = useServerFn(deleteResume)
+  const remove = useServerFn(deleteResumeBucket)
 
   const deleteMutation = useMutation({
-    mutationFn: () => remove({ data: { resumeId } }),
+    mutationFn: () => remove({ data: { bucketId } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
-        queryKey: resumesQueryOptions.queryKey,
+        queryKey: resumeBucketsQueryOptions.queryKey,
       })
-      onRemoved({ title: resume?.title ?? "Resume" })
+      onRemoved({ title: bucket?.title ?? "Resume" })
       // After the parent stops showing this resume, so nothing refetches it.
       queryClient.removeQueries({
-        queryKey: resumeQueryOptions(resumeId).queryKey,
+        queryKey: resumeBucketQueryOptions(bucketId).queryKey,
       })
     },
   })
 
-  if (!resume) {
+  if (!bucket) {
     return (
       <Card>
         <CardContent className="text-sm text-muted-foreground">
@@ -125,15 +125,17 @@ function ResumeDetailCard({
     )
   }
 
+  const resume = bucket.original
+
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-            Resume · {resumeStatusLabel[resume.original.status]}
+            Resume · {resumeStatusLabel[resume.status]}
           </p>
           <CardTitle className="break-words normal-case">
-            <h2>{resume.title}</h2>
+            <h2>{bucket.title}</h2>
           </CardTitle>
         </div>
         <AlertDialog>
@@ -154,7 +156,7 @@ function ResumeDetailCard({
             <AlertDialogHeader>
               <AlertDialogTitle>Remove this resume?</AlertDialogTitle>
               <AlertDialogDescription className="break-words">
-                {resume.title} and its work preferences will be removed from
+                {bucket.title} and its work preferences will be removed from
                 your profile.
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -190,10 +192,10 @@ function ResumeDetailCard({
             </dd>
           </div>
         </dl>
-        {resume.original.status === "processing" ? (
+        {resume.status === "processing" ? (
           <ResumeLoading label="Getting your resume ready…" />
         ) : (
-          <ResumeMarkdown markdown={resume.original.markdown} />
+          <ResumeMarkdown markdown={resume.markdown} />
         )}
       </CardContent>
     </Card>

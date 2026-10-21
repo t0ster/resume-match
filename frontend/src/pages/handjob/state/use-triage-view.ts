@@ -16,22 +16,22 @@ function matchesQuery({ job }: TriageRow, query: string) {
 }
 
 /**
- * What the user is looking at: resume, folder, search, sort, checked jobs and the open job,
- * with the rows they select. Switching resume or folder clears checks and closes the job.
+ * What the user is looking at: resume bucket, folder, search, sort, checked jobs and the open
+ * job, with the rows they select. Switching bucket or folder clears checks and closes the job.
  */
 export function useTriageView(store: ReturnType<typeof useTriageStore>) {
-  const [resumeId, setResumeId] = useState(store.resumes.at(0)?.id ?? "")
+  const [bucketId, setBucketId] = useState(store.buckets.at(0)?.id ?? "")
   const [folder, setFolder] = useState<Folder>({ kind: "inbox" })
   const [query, setQueryState] = useState("")
   const [sort, setSort] = useState<SortOrder>("newest")
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [openJobId, setOpenJobId] = useState<string>()
 
-  const resume = store.resumes.find((item) => item.id === resumeId)
-  /** The variant whose jobs are shown: the resume's original variant. */
-  const variantId = resume?.original.id ?? ""
-  /** Every job of the variant, whatever the folder. */
-  const rows = store.rowsOf(variantId)
+  const bucket = store.buckets.find((item) => item.id === bucketId)
+  /** The resume whose jobs are shown: the bucket's original resume. */
+  const resumeId = bucket?.original.id ?? ""
+  /** Every job of the resume, whatever the folder. */
+  const rows = store.rowsOf(resumeId)
   /** The current folder's jobs matching the search, in sort order. */
   const visible = rows
     .filter((row) => inFolder(row.fit, folder) && matchesQuery(row, query))
@@ -58,9 +58,9 @@ export function useTriageView(store: ReturnType<typeof useTriageStore>) {
   }
 
   return {
+    bucketId,
+    bucket,
     resumeId,
-    resume,
-    variantId,
     folder,
     query,
     sort,
@@ -71,8 +71,8 @@ export function useTriageView(store: ReturnType<typeof useTriageStore>) {
     openRow,
     openIndex,
     countOf,
-    selectResume: (id: string) => {
-      setResumeId(id)
+    selectBucket: (id: string) => {
+      setBucketId(id)
       reset()
     },
     selectFolder: (next: Folder) => {

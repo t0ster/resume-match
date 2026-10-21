@@ -1,30 +1,30 @@
 import { queryOptions } from "@tanstack/react-query"
 import {
-  getResume,
-  listResumes,
+  getResumeBucket,
+  listResumeBuckets,
 } from "#pages/dev-profile/api/profile.functions.ts"
 
-/** How often resumes with a processing original variant are read again until it is ready. */
+/** How often resume buckets with a processing original resume are read again until it is ready. */
 const processingPollMs = 2_000
 
 /** Root key of all profile queries; invalidate it after profile mutations. */
 export const profileQueryKey = ["profile"] as const
 
-/** The development user's resumes; polled while any original variant is processing. */
-export const resumesQueryOptions = queryOptions({
-  queryKey: [...profileQueryKey, "resumes"],
-  queryFn: () => listResumes(),
+/** The development user's resume buckets; polled while any original resume is processing. */
+export const resumeBucketsQueryOptions = queryOptions({
+  queryKey: [...profileQueryKey, "resumeBuckets"],
+  queryFn: () => listResumeBuckets(),
   refetchInterval: (query) =>
-    query.state.data?.some((resume) => resume.original.status === "processing")
+    query.state.data?.some((bucket) => bucket.original.status === "processing")
       ? processingPollMs
       : false,
 })
 
-/** One resume with its original variant's Markdown once ready; null when absent. Polled while processing. */
-export function resumeQueryOptions(resumeId: string) {
+/** One resume bucket with its original resume's Markdown once ready; null when absent. Polled while processing. */
+export function resumeBucketQueryOptions(bucketId: string) {
   return queryOptions({
-    queryKey: [...profileQueryKey, "resume", resumeId],
-    queryFn: () => getResume({ data: { resumeId } }),
+    queryKey: [...profileQueryKey, "resumeBucket", bucketId],
+    queryFn: () => getResumeBucket({ data: { bucketId } }),
     refetchInterval: (query) =>
       query.state.data?.original.status === "processing"
         ? processingPollMs

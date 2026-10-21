@@ -1,7 +1,7 @@
 import { Loader, MessageCircleQuestion } from "lucide-react"
 import { summarizeFit } from "../../model/fit-summary"
 import type {
-  Resume,
+  ResumeBucket,
   CriterionMatch,
   Fit,
   Job,
@@ -13,11 +13,11 @@ import { FitMeter } from "../shared/fit-meter"
 export function CriteriaSection({
   job,
   fit,
-  resume,
+  bucket,
 }: {
   job: Job
   fit: Fit
-  resume: Resume
+  bucket: ResumeBucket
 }) {
   const summary = summarizeFit(job, fit)
   const matches = fit.criterionMatches
@@ -38,7 +38,7 @@ export function CriteriaSection({
           Screening in progress
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Criterion-by-criterion results for “{resume.title}” appear here once
+          Criterion-by-criterion results for “{bucket.title}” appear here once
           matching finishes.
         </p>
       </section>
@@ -48,7 +48,7 @@ export function CriteriaSection({
     job.criteria.map((criterion) => [criterion.id, criterion])
   )
   const lineById = new Map(
-    resume.original.lines.map((line) => [line.id, line.text])
+    bucket.original.lines.map((line) => [line.id, line.text])
   )
 
   return (
@@ -56,7 +56,7 @@ export function CriteriaSection({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h3 id="fit-heading" className="text-sm font-semibold">
-            Fit for “{resume.title}”
+            Fit for “{bucket.title}”
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {summary.met} of {summary.total} criteria met
