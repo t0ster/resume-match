@@ -15,13 +15,10 @@ import {
 } from "#packages/crawler/schema";
 import {
   matchSchema,
-  listJobsOutputSchema,
-  matchJobOutputSchema,
+  listLatestJobsOutputSchema,
   type Match,
   type GetMatchInput,
   type JobSummary,
-  type MatchJobInput,
-  type MatchJobOutput,
 } from "#packages/job-processing/schema";
 import {
   candidateSchema,
@@ -47,14 +44,8 @@ export type {
   StartCrawlInput,
   StartCrawlOutput,
 } from "#packages/crawler/schema";
-export { getMatchInputSchema, matchJobInputSchema } from "#packages/job-processing/schema";
-export type {
-  Match,
-  GetMatchInput,
-  JobSummary,
-  MatchJobInput,
-  MatchJobOutput,
-} from "#packages/job-processing/schema";
+export { getMatchInputSchema } from "#packages/job-processing/schema";
+export type { Match, GetMatchInput, JobSummary } from "#packages/job-processing/schema";
 export {
   createCandidateInputSchema,
   deleteCandidateInputSchema,
@@ -105,13 +96,8 @@ export interface ApiClient {
     getCrawlStatus(input: GetCrawlStatusInput): Promise<ApiResult<CrawlStatus>>;
   };
   jobProcessing: {
-    /**
-     * Starts matching input.userId's candidate against a stored job; matching continues
-     * asynchronously. Absent, deleted or not-owned candidates and absent jobs return not_found.
-     */
-    matchJob(input: MatchJobInput): Promise<ApiResult<MatchJobOutput>>;
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
-    listJobs(): Promise<ApiResult<JobSummary[]>>;
+    listLatestJobs(): Promise<ApiResult<JobSummary[]>>;
     /** Retrieves the match of input.userId's candidate and a job; absent matches and not-owned candidates return not_found. */
     getMatch(input: GetMatchInput): Promise<ApiResult<Match>>;
   };
@@ -179,8 +165,8 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
       getCrawlStatus: (input) => request("/crawler/getCrawlStatus", input, crawlStatusSchema),
     },
     jobProcessing: {
-      matchJob: (input) => request("/job-processing/matchJob", input, matchJobOutputSchema),
-      listJobs: () => request("/job-processing/listJobs", {}, listJobsOutputSchema),
+      listLatestJobs: () =>
+        request("/job-processing/listLatestJobs", {}, listLatestJobsOutputSchema),
       getMatch: (input) => request("/job-processing/getMatch", input, matchSchema),
     },
   };

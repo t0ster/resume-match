@@ -11,8 +11,7 @@ import { z } from "zod";
 
 import { crawler } from "#packages/crawler";
 import { getCrawlStatusInputSchema, startCrawlInputSchema } from "#packages/crawler/schema";
-import { getMatch, jobProcessing, listJobs } from "#packages/job-processing";
-import { matchJobInputSchema } from "#packages/job-processing/schema";
+import { getMatch, listLatestJobs } from "#packages/job-processing";
 import { deleteCandidate, getCandidate, listCandidates, profileService } from "#packages/profile";
 
 const config = z
@@ -94,19 +93,8 @@ Bun.serve({
         );
       },
     },
-    "/job-processing/matchJob": {
-      POST: async (req) => {
-        const { userId, candidateId, jobId } = matchJobInputSchema.parse(await req.json());
-        return Response.json(
-          await withRestateErrors(() =>
-            ingress.objectClient(jobProcessing, jobId).matchJob({ userId, candidateId }),
-          ),
-          { status: 202 },
-        );
-      },
-    },
-    "/job-processing/listJobs": {
-      POST: async () => Response.json(await listJobs()),
+    "/job-processing/listLatestJobs": {
+      POST: async () => Response.json(await listLatestJobs()),
     },
     "/job-processing/getMatch": {
       POST: async (req) => {

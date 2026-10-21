@@ -38,12 +38,11 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 
 - `pdf-to-markdown`: resume PDF → Markdown.
 - `crawler-core`: djinni.co job page URL → Markdown with Djinni job metadata; Djinni job list → job URLs.
-- `crawler`: Restate virtual object `Crawler/<userId>/crawlJobs`, keyed by user ID: crawls job pages, saves them to the database (converting source metadata to job metadata) and publishes `job-crawled` for each.
+- `crawler`: Restate virtual object `Crawler/<userId>/crawlJobs`, keyed by user ID: crawls job pages, saves them to the database (converting source metadata to job metadata).
 - `structured-candidate`: resume → numbered lines and stated roles (`extractStructuredCandidate`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured candidate + job → per-criterion match (`matchCandidateToJob`).
-- `job-processing`: Restate objects `JobProcessing` and `JobMatching`: on `job-crawled`, extracts the structured job and matches it against the crawling user's candidates, stored on their candidate jobs.
-- `eventbus`: domain events on Restate (`publishDomainEvent`); subscriber packages export their `EventSubscriptions`.
+- `job-processing`: reads stored matches of users' candidates (`getMatch`) and the latest jobs (`listLatestJobs`, debugging only).
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `usecase-v0`: imports a resume and job files into a `match-store` and builds their matches.
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).

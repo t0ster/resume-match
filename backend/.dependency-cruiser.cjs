@@ -26,7 +26,6 @@ const LAYER_2_PACKAGES = ["match-store"];
 const LAYER_1_PACKAGES = ["matching-core", "crawler"];
 const LAYER_0_PACKAGES = [
   "db",
-  "eventbus",
   "structured-candidate",
   "classify",
   "crawler-core",

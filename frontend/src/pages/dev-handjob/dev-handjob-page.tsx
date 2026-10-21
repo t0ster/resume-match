@@ -1,16 +1,8 @@
 import { useState } from "react"
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query"
-import { useHydrated } from "@tanstack/react-router"
-import { useServerFn } from "@tanstack/react-start"
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { cn } from "cn"
 import { BriefcaseBusiness, LoaderCircle } from "lucide-react"
 import type { Match, JobSummary } from "@repo/backend/api/client"
-import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import {
   Combobox,
@@ -28,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "#components/ui/select"
-import { matchJob } from "#pages/dev-handjob/api/handjob.functions.ts"
 import {
   matchQueryOptions,
   jobsQueryOptions,
@@ -65,28 +56,16 @@ function currentMonth() {
 }
 
 /**
- * Development page for job matching: pick one of the development user's resumes and a stored job,
- * start a match, and watch it until its criterion assessments are ready.
+ * Development page for job matches: pick one of the development user's resumes and a stored job,
+ * and view their match, polled while processing.
  */
 export function DevHandjobPage() {
   const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
   const { data: jobs } = useSuspenseQuery(jobsQueryOptions)
-  const hydrated = useHydrated()
-  const queryClient = useQueryClient()
-  const startMatch = useServerFn(matchJob)
   const [candidateId, setCandidateId] = useState(
     () => resumes.at(0)?.metadata.id ?? ""
   )
   const [job, setJob] = useState<JobSummary | null>(null)
-
-  const match = useMutation({
-    mutationFn: (data: { candidateId: string; jobId: string }) =>
-      startMatch({ data }),
-    onSuccess: (_result, data) =>
-      queryClient.invalidateQueries(
-        matchQueryOptions(data.candidateId, data.jobId)
-      ),
-  })
 
   return (
     <main className="mx-auto min-h-svh max-w-5xl px-5 py-10 sm:px-10 sm:py-16">
@@ -96,21 +75,11 @@ export function DevHandjobPage() {
           Resume match / Handjob
         </div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Match a job
+          View a match
         </h1>
-        <p className="max-w-xl text-sm leading-6 text-muted-foreground">
-          Matching runs in the background and waits until the resume is ready
-          and the job has criteria.
-        </p>
       </header>
 
-      <form
-        className="mb-8 grid items-end gap-4 sm:grid-cols-[220px_minmax(0,1fr)_auto]"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (candidateId && job) match.mutate({ candidateId, jobId: job.id })
-        }}
-      >
+      <div className="mb-8 grid items-end gap-4 sm:grid-cols-[220px_minmax(0,1fr)]">
         <Field>
           <FieldLabel id="handjob-resume-label">Resume</FieldLabel>
           <Select
@@ -175,22 +144,7 @@ export function DevHandjobPage() {
             </ComboboxContent>
           </Combobox>
         </Field>
-        <Button
-          type="submit"
-          disabled={!hydrated || !candidateId || !job || match.isPending}
-        >
-          {match.isPending && (
-            <LoaderCircle className="animate-spin" aria-hidden="true" />
-          )}
-          Match
-        </Button>
-      </form>
-
-      {match.error && (
-        <p role="alert" className="mb-6 text-sm text-red-700 dark:text-red-300">
-          {match.error.message}
-        </p>
-      )}
+      </div>
 
       {candidateId && job ? (
         <MatchPanel
@@ -303,7 +257,7 @@ function MatchCriteria({
       {match.asOf && match.asOf < currentMonth() && (
         <p className="text-amber-700 dark:text-amber-300">
           Matched in an earlier month: durations of current roles have grown
-          since. Match again to update.
+          since.
         </p>
       )}
       <ol className="space-y-4">

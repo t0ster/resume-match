@@ -1,5 +1,8 @@
 import { queryOptions } from "@tanstack/react-query"
-import { getMatch, listJobs } from "#pages/dev-handjob/api/handjob.functions.ts"
+import {
+  getMatch,
+  listLatestJobs,
+} from "#pages/dev-handjob/api/handjob.functions.ts"
 
 /** How often a processing match is read again until it is ready. */
 const processingPollMs = 3_000
@@ -10,7 +13,7 @@ export const handjobQueryKey = ["handjob"] as const
 /** The 100 latest stored jobs, newest posting first. */
 export const jobsQueryOptions = queryOptions({
   queryKey: [...handjobQueryKey, "jobs"],
-  queryFn: () => listJobs(),
+  queryFn: () => listLatestJobs(),
   staleTime: 60_000,
 })
 

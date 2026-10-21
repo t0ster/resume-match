@@ -2,8 +2,7 @@
  * Crawling service: fetches job pages through `crawler-core`, converts each source's document to
  * a source-independent job, and saves jobs to the database.
  *
- * Crawling runs on Restate: {@link crawler}, keyed by user ID, crawls and saves jobs, publishing
- * `job-crawled` on the event bus for each. Jobs are shared by all users; the key only queues each
+ * Crawling runs on Restate: {@link crawler}, keyed by user ID, crawls and saves jobs. Jobs are shared by all users; the key only queues each
  * user's crawls, so one user's crawls run one call at a time while different users' run
  * concurrently.
  *
@@ -13,7 +12,6 @@ import * as restate from "@restatedev/restate-sdk";
 import { RestatePromise } from "@restatedev/restate-sdk";
 
 import { jobDescriptionToMarkdown } from "#packages/crawler-core";
-import { publishDomainEvent } from "#packages/eventbus";
 
 import { upsertJob } from "./lib/store";
 import {
@@ -43,8 +41,8 @@ const crawlConcurrency = 4;
 const crawlRetryPolicy = { maxRetryAttempts: 3, initialRetryInterval: { seconds: 5 } };
 
 /**
- * Crawls one job page and saves it, overwriting an existing job with the same ID; its structured
- * job is kept only while the job Markdown is unchanged. Returns the job ID.
+ * Crawls one job page and saves it, overwriting an existing job with the same ID but keeping its
+ * structured job. Returns the job ID.
  */
 async function crawlAndSaveJob(url: URL): Promise<string> {
   const crawled = await jobDescriptionToMarkdown(url);
@@ -67,8 +65,8 @@ export const crawler = restate.object({
   name: "Crawler",
   handlers: {
     /**
-     * Crawls job pages {@link crawlConcurrency} at a time: saves each job and publishes
-     * `job-crawled` for it, also when the job was crawled before. A page whose
+     * Crawls job pages {@link crawlConcurrency} at a time and saves each job, also when the job was
+     * crawled before. A page whose
      * {@link crawlRetryPolicy} attempts all fail, e.g. an unsupported site or a page that does not
      * convert to a valid job, is reported failed without stopping the others. Results are in input
      * order. Calls for the same user queue behind each other; progress is visible through
@@ -93,14 +91,6 @@ export const crawler = restate.object({
                 }),
             ),
           );
-          for (const result of batch) {
-            if (result.status === "crawled") {
-              publishDomainEvent(ctx, {
-                type: "job-crawled",
-                payload: { jobId: result.jobId, userId: ctx.key },
-              });
-            }
-          }
           results.push(...batch);
           ctx.set("latestCrawl", { status: "crawling", startedAt, total, results: [...results] });
         }
