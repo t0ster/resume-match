@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Separator } from "#components/ui/separator"
 import { Textarea } from "#components/ui/textarea"
 
-/** Private note on the fit; saves on blur or ⌘/Ctrl+Enter. */
+/** Private note on the triage; saves on blur or ⌘/Ctrl+Enter. */
 export function NoteEditor({
   note,
   onSave,
@@ -25,7 +25,7 @@ export function NoteEditor({
       <div className="flex items-baseline justify-between">
         <label
           id="note-heading"
-          htmlFor="fit-note"
+          htmlFor="triage-note"
           className="text-sm font-semibold"
         >
           Notes
@@ -35,7 +35,7 @@ export function NoteEditor({
         </span>
       </div>
       <Textarea
-        id="fit-note"
+        id="triage-note"
         value={draft}
         placeholder="Recruiter contacts, interview dates, questions to ask…"
         rows={3}

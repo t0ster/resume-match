@@ -2,19 +2,18 @@ import { Star, WifiOff } from "lucide-react"
 import { cn } from "cn"
 import { Checkbox } from "#components/ui/checkbox"
 import { locationTypeLabels, stageLabels } from "../../model/display"
-import { summarizeFit } from "../../model/fit-summary"
+import { summarizeMatch } from "../../model/match-summary"
 import { salaryLabel, shortDate } from "../../model/format"
-import type { Label } from "../../model/types"
-import type { TriageRow } from "../../state/use-triage-store"
-import { FitMeter } from "../shared/fit-meter"
+import type { JobListEntry, Label } from "../../model/types"
+import { MatchMeter } from "../shared/match-meter"
 import { LabelChip } from "../shared/label-chip"
 
 /**
- * One job in the list: check and star controls, then company, title, fit and labels. The whole
- * row opens the job; unseen jobs are bold.
+ * One job in the list: check and star controls, then company, title, match and labels. The
+ * whole row opens the job; unseen jobs are bold.
  */
 export function JobRow({
-  row: { job, fit },
+  entry,
   labels,
   now,
   open,
@@ -24,8 +23,8 @@ export function JobRow({
   onCheckedChange,
   onToggleStar,
 }: {
-  row: TriageRow
-  /** The fit's labels, in display order. */
+  entry: JobListEntry
+  /** The triage's labels, in display order. */
   labels: Array<Label>
   now: Date
   open: boolean
@@ -36,7 +35,8 @@ export function JobRow({
   onCheckedChange: (checked: boolean) => void
   onToggleStar: () => void
 }) {
-  const unseen = !fit.seenAt
+  const { job, triage } = entry
+  const unseen = !triage.seenAt
   return (
     <li
       data-job-id={job.id}
@@ -57,8 +57,8 @@ export function JobRow({
         </span>
         <button
           type="button"
-          aria-label={fit.starredAt ? "Unstar" : "Star"}
-          aria-pressed={fit.starredAt !== null}
+          aria-label={triage.starredAt ? "Unstar" : "Star"}
+          aria-pressed={triage.starredAt !== null}
           onClick={onToggleStar}
           className="flex size-8 items-center justify-center text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
         >
@@ -66,7 +66,7 @@ export function JobRow({
             aria-hidden="true"
             className={cn(
               "size-4",
-              fit.starredAt && "fill-amber-400 text-amber-500"
+              triage.starredAt && "fill-amber-400 text-amber-500"
             )}
           />
         </button>
@@ -109,7 +109,7 @@ export function JobRow({
           {job.title}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-          <FitMeter summary={summarizeFit(job, fit)} />
+          <MatchMeter summary={summarizeMatch(entry)} />
           {job.locationTypes.length > 0 && (
             <span>
               {job.locationTypes
@@ -127,11 +127,11 @@ export function JobRow({
             </span>
           )}
         </div>
-        {(labels.length > 0 || (showStage && fit.stage)) && (
+        {(labels.length > 0 || (showStage && triage.stage)) && (
           <div className="mt-2 flex flex-wrap gap-1">
-            {showStage && fit.stage && (
+            {showStage && triage.stage && (
               <span className="inline-flex h-5 items-center border px-1.5 text-[0.6875rem] font-medium text-foreground/80">
-                {stageLabels[fit.stage]}
+                {stageLabels[triage.stage]}
               </span>
             )}
             {labels.map((label) => (

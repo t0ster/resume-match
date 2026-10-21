@@ -1,8 +1,7 @@
 import { cn } from "cn"
 import { longDate } from "../../model/format"
-import type { ResumeBucket, Label } from "../../model/types"
-import type { FitActions } from "../../state/use-triage-actions"
-import type { TriageRow } from "../../state/use-triage-store"
+import type { JobListEntry, Label, ResumeBucket } from "../../model/types"
+import type { TriageActions } from "../../model/triage-controls"
 import { CriteriaSection } from "./criteria-section"
 import { JobDetailToolbar } from "./job-detail-toolbar"
 import { JobHeader } from "./job-header"
@@ -10,9 +9,9 @@ import { NoteEditor } from "./note-editor"
 
 const titleId = "job-detail-title"
 
-/** Reading pane: triage controls, criterion-by-criterion fit, note and job description. */
+/** Reading pane: triage controls, the match criterion by criterion, note and job description. */
 export function JobDetail({
-  row: { job, fit },
+  entry,
   bucket,
   labels,
   actions,
@@ -24,10 +23,10 @@ export function JobDetail({
   onClose,
   className,
 }: {
-  row: TriageRow
+  entry: JobListEntry
   bucket: ResumeBucket
   labels: Array<Label>
-  actions: FitActions
+  actions: TriageActions
   onMarkUnseen: () => void
   onSaveNote: (note: string) => void
   position: { index: number; total: number }
@@ -36,6 +35,7 @@ export function JobDetail({
   onClose: () => void
   className?: string
 }) {
+  const { job, triage } = entry
   const labelById = new Map(labels.map((label) => [label.id, label]))
   return (
     <article
@@ -43,7 +43,7 @@ export function JobDetail({
       className={cn("flex min-h-0 flex-col", className)}
     >
       <JobDetailToolbar
-        fit={fit}
+        triage={triage}
         labels={labels}
         actions={actions}
         onMarkUnseen={onMarkUnseen}
@@ -56,14 +56,14 @@ export function JobDetail({
         <div className="mx-auto max-w-3xl space-y-8 px-6 py-6 lg:px-8">
           <JobHeader
             job={job}
-            labels={fit.labelIds.flatMap((id) => labelById.get(id) ?? [])}
+            labels={triage.labelIds.flatMap((id) => labelById.get(id) ?? [])}
             titleId={titleId}
           />
-          <CriteriaSection job={job} fit={fit} bucket={bucket} />
-          {/* Remounts per fit so a draft never carries over to another job. */}
+          <CriteriaSection entry={entry} bucket={bucket} />
+          {/* Remounts per job so a draft never carries over to another job. */}
           <NoteEditor
-            key={`${fit.resumeId}|${fit.jobId}`}
-            note={fit.note}
+            key={`${entry.resumeId}|${job.id}`}
+            note={triage.note}
             onSave={onSaveNote}
           />
           <section

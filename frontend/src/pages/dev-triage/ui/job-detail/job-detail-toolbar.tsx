@@ -13,15 +13,15 @@ import {
 import { cn } from "cn"
 import { Button } from "#components/ui/button"
 import { stageLabels } from "../../model/display"
-import type { Fit, Label } from "../../model/types"
-import type { FitActions } from "../../state/use-triage-actions"
+import type { Label, Triage } from "../../model/types"
+import type { TriageActions } from "../../model/triage-controls"
 import { IconAction } from "../shared/icon-action"
 import { LabelMenu } from "../shared/label-menu"
 import { StageMenu } from "../shared/stage-menu"
 
 /** Triage controls for the open job, plus its position and newer/older navigation. */
 export function JobDetailToolbar({
-  fit,
+  triage,
   labels,
   actions,
   onMarkUnseen,
@@ -30,9 +30,9 @@ export function JobDetailToolbar({
   onNext,
   onClose,
 }: {
-  fit: Fit
+  triage: Triage
   labels: Array<Label>
-  actions: FitActions
+  actions: TriageActions
   onMarkUnseen: () => void
   position: { index: number; total: number }
   onPrevious: (() => void) | undefined
@@ -49,18 +49,18 @@ export function JobDetailToolbar({
         <ArrowLeft />
       </IconAction>
       <StageMenu
-        value={fit.stage}
+        value={triage.stage}
         onChange={actions.setStage}
         trigger={
           <Button variant="outline" size="xs" className="mr-1 ml-1">
-            {fit.stage ? stageLabels[fit.stage] : "Inbox"}
+            {triage.stage ? stageLabels[triage.stage] : "Inbox"}
             <ChevronDown data-icon="inline-end" aria-hidden="true" />
           </Button>
         }
       />
       <LabelMenu
         labels={labels}
-        appliedLabelIds={new Set(fit.labelIds)}
+        appliedLabelIds={new Set(triage.labelIds)}
         onToggle={actions.toggleLabel}
         trigger={
           <IconAction label="Label">
@@ -69,18 +69,18 @@ export function JobDetailToolbar({
         }
       />
       <IconAction
-        label={fit.starredAt ? "Unstar (S)" : "Star (S)"}
-        onClick={() => actions.setStarred(!fit.starredAt)}
+        label={triage.starredAt ? "Unstar (S)" : "Star (S)"}
+        onClick={() => actions.setStarred(!triage.starredAt)}
       >
         <Star
-          className={cn(fit.starredAt && "fill-amber-400 text-amber-500")}
+          className={cn(triage.starredAt && "fill-amber-400 text-amber-500")}
         />
       </IconAction>
       <IconAction
-        label={fit.hiddenAt ? "Unhide (H)" : "Hide (H)"}
-        onClick={() => actions.setHidden(!fit.hiddenAt)}
+        label={triage.hiddenAt ? "Unhide (H)" : "Hide (H)"}
+        onClick={() => actions.setHidden(!triage.hiddenAt)}
       >
-        {fit.hiddenAt ? <Eye /> : <EyeOff />}
+        {triage.hiddenAt ? <Eye /> : <EyeOff />}
       </IconAction>
       <IconAction label="Mark as unread (U)" onClick={onMarkUnseen}>
         <Mail />

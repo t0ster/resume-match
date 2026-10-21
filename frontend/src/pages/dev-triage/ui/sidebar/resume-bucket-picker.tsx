@@ -9,7 +9,7 @@ import {
 import type { ResumeBucket } from "../../model/types"
 
 /** Picks the resume bucket whose original resume's job list is shown. */
-export function ResumePicker({
+export function ResumeBucketPicker({
   buckets,
   bucketId,
   onChange,

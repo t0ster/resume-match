@@ -1,34 +1,32 @@
 import { Loader, MessageCircleQuestion } from "lucide-react"
-import { summarizeFit } from "../../model/fit-summary"
+import { summarizeMatch } from "../../model/match-summary"
 import type {
   ResumeBucket,
-  CriterionMatch,
-  Fit,
-  Job,
+  CriterionAssessment,
+  JobListEntry,
   JobCriterion,
 } from "../../model/types"
 import { AssessmentIcon, assessmentLabel } from "../shared/assessment-icon"
-import { FitMeter } from "../shared/fit-meter"
+import { MatchMeter } from "../shared/match-meter"
 
 export function CriteriaSection({
-  job,
-  fit,
+  entry,
   bucket,
 }: {
-  job: Job
-  fit: Fit
+  entry: JobListEntry
   bucket: ResumeBucket
 }) {
-  const summary = summarizeFit(job, fit)
-  const matches = fit.criterionMatches
-  if (!job.criteria || !matches || !summary)
+  const { job, match } = entry
+  const summary = summarizeMatch(entry)
+  const assessments = match.criterionAssessments
+  if (!job.structured || !assessments || !summary)
     return (
       <section
-        aria-labelledby="fit-heading"
+        aria-labelledby="match-heading"
         className="border border-dashed p-5"
       >
         <h3
-          id="fit-heading"
+          id="match-heading"
           className="flex items-center gap-2 text-sm font-semibold"
         >
           <Loader
@@ -39,27 +37,32 @@ export function CriteriaSection({
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
           Criterion-by-criterion results for “{bucket.title}” appear here once
-          matching finishes.
+          screening finishes.
         </p>
       </section>
     )
 
   const criterionById = new Map(
-    job.criteria.map((criterion) => [criterion.id, criterion])
+    job.structured.criterions.map((criterion) => [criterion.id, criterion])
   )
   const lineById = new Map(
-    bucket.original.lines.map((line) => [line.id, line.text])
+    bucket.original.status === "ready"
+      ? bucket.original.structured.lines.map((line) => [line.id, line.text])
+      : []
   )
 
   return (
-    <section aria-labelledby="fit-heading" className="space-y-4">
+    <section aria-labelledby="match-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 id="fit-heading" className="text-sm font-semibold">
-            Fit for “{bucket.title}”
+          <h3 id="match-heading" className="text-sm font-semibold">
+            Screening results for “{bucket.title}”
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {summary.met} of {summary.total} criteria met
+            {match.asOf && ` · as of ${match.asOf}`}
+            {match.status === "processing" &&
+              " · re-screening, showing previous results"}
             {summary.unknown > 0 && ` · ${summary.unknown} to clarify`}
             {summary.requiredNotMet > 0 && (
               <span className="text-red-700">
@@ -69,19 +72,19 @@ export function CriteriaSection({
             )}
           </p>
         </div>
-        <FitMeter summary={summary} />
+        <MatchMeter summary={summary} />
       </div>
       <ol className="divide-y border">
-        {matches.map((match) => {
-          const criterion = criterionById.get(match.criterionId)
-          return criterion ? (
+        {assessments.map((assessment) => {
+          const criterion = criterionById.get(assessment.criterionId)
+          return (
             <CriterionItem
-              key={match.criterionId}
+              key={assessment.criterionId}
               criterion={criterion}
-              match={match}
+              assessment={assessment}
               lineById={lineById}
             />
-          ) : null
+          )
         })}
       </ol>
     </section>
@@ -90,29 +93,38 @@ export function CriteriaSection({
 
 function CriterionItem({
   criterion,
-  match,
+  assessment,
   lineById,
 }: {
-  criterion: JobCriterion
-  match: CriterionMatch
+  criterion: JobCriterion | undefined
+  assessment: CriterionAssessment
   lineById: Map<string, string>
 }) {
-  const evidence = match.resumeEvidenceIds.flatMap((id) => {
-    const text = lineById.get(id)
-    return text ? [{ id, text }] : []
-  })
+  const evidence = assessment.resumeEvidenceIds.map((id) => ({
+    id,
+    text: lineById.get(id) ?? "Resume evidence unavailable",
+  }))
   return (
     <li className="flex gap-3 p-4">
-      <AssessmentIcon assessment={match.assessment} className="mt-0.5" />
+      <AssessmentIcon assessment={assessment.assessment} className="mt-0.5" />
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <p className="text-sm font-medium">{criterion.description}</p>
+          <p className="text-sm font-medium">
+            {criterion?.description ??
+              `Criterion unavailable (${assessment.criterionId})`}
+          </p>
           <span className="text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
-            {criterion.importance === "required" ? "Required" : "Preferred"}
+            {criterion
+              ? criterion.importance === "required"
+                ? "Required"
+                : "Preferred"
+              : ""}
           </span>
-          <span className="sr-only">: {assessmentLabel(match.assessment)}</span>
+          <span className="sr-only">
+            : {assessmentLabel(assessment.assessment)}
+          </span>
         </div>
-        <p className="text-sm text-muted-foreground">{match.reason}</p>
+        <p className="text-sm text-muted-foreground">{assessment.reason}</p>
         {evidence.length > 0 && (
           <ul
             aria-label="Resume evidence"
@@ -130,7 +142,7 @@ function CriterionItem({
             ))}
           </ul>
         )}
-        {match.followUpQuestion && (
+        {assessment.followUpQuestion && (
           <p className="flex gap-2 bg-amber-500/10 px-3 py-2 text-sm text-amber-900">
             <MessageCircleQuestion
               aria-hidden="true"
@@ -138,7 +150,7 @@ function CriterionItem({
             />
             <span>
               <span className="sr-only">Follow-up question: </span>
-              {match.followUpQuestion}
+              {assessment.followUpQuestion}
             </span>
           </p>
         )}

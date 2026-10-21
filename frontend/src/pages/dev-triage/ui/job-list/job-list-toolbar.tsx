@@ -17,17 +17,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "#components/ui/select"
-import type { Label } from "../../model/types"
-import type { SortOrder } from "../../state/use-triage-view"
-import type { FitActions } from "../../state/use-triage-actions"
-import type { TriageRow } from "../../state/use-triage-store"
+import type { JobListEntry, Label } from "../../model/types"
+import type { TriageActions, SortOrder } from "../../model/triage-controls"
 import { IconAction } from "../shared/icon-action"
 import { LabelMenu } from "../shared/label-menu"
 import { StageMenu } from "../shared/stage-menu"
 
 const sortItems: Array<{ value: SortOrder; label: string }> = [
   { value: "newest", label: "Newest" },
-  { value: "best-fit", label: "Best fit" },
+  { value: "best-match", label: "Best match" },
 ]
 
 /**
@@ -36,8 +34,8 @@ const sortItems: Array<{ value: SortOrder; label: string }> = [
  */
 export function JobListToolbar({
   title,
-  rows,
-  checkedRows,
+  entries,
+  checkedEntries,
   labels,
   onCheckAll,
   sort,
@@ -45,32 +43,37 @@ export function JobListToolbar({
   bulk,
 }: {
   title: string
-  rows: Array<TriageRow>
-  checkedRows: Array<TriageRow>
+  entries: Array<JobListEntry>
+  checkedEntries: Array<JobListEntry>
   labels: Array<Label>
   onCheckAll: (checked: boolean) => void
   sort: SortOrder
   onSortChange: (sort: SortOrder) => void
-  bulk: FitActions
+  bulk: TriageActions
 }) {
-  const anyChecked = checkedRows.length > 0
-  const allChecked = rows.length > 0 && checkedRows.length === rows.length
+  const anyChecked = checkedEntries.length > 0
+  const allChecked =
+    entries.length > 0 && checkedEntries.length === entries.length
   const someChecked = anyChecked && !allChecked
 
-  const firstStage = checkedRows.at(0)?.fit.stage ?? null
-  const commonStage = checkedRows.every((row) => row.fit.stage === firstStage)
+  const firstStage = checkedEntries.at(0)?.triage.stage ?? null
+  const commonStage = checkedEntries.every(
+    (entry) => entry.triage.stage === firstStage
+  )
     ? firstStage
     : undefined
   const commonLabels = new Set(
     labels
       .filter((label) =>
-        checkedRows.every((row) => row.fit.labelIds.includes(label.id))
+        checkedEntries.every((entry) =>
+          entry.triage.labelIds.includes(label.id)
+        )
       )
       .map((label) => label.id)
   )
-  const allStarred = checkedRows.every((row) => row.fit.starredAt)
-  const allHidden = checkedRows.every((row) => row.fit.hiddenAt)
-  const allSeen = checkedRows.every((row) => row.fit.seenAt)
+  const allStarred = checkedEntries.every((entry) => entry.triage.starredAt)
+  const allHidden = checkedEntries.every((entry) => entry.triage.hiddenAt)
+  const allSeen = checkedEntries.every((entry) => entry.triage.seenAt)
 
   return (
     <div className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
@@ -79,7 +82,7 @@ export function JobListToolbar({
           aria-label={allChecked ? "Uncheck all jobs" : "Check all jobs"}
           checked={allChecked}
           indeterminate={someChecked}
-          disabled={rows.length === 0}
+          disabled={entries.length === 0}
           // Like Gmail, a partly checked list unchecks.
           onCheckedChange={(on) => onCheckAll(on && !someChecked)}
         />
@@ -145,8 +148,8 @@ export function JobListToolbar({
           className="hidden text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:inline"
         >
           {anyChecked
-            ? `${checkedRows.length} of ${rows.length} checked`
-            : `${rows.length} ${rows.length === 1 ? "job" : "jobs"}`}
+            ? `${checkedEntries.length} of ${entries.length} checked`
+            : `${entries.length} ${entries.length === 1 ? "job" : "jobs"}`}
         </span>
         <Select
           items={sortItems}

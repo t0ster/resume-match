@@ -13,14 +13,14 @@ import { countryLabel, longDate, salaryLabel } from "../../model/format"
 import type { Job, Label } from "../../model/types"
 import { LabelChip } from "../shared/label-chip"
 
-/** Job title, company, posting link, facts and the fit's labels. */
+/** Job title, company, posting link, facts and the triage's labels. */
 export function JobHeader({
   job,
   labels,
   titleId,
 }: {
   job: Job
-  /** The fit's labels, in display order. */
+  /** The triage's labels, in display order. */
   labels: Array<Label>
   titleId: string
 }) {

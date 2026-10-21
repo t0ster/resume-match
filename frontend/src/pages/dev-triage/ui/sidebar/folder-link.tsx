@@ -1,10 +1,7 @@
 import type { ReactNode } from "react"
 import { cn } from "cn"
 
-export interface FolderCount {
-  total: number
-  unseen: number
-}
+import type { FolderCount } from "../../model/folders"
 
 /** One sidebar folder; shows the unseen count (bold when nonzero) or the total. */
 export function FolderLink({

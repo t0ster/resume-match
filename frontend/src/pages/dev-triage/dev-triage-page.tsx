@@ -6,33 +6,43 @@ import { folderEmptyMessage, folderTitle } from "./model/folders"
 import { useTriageActions } from "./state/use-triage-actions"
 import { useTriageStore } from "./state/use-triage-store"
 import { useTriageView } from "./state/use-triage-view"
+import {
+  sampleJobListEntries,
+  sampleLabels,
+  sampleResumeBuckets,
+} from "./state/sample-data"
 import { JobDetail } from "./ui/job-detail/job-detail"
 import { NoJobOpen } from "./ui/job-detail/no-job-open"
 import { JobList } from "./ui/job-list/job-list"
 import { useShortcuts } from "./ui/shortcuts/use-shortcuts"
 import { FolderPicker } from "./ui/sidebar/folder-picker"
-import { ResumePicker } from "./ui/sidebar/resume-picker"
+import { ResumeBucketPicker } from "./ui/sidebar/resume-bucket-picker"
 import { TriageSidebar } from "./ui/sidebar/triage-sidebar"
 import { TriageHeader } from "./ui/triage-header"
 
 /**
- * Gmail-like triage of screened jobs for one of the user's resume buckets: folders by triage state,
+ * Gmail-like triage of matched jobs for one of the user's resume buckets: folders by triage state,
  * a job list and a reading pane. Runs on in-memory sample data.
  */
-export function HandjobPage() {
-  const store = useTriageStore()
+export function DevTriagePage() {
+  const store = useTriageStore({
+    entries: sampleJobListEntries,
+    labels: sampleLabels,
+    buckets: sampleResumeBuckets,
+  })
   const view = useTriageView(store)
   const actions = useTriageActions(store, view)
   const [helpOpen, setHelpOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
-  const { openRow, openIndex, visible } = view
+  const { openEntry, openIndex, visible } = view
 
   useShortcuts({
     j: () => actions.step(1),
     k: () => actions.step(-1),
     x: actions.toggleOpenChecked,
-    s: () => openRow && actions.single?.setStarred(!openRow.fit.starredAt),
-    h: () => openRow && actions.single?.setHidden(!openRow.fit.hiddenAt),
+    s: () =>
+      openEntry && actions.single?.setStarred(!openEntry.triage.starredAt),
+    h: () => openEntry && actions.single?.setHidden(!openEntry.triage.hiddenAt),
     u: actions.markOpenUnseen,
     a: () => actions.single?.setStage("applied"),
     "/": () => searchRef.current?.focus(),
@@ -59,7 +69,7 @@ export function HandjobPage() {
 
         {/* Without the sidebar, resume and folder are chosen here. */}
         <div className="flex gap-2 px-3 pb-2 lg:hidden">
-          <ResumePicker
+          <ResumeBucketPicker
             buckets={store.buckets}
             bucketId={view.bucketId}
             onChange={view.selectBucket}
@@ -90,10 +100,10 @@ export function HandjobPage() {
             <JobList
               className={cn(
                 "w-full md:w-[22rem] md:shrink-0 md:border-r xl:w-[27rem]",
-                openRow && "hidden md:flex"
+                openEntry && "hidden md:flex"
               )}
               title={folderTitle(view.folder, store.labels)}
-              rows={visible}
+              entries={visible}
               labels={store.labels}
               openJobId={view.openJobId}
               onOpen={actions.open}
@@ -108,10 +118,10 @@ export function HandjobPage() {
                 view.folder.kind !== "stage" && view.folder.kind !== "inbox"
               }
             />
-            {openRow && view.bucket && actions.single ? (
+            {openEntry && view.bucket && actions.single ? (
               <JobDetail
                 className="min-w-0 flex-1"
-                row={openRow}
+                entry={openEntry}
                 bucket={view.bucket}
                 labels={store.labels}
                 actions={actions.single}

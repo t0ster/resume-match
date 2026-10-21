@@ -1,7 +1,7 @@
 import { stageLabels } from "./display"
-import type { Fit, Label, Stage } from "./types"
+import type { JobListEntry, Label, Stage, Triage } from "./types"
 
-/** Sidebar destinations; every folder except "hidden" excludes hidden fits. */
+/** Sidebar destinations; every folder except "hidden" excludes hidden jobs. */
 export type Folder =
   | { kind: "inbox" }
   | { kind: "starred" }
@@ -17,20 +17,37 @@ export function sameFolder(a: Folder, b: Folder): boolean {
   return true
 }
 
-export function inFolder(fit: Fit, folder: Folder): boolean {
-  if (folder.kind === "hidden") return fit.hiddenAt !== null
-  if (fit.hiddenAt !== null) return false
+export function inFolder(triage: Triage, folder: Folder): boolean {
+  if (folder.kind === "hidden") return triage.hiddenAt !== null
+  if (triage.hiddenAt !== null) return false
   switch (folder.kind) {
     case "inbox":
-      return fit.stage === null
+      return triage.stage === null
     case "starred":
-      return fit.starredAt !== null
+      return triage.starredAt !== null
     case "all":
       return true
     case "stage":
-      return fit.stage === folder.stage
+      return triage.stage === folder.stage
     case "label":
-      return fit.labelIds.includes(folder.labelId)
+      return triage.labelIds.includes(folder.labelId)
+  }
+}
+
+/** Jobs in a folder: all of them, and those not yet seen. */
+export interface FolderCount {
+  total: number
+  unseen: number
+}
+
+export function folderCount(
+  jobList: Array<JobListEntry>,
+  folder: Folder
+): FolderCount {
+  const inTarget = jobList.filter((entry) => inFolder(entry.triage, folder))
+  return {
+    total: inTarget.length,
+    unseen: inTarget.filter((entry) => !entry.triage.seenAt).length,
   }
 }
 
@@ -64,7 +81,7 @@ export function folderEmptyMessage(folder: Folder, query: string) {
       return {
         title: "Inbox zero",
         description:
-          "Every job is triaged. New matches land here as jobs are screened.",
+          "Every job is triaged. New jobs land here as they are screened.",
       }
     case "hidden":
       return {

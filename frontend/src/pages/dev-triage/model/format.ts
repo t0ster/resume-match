@@ -1,4 +1,4 @@
-import type { JobSalary } from "./types"
+import type { JobSalary, SalaryPeriod } from "./types"
 
 const countryNames = new Intl.DisplayNames(["en"], { type: "region" })
 
@@ -12,19 +12,27 @@ export function countryLabel(code: string): string {
   return regionLabels[code] ?? countryNames.of(code) ?? code
 }
 
-const salaryPeriods: Record<JobSalary["period"], string> = {
+const salaryPeriods: Record<SalaryPeriod, string> = {
   hour: "hr",
+  day: "day",
+  week: "wk",
   month: "mo",
   year: "yr",
 }
 
+/** A range, e.g. "$6,000–$7,500 / mo", or a source level, e.g. "Salary level 3 of 4". */
 export function salaryLabel(salary: JobSalary): string {
+  if ("level" in salary)
+    return `Salary level ${salary.level} of ${salary.maxLevel}`
   const format = new Intl.NumberFormat("en", {
     style: "currency",
     currency: salary.currency,
     maximumFractionDigits: 0,
   })
-  return `${format.format(salary.min)}–${format.format(salary.max)} / ${salaryPeriods[salary.period]}`
+  const range = `${format.format(salary.min)}–${format.format(salary.max)} / ${salaryPeriods[salary.period]}`
+  return salary.consideredMax === undefined
+    ? range
+    : `${range}, up to ${format.format(salary.consideredMax)}`
 }
 
 /** Gmail-style date: time today, "Oct 9" this year, otherwise a full date. */

@@ -8,17 +8,15 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty"
-import type { Label } from "../../model/types"
-import type { FitActions } from "../../state/use-triage-actions"
-import type { TriageRow } from "../../state/use-triage-store"
-import type { SortOrder } from "../../state/use-triage-view"
+import type { JobListEntry, Label } from "../../model/types"
+import type { TriageActions, SortOrder } from "../../model/triage-controls"
 import { JobListToolbar } from "./job-list-toolbar"
 import { JobRow } from "./job-row"
 
-/** Toolbar and rows of the jobs in the current folder. */
+/** Toolbar and entries of the jobs in the current folder. */
 export function JobList({
   title,
-  rows,
+  entries,
   labels,
   openJobId,
   onOpen,
@@ -33,7 +31,7 @@ export function JobList({
   className,
 }: {
   title: string
-  rows: Array<TriageRow>
+  entries: Array<JobListEntry>
   labels: Array<Label>
   openJobId: string | undefined
   onOpen: (jobId: string) => void
@@ -42,7 +40,7 @@ export function JobList({
   sort: SortOrder
   onSortChange: (sort: SortOrder) => void
   onToggleStar: (jobId: string) => void
-  bulk: FitActions
+  bulk: TriageActions
   emptyMessage: { title: string; description: string }
   /** Show each job's stage; off in folders that imply it. */
   showStage: boolean
@@ -74,19 +72,19 @@ export function JobList({
     >
       <JobListToolbar
         title={title}
-        rows={rows}
-        checkedRows={rows.filter((row) => checked.has(row.job.id))}
+        entries={entries}
+        checkedEntries={entries.filter((entry) => checked.has(entry.job.id))}
         labels={labels}
         onCheckAll={(on) =>
           onCheckedChange(
-            on ? new Set(rows.map((row) => row.job.id)) : new Set()
+            on ? new Set(entries.map((entry) => entry.job.id)) : new Set()
           )
         }
         sort={sort}
         onSortChange={onSortChange}
         bulk={bulk}
       />
-      {rows.length === 0 ? (
+      {entries.length === 0 ? (
         <Empty className="m-auto p-8">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -101,18 +99,20 @@ export function JobList({
           ref={listRef}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
-          {rows.map((row) => (
+          {entries.map((entry) => (
             <JobRow
-              key={row.job.id}
-              row={row}
-              labels={row.fit.labelIds.flatMap((id) => labelById.get(id) ?? [])}
+              key={entry.job.id}
+              entry={entry}
+              labels={entry.triage.labelIds.flatMap(
+                (id) => labelById.get(id) ?? []
+              )}
               now={now}
-              open={row.job.id === openJobId}
-              checked={checked.has(row.job.id)}
+              open={entry.job.id === openJobId}
+              checked={checked.has(entry.job.id)}
               showStage={showStage}
-              onOpen={() => onOpen(row.job.id)}
-              onCheckedChange={(on) => setChecked(row.job.id, on)}
-              onToggleStar={() => onToggleStar(row.job.id)}
+              onOpen={() => onOpen(entry.job.id)}
+              onCheckedChange={(on) => setChecked(entry.job.id, on)}
+              onToggleStar={() => onToggleStar(entry.job.id)}
             />
           ))}
         </ul>

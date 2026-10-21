@@ -16,14 +16,13 @@ import {
 import { cn } from "cn"
 import { stageLabels } from "../../model/display"
 import { sameFolder } from "../../model/folders"
-import type { Folder } from "../../model/folders"
+import type { Folder, FolderCount } from "../../model/folders"
 import { stages } from "../../model/types"
 import type { ResumeBucket, Label, LabelColor, Stage } from "../../model/types"
 import { LabelDot } from "../shared/label-chip"
 import { CreateLabel } from "./create-label"
 import { FolderLink } from "./folder-link"
-import type { FolderCount } from "./folder-link"
-import { ResumePicker } from "./resume-picker"
+import { ResumeBucketPicker } from "./resume-bucket-picker"
 
 const stageIcons: Record<Stage, LucideIcon> = {
   applied: Send,
@@ -74,7 +73,7 @@ export function TriageSidebar({
         <p className="mb-1 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
           Resume
         </p>
-        <ResumePicker
+        <ResumeBucketPicker
           buckets={buckets}
           bucketId={bucketId}
           onChange={onBucketChange}

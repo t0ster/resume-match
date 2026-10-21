@@ -1,21 +1,21 @@
 import type {
   Assessment,
-  ResumeBucket,
-  CriterionMatch,
-  Fit,
+  CriterionAssessment,
   Job,
-  JobCriterion,
+  JobListEntry,
   Label,
-  Stage,
+  ResumeBucket,
+  StructuredJob,
+  Triage,
 } from "../model/types"
 
-/** In-memory sample data until the triage API exists. */
+/** In-memory sample data until a triage API exists. */
 
 const now = Date.now()
 const hour = 60 * 60 * 1000
 const ago = (hours: number) => new Date(now - hours * hour).toISOString()
 
-export const mockLabels: Array<Label> = [
+export const sampleLabels: Array<Label> = [
   { id: "label-dream", name: "Dream company", color: "violet" },
   { id: "label-referral", name: "Referral", color: "emerald" },
   { id: "label-salary", name: "Ask salary", color: "amber" },
@@ -26,35 +26,38 @@ function lines(texts: Array<string>) {
   return texts.map((text, index) => ({ id: `L${index + 1}`, text }))
 }
 
-export const mockResumeBuckets: Array<ResumeBucket> = [
+export const sampleResumeBuckets: Array<ResumeBucket> = [
   {
     id: "resume-backend",
     title: "Backend engineer",
     original: {
       id: "resume-backend",
-      lines: lines([
-        "# Alex Example",
-        "Senior backend engineer · Kyiv, Ukraine · English C1",
-        "## Experience",
-        "### Staff Engineer — Northwind Labs",
-        "2022-03 – present",
-        "Designed a TypeScript and Bun event pipeline processing 40M call transcripts a month.",
-        "Led a team of 5 engineers; introduced code review standards and on-call rotation.",
-        "Migrated batch jobs to durable workflows on Restate, cutting failure recovery from hours to minutes.",
-        "Owned PostgreSQL schema design and query tuning for multi-tenant analytics.",
-        "### Senior Python Developer — Grammarly",
-        "2018-06 – 2022-02",
-        "Built Python and Django services behind the editor's suggestion API (p99 < 80 ms).",
-        "Ran services on AWS (ECS, SQS, RDS) with Terraform.",
-        "Mentored 3 junior engineers.",
-        "### Software Engineer — EPAM",
-        "2015-09 – 2018-05",
-        "Developed REST APIs in Node.js and Express for retail clients.",
-        "## Skills",
-        "TypeScript, Node.js, Bun, Python, PostgreSQL, Redis, Kafka, AWS, Docker, Kubernetes",
-        "## Education",
-        "MSc Computer Science, Kyiv Polytechnic Institute, 2015",
-      ]),
+      status: "ready",
+      structured: {
+        lines: lines([
+          "# Alex Example",
+          "Senior backend engineer · Kyiv, Ukraine · English C1",
+          "## Experience",
+          "### Staff Engineer — Northwind Labs",
+          "2022-03 – present",
+          "Designed a TypeScript and Bun event pipeline processing 40M call transcripts a month.",
+          "Led a team of 5 engineers; introduced code review standards and on-call rotation.",
+          "Migrated batch jobs to durable workflows on Restate, cutting failure recovery from hours to minutes.",
+          "Owned PostgreSQL schema design and query tuning for multi-tenant analytics.",
+          "### Senior Python Developer — Grammarly",
+          "2018-06 – 2022-02",
+          "Built Python and Django services behind the editor's suggestion API (p99 < 80 ms).",
+          "Ran services on AWS (ECS, SQS, RDS) with Terraform.",
+          "Mentored 3 junior engineers.",
+          "### Software Engineer — EPAM",
+          "2015-09 – 2018-05",
+          "Developed REST APIs in Node.js and Express for retail clients.",
+          "## Skills",
+          "TypeScript, Node.js, Bun, Python, PostgreSQL, Redis, Kafka, AWS, Docker, Kubernetes",
+          "## Education",
+          "MSc Computer Science, Kyiv Polytechnic Institute, 2015",
+        ]),
+      },
     },
   },
   {
@@ -62,32 +65,37 @@ export const mockResumeBuckets: Array<ResumeBucket> = [
     title: "Full-stack (React)",
     original: {
       id: "resume-fullstack",
-      lines: lines([
-        "# Alex Example",
-        "Full-stack engineer · Kyiv, Ukraine · English C1",
-        "## Experience",
-        "### Staff Engineer — Northwind Labs",
-        "2022-03 – present",
-        "Built the customer analytics UI in React and TanStack Query, used by 300+ contact centers.",
-        "Designed TypeScript APIs and a shared typed client for the web app.",
-        "### Senior Python Developer — Grammarly",
-        "2018-06 – 2022-02",
-        "Shipped editor features end to end, from Django services to React components.",
-        "## Skills",
-        "React, TypeScript, Next.js, TanStack, Tailwind CSS, Node.js, PostgreSQL",
-      ]),
+      status: "ready",
+      structured: {
+        lines: lines([
+          "# Alex Example",
+          "Full-stack engineer · Kyiv, Ukraine · English C1",
+          "## Experience",
+          "### Staff Engineer — Northwind Labs",
+          "2022-03 – present",
+          "Built the customer analytics UI in React and TanStack Query, used by 300+ contact centers.",
+          "Designed TypeScript APIs and a shared typed client for the web app.",
+          "### Senior Python Developer — Grammarly",
+          "2018-06 – 2022-02",
+          "Shipped editor features end to end, from Django services to React components.",
+          "## Skills",
+          "React, TypeScript, Next.js, TanStack, Tailwind CSS, Node.js, PostgreSQL",
+        ]),
+      },
     },
   },
 ]
 
-function criteria(
+function structured(
   ...items: Array<[description: string, importance?: "preferred"]>
-): Array<JobCriterion> {
-  return items.map(([description, importance], index) => ({
-    id: `C${index + 1}`,
-    description,
-    importance: importance ?? "required",
-  }))
+): StructuredJob {
+  return {
+    criterions: items.map(([description, importance], index) => ({
+      id: `C${index + 1}`,
+      description,
+      importance: importance ?? "required",
+    })),
+  }
 }
 
 function m(
@@ -95,13 +103,13 @@ function m(
   resumeEvidenceIds: Array<string>,
   reason: string,
   followUpQuestion?: string
-): Omit<CriterionMatch, "criterionId"> {
+): Omit<CriterionAssessment, "criterionId"> {
   return { assessment, resumeEvidenceIds, reason, followUpQuestion }
 }
 
-function matches(
-  ...items: Array<Omit<CriterionMatch, "criterionId">>
-): Array<CriterionMatch> {
+function assessments(
+  ...items: Array<Omit<CriterionAssessment, "criterionId">>
+): Array<CriterionAssessment> {
   return items.map((item, index) => ({ ...item, criterionId: `C${index + 1}` }))
 }
 
@@ -137,7 +145,7 @@ const standardOffer = [
   "Budget for courses and conferences",
 ]
 
-export const mockJobs: Array<Job> = [
+const sampleJobs: Array<Job> = [
   {
     id: "djinni:853571",
     title: "Senior Backend Engineer (TypeScript)",
@@ -150,7 +158,7 @@ export const mockJobs: Array<Job> = [
     locationTypes: ["telecommute"],
     candidateCountries: ["EUROPE"],
     salary: { min: 6000, max: 7500, currency: "USD", period: "month" },
-    criteria: criteria(
+    structured: structured(
       ["5+ years of backend development"],
       ["Strong TypeScript and Node.js"],
       ["Experience with PostgreSQL at scale"],
@@ -184,7 +192,8 @@ export const mockJobs: Array<Job> = [
     employmentType: "full_time",
     locationTypes: ["hybrid", "telecommute"],
     candidateCountries: ["UA", "PL", "DE"],
-    criteria: criteria(
+    salary: null,
+    structured: structured(
       ["8+ years of software engineering"],
       ["Technical leadership across teams"],
       ["Distributed systems design"],
@@ -217,7 +226,7 @@ export const mockJobs: Array<Job> = [
     locationTypes: ["onsite"],
     candidateCountries: ["UA"],
     salary: { min: 1000, max: 1500, currency: "USD", period: "month" },
-    criteria: criteria(
+    structured: structured(
       ["2+ years of commercial development"],
       ["React and Node.js"],
       ["Work from the Chernivtsi office"],
@@ -248,7 +257,7 @@ export const mockJobs: Array<Job> = [
     locationTypes: ["hybrid"],
     candidateCountries: ["UA"],
     salary: { min: 5000, max: 6500, currency: "USD", period: "month" },
-    criteria: criteria(
+    structured: structured(
       ["4+ years with Python"],
       ["Django or FastAPI"],
       ["AWS in production"],
@@ -278,7 +287,8 @@ export const mockJobs: Array<Job> = [
     employmentType: "full_time",
     locationTypes: ["onsite", "hybrid"],
     candidateCountries: ["UA"],
-    criteria: criteria(
+    salary: null,
+    structured: structured(
       ["3+ years managing engineering teams"],
       ["Data platform experience (Spark, Airflow)"],
       ["Hiring and growing engineers"],
@@ -308,7 +318,8 @@ export const mockJobs: Array<Job> = [
     employmentType: "full_time",
     locationTypes: ["onsite"],
     candidateCountries: ["UA"],
-    criteria: criteria(
+    salary: null,
+    structured: structured(
       ["3+ years with Go"],
       ["High-load systems"],
       ["PostgreSQL"]
@@ -333,7 +344,7 @@ export const mockJobs: Array<Job> = [
     locationTypes: ["hybrid"],
     candidateCountries: ["UA", "PL"],
     salary: { min: 5500, max: 7000, currency: "USD", period: "month" },
-    criteria: criteria(
+    structured: structured(
       ["5+ years with Node.js"],
       ["Microservices"],
       ["Testing culture (unit, integration)"],
@@ -364,7 +375,7 @@ export const mockJobs: Array<Job> = [
     locationTypes: ["telecommute"],
     candidateCountries: ["WORLDWIDE"],
     salary: { min: 7000, max: 9000, currency: "USD", period: "month" },
-    criteria: criteria(
+    structured: structured(
       ["Led a backend team of 3+"],
       ["Python and asyncio"],
       ["ML model serving", "preferred"],
@@ -394,7 +405,8 @@ export const mockJobs: Array<Job> = [
     employmentType: "full_time",
     locationTypes: ["telecommute", "hybrid"],
     candidateCountries: ["EU", "UA"],
-    criteria: criteria(
+    salary: null,
+    structured: structured(
       ["5+ years with React"],
       ["TypeScript"],
       ["Design systems", "preferred"],
@@ -424,7 +436,8 @@ export const mockJobs: Array<Job> = [
     employmentType: "full_time",
     locationTypes: ["hybrid"],
     candidateCountries: ["UA"],
-    criteria: null,
+    salary: null,
+    structured: null,
     markdown: posting(
       "Platform Engineer",
       "Kyivstar",
@@ -435,41 +448,52 @@ export const mockJobs: Array<Job> = [
   },
 ]
 
-/** Match and triage per resume; jobs without a row are not shown for that resume. */
-type FitSeed = Partial<
-  Omit<Fit, "jobId" | "resumeId" | "criterionMatches" | "stage">
-> & {
-  stage?: Stage
-  criterionMatches: Array<CriterionMatch> | null
+/** The month matches are as of: the current one, as the backend matches. */
+const asOf = new Date(now).toISOString().slice(0, 7)
+
+/** Triage fields, and the match's criterion assessments: null while matching. */
+type EntrySeed = Partial<Triage> & {
+  criterionAssessments: Array<CriterionAssessment> | null
 }
 
-function fit(resumeId: string, jobId: string, seed: FitSeed): Fit {
+function entry(
+  resumeId: string,
+  jobId: string,
+  { criterionAssessments, ...triage }: EntrySeed
+): JobListEntry {
+  const job = sampleJobs.find((item) => item.id === jobId)
+  if (!job) throw new Error(`Unknown sample job ${jobId}`)
   return {
-    jobId,
     resumeId,
-    seenAt: null,
-    stageChangedAt: seed.stage ? ago(20) : null,
-    hiddenAt: null,
-    starredAt: null,
-    appliedAt: null,
-    note: null,
-    labelIds: [],
-    createdAt: ago(1),
-    ...seed,
-    stage: seed.stage ?? null,
+    job,
+    match: criterionAssessments
+      ? { status: "ready", asOf, criterionAssessments }
+      : { status: "processing", asOf: null, criterionAssessments: null },
+    triage: {
+      seenAt: null,
+      stage: null,
+      stageChangedAt: triage.stage ? ago(20) : null,
+      hiddenAt: null,
+      starredAt: null,
+      appliedAt: null,
+      note: null,
+      labelIds: [],
+      ...triage,
+    },
   }
 }
 
-/** Original resumes of the mock resume buckets. */
-const [backend, fullstack] = mockResumeBuckets.map(
+/** Original resumes of the sample resume buckets. */
+const [backend, fullstack] = sampleResumeBuckets.map(
   (bucket) => bucket.original.id
 )
 
-export const mockFits: Array<Fit> = [
-  fit(backend, "djinni:853571", {
+/** Each resume's job list; jobs without an entry are not in that resume's job list. */
+export const sampleJobListEntries: Array<JobListEntry> = [
+  entry(backend, "djinni:853571", {
     starredAt: ago(1),
     labelIds: ["label-dream"],
-    criterionMatches: matches(
+    criterionAssessments: assessments(
       m(
         "met",
         ["L5", "L11", "L16"],
@@ -495,9 +519,9 @@ export const mockFits: Array<Fit> = [
       m("not_met", [], "No EdTech experience in the resume.")
     ),
   }),
-  fit(backend, "djinni:853148", {
+  entry(backend, "djinni:853148", {
     labelIds: ["label-referral"],
-    criterionMatches: matches(
+    criterionAssessments: assessments(
       m(
         "met",
         ["L5", "L11", "L16"],
@@ -522,8 +546,8 @@ export const mockFits: Array<Fit> = [
       m("met", ["L19"], "Kubernetes listed in skills.")
     ),
   }),
-  fit(backend, "djinni:852463", {
-    criterionMatches: matches(
+  entry(backend, "djinni:852463", {
+    criterionAssessments: assessments(
       m("met", ["L5"], "Well over 2 years of commercial development."),
       m(
         "unknown",
@@ -539,13 +563,13 @@ export const mockFits: Array<Fit> = [
       m("met", ["L2"], "English C1 exceeds B1.")
     ),
   }),
-  fit(backend, "djinni:851574", {
+  entry(backend, "djinni:851574", {
     seenAt: ago(20),
     stage: "applied",
     appliedAt: ago(18),
     labelIds: ["label-salary"],
     note: "Applied through the referral from Oleh. Recruiter call expected this week.",
-    criterionMatches: matches(
+    criterionAssessments: assessments(
       m("met", ["L11", "L12"], "Four years of Python at Grammarly."),
       m("met", ["L12"], "Django services behind the suggestion API."),
       m("met", ["L13"], "Ran services on ECS, SQS and RDS."),
@@ -557,9 +581,9 @@ export const mockFits: Array<Fit> = [
       )
     ),
   }),
-  fit(backend, "djinni:850912", {
+  entry(backend, "djinni:850912", {
     seenAt: ago(40),
-    criterionMatches: matches(
+    criterionAssessments: assessments(
       m(
         "unknown",
         ["L7", "L14"],
@@ -575,20 +599,20 @@ export const mockFits: Array<Fit> = [
       m("not_met", [], "No hardware or IoT background.")
     ),
   }),
-  fit(backend, "djinni:850455", {
+  entry(backend, "djinni:850455", {
     seenAt: ago(60),
     stage: "interviewing",
     starredAt: ago(50),
     note: "Tech interview on Thursday 14:00 with the cards team.",
-    criterionMatches: matches(
+    criterionAssessments: assessments(
       m("not_met", ["L19"], "Go is not among the stated skills."),
       m("met", ["L6", "L11"], "40M transcripts a month and p99 < 80 ms APIs."),
       m("met", ["L9"], "Owns PostgreSQL schema design and tuning.")
     ),
   }),
-  fit(backend, "djinni:849877", {
+  entry(backend, "djinni:849877", {
     seenAt: ago(80),
-    criterionMatches: matches(
+    criterionAssessments: assessments(
       m(
         "met",
         ["L6", "L17"],
@@ -609,10 +633,10 @@ export const mockFits: Array<Fit> = [
       m("not_met", [], "No GraphQL experience.")
     ),
   }),
-  fit(backend, "djinni:849102", {
+  entry(backend, "djinni:849102", {
     seenAt: ago(100),
     hiddenAt: ago(90),
-    criterionMatches: matches(
+    criterionAssessments: assessments(
       m("met", ["L7"], "Led a team of 5 engineers."),
       m(
         "unknown",
@@ -624,9 +648,9 @@ export const mockFits: Array<Fit> = [
       m("not_met", ["L13"], "Cloud experience is AWS, not GCP.")
     ),
   }),
-  fit(backend, "djinni:847990", { criterionMatches: null }),
-  fit(fullstack, "djinni:852463", {
-    criterionMatches: matches(
+  entry(backend, "djinni:847990", { criterionAssessments: null }),
+  entry(fullstack, "djinni:852463", {
+    criterionAssessments: assessments(
       m("met", ["L5"], "Commercial development since 2018."),
       m("met", ["L6", "L7"], "React UI and TypeScript APIs at Northwind Labs."),
       m(
@@ -637,10 +661,10 @@ export const mockFits: Array<Fit> = [
       m("met", ["L2"], "English C1 exceeds B1.")
     ),
   }),
-  fit(fullstack, "djinni:848650", {
+  entry(fullstack, "djinni:848650", {
     starredAt: ago(2),
     labelIds: ["label-relocation"],
-    criterionMatches: matches(
+    criterionAssessments: assessments(
       m(
         "unknown",
         ["L6", "L10"],
@@ -662,10 +686,10 @@ export const mockFits: Array<Fit> = [
       )
     ),
   }),
-  fit(fullstack, "djinni:849877", {
+  entry(fullstack, "djinni:849877", {
     seenAt: ago(70),
     stage: "rejected",
-    criterionMatches: matches(
+    criterionAssessments: assessments(
       m(
         "unknown",
         ["L12"],

@@ -1,12 +1,12 @@
 import { useState } from "react"
-import { fitScore } from "../model/fit-summary"
-import { inFolder } from "../model/folders"
+import { matchScore } from "../model/match-summary"
+import { folderCount, inFolder } from "../model/folders"
 import type { Folder } from "../model/folders"
-import type { TriageRow, useTriageStore } from "./use-triage-store"
+import type { JobListEntry } from "../model/types"
+import type { TriageStore } from "./use-triage-store"
+import type { SortOrder } from "../model/triage-controls"
 
-export type SortOrder = "newest" | "best-fit"
-
-function matchesQuery({ job }: TriageRow, query: string) {
+function matchesQuery({ job }: JobListEntry, query: string) {
   const needle = query.trim().toLowerCase()
   return (
     !needle ||
@@ -17,9 +17,9 @@ function matchesQuery({ job }: TriageRow, query: string) {
 
 /**
  * What the user is looking at: resume bucket, folder, search, sort, checked jobs and the open
- * job, with the rows they select. Switching bucket or folder clears checks and closes the job.
+ * job, with the entries they select. Switching bucket or folder clears checks and closes the job.
  */
-export function useTriageView(store: ReturnType<typeof useTriageStore>) {
+export function useTriageView(store: TriageStore) {
   const [bucketId, setBucketId] = useState(store.buckets.at(0)?.id ?? "")
   const [folder, setFolder] = useState<Folder>({ kind: "inbox" })
   const [query, setQueryState] = useState("")
@@ -28,29 +28,23 @@ export function useTriageView(store: ReturnType<typeof useTriageStore>) {
   const [openJobId, setOpenJobId] = useState<string>()
 
   const bucket = store.buckets.find((item) => item.id === bucketId)
-  /** The resume whose jobs are shown: the bucket's original resume. */
+  /** The resume whose job list is shown: the bucket's original resume. */
   const resumeId = bucket?.original.id ?? ""
-  /** Every job of the resume, whatever the folder. */
-  const rows = store.rowsOf(resumeId)
-  /** The current folder's jobs matching the search, in sort order. */
-  const visible = rows
-    .filter((row) => inFolder(row.fit, folder) && matchesQuery(row, query))
+  /** The resume's whole job list, whatever the folder. */
+  const jobList = store.jobListOf(resumeId)
+  /** The current folder's entries matching the search, in sort order. */
+  const visible = jobList
+    .filter(
+      (entry) => inFolder(entry.triage, folder) && matchesQuery(entry, query)
+    )
     .sort((a, b) =>
-      sort === "best-fit"
-        ? fitScore(b.job, b.fit) - fitScore(a.job, a.fit)
+      sort === "best-match"
+        ? matchScore(b) - matchScore(a)
         : b.job.datePosted.localeCompare(a.job.datePosted)
     )
-  /** The open job; may have left the folder (e.g. after undo). */
-  const openRow = rows.find((row) => row.job.id === openJobId)
-  const openIndex = visible.findIndex((row) => row.job.id === openJobId)
-
-  const countOf = (target: Folder) => {
-    const inTarget = rows.filter((row) => inFolder(row.fit, target))
-    return {
-      total: inTarget.length,
-      unseen: inTarget.filter((row) => !row.fit.seenAt).length,
-    }
-  }
+  /** The open entry; may have left the folder (e.g. after undo). */
+  const openEntry = jobList.find((entry) => entry.job.id === openJobId)
+  const openIndex = visible.findIndex((entry) => entry.job.id === openJobId)
 
   const reset = () => {
     setChecked(new Set())
@@ -66,11 +60,11 @@ export function useTriageView(store: ReturnType<typeof useTriageStore>) {
     sort,
     checked,
     openJobId,
-    rows,
+    jobList,
     visible,
-    openRow,
+    openEntry,
     openIndex,
-    countOf,
+    countOf: (target: Folder) => folderCount(jobList, target),
     selectBucket: (id: string) => {
       setBucketId(id)
       reset()

@@ -1,12 +1,12 @@
 import { cn } from "cn"
-import type { FitSummary } from "../../model/fit-summary"
+import type { MatchSummary } from "../../model/match-summary"
 
 /** Segmented bar of met / unknown / not-met criterions, with a "met of total" count. */
-export function FitMeter({
+export function MatchMeter({
   summary,
   className,
 }: {
-  summary: FitSummary | null
+  summary: MatchSummary | null
   className?: string
 }) {
   if (!summary)
@@ -15,7 +15,8 @@ export function FitMeter({
         Screening…
       </span>
     )
-  const segment = (count: number) => `${(count / summary.total) * 100}%`
+  const segment = (count: number) =>
+    `${summary.total ? (count / summary.total) * 100 : 0}%`
   return (
     <span
       className={cn("inline-flex items-center gap-2", className)}
