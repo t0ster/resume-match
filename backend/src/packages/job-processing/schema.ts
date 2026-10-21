@@ -37,7 +37,7 @@ export const jobSummarySchema = jobSchema.pick({
 /** One stored job as a job picker lists it. */
 export type JobSummary = z.infer<typeof jobSummarySchema>;
 
-/** Every stored job, newest posting first. */
+/** Temporary, for debugging: the 100 latest stored jobs, newest posting first. */
 export const listJobsOutputSchema = z.array(jobSummarySchema);
 
 /** Input of getMatch: one of the user's candidates and one job. */

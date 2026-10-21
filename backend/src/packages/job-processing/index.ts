@@ -179,7 +179,10 @@ export const jobProcessingEventSubscriptions: EventSubscriptions = {
   ],
 };
 
-/** Every stored job, newest posting first. */
+/**
+ * Temporary, for debugging (the `/dev-handjob` job picker): the 100 latest stored jobs, newest
+ * posting first.
+ */
 export async function listJobs(): Promise<JobSummary[]> {
   return listStoredJobs();
 }

@@ -110,7 +110,7 @@ export interface ApiClient {
      * asynchronously. Absent, deleted or not-owned candidates and absent jobs return not_found.
      */
     matchJob(input: MatchJobInput): Promise<ApiResult<MatchJobOutput>>;
-    /** Lists every stored job, newest posting first. */
+    /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
     listJobs(): Promise<ApiResult<JobSummary[]>>;
     /** Retrieves the match of input.userId's candidate and a job; absent matches and not-owned candidates return not_found. */
     getMatch(input: GetMatchInput): Promise<ApiResult<Match>>;

@@ -153,12 +153,16 @@ export async function completeMatching(
     .where(and(eq(candidateJobs.candidateId, candidateId), eq(candidateJobs.jobId, jobId)));
 }
 
-/** Every stored job, newest posting first. */
+/** Jobs returned by {@link listJobs}. */
+const latestJobsLimit = 100;
+
+/** The latest {@link latestJobsLimit} stored jobs, newest posting first. */
 export async function listJobs(): Promise<JobSummary[]> {
   const rows = await db
     .select({ id: jobs.id, title: jobs.title, company: jobs.company, datePosted: jobs.datePosted })
     .from(jobs)
-    .orderBy(desc(jobs.datePosted), jobs.id);
+    .orderBy(desc(jobs.datePosted), jobs.id)
+    .limit(latestJobsLimit);
   return rows.map((row) => ({ ...row, datePosted: row.datePosted.toISOString() }));
 }
 

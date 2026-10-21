@@ -7,7 +7,7 @@ const processingPollMs = 3_000
 /** Root key of all handjob queries. */
 export const handjobQueryKey = ["handjob"] as const
 
-/** Every stored job, newest posting first. */
+/** The 100 latest stored jobs, newest posting first. */
 export const jobsQueryOptions = queryOptions({
   queryKey: [...handjobQueryKey, "jobs"],
   queryFn: () => listJobs(),

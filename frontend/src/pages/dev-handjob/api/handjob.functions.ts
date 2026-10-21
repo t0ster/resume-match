@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
-/** Every stored job, newest posting first. */
+/** The 100 latest stored jobs, newest posting first. */
 export const listJobs = createServerFn({ method: "GET" }).handler(async () =>
   unwrap(await backendApi().jobProcessing.listJobs())
 )
