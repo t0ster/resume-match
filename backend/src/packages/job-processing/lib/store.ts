@@ -30,6 +30,7 @@ export async function findMatch(
       asOf: resumeJobs.matchedAsOf,
       criterionAssessments: resumeJobs.criterionAssessments,
       structuredJob: jobs.structured,
+      structuredResume: resumes.structured,
     })
     .from(resumeJobs)
     .innerJoin(resumes, eq(resumes.id, resumeJobs.resumeId))
@@ -46,10 +47,23 @@ export async function findMatch(
       ),
     );
   if (!row) return undefined;
+  const citedResumeLines = new Set(
+    row.criterionAssessments?.flatMap((assessment) => assessment.resumeEvidenceIds),
+  );
   return {
     status: row.status,
     asOf: row.asOf,
     criterionAssessments: row.criterionAssessments,
-    criterions: row.structuredJob?.criterions ?? null,
+    criterions: row.structuredJob
+      ? Object.fromEntries(
+          row.structuredJob.criterions.map(({ id, ...criterion }) => [id, criterion]),
+        )
+      : null,
+    jobEvidence: row.structuredJob?.evidence ?? {},
+    resumeEvidence: Object.fromEntries(
+      (row.structuredResume?.lines ?? [])
+        .filter((line) => citedResumeLines.has(line.id))
+        .map(({ id, text }) => [id, { text }]),
+    ),
   };
 }

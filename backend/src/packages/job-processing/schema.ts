@@ -45,7 +45,11 @@ export const matchSchema = z.object({
   /** One entry per job criterion, in job order; null until first matched. */
   criterionAssessments: z.array(criterionAssessmentSchema).nullable(),
   /** The job's structured job criterions; null until extracted. */
-  criterions: z.array(jobCriterionSchema).nullable(),
+  criterions: z.record(z.string(), jobCriterionSchema.omit({ id: true })).nullable(),
+  /** Job description quotes keyed by the evidence IDs used by criterions. */
+  jobEvidence: z.record(z.string(), z.object({ quote: z.string() })),
+  /** Cited resume lines keyed by line ID; missing entries indicate unresolved references. */
+  resumeEvidence: z.record(z.string(), z.object({ text: z.string() })),
 });
 
 /** A match of one resume against one job. */

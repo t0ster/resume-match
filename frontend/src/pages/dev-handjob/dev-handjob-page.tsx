@@ -24,10 +24,7 @@ import {
   matchQueryOptions,
   jobsQueryOptions,
 } from "#pages/dev-handjob/api/handjob.queries.ts"
-import {
-  resumeQueryOptions,
-  resumeBucketsQueryOptions,
-} from "#pages/dev-profile/api/profile.queries.ts"
+import { resumeBucketsQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 
 const assessmentLabels = {
   met: "Met",
@@ -166,13 +163,6 @@ export function DevHandjobPage() {
  */
 function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
   const match = useQuery(matchQueryOptions(resumeId, job.id))
-  const resume = useQuery(resumeQueryOptions(resumeId))
-  const original = resume.data
-  const lines = new Map(
-    original?.status === "ready"
-      ? original.structured.lines.map((line) => [line.id, line.text])
-      : []
-  )
 
   return (
     <Card>
@@ -195,7 +185,7 @@ function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
         ) : !match.data ? (
           <p className="text-muted-foreground">Not matched yet.</p>
         ) : (
-          <MatchCriteria match={match.data} lines={lines} />
+          <MatchCriteria match={match.data} />
         )}
       </CardContent>
     </Card>
@@ -220,13 +210,7 @@ function MatchStatus({ status }: { status: Match["status"] }) {
   )
 }
 
-function MatchCriteria({
-  match,
-  lines,
-}: {
-  match: Match
-  lines: ReadonlyMap<string, string>
-}) {
+function MatchCriteria({ match }: { match: Match }) {
   if (!match.criterionAssessments) {
     return (
       <p className="text-muted-foreground">
@@ -236,9 +220,6 @@ function MatchCriteria({
       </p>
     )
   }
-  const criterions = new Map(
-    match.criterions?.map((criterion) => [criterion.id, criterion])
-  )
   const count = (assessment: keyof typeof assessmentLabels) =>
     match.criterionAssessments?.filter((item) => item.assessment === assessment)
       .length ?? 0
@@ -259,7 +240,7 @@ function MatchCriteria({
       )}
       <ol className="space-y-4">
         {match.criterionAssessments.map((item) => {
-          const criterion = criterions.get(item.criterionId)
+          const criterion = match.criterions?.[item.criterionId]
           return (
             <li key={item.criterionId} className="space-y-1.5 border-t pt-4">
               <div className="flex flex-wrap items-center gap-2">
@@ -272,7 +253,8 @@ function MatchCriteria({
                   {assessmentLabels[item.assessment]}
                 </span>
                 <span className="font-medium">
-                  {criterion?.description ?? item.criterionId}
+                  {criterion?.description ??
+                    `Criterion unavailable (${item.criterionId})`}
                 </span>
                 {criterion && (
                   <span className="text-xs text-muted-foreground">
@@ -280,6 +262,21 @@ function MatchCriteria({
                   </span>
                 )}
               </div>
+              {criterion && criterion.evidenceIds.length > 0 && (
+                <ul
+                  className="space-y-0.5 text-xs text-muted-foreground"
+                  aria-label="Job evidence"
+                >
+                  {criterion.evidenceIds.map((id) => (
+                    <li key={id}>
+                      <span className="font-mono">{id}</span>{" "}
+                      {Object.hasOwn(match.jobEvidence, id)
+                        ? match.jobEvidence[id].quote
+                        : "Job evidence unavailable."}
+                    </li>
+                  ))}
+                </ul>
+              )}
               <p>{item.reason}</p>
               {item.followUpQuestion && (
                 <p className="text-muted-foreground">
@@ -291,7 +288,9 @@ function MatchCriteria({
                   {item.resumeEvidenceIds.map((id) => (
                     <li key={id}>
                       <span className="font-mono">{id}</span>{" "}
-                      {lines.get(id) ?? ""}
+                      {Object.hasOwn(match.resumeEvidence, id)
+                        ? match.resumeEvidence[id].text
+                        : "Resume evidence unavailable."}
                     </li>
                   ))}
                 </ul>
