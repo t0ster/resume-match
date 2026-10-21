@@ -35,7 +35,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "restate:serve": "bun --watch src/packages/restate-endpoint/serve.ts",
-    "eval:structured-resume": "promptfoo eval --env-file .env -c src/packages/structured-resume-v0/evals/promptfooconfig.yaml",
+    "eval:structured-resume-v0": "promptfoo eval --env-file .env -c src/packages/structured-resume-v0/evals/promptfooconfig.yaml",
     "eval:structured-job": "promptfoo eval --env-file .env -c src/packages/structured-job/evals/promptfooconfig.yaml",
     "eval:matching-core": "promptfoo eval --env-file .env -c src/packages/matching-core/evals/promptfooconfig.yaml",
     "eval:classify:seniority-fit": "promptfoo eval --env-file .env -c src/packages/classify/evals/seniority-fit/promptfooconfig.yaml",
