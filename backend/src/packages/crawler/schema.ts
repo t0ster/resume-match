@@ -10,6 +10,24 @@ export const crawlJobsInputSchema = z.object({ urls: z.array(z.url()).min(1) });
 /** Job page crawl input. */
 export type CrawlJobsInput = z.infer<typeof crawlJobsInputSchema>;
 
+/** API input of crawler/crawlJobs: the user whose crawler runs the crawl, and its job pages. */
+export const startCrawlInputSchema = crawlJobsInputSchema.extend({ userId: z.string().min(1) });
+
+/** Crawl start input scoped to one user. */
+export type StartCrawlInput = z.infer<typeof startCrawlInputSchema>;
+
+/** Acknowledges a queued crawl without waiting for it; progress is read with getCrawlStatus. */
+export const startCrawlOutputSchema = z.object({ userId: z.string().min(1) });
+
+/** Crawl start acknowledgement, not the crawl's outcome. */
+export type StartCrawlOutput = z.infer<typeof startCrawlOutputSchema>;
+
+/** API input of crawler/getCrawlStatus: the user whose latest crawl is reported. */
+export const getCrawlStatusInputSchema = z.object({ userId: z.string().min(1) });
+
+/** Crawl status lookup input. */
+export type GetCrawlStatusInput = z.infer<typeof getCrawlStatusInputSchema>;
+
 /** Outcome of crawling one job page: the saved job's ID, or why crawling failed. */
 export const crawlJobResultSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("crawled"), url: z.url(), jobId: z.string().min(1) }),

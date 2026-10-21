@@ -6,6 +6,14 @@
 import { z } from "zod";
 
 import {
+  crawlStatusSchema,
+  startCrawlOutputSchema,
+  type CrawlStatus,
+  type GetCrawlStatusInput,
+  type StartCrawlInput,
+  type StartCrawlOutput,
+} from "#packages/crawler/schema";
+import {
   matchSchema,
   listJobsOutputSchema,
   matchJobOutputSchema,
@@ -30,6 +38,15 @@ import {
   type ListCandidatesInput,
 } from "#packages/profile/schema";
 
+export { getCrawlStatusInputSchema, startCrawlInputSchema } from "#packages/crawler/schema";
+export type {
+  CrawlJobResult,
+  CrawlProgress,
+  CrawlStatus,
+  GetCrawlStatusInput,
+  StartCrawlInput,
+  StartCrawlOutput,
+} from "#packages/crawler/schema";
 export { getMatchInputSchema, matchJobInputSchema } from "#packages/handjob/schema";
 export type {
   Match,
@@ -77,6 +94,15 @@ export interface ApiClient {
     listCandidates(input: ListCandidatesInput): Promise<ApiResult<CandidateSummary[]>>;
     /** Soft-deletes a candidate; repeats succeed, absent and not-owned both return not_found. */
     deleteCandidate(input: DeleteCandidateInput): Promise<ApiResult<DeleteCandidateOutput>>;
+  };
+  crawler: {
+    /**
+     * Queues a crawl of input.urls on input.userId's crawler and returns without waiting; the
+     * user's crawls run one at a time.
+     */
+    crawlJobs(input: StartCrawlInput): Promise<ApiResult<StartCrawlOutput>>;
+    /** Retrieves input.userId's latest crawl, in progress or done; latestCrawl is null before the first. */
+    getCrawlStatus(input: GetCrawlStatusInput): Promise<ApiResult<CrawlStatus>>;
   };
   handjob: {
     /**
@@ -147,6 +173,10 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         request("/profile/listCandidates", input, listCandidatesOutputSchema),
       deleteCandidate: (input) =>
         request("/profile/deleteCandidate", input, deleteCandidateOutputSchema),
+    },
+    crawler: {
+      crawlJobs: (input) => request("/crawler/crawlJobs", input, startCrawlOutputSchema),
+      getCrawlStatus: (input) => request("/crawler/getCrawlStatus", input, crawlStatusSchema),
     },
     handjob: {
       matchJob: (input) => request("/handjob/matchJob", input, matchJobOutputSchema),
