@@ -25,6 +25,7 @@ import {
   jobsQueryOptions,
 } from "#pages/dev-handjob/api/handjob.queries.ts"
 import { JobEntriesPanel } from "#pages/dev-handjob/job-entries-panel"
+import { ImportJobsPanel } from "#pages/dev-handjob/import-jobs-panel"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 
 const assessmentLabels = {
@@ -75,6 +76,8 @@ export function DevHandjobPage() {
           Job list and matches
         </h1>
       </header>
+
+      <ImportJobsPanel />
 
       <div className="mb-8 grid items-end gap-4 sm:grid-cols-[220px_minmax(0,1fr)]">
         <Field>
