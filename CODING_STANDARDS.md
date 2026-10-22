@@ -2,6 +2,10 @@
 
 The rules a human or an agent holds in their head while writing and reviewing code here.
 
+## Package entry points
+
+Before changing package exports, read `backend/src/packages/README.md`. Import public root files directly; prefer focused entry points over barrel re-exports in `index.ts`.
+
 ## Derive, don't restate
 
 When a value set, shape or type already has an owner, derive from it instead of retyping it.
