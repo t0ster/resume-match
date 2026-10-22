@@ -29,7 +29,7 @@ Single-context: root `GLOSSARY.md` and `docs/adr/`. Before exploring, read `docs
 
 ## Database schema
 
-Schema exports tables only; persistence types stay private. When changing schema or database adapters, follow `docs/adr/0004-database-schema-owns-private-persistence-types.md`.
+Schema exports tables only; persistence types stay private.
 
 Keep one migration: regenerate `0000_initial.sql` in place (keep journal `when`, snapshot `id`); `ALTER` the dev DB by hand and update the hash in `drizzle.__drizzle_migrations`.
 
