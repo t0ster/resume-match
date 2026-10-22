@@ -13,7 +13,16 @@ import {
   type Match,
   type GetMatchInput,
 } from "#packages/handjob/schema";
-import { listLatestJobsOutputSchema, type JobSummary } from "#packages/job-processing/schema";
+import {
+  importUrlsOutputSchema,
+  listImportsOutputSchema,
+  listLatestJobsOutputSchema,
+  type ImportBatch,
+  type ImportUrlsInput,
+  type ImportUrlsOutput,
+  type JobSummary,
+  type ListImportsInput,
+} from "#packages/job-processing/schema";
 import {
   resumeSchema,
   createResumeOutputSchema,
@@ -38,7 +47,14 @@ export type {
   GetMatchInput,
   Stage,
 } from "#packages/handjob/schema";
-export type { JobSummary } from "#packages/job-processing/schema";
+export { importUrlsInputSchema } from "#packages/job-processing/schema";
+export type {
+  ImportBatch,
+  ImportUrlsInput,
+  ImportUrlsOutput,
+  JobSummary,
+  ListImportsInput,
+} from "#packages/job-processing/schema";
 export {
   getResumeInputSchema,
   createResumeInputSchema,
@@ -88,6 +104,13 @@ export interface ApiClient {
   jobProcessing: {
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
     listLatestJobs(): Promise<ApiResult<JobSummary[]>>;
+    /**
+     * Starts importing URLs into every resume of input.userId and returns without waiting.
+     * Retries reuse input.batchId; the first submission's URLs win.
+     */
+    importUrls(input: ImportUrlsInput): Promise<ApiResult<ImportUrlsOutput>>;
+    /** Lists input.userId's recent import batches with progress, newest first. */
+    listImports(input: ListImportsInput): Promise<ApiResult<ImportBatch[]>>;
   };
   handjob: {
     /** Retrieves the match of input.userId's resume and a job; absent matches and not-owned resumes return not_found. */
@@ -158,6 +181,9 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
     jobProcessing: {
       listLatestJobs: () =>
         request("/job-processing/listLatestJobs", {}, listLatestJobsOutputSchema),
+      importUrls: (input) => request("/job-processing/importUrls", input, importUrlsOutputSchema),
+      listImports: (input) =>
+        request("/job-processing/listImports", input, listImportsOutputSchema),
     },
     handjob: {
       getMatch: (input) => request("/handjob/getMatch", input, matchSchema),

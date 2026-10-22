@@ -8,6 +8,7 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 
+import { jobImportBatch, jobImports } from "#packages/job-processing";
 import { profileService, resumeProcessing } from "#packages/profile";
 
 const port = Number(process.env.RESTATE_ENDPOINT_PORT);
@@ -16,6 +17,6 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 }
 
 await restate.serve({
-  services: [profileService, resumeProcessing],
+  services: [profileService, resumeProcessing, jobImports, jobImportBatch],
   port,
 });

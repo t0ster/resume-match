@@ -11,7 +11,8 @@ import { z } from "zod";
 
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
 import { getMatch, listJobEntries } from "#packages/handjob";
-import { listLatestJobs } from "#packages/job-processing";
+import { jobImports, listLatestJobs } from "#packages/job-processing";
+import { importUrlsInputSchema, listImportsInputSchema } from "#packages/job-processing/schema";
 import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
 
 const config = z
@@ -57,6 +58,19 @@ Bun.serve({
     },
     "/job-processing/listLatestJobs": {
       POST: async () => Response.json(await listLatestJobs()),
+    },
+    "/job-processing/importUrls": {
+      POST: async (req) => {
+        const { userId, ...input } = parseInput(importUrlsInputSchema, await req.json());
+        const imports = ingress.objectClient(jobImports, userId);
+        return Response.json(await imports.importUrls(input), { status: 202 });
+      },
+    },
+    "/job-processing/listImports": {
+      POST: async (req) => {
+        const { userId } = parseInput(listImportsInputSchema, await req.json());
+        return Response.json(await ingress.objectClient(jobImports, userId).listImports());
+      },
     },
     "/handjob/getMatch": {
       POST: async (req) => {
