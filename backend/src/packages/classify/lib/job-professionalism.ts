@@ -1,17 +1,17 @@
 import { typeSafeAi } from "@ai-sdk/typesafe-ai";
 import { experimental_decide } from "ai";
 
-import type { ProfessionalismResult } from "../schema";
+import type { JobProfessionalismResult } from "../schema";
 
-export interface ProfessionalismInput {
+export interface JobProfessionalismInput {
   /** Job description Markdown; nonempty after trimming. */
   jobMarkdown: string;
 }
 
 /** Scores the description body with one holistic Jev judgment. */
-export async function scoreProfessionalism(
-  input: ProfessionalismInput,
-): Promise<ProfessionalismResult> {
+export async function scoreJobProfessionalism(
+  input: JobProfessionalismInput,
+): Promise<JobProfessionalismResult> {
   const body = input.jobMarkdown.trim();
   if (!body) throw new Error("Job professionalism rating requires a nonempty description body");
   const result = await experimental_decide({

@@ -6,23 +6,23 @@
  */
 
 import { type CvRelevanceInput, scoreCvRelevance } from "./lib/cv-relevance";
-import { type ProfessionalismInput, scoreProfessionalism } from "./lib/professionalism";
+import { type JobProfessionalismInput, scoreJobProfessionalism } from "./lib/job-professionalism";
 import {
-  type ProfessionalismAspectsInput,
-  rateProfessionalismAspects,
-} from "./lib/professionalism-aspects";
+  type JobProfessionalismExtendedInput,
+  rateJobProfessionalismExtended,
+} from "./lib/job-professionalism-extended";
 import { type SeniorityFitInput, scoreSeniorityFit } from "./lib/seniority-fit";
 
-export type { ProfessionalismAspectsInput } from "./lib/professionalism-aspects";
-export type { ProfessionalismInput } from "./lib/professionalism";
+export type { JobProfessionalismExtendedInput } from "./lib/job-professionalism-extended";
+export type { JobProfessionalismInput } from "./lib/job-professionalism";
 export type { CvRelevanceInput } from "./lib/cv-relevance";
 export type { SeniorityFitInput } from "./lib/seniority-fit";
 export type {
   ClassifierId,
   ClassifierResult,
   CvRelevanceResult,
-  ProfessionalismAspectsResult,
-  ProfessionalismResult,
+  JobProfessionalismExtendedResult,
+  JobProfessionalismResult,
   SeniorityFitResult,
 } from "./schema";
 
@@ -30,8 +30,8 @@ import type { ClassifierId, ClassifierResult, ClassifierResults } from "./schema
 
 /** Inputs by classifier ID; result shapes are owned by the schemas. */
 interface ClassifierInputs {
-  "professionalism-aspects": ProfessionalismAspectsInput;
-  professionalism: ProfessionalismInput;
+  "job-professionalism-extended": JobProfessionalismExtendedInput;
+  "job-professionalism": JobProfessionalismInput;
   "cv-relevance": CvRelevanceInput;
   "seniority-fit": SeniorityFitInput;
 }
@@ -54,8 +54,8 @@ export async function classify<K extends ClassifierId>(
 const classifiers: {
   [K in ClassifierId]: (input: ClassifierInputs[K]) => Promise<NonNullable<ClassifierResults[K]>>;
 } = {
-  "professionalism-aspects": rateProfessionalismAspects,
-  professionalism: scoreProfessionalism,
+  "job-professionalism-extended": rateJobProfessionalismExtended,
+  "job-professionalism": scoreJobProfessionalism,
   "cv-relevance": scoreCvRelevance,
   "seniority-fit": scoreSeniorityFit,
 };

@@ -6,7 +6,7 @@ import { z } from "zod";
 
 const classifierScoreSchema = z.object({ score: z.number().min(0).max(1) });
 
-const professionalismAspectsResultSchema = classifierScoreSchema.extend({
+const jobProfessionalismExtendedResultSchema = classifierScoreSchema.extend({
   aspects: z.object({
     roleSpecificity: classifierScoreSchema,
     requirementAssessability: classifierScoreSchema,
@@ -20,8 +20,8 @@ const professionalismAspectsResultSchema = classifierScoreSchema.extend({
 
 /** Stored results by classifier ID; absent keys mean no result, not a zero score. */
 export const classifierResultsSchema = z.object({
-  professionalism: classifierScoreSchema.optional(),
-  "professionalism-aspects": professionalismAspectsResultSchema.optional(),
+  "job-professionalism": classifierScoreSchema.optional(),
+  "job-professionalism-extended": jobProfessionalismExtendedResultSchema.optional(),
   "cv-relevance": classifierScoreSchema.optional(),
   "seniority-fit": classifierScoreSchema.optional(),
 });
@@ -30,7 +30,7 @@ export const classifierResultsSchema = z.object({
 export type ClassifierResults = z.infer<typeof classifierResultsSchema>;
 
 /** One holistic professionalism judgment, 0–1. */
-export type ProfessionalismResult = NonNullable<ClassifierResults["professionalism"]>;
+export type JobProfessionalismResult = NonNullable<ClassifierResults["job-professionalism"]>;
 
 /** Documented resume relevance, 0–1; not actual ability or success probability. */
 export type CvRelevanceResult = NonNullable<ClassifierResults["cv-relevance"]>;
@@ -39,15 +39,15 @@ export type CvRelevanceResult = NonNullable<ClassifierResults["cv-relevance"]>;
 export type SeniorityFitResult = NonNullable<ClassifierResults["seniority-fit"]>;
 
 /** Seven aspect scores and their equal-weight mean, all 0–1. */
-export type ProfessionalismAspectsResult = NonNullable<
-  ClassifierResults["professionalism-aspects"]
+export type JobProfessionalismExtendedResult = NonNullable<
+  ClassifierResults["job-professionalism-extended"]
 >;
 
 /** One dimension of job description professionalism. */
-export type ProfessionalismAspect = keyof ProfessionalismAspectsResult["aspects"];
+export type JobProfessionalismAspect = keyof JobProfessionalismExtendedResult["aspects"];
 
 /** Rubric position scaled from 0 (worst) to 1 (best). */
-export type AspectRating = ProfessionalismAspectsResult["aspects"][ProfessionalismAspect];
+export type AspectRating = JobProfessionalismExtendedResult["aspects"][JobProfessionalismAspect];
 
 /** Identifier of a classifier defined by the result schemas. */
 export type ClassifierId = keyof ClassifierResults;

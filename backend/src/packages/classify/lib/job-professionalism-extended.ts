@@ -1,17 +1,21 @@
 import { typeSafeAi } from "@ai-sdk/typesafe-ai";
 import { experimental_decide } from "ai";
 
-import type { AspectRating, ProfessionalismAspect, ProfessionalismAspectsResult } from "../schema";
+import type {
+  AspectRating,
+  JobProfessionalismAspect,
+  JobProfessionalismExtendedResult,
+} from "../schema";
 
-export interface ProfessionalismAspectsInput {
+export interface JobProfessionalismExtendedInput {
   /** Job description Markdown; nonempty after trimming. */
   jobMarkdown: string;
 }
 
 /** Rates the description body on seven Jev aspects and returns their equal-weight average. */
-export async function rateProfessionalismAspects(
-  input: ProfessionalismAspectsInput,
-): Promise<ProfessionalismAspectsResult> {
+export async function rateJobProfessionalismExtended(
+  input: JobProfessionalismExtendedInput,
+): Promise<JobProfessionalismExtendedResult> {
   const body = input.jobMarkdown.trim();
   if (!body) throw new Error("Job professionalism rating requires a nonempty description body");
   const result = await experimental_decide({
@@ -21,7 +25,7 @@ export async function rateProfessionalismAspects(
     maxRetries: 0,
     abortSignal: AbortSignal.timeout(60_000),
   });
-  const rating = (aspect: ProfessionalismAspect): AspectRating => ({
+  const rating = (aspect: JobProfessionalismAspect): AspectRating => ({
     score:
       result.answers[aspect].score / (professionalismAspectQuestions[aspect].criteria.length - 1),
   });
@@ -119,6 +123,6 @@ const professionalismAspectQuestions = {
     ],
   },
 } satisfies Record<
-  ProfessionalismAspect,
+  JobProfessionalismAspect,
   { type: "score"; instructions: string; criteria: string[] }
 >;

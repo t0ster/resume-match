@@ -89,8 +89,8 @@ interface ClassifierScore {
 
 /** Job-only classifier results by classifier ID; absent keys mean no result. */
 interface JobClassifierResultsColumn {
-  professionalism?: ClassifierScore;
-  "professionalism-aspects"?: ClassifierScore & {
+  "job-professionalism"?: ClassifierScore;
+  "job-professionalism-extended"?: ClassifierScore & {
     aspects: {
       roleSpecificity: ClassifierScore;
       requirementAssessability: ClassifierScore;
