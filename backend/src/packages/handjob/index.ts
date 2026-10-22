@@ -4,10 +4,9 @@
  */
 import { NotFoundError } from "#lib/errors";
 
-import { findMatch, findJobEntries } from "./lib/store";
+import { findMatch } from "./lib/store";
 import {
   getMatchInputSchema,
-  listJobEntriesInputSchema,
   type GetMatchInput,
   type Match,
   type ListJobEntriesInput,
@@ -15,19 +14,16 @@ import {
 } from "./schema";
 
 /**
- * Lists all entries for an owned, non-deleted resume in a
+ * Contract only; not implemented. Lists all entries for an owned, non-deleted resume in a
  * non-deleted bucket, including hidden/offline jobs and processing matches. Orders by posting
  * date descending, then job ID ascending; no pagination. Returns [] for an empty list;
  * rejects for a missing, deleted or unowned resume/bucket. Does not trigger matching.
- * Parses input before querying; invalid input rejects with a ZodError.
+ * The implementation will parse input before querying; invalid input will reject with a ZodError.
  *
- * @throws {NotFoundError} When the resume or its bucket is missing, deleted or unowned.
+ * @throws Always rejects with a not-implemented error until the read implementation is added.
  */
-export async function listJobEntries(input: ListJobEntriesInput): Promise<ListJobEntriesOutput> {
-  const { userId, resumeId } = listJobEntriesInputSchema.parse(input);
-  const entries = await findJobEntries(userId, resumeId);
-  if (entries === undefined) throw new NotFoundError("Resume not found");
-  return entries;
+export async function listJobEntries(_input: ListJobEntriesInput): Promise<ListJobEntriesOutput> {
+  throw new Error("handjob.listJobEntries is not implemented");
 }
 
 /**

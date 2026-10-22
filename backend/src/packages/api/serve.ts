@@ -10,7 +10,7 @@ import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
 import { NotFoundError } from "#lib/errors";
-import { getMatch, listJobEntries } from "#packages/handjob";
+import { getMatch } from "#packages/handjob";
 import { listLatestJobs } from "#packages/job-processing";
 import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
 
@@ -57,9 +57,6 @@ Bun.serve({
     },
     "/job-processing/listLatestJobs": {
       POST: async () => Response.json(await listLatestJobs()),
-    },
-    "/handjob/listJobEntries": {
-      POST: async (req) => Response.json(await listJobEntries(serviceInput(await req.json()))),
     },
     "/handjob/getMatch": {
       POST: async (req) => {

@@ -25,7 +25,6 @@ import {
   jobsQueryOptions,
 } from "#pages/dev-handjob/api/handjob.queries.ts"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
-import { JobEntriesPanel } from "#pages/dev-handjob/job-entries-panel"
 
 const assessmentLabels = {
   met: "Met",
@@ -72,7 +71,7 @@ export function DevHandjobPage() {
           Resume match / Handjob
         </div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Job lists and matches
+          View a match
         </h1>
       </header>
 
@@ -142,14 +141,6 @@ export function DevHandjobPage() {
           </Combobox>
         </Field>
       </div>
-
-      {resume && (
-        <JobEntriesPanel
-          key={resume.id}
-          resumeId={resume.id}
-          onSelectJob={setJob}
-        />
-      )}
 
       {resume && job ? (
         <MatchPanel
