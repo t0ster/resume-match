@@ -11,8 +11,8 @@ import { jobCriterionSchema, jobSchema } from "#packages/structured-job/schema";
 
 /** Job list lookup scoped to one user's resume. */
 export const listJobEntriesInputSchema = z.object({
-  userId: z.string().min(1),
-  resumeId: z.string().min(1),
+  userId: z.string().regex(/\S/),
+  resumeId: z.string().regex(/\S/),
 });
 
 /** Input of listJobEntries. */
@@ -39,7 +39,7 @@ export type Stage = z.infer<typeof stageSchema>;
 
 /** One job's posting facts, match summary and flat triage fields. */
 export const jobListEntrySchema = z.object({
-  resumeId: z.string().min(1),
+  resumeId: z.string().regex(/\S/),
   job: jobListJobSchema,
   /** Job-only and resume–job results, keyed by classifier ID; empty until any are stored. */
   classifiers: classifierResultsSchema,
@@ -63,7 +63,7 @@ export const jobListEntrySchema = z.object({
   starredAt: z.iso.datetime().nullable(),
   appliedAt: z.iso.datetime().nullable(),
   note: z.string().nullable(),
-  labelIds: z.array(z.string().min(1)),
+  labelIds: z.array(z.string().regex(/\S/)),
 });
 
 /** One job in a resume's job list; timestamps are ISO UTC strings. */
@@ -77,9 +77,9 @@ export type ListJobEntriesOutput = z.infer<typeof listJobEntriesOutputSchema>;
 
 /** Input of getMatch: one of the user's resumes and one job. */
 export const getMatchInputSchema = z.object({
-  userId: z.string().min(1),
-  resumeId: z.string().min(1),
-  jobId: z.string().min(1),
+  userId: z.string().regex(/\S/),
+  resumeId: z.string().regex(/\S/),
+  jobId: z.string().regex(/\S/),
 });
 
 /** Match lookup input scoped to one user's resume. */
