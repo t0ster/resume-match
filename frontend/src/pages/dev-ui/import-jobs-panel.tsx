@@ -7,9 +7,9 @@ import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import { Field, FieldLabel } from "#components/ui/field"
 import { Textarea } from "#components/ui/textarea"
-import { handjobQueryKey } from "#pages/dev-handjob/api/handjob.queries.ts"
-import { importUrls } from "#pages/dev-handjob/api/imports.functions.ts"
-import { importsQueryOptions } from "#pages/dev-handjob/api/imports.queries.ts"
+import { handjobQueryKey } from "#pages/dev-ui/api/handjob.queries.ts"
+import { importUrls } from "#pages/dev-ui/api/imports.functions.ts"
+import { importsQueryOptions } from "#pages/dev-ui/api/imports.queries.ts"
 
 type ImportItem = ImportBatch["items"][number]
 

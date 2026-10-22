@@ -311,7 +311,7 @@ export const jobImports = restate.object({
 });
 
 /**
- * Temporary, for debugging (the `/dev-handjob` job picker): the 100 latest stored jobs, newest
+ * Temporary, for debugging (the `/dev-ui` job picker): the 100 latest stored jobs, newest
  * posting first.
  */
 export async function listLatestJobs(): Promise<JobSummary[]> {

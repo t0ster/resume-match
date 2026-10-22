@@ -3,7 +3,7 @@ import {
   getMatch,
   listJobEntries,
   listLatestJobs,
-} from "#pages/dev-handjob/api/handjob.functions.ts"
+} from "#pages/dev-ui/api/handjob.functions.ts"
 
 /** How often a processing match is read again until it is ready. */
 const processingPollMs = 3_000

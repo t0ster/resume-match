@@ -3,7 +3,7 @@ import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
 import type { JobListEntry } from "@repo/backend/api/client"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
-import { jobEntriesQueryOptions } from "#pages/dev-handjob/api/handjob.queries.ts"
+import { jobEntriesQueryOptions } from "#pages/dev-ui/api/handjob.queries.ts"
 
 /** "2026-10-14T10:42:36Z" as e.g. "14 Oct 2026", UTC. */
 function dateLabel(iso: string) {

@@ -23,9 +23,9 @@ import {
 import {
   matchQueryOptions,
   jobsQueryOptions,
-} from "#pages/dev-handjob/api/handjob.queries.ts"
-import { JobEntriesPanel } from "#pages/dev-handjob/job-entries-panel"
-import { ImportJobsPanel } from "#pages/dev-handjob/import-jobs-panel"
+} from "#pages/dev-ui/api/handjob.queries.ts"
+import { JobEntriesPanel } from "#pages/dev-ui/job-entries-panel"
+import { ImportJobsPanel } from "#pages/dev-ui/import-jobs-panel"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 
 const assessmentLabels = {
@@ -58,7 +58,7 @@ function currentMonth() {
  * Development page for job lists and matches: pick one of the development user's resumes,
  * see its job list, and view a job's match, polled while processing.
  */
-export function DevHandjobPage() {
+export function DevUiPage() {
   const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
   const { data: jobs } = useSuspenseQuery(jobsQueryOptions)
   const [resumeId, setResumeId] = useState(() => resumes.at(0)?.id ?? "")
