@@ -47,7 +47,7 @@ export const jobListEntrySchema = z.object({
     status: z.enum(["processing", "ready"]),
     /** Month of the retained assessments; null until first matched. */
     asOf: yearMonthSchema.nullable(),
-    /** Criterion count per assessment; null until first matched, kept during re-matching. */
+    /** Criterion count per assessment; null until first matched. */
     summary: z.record(assessmentSchema, z.number().int().nonnegative()).nullable(),
   }),
   seenAt: z.iso.datetime().nullable(),

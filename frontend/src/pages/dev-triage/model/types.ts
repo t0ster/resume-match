@@ -92,10 +92,7 @@ export interface Job {
   structured: StructuredJob | null
 }
 
-/**
- * A resume assessed against one job. The job's criterions are on `Job.structured`.
- * Re-matching returns it to processing and keeps the previous criterion assessments.
- */
+/** A resume assessed against one job. The job's criterions are on `Job.structured`. */
 export interface Match {
   status: "processing" | "ready"
   /** Month the criterion assessments are as of, "YYYY-MM"; null until first matched. */

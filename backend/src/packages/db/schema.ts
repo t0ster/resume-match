@@ -249,10 +249,7 @@ export const resumeJobs = pgTable(
       .notNull()
       .references(() => resumes.id, { onDelete: "cascade" }),
     // match (resume-match)
-    /**
-     * Processing while a match runs, then ready; re-matching returns it to processing and
-     * criterion_assessments keeps the previous match until replaced.
-     */
+    /** Processing while a match runs, then ready. */
     matchStatus: text("match_status").$type<ProcessingStatus>().notNull(),
     /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL until first matched. */
     criterionAssessments: jsonb("criterion_assessments").$type<CriterionAssessment[]>(),
