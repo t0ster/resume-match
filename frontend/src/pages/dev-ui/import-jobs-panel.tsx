@@ -143,6 +143,16 @@ export function ImportJobsPanel() {
   )
 }
 
+/** An ISO timestamp as e.g. "23 Oct, 02:41", in the viewer's time zone. */
+function submittedLabel(iso: string) {
+  return new Date(iso).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
 function ImportBatchRow({ batch }: { batch: ImportBatch }) {
   const jobs = batch.items.map((item) => item.job)
   const matches = batch.items.flatMap((item) => item.matches)
@@ -164,6 +174,12 @@ function ImportBatchRow({ batch }: { batch: ImportBatch }) {
           {count(matches, "failed") > 0 &&
             ` · ${count(matches, "failed")} failed`}
         </span>
+        <time
+          dateTime={batch.submittedAt}
+          className="text-xs text-muted-foreground"
+        >
+          {submittedLabel(batch.submittedAt)}
+        </time>
         <span className="font-mono text-xs text-muted-foreground">
           {batch.id}
         </span>
