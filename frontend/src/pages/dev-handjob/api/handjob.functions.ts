@@ -1,6 +1,19 @@
 import { createServerFn } from "@tanstack/react-start"
+import { listJobEntriesInputSchema } from "@repo/backend/api/client"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
+
+/** Complete job list for the development user's resume; unavailable resumes reject. */
+export const listJobEntries = createServerFn({ method: "GET" })
+  .validator(listJobEntriesInputSchema.omit({ userId: true }))
+  .handler(async ({ data }) =>
+    unwrap(
+      await backendApi().handjob.listJobEntries({
+        ...data,
+        userId: profileUserId,
+      })
+    )
+  )
 
 /** The 100 latest stored jobs, newest posting first. */
 export const listLatestJobs = createServerFn({ method: "GET" }).handler(
