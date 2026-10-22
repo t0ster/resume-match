@@ -24,6 +24,7 @@ import {
   matchQueryOptions,
   jobsQueryOptions,
 } from "#pages/dev-handjob/api/handjob.queries.ts"
+import { JobEntriesPanel } from "#pages/dev-handjob/job-entries-panel"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 
 const assessmentLabels = {
@@ -53,8 +54,8 @@ function currentMonth() {
 }
 
 /**
- * Development page for job matches: pick one of the development user's resumes and a
- * stored job, and view its match, polled while processing.
+ * Development page for job lists and matches: pick one of the development user's resumes,
+ * see its job list, and view a job's match, polled while processing.
  */
 export function DevHandjobPage() {
   const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
@@ -71,7 +72,7 @@ export function DevHandjobPage() {
           Resume match / Handjob
         </div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          View a match
+          Job list and matches
         </h1>
       </header>
 
@@ -141,6 +142,15 @@ export function DevHandjobPage() {
           </Combobox>
         </Field>
       </div>
+
+      {resume && (
+        <JobEntriesPanel
+          key={resume.id}
+          resumeId={resume.id}
+          selectedJobId={job?.id}
+          onSelect={setJob}
+        />
+      )}
 
       {resume && job ? (
         <MatchPanel

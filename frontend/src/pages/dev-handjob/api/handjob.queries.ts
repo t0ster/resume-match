@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query"
 import {
   getMatch,
+  listJobEntries,
   listLatestJobs,
 } from "#pages/dev-handjob/api/handjob.functions.ts"
 
@@ -24,5 +25,17 @@ export function matchQueryOptions(resumeId: string, jobId: string) {
     queryFn: () => getMatch({ data: { resumeId, jobId } }),
     refetchInterval: (query) =>
       query.state.data?.status === "processing" ? processingPollMs : false,
+  })
+}
+
+/** A resume's job list. Polled while any match is processing. */
+export function jobEntriesQueryOptions(resumeId: string) {
+  return queryOptions({
+    queryKey: [...handjobQueryKey, "jobEntries", resumeId],
+    queryFn: () => listJobEntries({ data: { resumeId } }),
+    refetchInterval: (query) =>
+      query.state.data?.some((entry) => entry.match.status === "processing")
+        ? processingPollMs
+        : false,
   })
 }
