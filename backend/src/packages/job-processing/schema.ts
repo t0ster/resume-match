@@ -62,12 +62,6 @@ export const importBatchSchema = z.object({
         z.object({ status: z.literal("ready"), jobId: z.string().regex(/\S/) }),
         z.object({ status: z.literal("failed"), error: z.string().min(1) }),
       ]),
-      matches: z.array(
-        z.object({
-          resumeId: z.string().regex(/\S/),
-          status: z.enum(["pending", "ready", "failed"]),
-        }),
-      ),
     }),
   ),
 });

@@ -13,9 +13,8 @@ import { importsQueryOptions } from "#pages/dev-ui/api/imports.queries.ts"
 
 type ImportItem = ImportBatch["items"][number]
 
-/** Status shown by a badge: a job's or match's; batches show running as pending. */
-type BadgeStatus =
-  ImportItem["job"]["status"] | ImportItem["matches"][number]["status"]
+/** Status shown by a job badge; batches show running as pending. */
+type BadgeStatus = ImportItem["job"]["status"]
 
 /** Lines of the textarea that are http(s) URLs; undefined when any other line is not empty. */
 function parseUrls(text: string): Array<string> | undefined {
@@ -31,7 +30,7 @@ function parseUrls(text: string): Array<string> | undefined {
 
 /**
  * Imports job URLs into every resume of the development user and lists recent import batches,
- * polled while any runs: each URL's job, then its matches against each resume.
+ * polled while any runs, with each URL's job status.
  */
 export function ImportJobsPanel() {
   const queryClient = useQueryClient()
@@ -155,7 +154,6 @@ function submittedLabel(iso: string) {
 
 function ImportBatchRow({ batch }: { batch: ImportBatch }) {
   const jobs = batch.items.map((item) => item.job)
-  const matches = batch.items.flatMap((item) => item.matches)
   const count = <T extends { status: string }>(
     items: Array<T>,
     status: T["status"]
@@ -169,10 +167,7 @@ function ImportBatchRow({ batch }: { batch: ImportBatch }) {
         </StatusBadge>
         <span>
           Jobs {count(jobs, "ready")}/{jobs.length} ready
-          {count(jobs, "failed") > 0 && ` · ${count(jobs, "failed")} failed`} ·
-          Matches {count(matches, "ready")}/{matches.length} ready
-          {count(matches, "failed") > 0 &&
-            ` · ${count(matches, "failed")} failed`}
+          {count(jobs, "failed") > 0 && ` · ${count(jobs, "failed")} failed`}
         </span>
         <time
           dateTime={batch.submittedAt}
@@ -194,13 +189,7 @@ function ImportBatchRow({ batch }: { batch: ImportBatch }) {
 }
 
 function ImportItemRow({ item }: { item: ImportItem }) {
-  const { job, matches } = item
-  const matchesReady = matches.filter(
-    (match) => match.status === "ready"
-  ).length
-  const matchesFailed = matches.filter(
-    (match) => match.status === "failed"
-  ).length
+  const { job } = item
 
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
@@ -221,8 +210,7 @@ function ImportItemRow({ item }: { item: ImportItem }) {
       </a>
       {job.status === "ready" && (
         <span className="text-muted-foreground">
-          {job.jobId} · matches {matchesReady}/{matches.length}
-          {matchesFailed > 0 && `, ${matchesFailed} failed`}
+          {job.jobId}
         </span>
       )}
       {job.status === "failed" && (
