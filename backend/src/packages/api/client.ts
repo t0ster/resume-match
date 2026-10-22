@@ -5,7 +5,14 @@
  */
 import { z } from "zod";
 
-import { matchSchema, type Match, type GetMatchInput } from "#packages/handjob/schema";
+import {
+  listJobEntriesOutputSchema,
+  matchSchema,
+  type JobListEntry,
+  type ListJobEntriesInput,
+  type Match,
+  type GetMatchInput,
+} from "#packages/handjob/schema";
 import { listLatestJobsOutputSchema, type JobSummary } from "#packages/job-processing/schema";
 import {
   resumeSchema,
@@ -22,8 +29,15 @@ import {
   type ListResumesInput,
 } from "#packages/profile/schema";
 
-export { getMatchInputSchema } from "#packages/handjob/schema";
-export type { Match, GetMatchInput } from "#packages/handjob/schema";
+export { getMatchInputSchema, listJobEntriesInputSchema } from "#packages/handjob/schema";
+export type {
+  JobListEntry,
+  JobListJob,
+  ListJobEntriesInput,
+  Match,
+  GetMatchInput,
+  Stage,
+} from "#packages/handjob/schema";
 export type { JobSummary } from "#packages/job-processing/schema";
 export {
   getResumeInputSchema,
@@ -78,6 +92,11 @@ export interface ApiClient {
   handjob: {
     /** Retrieves the match of input.userId's resume and a job; absent matches and not-owned resumes return not_found. */
     getMatch(input: GetMatchInput): Promise<ApiResult<Match>>;
+    /**
+     * Lists every job of input.userId's resume, newest posting first, including hidden/offline jobs
+     * and processing matches; empty when none. Missing, deleted and not-owned resumes return not_found.
+     */
+    listJobEntries(input: ListJobEntriesInput): Promise<ApiResult<JobListEntry[]>>;
   };
 }
 
@@ -142,6 +161,8 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
     },
     handjob: {
       getMatch: (input) => request("/handjob/getMatch", input, matchSchema),
+      listJobEntries: (input) =>
+        request("/handjob/listJobEntries", input, listJobEntriesOutputSchema),
     },
   };
 }

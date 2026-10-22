@@ -80,6 +80,35 @@ interface StructuredJobColumn {
   evidence: Record<string, { quote: string }>;
 }
 
+// ---------- classify results (shapes owned by `classify`) ----------
+
+/** One classifier's 0–1 score. */
+interface ClassifierScore {
+  score: number;
+}
+
+/** Job-only classifier results by classifier ID; absent keys mean no result. */
+interface JobClassifierResultsColumn {
+  professionalism?: ClassifierScore;
+  "professionalism-aspects"?: ClassifierScore & {
+    aspects: {
+      roleSpecificity: ClassifierScore;
+      requirementAssessability: ClassifierScore;
+      requirementPriority: ClassifierScore;
+      requirementRelevance: ClassifierScore;
+      organizationalContext: ClassifierScore;
+      realisticExpectationDisclosure: ClassifierScore;
+      internalConsistency: ClassifierScore;
+    };
+  };
+}
+
+/** Resume–job classifier results by classifier ID; absent keys mean no result. */
+interface ResumeJobClassifierResultsColumn {
+  "cv-relevance"?: ClassifierScore;
+  "seniority-fit"?: ClassifierScore;
+}
+
 // ---------- resume-match matching types ----------
 
 /** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
@@ -199,7 +228,7 @@ export const jobs = pgTable("jobs", {
   /** resume-match `StructuredJob`: criterions and evidence; NULL = not computed yet. */
   structured: jsonb("structured").$type<StructuredJobColumn>(),
   /** Job-only classifier results by classifier id, shared across resumes; shapes owned by `classify`. */
-  classifierResults: jsonb("classifier_results").$type<Record<string, unknown>>(),
+  classifierResults: jsonb("classifier_results").$type<JobClassifierResultsColumn>(),
   createdAt: createdAt(),
 });
 
@@ -230,7 +259,7 @@ export const resumeJobs = pgTable(
     /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL until first matched. */
     matchedAsOf: text("matched_as_of"),
     /** resume-match resume–job classifier results by classifier id; shapes owned by `classify`. */
-    classifierResults: jsonb("classifier_results").$type<Record<string, unknown>>(),
+    classifierResults: jsonb("classifier_results").$type<ResumeJobClassifierResultsColumn>(),
     // triage
     seenAt: timestamp("seen_at", { withTimezone: true }),
     stage: text("stage").$type<Stage>(),

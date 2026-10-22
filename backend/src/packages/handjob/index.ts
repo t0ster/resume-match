@@ -2,11 +2,12 @@
  * Handjob: job lists and matches of a user's resumes against jobs, with their evidence.
  * @packageDocumentation
  */
-import { NotFoundError } from "#lib/errors";
+import { NotFoundError, parseInput } from "#lib/errors";
 
-import { findMatch } from "./lib/store";
+import { findJobEntries, findMatch } from "./lib/store";
 import {
   getMatchInputSchema,
+  listJobEntriesInputSchema,
   type GetMatchInput,
   type Match,
   type ListJobEntriesInput,
@@ -14,25 +15,27 @@ import {
 } from "./schema";
 
 /**
- * Contract only; not implemented. Lists all entries for an owned, non-deleted resume in a
- * non-deleted bucket, including hidden/offline jobs and processing matches. Orders by posting
- * date descending, then job ID ascending; no pagination. Returns [] for an empty list;
- * rejects for a missing, deleted or unowned resume/bucket. Does not trigger matching.
- * The implementation will parse input before querying; invalid input will reject with a ZodError.
+ * Lists all entries for an owned, non-deleted resume in a non-deleted bucket, including
+ * hidden/offline jobs and processing matches. Orders by posting date descending, then job ID
+ * ascending; no pagination. Returns [] for an empty list. Does not trigger matching.
+ * Parses input before querying; invalid input rejects with an InvalidInputError.
  *
- * @throws Always rejects with a not-implemented error until the read implementation is added.
+ * @throws {NotFoundError} When the resume or its bucket is missing, deleted or not the user's.
  */
-export async function listJobEntries(_input: ListJobEntriesInput): Promise<ListJobEntriesOutput> {
-  throw new Error("handjob.listJobEntries is not implemented");
+export async function listJobEntries(input: ListJobEntriesInput): Promise<ListJobEntriesOutput> {
+  const { userId, resumeId } = parseInput(listJobEntriesInputSchema, input);
+  const entries = await findJobEntries(userId, resumeId);
+  if (entries === undefined) throw new NotFoundError("Resume not found");
+  return entries;
 }
 
 /**
  * The match of one of the user's resumes against a job. Parses input before querying;
- * invalid input rejects with a ZodError.
+ * invalid input rejects with an InvalidInputError.
  * @throws {NotFoundError} When the resume is unavailable to the user or the job was never matched.
  */
 export async function getMatch(input: GetMatchInput): Promise<Match> {
-  const { userId, resumeId, jobId } = getMatchInputSchema.parse(input);
+  const { userId, resumeId, jobId } = parseInput(getMatchInputSchema, input);
   const match = await findMatch(userId, resumeId, jobId);
   if (match === undefined) throw new NotFoundError("Match not found");
   return match;

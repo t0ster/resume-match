@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { yearMonthSchema } from "#lib/dates";
 import { classifierResultsSchema } from "#packages/classify/schema";
-import { criterionAssessmentSchema } from "#packages/matching-core/schema";
+import { assessmentSchema, criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { jobCriterionSchema, jobSchema } from "#packages/structured-job/schema";
 
 /** Job list lookup scoped to one user's resume. */
@@ -47,14 +47,8 @@ export const jobListEntrySchema = z.object({
     status: z.enum(["processing", "ready"]),
     /** Month of the retained assessments; null until first matched. */
     asOf: yearMonthSchema.nullable(),
-    /** Null until first matched; previous counts remain available during re-matching. */
-    summary: z
-      .object({
-        met: z.number().int().nonnegative(),
-        notMet: z.number().int().nonnegative(),
-        unknown: z.number().int().nonnegative(),
-      })
-      .nullable(),
+    /** Criterion count per assessment; null until first matched, kept during re-matching. */
+    summary: z.record(assessmentSchema, z.number().int().nonnegative()).nullable(),
   }),
   seenAt: z.iso.datetime().nullable(),
   stage: stageSchema.nullable(),

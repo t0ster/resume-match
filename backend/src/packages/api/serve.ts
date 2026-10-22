@@ -1,7 +1,7 @@
 /**
  * Backend-wide server-to-server HTTP API. POST paths identify the owning service and operation;
  * user IDs are supplied by trusted callers, not authenticated here. Services own input validation;
- * their ZodErrors return 400.
+ * their InvalidInputErrors return 400.
  * Run with `bun run serve`; API_PORT defaults to 47382.
  *
  * @packageDocumentation
@@ -9,8 +9,8 @@
 import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
-import { NotFoundError } from "#lib/errors";
-import { getMatch } from "#packages/handjob";
+import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
+import { getMatch, listJobEntries } from "#packages/handjob";
 import { listLatestJobs } from "#packages/job-processing";
 import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
 
@@ -47,7 +47,7 @@ Bun.serve({
   routes: {
     "/profile/createResume": {
       POST: async (req) => {
-        const { requestId, input } = idempotentRequestSchema.parse(await req.json());
+        const { requestId, input } = parseInput(idempotentRequestSchema, await req.json());
         const created = await profile.createResume(
           serviceInput(input),
           restate.rpc.opts({ idempotencyKey: requestId }),
@@ -62,6 +62,11 @@ Bun.serve({
       POST: async (req) => {
         const match = await getMatch(serviceInput(await req.json()));
         return Response.json(match);
+      },
+    },
+    "/handjob/listJobEntries": {
+      POST: async (req) => {
+        return Response.json(await listJobEntries(serviceInput(await req.json())));
       },
     },
     "/profile/getResume": {
@@ -96,7 +101,7 @@ Bun.serve({
     if (error instanceof SyntaxError) {
       return Response.json({ error: "Invalid JSON" }, { status: 400 });
     }
-    if (error instanceof z.ZodError) {
+    if (error instanceof InvalidInputError) {
       return Response.json({ error: "Invalid operation input" }, { status: 400 });
     }
     if (error instanceof restate.HttpCallError) {

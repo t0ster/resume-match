@@ -6,6 +6,7 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 
+import { parseInput } from "#lib/errors";
 import { pdfToMarkdown } from "#packages/pdf-to-markdown";
 import { extractStructuredResume } from "#packages/structured-resume";
 
@@ -99,28 +100,28 @@ export const profileService = restate.service({
 
 /**
  * One of the user's resumes; undefined when absent, deleted or
- * not owned by the user. Invalid input rejects with a ZodError.
+ * not owned by the user. Invalid input rejects with an InvalidInputError.
  */
 export async function getResume(input: GetResumeInput): Promise<Resume | undefined> {
-  const { userId, resumeId } = getResumeInputSchema.parse(input);
+  const { userId, resumeId } = parseInput(getResumeInputSchema, input);
   return findResume(userId, resumeId);
 }
 
 /**
  * The user's resumes that are not deleted, oldest first, without resume Markdown or
- * structured resumes. Invalid input rejects with a ZodError.
+ * structured resumes. Invalid input rejects with an InvalidInputError.
  */
 export async function listResumes(input: ListResumesInput): Promise<ResumeSummary[]> {
-  const { userId } = listResumesInputSchema.parse(input);
+  const { userId } = parseInput(listResumesInputSchema, input);
   return listStoredResumes(userId);
 }
 
 /**
  * Soft-deletes one of the user's resumes; undefined when absent or not owned by the user.
  * Deleting a deleted resume succeeds. Background processing still completes. Invalid input
- * rejects with a ZodError.
+ * rejects with an InvalidInputError.
  */
 export async function deleteResume(input: ResumeRef): Promise<DeleteResumeOutput | undefined> {
-  const { userId, resumeId } = resumeRefSchema.parse(input);
+  const { userId, resumeId } = parseInput(resumeRefSchema, input);
   return (await softDeleteResume(userId, resumeId)) ? { resumeId } : undefined;
 }
