@@ -1,19 +1,19 @@
 import { typeSafeAi } from "@ai-sdk/typesafe-ai";
 import { experimental_decide } from "ai";
 
-import type { MarkdownWithMeta } from "#lib/markdown";
-
 import type { CvRelevanceResult } from "../schema";
 
+/** Resume and job Markdown; metadata is not assessed. */
 export interface CvRelevanceInput {
   /** Job description Markdown; nonempty after trimming. */
   jobMarkdown: string;
-  resume: MarkdownWithMeta;
+  /** Resume Markdown; nonempty after trimming. */
+  resume: string;
 }
 
 /** Scores documented relevance of the resume body to the job description body. */
 export async function scoreCvRelevance(input: CvRelevanceInput): Promise<CvRelevanceResult> {
-  const resume = input.resume.markdown.trim();
+  const resume = input.resume.trim();
   const jobDescription = input.jobMarkdown.trim();
   if (!resume) throw new Error("CV relevance scoring requires a nonempty resume body");
   if (!jobDescription) {

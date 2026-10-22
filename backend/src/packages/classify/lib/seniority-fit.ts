@@ -1,19 +1,19 @@
 import { typeSafeAi } from "@ai-sdk/typesafe-ai";
 import { experimental_decide } from "ai";
 
-import type { MarkdownWithMeta } from "#lib/markdown";
-
 import type { SeniorityFitResult } from "../schema";
 
+/** Resume and job Markdown; metadata is not assessed. */
 export interface SeniorityFitInput {
   /** Job description Markdown; nonempty after trimming. */
   jobMarkdown: string;
-  resume: MarkdownWithMeta;
+  /** Resume Markdown; nonempty after trimming. */
+  resume: string;
 }
 
 /** Scores how well the resume body's seniority fits the job description body's; two-sided. */
 export async function scoreSeniorityFit(input: SeniorityFitInput): Promise<SeniorityFitResult> {
-  const resume = input.resume.markdown.trim();
+  const resume = input.resume.trim();
   const jobDescription = input.jobMarkdown.trim();
   if (!resume) throw new Error("Seniority fit scoring requires a nonempty resume body");
   if (!jobDescription) {
