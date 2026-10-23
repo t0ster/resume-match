@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { FetchHttpClient, HttpClient } from "effect/http";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { type HTMLElement, parse } from "node-html-parser";
 import { z } from "zod";
@@ -474,21 +475,30 @@ function parseJson(text: string): unknown {
 const fetchDjinniPage = Effect.fn("fetchDjinniPage")(function* (
   url: URL,
 ): Effect.fn.Return<HTMLElement, JobPageNotFound | JobPageUnavailable> {
-  const { ok, status, body } = yield* Effect.tryPromise({
-    try: async (signal) => {
-      const response = await fetch(url, { signal });
-      return { ok: response.ok, status: response.status, body: await response.text() };
-    },
-    catch: (cause) => cause,
+  const body = yield* Effect.gen(function* () {
+    const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+    const response = yield* client.get(url);
+    const { status } = response;
+    if (status === 404 || status === 410) {
+      return yield* Effect.fail(new JobPageNotFound({ url: url.href, status }));
+    }
+    if (status < 200 || status >= 300) {
+      return yield* Effect.fail(new JobPageUnavailable({ url: url.href, status }));
+    }
+    return yield* response.text;
   }).pipe(
+    Effect.scoped,
     Effect.timeout("30 seconds"),
-    Effect.catch((cause) => Effect.fail(new JobPageUnavailable({ url: url.href, cause }))),
+    Effect.catchTags({
+      HttpClientError: (cause) =>
+        Effect.fail(
+          new JobPageUnavailable({ url: url.href, status: cause.response?.status, cause }),
+        ),
+      TimeoutError: (cause) => Effect.fail(new JobPageUnavailable({ url: url.href, cause })),
+    }),
+    Effect.provide(FetchHttpClient.layer),
   );
-  if (ok) return parse(body);
-  if (status === 404 || status === 410) {
-    return yield* Effect.fail(new JobPageNotFound({ url: url.href, status }));
-  }
-  return yield* Effect.fail(new JobPageUnavailable({ url: url.href, status }));
+  return parse(body);
 });
 
 /** Djinni dates are Kyiv local time without an offset; DST-aware conversion to UTC. */
