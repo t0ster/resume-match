@@ -15,6 +15,7 @@ import {
   jobImports,
   jobMatching,
   jobPreparation,
+  userJobMatching,
 } from "#packages/job-processing";
 import { profileService, resumeProcessing } from "#packages/profile";
 
@@ -27,6 +28,7 @@ await restate.serve({
     jobFetching,
     jobPreparation,
     jobMatching,
+    userJobMatching,
   ],
   port: settings.restateEndpointPort,
 });

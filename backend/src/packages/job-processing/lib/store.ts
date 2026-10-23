@@ -1,4 +1,4 @@
-import { DrizzleQueryError, and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { DrizzleQueryError, and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import postgres from "postgres";
 import { z } from "zod";
@@ -159,6 +159,19 @@ export const isJobStored = Effect.fn("JobProcessing.isJobStored")(function* (
 ): Effect.fn.Return<boolean, JobStoreError> {
   const rows = yield* jobStoreQuery("isJobStored", () =>
     db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId)),
+  );
+  return rows.length > 0;
+});
+
+/** Whether the job is stored with its structured job: prepared for matching. */
+export const isJobStructured = Effect.fn("JobProcessing.isJobStructured")(function* (
+  jobId: string,
+): Effect.fn.Return<boolean, JobStoreError> {
+  const rows = yield* jobStoreQuery("isJobStructured", () =>
+    db
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(and(eq(jobs.id, jobId), isNotNull(jobs.structured))),
   );
   return rows.length > 0;
 });

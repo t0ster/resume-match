@@ -36,6 +36,7 @@ import {
 
 export { type JobStoreError, JobStoreFailed, JobStoreUnavailable } from "./lib/errors";
 export { jobFetching, jobMatching, jobPreparation };
+export { userJobMatching } from "./lib/user-job-matching";
 
 /** A completed or failed batch stays listed, and its batch ID deduplicated, this long. */
 const finishedBatchRetention = { days: 1 };

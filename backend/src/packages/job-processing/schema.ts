@@ -80,3 +80,21 @@ export type ListImportsInput = z.input<typeof listImportsInputSchema>;
 
 /** Visible import batches, newest submission first; this is not a permanent activity history. */
 export const listImportsOutputSchema = z.array(importBatchSchema);
+
+/**
+ * Match a prepared job (one with its structured job) against the user's ready resumes, supplied
+ * by the authenticated server.
+ */
+export const matchJobInputSchema = z.object({
+  userId: importUserIdSchema,
+  jobId: z.string().regex(/\S/),
+});
+
+/** Input of job matching, scoped to the owning user. */
+export type MatchJobInput = z.input<typeof matchJobInputSchema>;
+
+/** Job matching returns nothing: every result is stored once the call succeeds. */
+export const matchJobOutputSchema = z.object({});
+
+/** Output of job matching. */
+export type MatchJobOutput = z.infer<typeof matchJobOutputSchema>;

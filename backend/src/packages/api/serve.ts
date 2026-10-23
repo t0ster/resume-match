@@ -13,13 +13,21 @@ import { z } from "zod";
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
 import { settings } from "#lib/settings";
 import { getMatch, listJobEntries } from "#packages/handjob";
-import { jobImports, listLatestJobs } from "#packages/job-processing";
-import { importUrlsInputSchema, listImportsInputSchema } from "#packages/job-processing/schema";
+import { jobImports, listLatestJobs, userJobMatching } from "#packages/job-processing";
+import {
+  importUrlsInputSchema,
+  listImportsInputSchema,
+  matchJobInputSchema,
+  type MatchJobOutput,
+} from "#packages/job-processing/schema";
 import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
 
 const ingress = restate.connect({ url: settings.restateIngressUrl.href });
 
 const profile = ingress.serviceClient(profileService);
+
+/** Longest wait for job matching: model calls and their retries run before it answers. */
+const matchJobTimeoutSeconds = 15 * 60;
 
 /**
  * Body of an idempotent operation: its input and the caller's request ID, reused across retries of
@@ -63,6 +71,14 @@ Bun.serve({
       POST: async (req) => {
         const { userId } = parseInput(listImportsInputSchema, await req.json());
         return Response.json(await ingress.objectClient(jobImports, userId).listImports());
+      },
+    },
+    "/job-processing/matchJob": {
+      POST: async (req, server) => {
+        const input = parseInput(matchJobInputSchema, await req.json());
+        server.timeout(req, matchJobTimeoutSeconds);
+        await ingress.serviceClient(userJobMatching).matchJob(input);
+        return Response.json({} satisfies MatchJobOutput);
       },
     },
     "/handjob/getMatch": {
@@ -120,6 +136,15 @@ Bun.serve({
       }
       if (error.status === 409) {
         return Response.json({ error: "Resume already exists" }, { status: 409 });
+      }
+      if (error.status === 412) {
+        return Response.json({ error: "Job is not prepared for matching" }, { status: 412 });
+      }
+      if (error.status === 422) {
+        return Response.json(
+          { error: "Some matching results could not be computed" },
+          { status: 422 },
+        );
       }
       return Response.json({ error: "Restate request failed" }, { status: 502 });
     }
