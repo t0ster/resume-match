@@ -48,12 +48,12 @@ _Avoid_: Job description, description Markdown
 A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once and shared by every resume matched against the job.
 
 **Job list**:
-The jobs considered for one resume, each with its match and triage.
+The jobs considered for one resume, each with its match, resume–job classifier results and triage.
 
 ### Matching
 
 **Match**:
-A resume assessed against one job: its criterion assessments as of a month, and its resume–job classifier results.
+A resume's criterion assessments against one job, as of a month; stored whole or absent.
 _Avoid_: Fit, screening result
 
 **Criterion assessment**:
