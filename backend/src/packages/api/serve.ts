@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk-clients";
+import { Effect } from "effect";
 import { z } from "zod";
 
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
@@ -49,7 +50,7 @@ Bun.serve({
       },
     },
     "/job-processing/listLatestJobs": {
-      POST: async () => Response.json(await listLatestJobs()),
+      POST: async () => Response.json(await Effect.runPromise(listLatestJobs())),
     },
     "/job-processing/importUrls": {
       POST: async (req) => {

@@ -48,12 +48,15 @@ export const importUrlsOutputSchema = z.object({ batchId: importBatchIdSchema })
 /** The first accepted submission wins for a batch ID, including its URLs. */
 export type ImportUrlsOutput = z.infer<typeof importUrlsOutputSchema>;
 
-/** URL import progress; a completed batch has settled all import and match attempts. */
+/**
+ * URL import progress: completed means all attempts settled; failed means an internal failure
+ * stopped the batch. Pending items in a failed batch did not report an outcome.
+ */
 export const importBatchSchema = z.object({
   id: importBatchIdSchema,
   /** When the batch was submitted, ISO 8601 UTC. */
   submittedAt: z.iso.datetime(),
-  status: z.enum(["running", "completed"]),
+  status: z.enum(["running", "completed", "failed"]),
   items: z.array(
     z.object({
       url: importUrlSchema,
