@@ -1,0 +1,318 @@
+import { useRef, useState } from "react"
+import type { ResumeSummary } from "@repo/backend/api/client"
+import { useQuery } from "@tanstack/react-query"
+import { Link, getRouteApi } from "@tanstack/react-router"
+import {
+  CircleAlert,
+  FileClock,
+  FileQuestion,
+  FileUser,
+  Inbox,
+  LoaderCircle,
+} from "lucide-react"
+import { cn } from "cn"
+import { Button, buttonVariants } from "#components/ui/button"
+import { TooltipProvider } from "#components/ui/tooltip"
+import { resumesQueryOptions } from "#pages/app/api/app.queries.ts"
+import { folderEmptyMessage, folderTitle } from "./model/folders"
+import type { Folder } from "./model/folders"
+import { selectResume } from "./model/resume-selection"
+import type { ResumeSelection } from "./model/resume-selection"
+import { useJobList } from "./state/use-job-list"
+import type { JobListState, ReadFailure } from "./state/use-job-list"
+import { useJobListView } from "./state/use-job-list-view"
+import type { SortOrder } from "./state/use-job-list-view"
+import { AppHeader } from "./ui/app-header"
+import { EntryDetail } from "./ui/job-detail/entry-detail"
+import { NoJobOpen } from "./ui/job-detail/no-job-open"
+import { JobList } from "./ui/job-list/job-list"
+import { useShortcuts } from "./ui/shortcuts/use-shortcuts"
+import { AppSidebar } from "./ui/sidebar/app-sidebar"
+import { FolderPicker } from "./ui/sidebar/folder-picker"
+import { ResumePicker } from "./ui/sidebar/resume-picker"
+import { RefreshFailure } from "./ui/refresh-failure"
+import { StatusMessage } from "./ui/status-message"
+
+const route = getRouteApi("/")
+
+/**
+ * Gmail-like triage of the selected resume's job list: folders by triage state, the job list and
+ * a reading pane. `?resume=` selects the resume; folder and sort survive resume switches.
+ */
+export function AppPage() {
+  const { resume: requestedId } = route.useSearch()
+  const navigate = route.useNavigate()
+  const resumes = useQuery(resumesQueryOptions)
+  const [folder, setFolder] = useState<Folder>({ kind: "inbox" })
+  const [sort, setSort] = useState<SortOrder>("newest")
+
+  if (!resumes.data)
+    return (
+      <main className="flex h-dvh bg-background">
+        {resumes.isError ? (
+          <StatusMessage
+            alert
+            icon={<CircleAlert aria-hidden="true" />}
+            title="Resumes could not be loaded"
+            description={resumes.error.message}
+            action={
+              <Button variant="outline" onClick={() => void resumes.refetch()}>
+                Try again
+              </Button>
+            }
+          />
+        ) : (
+          <StatusMessage
+            icon={<LoaderCircle aria-hidden="true" className="animate-spin" />}
+            title="Loading resumes…"
+            description="Your resumes and their job lists appear here."
+          />
+        )}
+      </main>
+    )
+
+  const selection = selectResume(resumes.data, requestedId)
+  if (selection.kind === "none")
+    return (
+      <main className="flex h-dvh bg-background">
+        <StatusMessage
+          icon={<FileUser aria-hidden="true" />}
+          title="No resumes yet"
+          description="Add a resume to see the jobs matched against it."
+          action={
+            <Link to="/dev-profile" className={buttonVariants()}>
+              Add a resume
+            </Link>
+          }
+        />
+      </main>
+    )
+
+  return (
+    // Remounts per resume, so search, checks and the open job never carry over.
+    <JobTriage
+      key={
+        selection.kind === "resume"
+          ? selection.resume.id
+          : `unavailable:${selection.resumeId}`
+      }
+      resumes={resumes.data}
+      resumesRefreshFailure={
+        resumes.isError
+          ? {
+              message: resumes.error.message,
+              retry: () => void resumes.refetch(),
+            }
+          : undefined
+      }
+      selection={selection}
+      onResumeChange={(resumeId) =>
+        void navigate({ search: { resume: resumeId } })
+      }
+      folder={folder}
+      onFolderChange={setFolder}
+      sort={sort}
+      onSortChange={setSort}
+    />
+  )
+}
+
+function JobTriage({
+  resumes,
+  resumesRefreshFailure,
+  selection,
+  onResumeChange,
+  folder,
+  onFolderChange,
+  sort,
+  onSortChange,
+}: {
+  resumes: ReadonlyArray<ResumeSummary>
+  /** Reading the resume listing again failed; `resumes` is from before. */
+  resumesRefreshFailure: ReadFailure | undefined
+  selection: Exclude<ResumeSelection, { kind: "none" }>
+  onResumeChange: (resumeId: string) => void
+  folder: Folder
+  onFolderChange: (folder: Folder) => void
+  sort: SortOrder
+  onSortChange: (sort: SortOrder) => void
+}) {
+  const jobList = useJobList(selection)
+  const ready = jobList.kind === "ready" ? jobList : undefined
+  const view = useJobListView({
+    jobList: ready?.entries ?? [],
+    folder,
+    sort,
+  })
+  const [helpOpen, setHelpOpen] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const { openEntry, openIndex, visible } = view
+  const resumeId = selection.kind === "resume" ? selection.resume.id : undefined
+
+  const selectFolder = (next: Folder) => {
+    onFolderChange(next)
+    view.reset()
+  }
+
+  useShortcuts({
+    j: () => view.step(1),
+    k: () => view.step(-1),
+    x: view.toggleOpenChecked,
+    "/": () => searchRef.current?.focus(),
+    Escape: () => {
+      if (helpOpen) setHelpOpen(false)
+      else if (document.activeElement === searchRef.current)
+        searchRef.current?.blur()
+      else if (view.checked.size) view.setChecked(new Set())
+      else view.setOpenJobId(undefined)
+    },
+    "?": () => setHelpOpen((current) => !current),
+  })
+
+  return (
+    <TooltipProvider delay={400}>
+      <div className="flex h-dvh flex-col bg-sidebar text-foreground">
+        <AppHeader
+          query={view.query}
+          onQueryChange={view.setQuery}
+          searchRef={searchRef}
+          searchDisabled={!ready}
+          helpOpen={helpOpen}
+          onHelpOpenChange={setHelpOpen}
+        />
+
+        {/* Without the sidebar, resume and folder are chosen here. */}
+        <div className="flex gap-2 px-3 pb-2 lg:hidden">
+          <ResumePicker
+            resumes={resumes}
+            resumeId={resumeId}
+            onChange={onResumeChange}
+            className="h-9 flex-1"
+          />
+          <FolderPicker folder={folder} onChange={selectFolder} />
+        </div>
+
+        {resumesRefreshFailure && (
+          <RefreshFailure
+            what="resume listing"
+            failure={resumesRefreshFailure}
+          />
+        )}
+        {ready?.refreshFailure && (
+          <RefreshFailure what="job list" failure={ready.refreshFailure} />
+        )}
+
+        <div className="flex min-h-0 flex-1">
+          <AppSidebar
+            className="hidden w-64 shrink-0 lg:flex"
+            resumes={resumes}
+            resumeId={resumeId}
+            onResumeChange={onResumeChange}
+            folder={folder}
+            onFolderChange={selectFolder}
+            countOf={ready ? view.countOf : undefined}
+          />
+
+          <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:shadow-[0_0_0_1px_var(--border)]">
+            {!ready || ready.entries.length === 0 ? (
+              <JobListStatus state={jobList} />
+            ) : (
+              <>
+                {/* Below md, the list and the open job take turns. */}
+                <JobList
+                  className={cn(
+                    "w-full md:w-[22rem] md:shrink-0 md:border-r xl:w-[27rem]",
+                    openEntry && "hidden md:flex"
+                  )}
+                  title={folderTitle(folder)}
+                  entries={visible}
+                  openJobId={view.openJobId}
+                  onOpen={view.setOpenJobId}
+                  checked={view.checked}
+                  onCheckedChange={view.setChecked}
+                  sort={sort}
+                  onSortChange={onSortChange}
+                  emptyMessage={folderEmptyMessage(folder, view.query)}
+                  showStage={folder.kind !== "stage" && folder.kind !== "inbox"}
+                />
+                {openEntry ? (
+                  <EntryDetail
+                    key={openEntry.job.id}
+                    className="min-w-0 flex-1"
+                    entry={openEntry}
+                    position={
+                      openIndex === -1
+                        ? undefined
+                        : { index: openIndex, total: visible.length }
+                    }
+                    onPrevious={openIndex > 0 ? () => view.step(-1) : undefined}
+                    onNext={
+                      openIndex !== -1 && openIndex < visible.length - 1
+                        ? () => view.step(1)
+                        : undefined
+                    }
+                    onClose={() => view.setOpenJobId(undefined)}
+                  />
+                ) : (
+                  <NoJobOpen className="hidden md:flex" />
+                )}
+              </>
+            )}
+          </main>
+        </div>
+      </div>
+    </TooltipProvider>
+  )
+}
+
+/** Why the job list is not shown: loading, failed, unavailable, processing or empty. */
+function JobListStatus({ state }: { state: JobListState }) {
+  switch (state.kind) {
+    case "loading":
+      return (
+        <StatusMessage
+          icon={<LoaderCircle aria-hidden="true" className="animate-spin" />}
+          title="Loading job list…"
+          description="Reading the jobs matched against this resume."
+        />
+      )
+    case "failed":
+      return (
+        <StatusMessage
+          alert
+          icon={<CircleAlert aria-hidden="true" />}
+          title="Job list could not be loaded"
+          description={state.message}
+          action={
+            <Button variant="outline" onClick={state.retry}>
+              Try again
+            </Button>
+          }
+        />
+      )
+    case "unavailable":
+      return (
+        <StatusMessage
+          icon={<FileQuestion aria-hidden="true" />}
+          title="Resume unavailable"
+          description="This resume does not exist or was removed. Choose another resume."
+        />
+      )
+    case "resume-processing":
+      return (
+        <StatusMessage
+          icon={<FileClock aria-hidden="true" />}
+          title="Resume is still processing"
+          description="Its job list appears once the resume is ready."
+        />
+      )
+    case "ready":
+      return (
+        <StatusMessage
+          icon={<Inbox aria-hidden="true" />}
+          title="No jobs for this resume yet"
+          description="Imported jobs appear here once they are added to this resume."
+        />
+      )
+  }
+}

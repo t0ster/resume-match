@@ -1,0 +1,112 @@
+import { useEffect, useRef } from "react"
+import type { JobListEntry } from "@repo/backend/api/client"
+import { SearchX } from "lucide-react"
+import { cn } from "cn"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "#components/ui/empty"
+import type { SortOrder } from "../../state/use-job-list-view"
+import { useNow } from "../../state/use-now"
+import { JobListToolbar } from "./job-list-toolbar"
+import { JobRow } from "./job-row"
+
+/** Toolbar and entries of the jobs in the current folder. */
+export function JobList({
+  title,
+  entries,
+  openJobId,
+  onOpen,
+  checked,
+  onCheckedChange,
+  sort,
+  onSortChange,
+  emptyMessage,
+  showStage,
+  className,
+}: {
+  title: string
+  entries: ReadonlyArray<JobListEntry>
+  openJobId: string | undefined
+  onOpen: (jobId: string) => void
+  checked: ReadonlySet<string>
+  onCheckedChange: (checked: Set<string>) => void
+  sort: SortOrder
+  onSortChange: (sort: SortOrder) => void
+  emptyMessage: { title: string; description: string }
+  /** Show each job's stage; off in folders that imply it. */
+  showStage: boolean
+  className?: string
+}) {
+  const now = useNow()
+
+  // Keep the open job visible when moving with the keyboard.
+  const listRef = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (!openJobId) return
+    listRef.current
+      ?.querySelector(`[data-job-id="${CSS.escape(openJobId)}"]`)
+      ?.scrollIntoView({ block: "nearest" })
+  }, [openJobId])
+
+  const setChecked = (jobId: string, on: boolean) => {
+    const next = new Set(checked)
+    if (on) next.add(jobId)
+    else next.delete(jobId)
+    onCheckedChange(next)
+  }
+
+  return (
+    <section
+      aria-label={`${title} jobs`}
+      className={cn("flex min-h-0 flex-col", className)}
+    >
+      <JobListToolbar
+        title={title}
+        total={entries.length}
+        checkedCount={
+          entries.filter((entry) => checked.has(entry.job.id)).length
+        }
+        onCheckAll={(on) =>
+          onCheckedChange(
+            on ? new Set(entries.map((entry) => entry.job.id)) : new Set()
+          )
+        }
+        sort={sort}
+        onSortChange={onSortChange}
+      />
+      {entries.length === 0 ? (
+        <Empty className="m-auto p-8">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <SearchX aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>{emptyMessage.title}</EmptyTitle>
+            <EmptyDescription>{emptyMessage.description}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <ul
+          ref={listRef}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        >
+          {entries.map((entry) => (
+            <JobRow
+              key={entry.job.id}
+              entry={entry}
+              now={now}
+              open={entry.job.id === openJobId}
+              checked={checked.has(entry.job.id)}
+              showStage={showStage}
+              onOpen={() => onOpen(entry.job.id)}
+              onCheckedChange={(on) => setChecked(entry.job.id, on)}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
