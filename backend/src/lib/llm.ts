@@ -1,5 +1,14 @@
 import { createOpenAI } from "@ai-sdk/openai";
-import type { LanguageModel } from "ai";
+import {
+  APICallError,
+  Experimental_DecisionRefusalError,
+  InvalidResponseDataError,
+  JSONParseError,
+  NoObjectGeneratedError,
+  TypeValidationError,
+  type LanguageModel,
+} from "ai";
+import { Cause, Effect, Schema } from "effect";
 
 /**
  * Model and provider options for the OpenAI-compatible gateway, to spread into
@@ -35,5 +44,67 @@ function gatewaySettings(
     model: gateway.responses(modelId) satisfies LanguageModel,
     // The gateway rejects stored responses.
     providerOptions: { openai: { store: false, reasoningEffort } },
+  };
+}
+
+/** A model call could not complete: network error, timeout or a gateway error status. */
+export class ModelUnavailable extends Schema.TaggedError<ModelUnavailable>()("ModelUnavailable", {
+  /** The model call, e.g. `classify:job-professionalism`. */
+  operation: Schema.String,
+  statusCode: Schema.optional(Schema.Number),
+  cause: Schema.Defect(),
+}) {
+  override get message() {
+    return `Model unavailable during ${this.operation}`;
+  }
+}
+
+/** A model answered, but its output did not fit the requested shape. */
+export class ModelOutputInvalid extends Schema.TaggedError<ModelOutputInvalid>()(
+  "ModelOutputInvalid",
+  { operation: Schema.String, cause: Schema.Defect() },
+) {
+  override get message() {
+    return `Model output invalid during ${this.operation}`;
+  }
+}
+
+/** A model declined to answer. */
+export class ModelRefused extends Schema.TaggedError<ModelRefused>()("ModelRefused", {
+  operation: Schema.String,
+  cause: Schema.Defect(),
+}) {
+  override get message() {
+    return `Model refused during ${this.operation}`;
+  }
+}
+
+/** Expected failures of a model call. */
+export type ModelError = ModelUnavailable | ModelOutputInvalid | ModelRefused;
+
+/**
+ * Translates a model call's rejection into a {@link ModelError}, for `Effect.catch` after
+ * `Effect.tryPromise`. Unrecognized rejections, such as invalid arguments, are defects.
+ */
+export function modelFailure(operation: string) {
+  return (cause: unknown): Effect.Effect<never, ModelError> => {
+    if (APICallError.isInstance(cause)) {
+      return Effect.fail(new ModelUnavailable({ operation, statusCode: cause.statusCode, cause }));
+    }
+    if (Cause.isTimeoutError(cause)) {
+      return Effect.fail(new ModelUnavailable({ operation, cause }));
+    }
+    if (Experimental_DecisionRefusalError.isInstance(cause)) {
+      return Effect.fail(new ModelRefused({ operation, cause }));
+    }
+    if (
+      InvalidResponseDataError.isInstance(cause) ||
+      TypeValidationError.isInstance(cause) ||
+      JSONParseError.isInstance(cause) ||
+      NoObjectGeneratedError.isInstance(cause)
+    ) {
+      return Effect.fail(new ModelOutputInvalid({ operation, cause }));
+    }
+    return Effect.die(cause);
   };
 }

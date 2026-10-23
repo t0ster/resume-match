@@ -1,7 +1,9 @@
-import { typeSafeAi } from "@ai-sdk/typesafe-ai";
-import { experimental_decide } from "ai";
+import { Effect } from "effect";
+
+import type { ModelError } from "#lib/llm";
 
 import type { JobProfessionalismResult } from "../schema";
+import { decideWithJev } from "./jev";
 
 export interface JobProfessionalismInput {
   /** Job description Markdown; nonempty after trimming. */
@@ -9,23 +11,26 @@ export interface JobProfessionalismInput {
 }
 
 /** Scores the description body with one holistic Jev judgment. */
-export async function scoreJobProfessionalism(
+export function scoreJobProfessionalism(
   input: JobProfessionalismInput,
-): Promise<JobProfessionalismResult> {
-  const body = input.jobMarkdown.trim();
-  if (!body) throw new Error("Job professionalism rating requires a nonempty description body");
-  const result = await experimental_decide({
-    model: typeSafeAi.decisionModel("jev-latest"),
-    state: { jobDescription: body },
-    questions: professionalismQuestion,
-    maxRetries: 0,
-    abortSignal: AbortSignal.timeout(60_000),
+): Effect.Effect<JobProfessionalismResult, ModelError> {
+  return Effect.gen(function* () {
+    const body = input.jobMarkdown.trim();
+    if (!body)
+      return yield* Effect.die(
+        new Error("Job professionalism rating requires a nonempty description body"),
+      );
+    const result = yield* decideWithJev(
+      "job-professionalism",
+      { jobDescription: body },
+      professionalismQuestion,
+    );
+    return {
+      score:
+        result.answers.professionalism.score /
+        (professionalismQuestion.professionalism.criteria.length - 1),
+    };
   });
-  return {
-    score:
-      result.answers.professionalism.score /
-      (professionalismQuestion.professionalism.criteria.length - 1),
-  };
 }
 
 /** One holistic Jev score rubric, ordered worst to best. */

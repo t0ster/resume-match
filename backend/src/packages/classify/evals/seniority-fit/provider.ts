@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ApiProvider, CallApiContextParams, ProviderResponse } from "promptfoo";
 
 import { parseMarkdownWithMeta } from "#lib/markdown";
@@ -14,11 +15,13 @@ export default class SeniorityFitProvider implements ApiProvider {
       return { error: "vars.job and vars.resume must be strings" };
     }
     try {
-      const { score } = await classify({
-        classifier: "seniority-fit",
-        resume: parseMarkdownWithMeta(resume).markdown,
-        jobMarkdown: parseMarkdownWithMeta(job).markdown,
-      });
+      const { score } = await Effect.runPromise(
+        classify({
+          classifier: "seniority-fit",
+          resume: parseMarkdownWithMeta(resume).markdown,
+          jobMarkdown: parseMarkdownWithMeta(job).markdown,
+        }),
+      );
       return { output: score };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };

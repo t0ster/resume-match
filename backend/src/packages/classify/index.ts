@@ -1,9 +1,14 @@
 /**
  * Jev classifiers of job descriptions and candidate–job relevance; every result has a 0–1 score.
- * Metadata is not assessed; empty Markdown bodies are rejected.
+ * Metadata is not assessed; empty Markdown bodies are defects. Expected failures are
+ * {@link ModelError}s.
  *
  * @packageDocumentation
  */
+
+import { Effect } from "effect";
+
+import type { ModelError } from "#lib/llm";
 
 import { type CvRelevanceInput, scoreCvRelevance } from "./lib/cv-relevance";
 import { type JobProfessionalismInput, scoreJobProfessionalism } from "./lib/job-professionalism";
@@ -41,18 +46,19 @@ export type ClassifierInput<K extends ClassifierId = ClassifierId> = {
   [P in K]: { classifier: P } & ClassifierInputs[P];
 }[K];
 
-/** Runs the classifier named by `input.classifier`. */
-export async function classify<K extends ClassifierId>(
+/** Runs the classifier named by `input.classifier`, once; callers own retrying. */
+export function classify<K extends ClassifierId>(
   input: ClassifierInput<K>,
-): Promise<ClassifierResult<K>> {
+): Effect.Effect<ClassifierResult<K>, ModelError> {
   const classifier: K = input.classifier;
-  const result = await classifiers[classifier](input);
-  return { classifier, ...result };
+  return classifiers[classifier](input).pipe(Effect.map((result) => ({ classifier, ...result })));
 }
 
 /** Classifier function by id. */
 const classifiers: {
-  [K in ClassifierId]: (input: ClassifierInputs[K]) => Promise<NonNullable<ClassifierResults[K]>>;
+  [K in ClassifierId]: (
+    input: ClassifierInputs[K],
+  ) => Effect.Effect<NonNullable<ClassifierResults[K]>, ModelError>;
 } = {
   "job-professionalism-extended": rateJobProfessionalismExtended,
   "job-professionalism": scoreJobProfessionalism,

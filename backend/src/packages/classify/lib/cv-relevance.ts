@@ -1,7 +1,9 @@
-import { typeSafeAi } from "@ai-sdk/typesafe-ai";
-import { experimental_decide } from "ai";
+import { Effect } from "effect";
+
+import type { ModelError } from "#lib/llm";
 
 import type { CvRelevanceResult } from "../schema";
+import { decideWithJev } from "./jev";
 
 /** Resume and job Markdown; metadata is not assessed. */
 export interface CvRelevanceInput {
@@ -12,23 +14,27 @@ export interface CvRelevanceInput {
 }
 
 /** Scores documented relevance of the resume body to the job description body. */
-export async function scoreCvRelevance(input: CvRelevanceInput): Promise<CvRelevanceResult> {
-  const resume = input.resume.trim();
-  const jobDescription = input.jobMarkdown.trim();
-  if (!resume) throw new Error("CV relevance scoring requires a nonempty resume body");
-  if (!jobDescription) {
-    throw new Error("CV relevance scoring requires a nonempty job description body");
-  }
-  const result = await experimental_decide({
-    model: typeSafeAi.decisionModel("jev-latest"),
-    state: { resume, jobDescription },
-    questions: cvRelevanceQuestion,
-    maxRetries: 0,
-    abortSignal: AbortSignal.timeout(60_000),
+export function scoreCvRelevance(
+  input: CvRelevanceInput,
+): Effect.Effect<CvRelevanceResult, ModelError> {
+  return Effect.gen(function* () {
+    const resume = input.resume.trim();
+    const jobDescription = input.jobMarkdown.trim();
+    if (!resume)
+      return yield* Effect.die(new Error("CV relevance scoring requires a nonempty resume body"));
+    if (!jobDescription)
+      return yield* Effect.die(
+        new Error("CV relevance scoring requires a nonempty job description body"),
+      );
+    const result = yield* decideWithJev(
+      "cv-relevance",
+      { resume, jobDescription },
+      cvRelevanceQuestion,
+    );
+    return {
+      score: result.answers.match.score / (cvRelevanceQuestion.match.criteria.length - 1),
+    };
   });
-  return {
-    score: result.answers.match.score / (cvRelevanceQuestion.match.criteria.length - 1),
-  };
 }
 
 /** One candidate–job match question, with documented relevance levels ordered worst to best. */

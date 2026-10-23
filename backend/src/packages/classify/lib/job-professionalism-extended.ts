@@ -1,11 +1,13 @@
-import { typeSafeAi } from "@ai-sdk/typesafe-ai";
-import { experimental_decide } from "ai";
+import { Effect } from "effect";
+
+import type { ModelError } from "#lib/llm";
 
 import type {
   AspectRating,
   JobProfessionalismAspect,
   JobProfessionalismExtendedResult,
 } from "../schema";
+import { decideWithJev } from "./jev";
 
 export interface JobProfessionalismExtendedInput {
   /** Job description Markdown; nonempty after trimming. */
@@ -13,36 +15,39 @@ export interface JobProfessionalismExtendedInput {
 }
 
 /** Rates the description body on seven Jev aspects and returns their equal-weight average. */
-export async function rateJobProfessionalismExtended(
+export function rateJobProfessionalismExtended(
   input: JobProfessionalismExtendedInput,
-): Promise<JobProfessionalismExtendedResult> {
-  const body = input.jobMarkdown.trim();
-  if (!body) throw new Error("Job professionalism rating requires a nonempty description body");
-  const result = await experimental_decide({
-    model: typeSafeAi.decisionModel("jev-latest"),
-    state: { jobDescription: body },
-    questions: professionalismAspectQuestions,
-    maxRetries: 0,
-    abortSignal: AbortSignal.timeout(60_000),
+): Effect.Effect<JobProfessionalismExtendedResult, ModelError> {
+  return Effect.gen(function* () {
+    const body = input.jobMarkdown.trim();
+    if (!body)
+      return yield* Effect.die(
+        new Error("Job professionalism rating requires a nonempty description body"),
+      );
+    const result = yield* decideWithJev(
+      "job-professionalism-extended",
+      { jobDescription: body },
+      professionalismAspectQuestions,
+    );
+    const rating = (aspect: JobProfessionalismAspect): AspectRating => ({
+      score:
+        result.answers[aspect].score / (professionalismAspectQuestions[aspect].criteria.length - 1),
+    });
+    const aspects = {
+      roleSpecificity: rating("roleSpecificity"),
+      requirementAssessability: rating("requirementAssessability"),
+      requirementPriority: rating("requirementPriority"),
+      requirementRelevance: rating("requirementRelevance"),
+      organizationalContext: rating("organizationalContext"),
+      realisticExpectationDisclosure: rating("realisticExpectationDisclosure"),
+      internalConsistency: rating("internalConsistency"),
+    };
+    const ratings = Object.values(aspects);
+    return {
+      score: ratings.reduce((total, aspect) => total + aspect.score, 0) / ratings.length,
+      aspects,
+    };
   });
-  const rating = (aspect: JobProfessionalismAspect): AspectRating => ({
-    score:
-      result.answers[aspect].score / (professionalismAspectQuestions[aspect].criteria.length - 1),
-  });
-  const aspects = {
-    roleSpecificity: rating("roleSpecificity"),
-    requirementAssessability: rating("requirementAssessability"),
-    requirementPriority: rating("requirementPriority"),
-    requirementRelevance: rating("requirementRelevance"),
-    organizationalContext: rating("organizationalContext"),
-    realisticExpectationDisclosure: rating("realisticExpectationDisclosure"),
-    internalConsistency: rating("internalConsistency"),
-  };
-  const ratings = Object.values(aspects);
-  return {
-    score: ratings.reduce((total, aspect) => total + aspect.score, 0) / ratings.length,
-    aspects,
-  };
 }
 
 // Operational rubrics, not a validated scale. Sources and limitations:
