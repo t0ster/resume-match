@@ -54,16 +54,20 @@ export function ImportJobsPanel() {
   })
 
   // Finished batches may have added jobs, even when an internal failure stopped later work.
-  const running = imports.data?.filter(
-    (batch) => batch.status === "running"
-  ).length
-  const previousRunning = useRef(running)
+  // Refresh job lists whenever a batch is first seen finished, including one that finished
+  // before any poll saw it running; batches already finished at the first load are known.
+  const finishedIds = useRef<Set<string>>(undefined)
   useEffect(() => {
-    if (running !== undefined && running < (previousRunning.current ?? 0)) {
+    if (!imports.data) return
+    const finished = imports.data
+      .filter((batch) => batch.status !== "running")
+      .map((batch) => batch.id)
+    const known = finishedIds.current
+    if (known && finished.some((id) => !known.has(id))) {
       void queryClient.invalidateQueries({ queryKey: handjobQueryKey })
     }
-    previousRunning.current = running
-  }, [running, queryClient])
+    finishedIds.current = new Set(finished)
+  }, [imports.data, queryClient])
 
   return (
     <Card className="mb-8">
