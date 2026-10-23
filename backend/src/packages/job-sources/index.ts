@@ -9,7 +9,12 @@ import { Effect } from "effect";
 import { z } from "zod";
 
 import type { MarkdownWithMeta } from "#lib/markdown";
-import { type JobPageError, jobPageToMarkdown } from "#packages/job-scraper";
+import {
+  type JobPageError,
+  type JobPageIdError,
+  jobPageId,
+  jobPageToMarkdown,
+} from "#packages/job-scraper";
 import { type Job, jobSchema } from "#packages/structured-job";
 
 import * as djinni from "./lib/djinni";
@@ -20,6 +25,19 @@ export { JobConversionFailed };
 
 /** Expected failures of fetching a job: reading its page, then converting it to a job. */
 export type FetchJobError = JobPageError | JobConversionFailed;
+
+/** Expected failures of identifying a job by URL: an unsupported site or not a job page. */
+export type IdentifyJobError = JobPageIdError;
+
+/**
+ * The ID the job at `url` has once fetched, from the URL alone: no network access. URL
+ * variants of one job posting share it, so a stored job can be found before fetching.
+ */
+export const identifyJob = Effect.fn("JobSources.identifyJob")(function* (
+  url: URL,
+): Effect.fn.Return<string, IdentifyJobError> {
+  return yield* jobPageId(url);
+});
 
 /** Job sources by name, the document's `metadata.source`. */
 const jobSources = new Map<string, JobSource>([["djinni", djinni]]);

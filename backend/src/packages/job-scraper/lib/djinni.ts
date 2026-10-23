@@ -367,6 +367,18 @@ function resolveLink(href: string, pageUrl: URL): URL {
 }
 
 /**
+ * The stable job ID a djinni.co job page URL addresses, e.g. "djinni:853571" for
+ * https://djinni.co/jobs/853571-some-slug/; independent of the slug, query and fragment.
+ */
+export const jobPageId = Effect.fn("JobScraper.djinni.jobPageId")(function* (
+  url: URL,
+): Effect.fn.Return<string, NotAJobPageUrl> {
+  const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
+  if (!listingId) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
+  return `djinni:${listingId}`;
+});
+
+/**
  * Fetches a djinni.co job page and converts it to separate metadata and Markdown title, company
  * and description.
  */
@@ -376,18 +388,17 @@ export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (
   MarkdownWithMeta<DjinniJobMeta>,
   NotAJobPageUrl | JobPageNotFound | JobPageUnavailable | JobPageRequestRejected | JobPageUnreadable
 > {
-  const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
-  if (!listingId) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
+  const id = yield* jobPageId(url);
   const page = yield* fetchDjinniPage(url);
   const lastFetchedAt = Temporal.Now.instant().toString({ smallestUnit: "second" });
-  return yield* readPage(url, () => readJobPage(page, url, listingId, lastFetchedAt));
+  return yield* readPage(url, () => readJobPage(page, url, id, lastFetchedAt));
 });
 
 /** Reads a fetched job page; throws {@link UnrecognizedContent} for missing or unknown content. */
 function readJobPage(
   page: HTMLElement,
   url: URL,
-  listingId: string,
+  id: string,
   lastFetchedAt: string,
 ): MarkdownWithMeta<DjinniJobMeta> {
   const description = page.querySelector(".job-post__description");
@@ -438,7 +449,7 @@ function readJobPage(
       ? { level: salaryLevel, maxLevel: 4 }
       : undefined;
   const frontmatter: DjinniJobMeta = {
-    id: `djinni:${listingId}`,
+    id,
     source: "djinni",
     url: url.href,
     title,
