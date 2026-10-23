@@ -1,5 +1,6 @@
 import type { ApiProvider, CallApiContextParams, ProviderResponse } from "promptfoo";
 
+import { evalErrorMessage } from "#lib/eval-errors";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 
 import { extractCandidateProfile } from "../index";
@@ -20,7 +21,7 @@ export default class StructuredResumeV0Provider implements ApiProvider {
         }),
       };
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
+      return { error: evalErrorMessage(error) };
     }
   }
 }

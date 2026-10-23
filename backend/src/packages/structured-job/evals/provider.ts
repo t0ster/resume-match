@@ -1,6 +1,8 @@
 import { Effect } from "effect";
 import type { ApiProvider, CallApiContextParams, ProviderResponse } from "promptfoo";
 
+import { evalErrorMessage } from "#lib/eval-errors";
+
 import { extractStructuredJob, type StructuredJob } from "../index";
 
 /**
@@ -19,7 +21,7 @@ export default class StructuredJobProvider implements ApiProvider {
       const structuredJob = await Effect.runPromise(extractStructuredJob(job));
       return { output: formatCriterions(structuredJob), metadata: { structuredJob } };
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
+      return { error: evalErrorMessage(error) };
     }
   }
 }

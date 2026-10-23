@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { ApiProvider, CallApiContextParams, ProviderResponse } from "promptfoo";
 
+import { evalErrorMessage } from "#lib/eval-errors";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 
 import { classify } from "../../index";
@@ -24,7 +25,7 @@ export default class SeniorityFitProvider implements ApiProvider {
       );
       return { output: score };
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
+      return { error: evalErrorMessage(error) };
     }
   }
 }

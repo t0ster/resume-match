@@ -6,6 +6,7 @@ import type {
   ProviderResponse,
 } from "promptfoo";
 
+import { evalErrorMessage } from "#lib/eval-errors";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 import { extractStructuredJob, type StructuredJob } from "#packages/structured-job";
 import { extractStructuredResume, type StructuredResume } from "#packages/structured-resume";
@@ -46,7 +47,7 @@ export default class MatchingProvider implements ApiProvider {
         metadata: { match, structuredJob, structuredResume },
       };
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
+      return { error: evalErrorMessage(error) };
     }
   }
 }
