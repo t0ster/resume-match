@@ -301,7 +301,10 @@ function parseRequirementSections(page: HTMLElement): RequirementFields {
  */
 export const listJobUrls = Effect.fn("JobScraper.djinni.listJobUrls")(function* (
   listUrl: URL,
-): Effect.fn.Return<URL[], NotAJobListUrl | JobPageNotFound | JobPageUnavailable> {
+): Effect.fn.Return<
+  URL[],
+  NotAJobListUrl | JobPageNotFound | JobPageUnavailable | JobPageUnreadable
+> {
   if (listUrl.hostname !== "djinni.co" || !listUrl.pathname.startsWith("/jobs/")) {
     return yield* Effect.fail(new NotAJobListUrl({ url: listUrl.href }));
   }
@@ -311,23 +314,53 @@ export const listJobUrls = Effect.fn("JobScraper.djinni.listJobUrls")(function* 
   let pageUrl: URL | undefined = listUrl;
   while (pageUrl && !visitedPages.has(pageUrl.href)) {
     visitedPages.add(pageUrl.href);
-    const page: HTMLElement = yield* fetchDjinniPage(pageUrl);
-
-    for (const link of page.querySelectorAll('a[href^="/jobs/"]')) {
-      const href = link.getAttribute("href");
-      if (!href || !/^\/jobs\/\d+-/.test(href)) continue;
-      const jobUrl = new URL(href, pageUrl);
-      jobUrl.search = "";
-      jobUrls.set(jobUrl.href, jobUrl);
-    }
-
-    const nextLink = page.querySelector('.pagination use[href$="#chevron-right"]')?.closest("a");
-    const nextHref = nextLink?.getAttribute("href");
-    pageUrl = nextHref && nextHref !== "#" ? new URL(nextHref, pageUrl) : undefined;
+    const listPageUrl: URL = pageUrl;
+    const page: HTMLElement = yield* fetchDjinniPage(listPageUrl);
+    const listPage = yield* readPage(listPageUrl, () => readJobList(page, listPageUrl));
+    for (const jobUrl of listPage.jobUrls) jobUrls.set(jobUrl.href, jobUrl);
+    pageUrl = listPage.nextPageUrl;
   }
 
   return [...jobUrls.values()];
 });
+
+/** Reads a fetched job list page: its job page URLs and the next page's URL, if any. */
+function readJobList(page: HTMLElement, pageUrl: URL): { jobUrls: URL[]; nextPageUrl?: URL } {
+  const jobUrls = page.querySelectorAll('a[href^="/jobs/"]').flatMap((link) => {
+    const href = link.getAttribute("href");
+    if (!href || !/^\/jobs\/\d+-/.test(href)) return [];
+    const jobUrl = resolveLink(href, pageUrl);
+    jobUrl.search = "";
+    return [jobUrl];
+  });
+  const nextLink = page.querySelector('.pagination use[href$="#chevron-right"]')?.closest("a");
+  const nextHref = nextLink?.getAttribute("href");
+  return {
+    jobUrls,
+    nextPageUrl: nextHref && nextHref !== "#" ? resolveLink(nextHref, pageUrl) : undefined,
+  };
+}
+
+/**
+ * Runs a reader of a fetched page: {@link UnrecognizedContent} becomes {@link JobPageUnreadable};
+ * other exceptions are defects.
+ */
+function readPage<A>(url: URL, read: () => A): Effect.Effect<A, JobPageUnreadable> {
+  return Effect.try({ try: read, catch: (cause) => cause }).pipe(
+    Effect.catch((cause) =>
+      cause instanceof UnrecognizedContent
+        ? Effect.fail(new JobPageUnreadable({ url: url.href, reason: cause.message }))
+        : Effect.die(cause),
+    ),
+  );
+}
+
+/** A link on a page, resolved against the page's URL; throws {@link UnrecognizedContent} if malformed. */
+function resolveLink(href: string, pageUrl: URL): URL {
+  const url = URL.parse(href, pageUrl.href);
+  if (!url) throw new UnrecognizedContent(`Malformed link "${href}"`);
+  return url;
+}
 
 /**
  * Fetches a djinni.co job page and converts it to separate metadata and Markdown title, company
@@ -343,16 +376,7 @@ export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (
   if (!listingId) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
   const page = yield* fetchDjinniPage(url);
   const lastFetchedAt = Temporal.Now.instant().toString({ smallestUnit: "second" });
-  return yield* Effect.try({
-    try: () => readJobPage(page, url, listingId, lastFetchedAt),
-    catch: (cause) => cause,
-  }).pipe(
-    Effect.catch((cause) =>
-      cause instanceof UnrecognizedContent
-        ? Effect.fail(new JobPageUnreadable({ url: url.href, reason: cause.message }))
-        : Effect.die(cause),
-    ),
-  );
+  return yield* readPage(url, () => readJobPage(page, url, listingId, lastFetchedAt));
 });
 
 /** Reads a fetched job page; throws {@link UnrecognizedContent} for missing or unknown content. */
@@ -403,7 +427,7 @@ function readJobPage(
     url: url.href,
     title,
     company,
-    companyProfileUrl: companyHref ? new URL(companyHref, url).href : undefined,
+    companyProfileUrl: companyHref ? resolveLink(companyHref, url).href : undefined,
     companyWebsite: data.hiringOrganization?.sameAs,
     salary,
     employmentType: data.employmentType,
