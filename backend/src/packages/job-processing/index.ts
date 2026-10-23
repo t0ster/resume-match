@@ -38,16 +38,7 @@ const resumeWaitSeconds = { first: 5, max: 300 };
 
 /** Private batch state; per-resume matching progress never leaves the listing boundary. */
 const importBatchStateSchema = importBatchSchema.extend({
-  items: z.array(
-    importBatchSchema.shape.items.element.extend({
-      matches: z.array(
-        z.object({
-          resumeId: z.string().regex(/\S/),
-          status: z.enum(["pending", "ready", "failed"]),
-        }),
-      ),
-    }),
-  ),
+  waitingResumeIds: z.array(z.string().regex(/\S/)),
 });
 type ImportBatchState = z.infer<typeof importBatchStateSchema>;
 
@@ -66,9 +57,6 @@ function importFailureMessage(failure: unknown): string {
   return "Job import failed";
 }
 
-/** Outcome of one resume–job match in a batch; a deleted resume drops out of the batch. */
-type MatchOutcome = "ready" | "failed" | "deleted";
-
 /** Input of `JobImportBatch/checkResumes`: the batch so far and the wait before this check. */
 const checkResumesInputSchema = jobImportBatchInputSchema.extend({ waitSeconds: z.number() });
 
@@ -76,53 +64,18 @@ const checkResumesInputSchema = jobImportBatchInputSchema.extend({ waitSeconds: 
 type BatchEvent = { key: string } & (
   | { kind: "job-imported"; index: number; jobId: string }
   | { kind: "job-failed"; index: number; error: string }
-  | { kind: "matched"; resumeId: string; jobId: string; outcome: MatchOutcome }
+  | { kind: "matched" }
 );
 
-/** Matches one resume against one job; resolves with the outcome, failures included. */
+/** Waits for a match attempt to finish, including exhausted retries. */
 function matchPair(
   ctx: restate.Context,
   resumeId: string,
   jobId: string,
-): restate.RestatePromise<MatchOutcome> {
+): restate.RestatePromise<void> {
   return ctx
     .run(`match ${resumeId} ${jobId}`, () => matchImportedJob(resumeId, jobId), stepRetry)
-    .map((outcome, failure) =>
-      failure ? "failed" : outcome === "resume-deleted" ? "deleted" : "ready",
-    );
-}
-
-/** Records a match outcome; a deleted resume is dropped from every job of the batch. */
-function setMatchOutcome(
-  batch: ImportBatchState,
-  resumeId: string,
-  jobId: string,
-  outcome: MatchOutcome,
-): void {
-  if (outcome === "deleted") return dropResume(batch, resumeId);
-  for (const item of batch.items) {
-    if (item.job.status !== "ready" || item.job.jobId !== jobId) continue;
-    item.matches = item.matches.map((match) =>
-      match.resumeId === resumeId ? { ...match, status: outcome } : match,
-    );
-  }
-}
-
-/** Drops a resume deleted since the batch started from every job of the batch. */
-function dropResume(batch: ImportBatchState, resumeId: string): void {
-  for (const item of batch.items) {
-    item.matches = item.matches.filter((match) => match.resumeId !== resumeId);
-  }
-}
-
-/** Resume IDs with a pending match against an imported job: they were still processing. */
-function waitingResumeIds(batch: ImportBatchState): string[] {
-  const ids = batch.items.flatMap((item) =>
-    item.job.status === "ready"
-      ? item.matches.filter((match) => match.status === "pending").map((match) => match.resumeId)
-      : [],
-  );
-  return [...new Set(ids)];
+    .map(() => undefined);
 }
 
 /**
@@ -135,7 +88,8 @@ function finishRun(
   batch: ImportBatchState,
   waitSeconds: number,
 ): void {
-  if (waitingResumeIds(batch).length > 0) {
+  if (!batch.items.some((item) => item.job.status === "ready")) batch.waitingResumeIds = [];
+  if (batch.waitingResumeIds.length > 0) {
     ctx
       .serviceSendClient(jobImportBatch)
       .checkResumes(
@@ -171,9 +125,7 @@ export const jobImportBatch = restate.service({
         );
         const listedIds = resumeIds.filter((id) => readiness[id] !== "deleted");
         const readyIds = listedIds.filter((id) => readiness[id] === "ready");
-        for (const item of batch.items) {
-          item.matches = listedIds.map((resumeId) => ({ resumeId, status: "pending" }));
-        }
+        batch.waitingResumeIds = listedIds.filter((id) => readiness[id] === "processing");
         publish();
 
         // Import every URL concurrently; match each job as soon as it is imported.
@@ -205,12 +157,9 @@ export const jobImportBatch = restate.service({
                 const key = `match ${resumeId} ${event.jobId}`;
                 pending.set(
                   key,
-                  matchPair(ctx, resumeId, event.jobId).map((outcome): BatchEvent => ({
+                  matchPair(ctx, resumeId, event.jobId).map((): BatchEvent => ({
                     key,
                     kind: "matched",
-                    resumeId,
-                    jobId: event.jobId,
-                    outcome: outcome ?? "failed",
                   })),
                 );
               }
@@ -218,9 +167,6 @@ export const jobImportBatch = restate.service({
           } else if (event.kind === "job-failed") {
             const item = batch.items[event.index];
             if (item) item.job = { status: "failed", error: event.error };
-            if (item) item.matches = [];
-          } else {
-            setMatchOutcome(batch, event.resumeId, event.jobId, event.outcome);
           }
           publish();
         }
@@ -232,25 +178,20 @@ export const jobImportBatch = restate.service({
     checkResumes: restate.handlers.handler(
       { input: restate.serde.schema(checkResumesInputSchema), ingressPrivate: true },
       async (ctx: restate.Context, { userId, batch, waitSeconds }): Promise<void> => {
-        const waiting = waitingResumeIds(batch);
+        const waiting = batch.waitingResumeIds;
         const readiness = await ctx.run("find-resume-readiness", () =>
           findResumeReadiness(waiting),
         );
-        for (const resumeId of waiting) {
-          if (readiness[resumeId] === "deleted") dropResume(batch, resumeId);
-        }
         const jobIds = [
           ...new Set(batch.items.flatMap(({ job }) => (job.status === "ready" ? [job.jobId] : []))),
         ];
         const pairs = waiting
           .filter((resumeId) => readiness[resumeId] === "ready")
           .flatMap((resumeId) => jobIds.map((jobId) => ({ resumeId, jobId })));
-        const outcomes = await restate.RestatePromise.all(
+        await restate.RestatePromise.all(
           pairs.map(({ resumeId, jobId }) => matchPair(ctx, resumeId, jobId)),
         );
-        pairs.forEach(({ resumeId, jobId }, index) =>
-          setMatchOutcome(batch, resumeId, jobId, outcomes[index] ?? "failed"),
-        );
+        batch.waitingResumeIds = waiting.filter((resumeId) => readiness[resumeId] === "processing");
         ctx.objectSendClient(jobImports, userId).saveProgress(batch);
 
         finishRun(ctx, userId, batch, Math.min(waitSeconds * 2, resumeWaitSeconds.max));
@@ -277,10 +218,10 @@ export const jobImports = restate.object({
           id: batchId,
           submittedAt: new Date(await ctx.date.now()).toISOString(),
           status: "running",
+          waitingResumeIds: [],
           items: [...new Set(urls)].map((url) => ({
             url,
             job: { status: "pending" },
-            matches: [],
           })),
         };
         ctx.set("batches", [batch, ...batches]);
