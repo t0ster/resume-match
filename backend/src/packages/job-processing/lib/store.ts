@@ -113,14 +113,17 @@ export async function findJobPreparation(jobId: string): Promise<JobPreparation>
   };
 }
 
-/** Stores what was computed from a job's description; null keeps the stored structured job. */
+/** Atomically fills missing preparation results; existing structure and classifier keys win. */
 export async function saveJobPreparation(
   jobId: string,
   { structured, classifierResults }: Omit<JobPreparation, "markdown">,
 ): Promise<void> {
   await db
     .update(jobs)
-    .set({ structured: structured ?? sql`${jobs.structured}`, classifierResults })
+    .set({
+      structured: sql`coalesce(${jobs.structured}, ${structured === null ? null : JSON.stringify(structured)}::jsonb)`,
+      classifierResults: sql`${JSON.stringify(classifierResults)}::jsonb || coalesce(${jobs.classifierResults}, '{}'::jsonb)`,
+    })
     .where(eq(jobs.id, jobId));
 }
 
