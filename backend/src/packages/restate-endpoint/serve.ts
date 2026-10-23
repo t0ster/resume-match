@@ -9,10 +9,24 @@
 import * as restate from "@restatedev/restate-sdk";
 
 import { settings } from "#lib/settings";
-import { jobImportBatch, jobImports } from "#packages/job-processing";
+import {
+  jobFetching,
+  jobImportBatch,
+  jobImports,
+  jobMatching,
+  jobPreparation,
+} from "#packages/job-processing";
 import { profileService, resumeProcessing } from "#packages/profile";
 
 await restate.serve({
-  services: [profileService, resumeProcessing, jobImports, jobImportBatch],
+  services: [
+    profileService,
+    resumeProcessing,
+    jobImports,
+    jobImportBatch,
+    jobFetching,
+    jobPreparation,
+    jobMatching,
+  ],
   port: settings.restateEndpointPort,
 });

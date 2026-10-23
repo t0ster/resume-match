@@ -153,11 +153,28 @@ export const saveFetchedJob = Effect.fn("JobProcessing.saveFetchedJob")(function
   );
 });
 
+/** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
+export const isJobStored = Effect.fn("JobProcessing.isJobStored")(function* (
+  jobId: string,
+): Effect.fn.Return<boolean, JobStoreError> {
+  const rows = yield* jobStoreQuery("isJobStored", () =>
+    db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId)),
+  );
+  return rows.length > 0;
+});
+
 /** Job classifier results stored on a job; each is its own result and absent until computed. */
 const jobClassifierResultsSchema = classifierResultsSchema.pick({
   "job-professionalism": true,
   "job-professionalism-extended": true,
 });
+type JobClassifierResults = z.infer<typeof jobClassifierResultsSchema>;
+
+/** Classifiers whose results are stored on a job: they read only its Job Markdown. */
+export type JobClassifierId = keyof JobClassifierResults;
+
+/** Every job classifier; all are required for a prepared job. */
+export const jobClassifierIds = jobClassifierResultsSchema.keyof().options;
 
 /** A job's preparation results so far; each is complete or absent. */
 const jobPreparationSchema = z.object({
@@ -247,6 +264,12 @@ const matchClassifierResultsSchema = classifierResultsSchema.pick({
   "seniority-fit": true,
 });
 type MatchClassifierResults = z.infer<typeof matchClassifierResultsSchema>;
+
+/** Classifiers whose results are stored on a resume's job list entry: they read both Markdowns. */
+export type MatchClassifierId = keyof MatchClassifierResults;
+
+/** Every match classifier. */
+export const matchClassifierIds = matchClassifierResultsSchema.keyof().options;
 
 /** A resume's computed results for one job: its match and match classifier results. */
 interface ResumeJobResults {
