@@ -15,10 +15,10 @@ export interface JobProfessionalismExtendedInput {
 }
 
 /** Rates the description body on seven Jev aspects and returns their equal-weight average. */
-export function rateJobProfessionalismExtended(
-  input: JobProfessionalismExtendedInput,
-): Effect.Effect<JobProfessionalismExtendedResult, ModelError> {
-  return Effect.gen(function* () {
+export const rateJobProfessionalismExtended = Effect.fn("rateJobProfessionalismExtended")(
+  function* (
+    input: JobProfessionalismExtendedInput,
+  ): Effect.fn.Return<JobProfessionalismExtendedResult, ModelError> {
     const body = input.jobMarkdown.trim();
     if (!body)
       return yield* Effect.die(
@@ -47,8 +47,8 @@ export function rateJobProfessionalismExtended(
       score: ratings.reduce((total, aspect) => total + aspect.score, 0) / ratings.length,
       aspects,
     };
-  });
-}
+  },
+);
 
 // Operational rubrics, not a validated scale. Sources and limitations:
 // docs/research/job-description-quality.md. Each question measures one dimension.

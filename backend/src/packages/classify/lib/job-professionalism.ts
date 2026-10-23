@@ -11,27 +11,25 @@ export interface JobProfessionalismInput {
 }
 
 /** Scores the description body with one holistic Jev judgment. */
-export function scoreJobProfessionalism(
+export const scoreJobProfessionalism = Effect.fn("scoreJobProfessionalism")(function* (
   input: JobProfessionalismInput,
-): Effect.Effect<JobProfessionalismResult, ModelError> {
-  return Effect.gen(function* () {
-    const body = input.jobMarkdown.trim();
-    if (!body)
-      return yield* Effect.die(
-        new Error("Job professionalism rating requires a nonempty description body"),
-      );
-    const result = yield* decideWithJev(
-      "job-professionalism",
-      { jobDescription: body },
-      professionalismQuestion,
+): Effect.fn.Return<JobProfessionalismResult, ModelError> {
+  const body = input.jobMarkdown.trim();
+  if (!body)
+    return yield* Effect.die(
+      new Error("Job professionalism rating requires a nonempty description body"),
     );
-    return {
-      score:
-        result.answers.professionalism.score /
-        (professionalismQuestion.professionalism.criteria.length - 1),
-    };
-  });
-}
+  const result = yield* decideWithJev(
+    "job-professionalism",
+    { jobDescription: body },
+    professionalismQuestion,
+  );
+  return {
+    score:
+      result.answers.professionalism.score /
+      (professionalismQuestion.professionalism.criteria.length - 1),
+  };
+});
 
 /** One holistic Jev score rubric, ordered worst to best. */
 const professionalismQuestion = {

@@ -19,12 +19,15 @@ const typeSafeAi = createTypeSafeAi({ apiKey: Redacted.value(settings.typesafeAi
  * Asks Jev the questions about the state, once: no SDK retries, callers own retrying. Times out
  * after 60 seconds, aborting the request.
  */
-export function decideWithJev<const Q extends Record<string, Experimental_DecisionQuestion>>(
+export const decideWithJev = Effect.fn("decideWithJev")(function* <
+  const Q extends Record<string, Experimental_DecisionQuestion>,
+>(
   classifier: ClassifierId,
   state: Experimental_DecisionState,
   questions: Q,
-): Effect.Effect<Experimental_DecisionResult<Q>, ModelError> {
-  return Effect.tryPromise({
+): Effect.fn.Return<Experimental_DecisionResult<Q>, ModelError> {
+  yield* Effect.annotateCurrentSpan({ classifier, model: "jev-latest" });
+  return yield* Effect.tryPromise({
     try: (signal) =>
       experimental_decide({
         model: typeSafeAi.decisionModel("jev-latest"),
@@ -35,4 +38,4 @@ export function decideWithJev<const Q extends Record<string, Experimental_Decisi
       }),
     catch: (cause) => cause,
   }).pipe(Effect.timeout("60 seconds"), Effect.catch(modelFailure(`classify:${classifier}`)));
-}
+});

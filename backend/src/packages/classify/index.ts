@@ -47,12 +47,13 @@ export type ClassifierInput<K extends ClassifierId = ClassifierId> = {
 }[K];
 
 /** Runs the classifier named by `input.classifier`, once; callers own retrying. */
-export function classify<K extends ClassifierId>(
+export const classify = Effect.fn("Classify.classify")(function* <K extends ClassifierId>(
   input: ClassifierInput<K>,
-): Effect.Effect<ClassifierResult<K>, ModelError> {
+): Effect.fn.Return<ClassifierResult<K>, ModelError> {
   const classifier: K = input.classifier;
-  return classifiers[classifier](input).pipe(Effect.map((result) => ({ classifier, ...result })));
-}
+  const result = yield* classifiers[classifier](input);
+  return { classifier, ...result };
+});
 
 /** Classifier function by id. */
 const classifiers: {

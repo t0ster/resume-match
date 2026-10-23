@@ -39,13 +39,13 @@ export type JobPageError =
   | JobPageUnreadable;
 
 /** Fetches a job description web page and converts it to Markdown, dispatching on hostname to a site module. */
-export function jobPageToMarkdown(url: URL): Effect.Effect<CrawledJob, JobPageError> {
+export const jobPageToMarkdown = Effect.fn("JobScraper.jobPageToMarkdown")(function* (
+  url: URL,
+): Effect.fn.Return<CrawledJob, JobPageError> {
   switch (url.hostname) {
     case "djinni.co":
-      return djinniModule
-        .jobPageToMarkdown(url)
-        .pipe(Effect.map((page) => ({ source: "djinni" as const, ...page })));
+      return { source: "djinni" as const, ...(yield* djinniModule.jobPageToMarkdown(url)) };
     default:
-      return Effect.fail(new UnsupportedJobSite({ url: url.href }));
+      return yield* Effect.fail(new UnsupportedJobSite({ url: url.href }));
   }
-}
+});

@@ -41,50 +41,48 @@ export class StructuredJobEvidenceNotFound extends Schema.TaggedError<Structured
  * One model call, without SDK retries: callers own retrying. Times out after 120 seconds,
  * aborting the request.
  */
-export function extractStructuredJob(
+export const extractStructuredJob = Effect.fn("StructuredJob.extractStructuredJob")(function* (
   jobMarkdown: string,
-): Effect.Effect<StructuredJob, ModelError | StructuredJobEvidenceNotFound> {
-  return Effect.gen(function* () {
-    if (!jobMarkdown.trim()) return { criterions: [], evidence: {} };
-    const output = yield* generateCriterions(jobMarkdown);
+): Effect.fn.Return<StructuredJob, ModelError | StructuredJobEvidenceNotFound> {
+  if (!jobMarkdown.trim()) return { criterions: [], evidence: {} };
+  const output = yield* generateCriterions(jobMarkdown);
 
-    for (const criterion of output.criterions) {
-      for (const { quote } of criterion.evidence) {
-        if (!quote.trim() || !jobMarkdown.includes(quote)) {
-          return yield* Effect.fail(new StructuredJobEvidenceNotFound({ quote }));
-        }
+  for (const criterion of output.criterions) {
+    for (const { quote } of criterion.evidence) {
+      if (!quote.trim() || !jobMarkdown.includes(quote)) {
+        return yield* Effect.fail(new StructuredJobEvidenceNotFound({ quote }));
       }
     }
+  }
 
-    const evidence: StructuredJob["evidence"] = {};
-    const evidenceIdsByQuote = new Map<string, string>();
-    const criterions = output.criterions.map((criterion) => ({
-      id: crypto.randomUUID(),
-      description: criterion.description,
-      importance: criterion.importance,
-      evidenceIds: [
-        ...new Set(
-          criterion.evidence.map(({ quote }) => {
-            const existingId = evidenceIdsByQuote.get(quote);
-            if (existingId) return existingId;
-            const id = crypto.randomUUID();
-            evidenceIdsByQuote.set(quote, id);
-            evidence[id] = { quote };
-            return id;
-          }),
-        ),
-      ],
-    }));
+  const evidence: StructuredJob["evidence"] = {};
+  const evidenceIdsByQuote = new Map<string, string>();
+  const criterions = output.criterions.map((criterion) => ({
+    id: crypto.randomUUID(),
+    description: criterion.description,
+    importance: criterion.importance,
+    evidenceIds: [
+      ...new Set(
+        criterion.evidence.map(({ quote }) => {
+          const existingId = evidenceIdsByQuote.get(quote);
+          if (existingId) return existingId;
+          const id = crypto.randomUUID();
+          evidenceIdsByQuote.set(quote, id);
+          evidence[id] = { quote };
+          return id;
+        }),
+      ),
+    ],
+  }));
 
-    return { criterions, evidence };
-  });
-}
+  return { criterions, evidence };
+});
 
 /** The model's criterions with inline evidence quotes, not yet checked against the Markdown. */
-function generateCriterions(
+const generateCriterions = Effect.fn("generateCriterions")(function* (
   jobMarkdown: string,
-): Effect.Effect<z.infer<typeof jobCriterionsOutputSchema>, ModelError> {
-  return Effect.tryPromise({
+): Effect.fn.Return<z.infer<typeof jobCriterionsOutputSchema>, ModelError> {
+  return yield* Effect.tryPromise({
     try: (signal) =>
       generateText({
         ...modelSettings(),
@@ -112,4 +110,4 @@ never join separate passages into one quote.`,
       }).then(({ output }) => output),
     catch: (cause) => cause,
   }).pipe(Effect.timeout("120 seconds"), Effect.catch(modelFailure("structured-job:extract")));
-}
+});

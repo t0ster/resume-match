@@ -299,65 +299,61 @@ function parseRequirementSections(page: HTMLElement): RequirementFields {
  * Collects job page URLs from a Djinni job list (e.g. https://djinni.co/jobs/ or a search
  * such as https://djinni.co/jobs/?primary_keyword=Fullstack), following pagination to the last page.
  */
-export function listJobUrls(
+export const listJobUrls = Effect.fn("JobScraper.djinni.listJobUrls")(function* (
   listUrl: URL,
-): Effect.Effect<URL[], NotAJobListUrl | JobPageNotFound | JobPageUnavailable> {
-  return Effect.gen(function* () {
-    if (listUrl.hostname !== "djinni.co" || !listUrl.pathname.startsWith("/jobs/")) {
-      return yield* Effect.fail(new NotAJobListUrl({ url: listUrl.href }));
+): Effect.fn.Return<URL[], NotAJobListUrl | JobPageNotFound | JobPageUnavailable> {
+  if (listUrl.hostname !== "djinni.co" || !listUrl.pathname.startsWith("/jobs/")) {
+    return yield* Effect.fail(new NotAJobListUrl({ url: listUrl.href }));
+  }
+
+  const jobUrls = new Map<string, URL>();
+  const visitedPages = new Set<string>();
+  let pageUrl: URL | undefined = listUrl;
+  while (pageUrl && !visitedPages.has(pageUrl.href)) {
+    visitedPages.add(pageUrl.href);
+    const page: HTMLElement = yield* fetchDjinniPage(pageUrl);
+
+    for (const link of page.querySelectorAll('a[href^="/jobs/"]')) {
+      const href = link.getAttribute("href");
+      if (!href || !/^\/jobs\/\d+-/.test(href)) continue;
+      const jobUrl = new URL(href, pageUrl);
+      jobUrl.search = "";
+      jobUrls.set(jobUrl.href, jobUrl);
     }
 
-    const jobUrls = new Map<string, URL>();
-    const visitedPages = new Set<string>();
-    let pageUrl: URL | undefined = listUrl;
-    while (pageUrl && !visitedPages.has(pageUrl.href)) {
-      visitedPages.add(pageUrl.href);
-      const page: HTMLElement = yield* fetchDjinniPage(pageUrl);
+    const nextLink = page.querySelector('.pagination use[href$="#chevron-right"]')?.closest("a");
+    const nextHref = nextLink?.getAttribute("href");
+    pageUrl = nextHref && nextHref !== "#" ? new URL(nextHref, pageUrl) : undefined;
+  }
 
-      for (const link of page.querySelectorAll('a[href^="/jobs/"]')) {
-        const href = link.getAttribute("href");
-        if (!href || !/^\/jobs\/\d+-/.test(href)) continue;
-        const jobUrl = new URL(href, pageUrl);
-        jobUrl.search = "";
-        jobUrls.set(jobUrl.href, jobUrl);
-      }
-
-      const nextLink = page.querySelector('.pagination use[href$="#chevron-right"]')?.closest("a");
-      const nextHref = nextLink?.getAttribute("href");
-      pageUrl = nextHref && nextHref !== "#" ? new URL(nextHref, pageUrl) : undefined;
-    }
-
-    return [...jobUrls.values()];
-  });
-}
+  return [...jobUrls.values()];
+});
 
 /**
  * Fetches a djinni.co job page and converts it to separate metadata and Markdown title, company
  * and description.
  */
-export function jobPageToMarkdown(
+export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (
   url: URL,
-): Effect.Effect<
+): Effect.fn.Return<
   MarkdownWithMeta<DjinniJobMeta>,
   NotAJobPageUrl | JobPageNotFound | JobPageUnavailable | JobPageUnreadable
 > {
-  return Effect.gen(function* () {
-    const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
-    if (!listingId) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
-    const page = yield* fetchDjinniPage(url);
-    const lastFetchedAt = Temporal.Now.instant().toString({ smallestUnit: "second" });
-    return yield* Effect.try({
-      try: () => readJobPage(page, url, listingId, lastFetchedAt),
-      catch: (cause) => cause,
-    }).pipe(
-      Effect.catch((cause) =>
-        cause instanceof UnrecognizedContent
-          ? Effect.fail(new JobPageUnreadable({ url: url.href, reason: cause.message }))
-          : Effect.die(cause),
-      ),
-    );
-  });
-}
+  const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
+  if (!listingId) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
+  const page = yield* fetchDjinniPage(url);
+  const lastFetchedAt = Temporal.Now.instant().toString({ smallestUnit: "second" });
+  return yield* Effect.try({
+    try: () => readJobPage(page, url, listingId, lastFetchedAt),
+    catch: (cause) => cause,
+  }).pipe(
+    Effect.catch((cause) =>
+      cause instanceof UnrecognizedContent
+        ? Effect.fail(new JobPageUnreadable({ url: url.href, reason: cause.message }))
+        : Effect.die(cause),
+    ),
+  );
+});
 
 /** Reads a fetched job page; throws {@link UnrecognizedContent} for missing or unknown content. */
 function readJobPage(
@@ -451,27 +447,25 @@ function parseJson(text: string): unknown {
 }
 
 /** Fetches and parses a Djinni page. Times out after 30 seconds, aborting the request. */
-function fetchDjinniPage(
+const fetchDjinniPage = Effect.fn("fetchDjinniPage")(function* (
   url: URL,
-): Effect.Effect<HTMLElement, JobPageNotFound | JobPageUnavailable> {
-  return Effect.gen(function* () {
-    const { ok, status, body } = yield* Effect.tryPromise({
-      try: async (signal) => {
-        const response = await fetch(url, { signal });
-        return { ok: response.ok, status: response.status, body: await response.text() };
-      },
-      catch: (cause) => cause,
-    }).pipe(
-      Effect.timeout("30 seconds"),
-      Effect.catch((cause) => Effect.fail(new JobPageUnavailable({ url: url.href, cause }))),
-    );
-    if (ok) return parse(body);
-    if (status === 404 || status === 410) {
-      return yield* Effect.fail(new JobPageNotFound({ url: url.href, status }));
-    }
-    return yield* Effect.fail(new JobPageUnavailable({ url: url.href, status }));
-  });
-}
+): Effect.fn.Return<HTMLElement, JobPageNotFound | JobPageUnavailable> {
+  const { ok, status, body } = yield* Effect.tryPromise({
+    try: async (signal) => {
+      const response = await fetch(url, { signal });
+      return { ok: response.ok, status: response.status, body: await response.text() };
+    },
+    catch: (cause) => cause,
+  }).pipe(
+    Effect.timeout("30 seconds"),
+    Effect.catch((cause) => Effect.fail(new JobPageUnavailable({ url: url.href, cause }))),
+  );
+  if (ok) return parse(body);
+  if (status === 404 || status === 410) {
+    return yield* Effect.fail(new JobPageNotFound({ url: url.href, status }));
+  }
+  return yield* Effect.fail(new JobPageUnavailable({ url: url.href, status }));
+});
 
 /** Djinni dates are Kyiv local time without an offset; DST-aware conversion to UTC. */
 function kyivToUtc(localDateTime: string): string {

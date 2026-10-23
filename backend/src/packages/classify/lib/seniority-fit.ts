@@ -14,28 +14,26 @@ export interface SeniorityFitInput {
 }
 
 /** Scores how well the resume body's seniority fits the job description body's; two-sided. */
-export function scoreSeniorityFit(
+export const scoreSeniorityFit = Effect.fn("scoreSeniorityFit")(function* (
   input: SeniorityFitInput,
-): Effect.Effect<SeniorityFitResult, ModelError> {
-  return Effect.gen(function* () {
-    const resume = input.resume.trim();
-    const jobDescription = input.jobMarkdown.trim();
-    if (!resume)
-      return yield* Effect.die(new Error("Seniority fit scoring requires a nonempty resume body"));
-    if (!jobDescription)
-      return yield* Effect.die(
-        new Error("Seniority fit scoring requires a nonempty job description body"),
-      );
-    const result = yield* decideWithJev(
-      "seniority-fit",
-      { resume, jobDescription },
-      seniorityFitQuestion,
+): Effect.fn.Return<SeniorityFitResult, ModelError> {
+  const resume = input.resume.trim();
+  const jobDescription = input.jobMarkdown.trim();
+  if (!resume)
+    return yield* Effect.die(new Error("Seniority fit scoring requires a nonempty resume body"));
+  if (!jobDescription)
+    return yield* Effect.die(
+      new Error("Seniority fit scoring requires a nonempty job description body"),
     );
-    return {
-      score: result.answers.fit.score / (seniorityFitQuestion.fit.criteria.length - 1),
-    };
-  });
-}
+  const result = yield* decideWithJev(
+    "seniority-fit",
+    { resume, jobDescription },
+    seniorityFitQuestion,
+  );
+  return {
+    score: result.answers.fit.score / (seniorityFitQuestion.fit.criteria.length - 1),
+  };
+});
 
 /** One two-sided seniority fit question, levels ordered worst to best. */
 const seniorityFitQuestion = {
