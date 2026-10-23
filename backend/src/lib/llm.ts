@@ -47,7 +47,7 @@ function gatewaySettings(
   };
 }
 
-/** A model call could not complete: network error, timeout or a gateway error status. */
+/** A model call could not complete: network error, timeout or a transient error status. */
 export class ModelUnavailable extends Schema.TaggedError<ModelUnavailable>()("ModelUnavailable", {
   /** The model call, e.g. `classify:job-professionalism`. */
   operation: Schema.String,
@@ -56,6 +56,16 @@ export class ModelUnavailable extends Schema.TaggedError<ModelUnavailable>()("Mo
 }) {
   override get message() {
     return `Model unavailable during ${this.operation}`;
+  }
+}
+
+/** A model provider rejected the request itself, e.g. authentication or invalid input. */
+export class ModelRequestRejected extends Schema.TaggedError<ModelRequestRejected>()(
+  "ModelRequestRejected",
+  { operation: Schema.String, statusCode: Schema.optional(Schema.Number), cause: Schema.Defect() },
+) {
+  override get message() {
+    return `Model request rejected during ${this.operation}`;
   }
 }
 
@@ -80,16 +90,30 @@ export class ModelRefused extends Schema.TaggedError<ModelRefused>()("ModelRefus
 }
 
 /** Expected failures of a model call. */
-export type ModelError = ModelUnavailable | ModelOutputInvalid | ModelRefused;
+export type ModelError =
+  | ModelUnavailable
+  | ModelRequestRejected
+  | ModelOutputInvalid
+  | ModelRefused;
 
 /**
  * Translates a model call's rejection into a {@link ModelError}, for `Effect.catch` after
- * `Effect.tryPromise`. Unrecognized rejections, such as invalid arguments, are defects.
+ * `Effect.tryPromise`. HTTP failures follow the AI SDK's `isRetryable`; a successful status
+ * means the response body did not parse. Unrecognized rejections, such as invalid arguments,
+ * are defects.
  */
 export function modelFailure(operation: string) {
   return (cause: unknown): Effect.Effect<never, ModelError> => {
     if (APICallError.isInstance(cause)) {
-      return Effect.fail(new ModelUnavailable({ operation, statusCode: cause.statusCode, cause }));
+      const { statusCode } = cause;
+      if (statusCode !== undefined && statusCode < 300) {
+        return Effect.fail(new ModelOutputInvalid({ operation, cause }));
+      }
+      return Effect.fail(
+        cause.isRetryable
+          ? new ModelUnavailable({ operation, statusCode, cause })
+          : new ModelRequestRejected({ operation, statusCode, cause }),
+      );
     }
     if (Cause.isTimeoutError(cause)) {
       return Effect.fail(new ModelUnavailable({ operation, cause }));
