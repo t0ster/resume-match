@@ -10,7 +10,8 @@ import {
   resumeJobs,
   resumes,
 } from "#packages/db/schema";
-import type { Assessment } from "#packages/matching-core/schema";
+import { criterionAssessmentSchema } from "#packages/matching-core/schema";
+import { structuredJobSchema } from "#packages/structured-job/schema";
 
 import type { JobListEntry, Match } from "../schema";
 
@@ -29,6 +30,7 @@ export async function findJobEntries(
       const rows = await tx
         .select({
           profileId: profiles.id,
+          structuredJob: jobs.structured,
           job: {
             id: jobs.id,
             title: jobs.title,
@@ -88,7 +90,7 @@ export async function findJobEntries(
   const { rows, labelRows } = snapshot;
   const labelIdsByJob = Map.groupBy(labelRows, (row) => row.jobId);
 
-  return rows.flatMap(({ job, entry }) => {
+  return rows.flatMap(({ job, entry, structuredJob }) => {
     // The left join yields one row without a job for an empty job list.
     if (!job || !entry) return [];
     const { classifierResults: jobClassifierResults, ...jobFacts } = job;
@@ -106,9 +108,7 @@ export async function findJobEntries(
       match: {
         status: entry.matchStatus,
         asOf: entry.matchedAsOf,
-        summary:
-          entry.criterionAssessments &&
-          summarize(entry.criterionAssessments.map(({ assessment }) => assessment)),
+        summary: summarizeJobMatch(entry.criterionAssessments, structuredJob),
       },
       seenAt: entry.seenAt?.toISOString() ?? null,
       stage: entry.stage,
@@ -123,10 +123,42 @@ export async function findJobEntries(
   });
 }
 
-/** Counts assessments by outcome. */
-function summarize(assessments: Assessment[]): Record<Assessment, number> {
-  const summary = { met: 0, not_met: 0, unknown: 0 };
-  for (const assessment of assessments) summary[assessment]++;
+/** Corrupt stored matches are defects: never present partial or ambiguously attributed counts. */
+function summarizeJobMatch(
+  storedAssessments: unknown,
+  storedStructuredJob: unknown,
+): JobListEntry["match"]["summary"] {
+  if (storedAssessments === null) return null;
+  const assessments = criterionAssessmentSchema.array().safeParse(storedAssessments);
+  const structuredJob = structuredJobSchema.safeParse(storedStructuredJob);
+  if (!assessments.success || !structuredJob.success) {
+    throw new Error("Job match summary has invalid stored assessments or structured job");
+  }
+  const criterions = new Map(
+    structuredJob.data.criterions.map((criterion) => [criterion.id, criterion]),
+  );
+  if (criterions.size !== structuredJob.data.criterions.length) {
+    throw new Error("Job match summary has duplicate structured job criterion IDs");
+  }
+  const summary = {
+    required: { met: 0, not_met: 0, unknown: 0 },
+    preferred: { met: 0, not_met: 0, unknown: 0 },
+  };
+  const assessedIds = new Set<string>();
+  for (const { criterionId, assessment } of assessments.data) {
+    const criterion = criterions.get(criterionId);
+    if (!criterion) {
+      throw new Error("Job match summary references an unknown criterion ID");
+    }
+    if (assessedIds.has(criterionId)) {
+      throw new Error("Job match summary has duplicate criterion assessments");
+    }
+    assessedIds.add(criterionId);
+    summary[criterion.importance][assessment]++;
+  }
+  if (assessedIds.size !== criterions.size) {
+    throw new Error("Job match summary is missing criterion assessments");
+  }
   return summary;
 }
 

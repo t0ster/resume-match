@@ -143,9 +143,22 @@ function JobEntryRow({
               aria-label="Processing"
             />
           )}
-          {match.summary
-            ? `${match.summary.met} met · ${match.summary.not_met} not met · ${match.summary.unknown} unknown`
-            : "Not matched yet"}
+          {match.summary ? (
+            <span>
+              <span className="block">
+                Required: {match.summary.required.met} met ·{" "}
+                {match.summary.required.not_met} not met ·{" "}
+                {match.summary.required.unknown} unknown
+              </span>
+              <span className="block">
+                Preferred: {match.summary.preferred.met} met ·{" "}
+                {match.summary.preferred.not_met} not met ·{" "}
+                {match.summary.preferred.unknown} unknown
+              </span>
+            </span>
+          ) : (
+            "Not matched yet"
+          )}
         </span>
         {match.asOf && (
           <div className="text-xs text-muted-foreground">
