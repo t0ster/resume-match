@@ -1,6 +1,6 @@
 # resume-match
 
-Matching resumes to job descriptions: criterion by criterion with evidence, plus scored classifiers.
+Matching resumes to jobs: criterion by criterion with evidence, plus scored classifiers.
 
 ## Language
 
@@ -37,11 +37,15 @@ The stated roles resolved as of a month, with their durations and total experien
 A site jobs are taken from, such as Djinni; its pages are scraped and its own vocabulary is converted to jobs.
 
 **Job**:
-A job posting from a job source: its description as Markdown, posting facts such as title, company, salary and work arrangements, and, once computed, its structured job and job classifier results.
+A job posting from a job source: its job Markdown, posting facts such as title, company, salary and work arrangements, and, once computed, its structured job and job classifier results.
 _Avoid_: Job document, job metadata
 
+**Job Markdown**:
+The source Markdown stored for a job, which extraction and classifiers read; from Djinni, the posting's title, company and description body.
+_Avoid_: Job description, description Markdown
+
 **Structured job**:
-A job's criterions, each with the description quotes it rests on; extracted once and shared by every resume matched against the job.
+A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once and shared by every resume matched against the job.
 
 **Job list**:
 The jobs considered for one resume, each with its match and triage.
