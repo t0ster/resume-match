@@ -10,21 +10,13 @@ import * as restate from "@restatedev/restate-sdk-clients";
 import { z } from "zod";
 
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
+import { settings } from "#lib/settings";
 import { getMatch, listJobEntries } from "#packages/handjob";
 import { jobImports, listLatestJobs } from "#packages/job-processing";
 import { importUrlsInputSchema, listImportsInputSchema } from "#packages/job-processing/schema";
 import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
 
-const config = z
-  .object({
-    API_PORT: z.coerce.number().int().min(1).max(65535).default(47382),
-    RESTATE_INGRESS_URL: z.url(),
-  })
-  .parse({
-    API_PORT: process.env.API_PORT,
-    RESTATE_INGRESS_URL: process.env.RESTATE_INGRESS_URL,
-  });
-const ingress = restate.connect({ url: config.RESTATE_INGRESS_URL });
+const ingress = restate.connect({ url: settings.restateIngressUrl.href });
 
 const profile = ingress.serviceClient(profileService);
 
@@ -44,7 +36,7 @@ function serviceInput<T>(body: unknown): T {
 }
 
 Bun.serve({
-  port: config.API_PORT,
+  port: settings.apiPort,
   routes: {
     "/profile/createResume": {
       POST: async (req) => {

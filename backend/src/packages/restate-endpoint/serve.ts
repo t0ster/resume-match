@@ -8,15 +8,11 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 
+import { settings } from "#lib/settings";
 import { jobImportBatch, jobImports } from "#packages/job-processing";
 import { profileService, resumeProcessing } from "#packages/profile";
 
-const port = Number(process.env.RESTATE_ENDPOINT_PORT);
-if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-  throw new Error("RESTATE_ENDPOINT_PORT must be an integer between 1 and 65535");
-}
-
 await restate.serve({
   services: [profileService, resumeProcessing, jobImports, jobImportBatch],
-  port,
+  port: settings.restateEndpointPort,
 });

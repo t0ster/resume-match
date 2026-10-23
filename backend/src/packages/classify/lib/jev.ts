@@ -1,15 +1,19 @@
-import { typeSafeAi } from "@ai-sdk/typesafe-ai";
+import { createTypeSafeAi } from "@ai-sdk/typesafe-ai";
 import {
   type Experimental_DecisionQuestion,
   type Experimental_DecisionResult,
   type Experimental_DecisionState,
   experimental_decide,
 } from "ai";
-import { Effect } from "effect";
+import { Effect, Redacted } from "effect";
 
 import { type ModelError, modelFailure } from "#lib/llm";
+import { settings } from "#lib/settings";
 
 import type { ClassifierId } from "../schema";
+
+/** TypeSafe provider with the configured key, so no key is read at call time. */
+const typeSafeAi = createTypeSafeAi({ apiKey: Redacted.value(settings.typesafeAiApiKey) });
 
 /**
  * Asks Jev the questions about the state, once: no SDK retries, callers own retrying. Times out

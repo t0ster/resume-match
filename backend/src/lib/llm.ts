@@ -8,7 +8,9 @@ import {
   TypeValidationError,
   type LanguageModel,
 } from "ai";
-import { Cause, Effect, Schema } from "effect";
+import { Cause, Effect, Redacted, Schema } from "effect";
+
+import { settings } from "./settings";
 
 /**
  * Model and provider options for the OpenAI-compatible gateway, to spread into
@@ -16,7 +18,7 @@ import { Cause, Effect, Schema } from "effect";
  * and GATEWAY_MODEL.
  */
 export function modelSettings() {
-  return gatewaySettings("GATEWAY_MODEL", "low");
+  return gatewaySettings(settings.gatewayModel, "low");
 }
 
 /**
@@ -24,21 +26,13 @@ export function modelSettings() {
  * differ from the model it grades.
  */
 export function judgeModelSettings() {
-  return gatewaySettings("JUDGE_MODEL", "medium");
+  return gatewaySettings(settings.judgeModel, "medium");
 }
 
-function gatewaySettings(
-  modelVariable: "GATEWAY_MODEL" | "JUDGE_MODEL",
-  reasoningEffort: "low" | "medium",
-) {
-  const { GATEWAY_BASE_URL, GATEWAY_API_KEY } = process.env;
-  const modelId = process.env[modelVariable];
-  if (!GATEWAY_BASE_URL || !GATEWAY_API_KEY || !modelId) {
-    throw new Error(`GATEWAY_BASE_URL, GATEWAY_API_KEY and ${modelVariable} are required`);
-  }
+function gatewaySettings(modelId: string, reasoningEffort: "low" | "medium") {
   const gateway = createOpenAI({
-    baseURL: GATEWAY_BASE_URL,
-    apiKey: GATEWAY_API_KEY,
+    baseURL: settings.gatewayBaseUrl.href,
+    apiKey: Redacted.value(settings.gatewayApiKey),
   });
   return {
     model: gateway.responses(modelId) satisfies LanguageModel,
