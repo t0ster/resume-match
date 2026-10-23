@@ -194,7 +194,8 @@ export interface CompletedMatch {
 
 /**
  * Adds the job to the resume's job list, or updates its match; triage is kept. Without criterion
- * assessments the entry stays processing and only classifier results are stored.
+ * assessments a new entry stays processing. Concurrent writes preserve completed assessments,
+ * their month, ready status, and existing classifier keys.
  */
 export async function saveMatch(
   resumeId: string,
@@ -210,5 +211,13 @@ export async function saveMatch(
   await db
     .insert(resumeJobs)
     .values({ resumeId, jobId, ...match })
-    .onConflictDoUpdate({ target: [resumeJobs.resumeId, resumeJobs.jobId], set: match });
+    .onConflictDoUpdate({
+      target: [resumeJobs.resumeId, resumeJobs.jobId],
+      set: {
+        matchStatus: sql`case when ${resumeJobs.matchStatus} = 'ready' then ${resumeJobs.matchStatus} else excluded.match_status end`,
+        matchedAsOf: sql`case when ${resumeJobs.criterionAssessments} is not null then ${resumeJobs.matchedAsOf} else excluded.matched_as_of end`,
+        criterionAssessments: sql`coalesce(${resumeJobs.criterionAssessments}, excluded.criterion_assessments)`,
+        classifierResults: sql`coalesce(excluded.classifier_results, '{}'::jsonb) || coalesce(${resumeJobs.classifierResults}, '{}'::jsonb)`,
+      },
+    });
 }
