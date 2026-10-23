@@ -29,7 +29,7 @@ function parseUrls(text: string): Array<string> | undefined {
 }
 
 /**
- * Imports job URLs into every resume of the development user and lists recent import batches,
+ * Imports job URLs into the development user's ready resumes and lists recent import batches,
  * polled while any runs, with each URL's job status.
  */
 export function ImportJobsPanel() {
@@ -85,6 +85,10 @@ export function ImportJobsPanel() {
             importMutation.mutate(urls)
           }}
         >
+          <p className="text-muted-foreground">
+            Only ready resumes are matched. Import again after resume processing
+            finishes to include others.
+          </p>
           <Field>
             <FieldLabel htmlFor="import-urls">
               Job URLs, one per line

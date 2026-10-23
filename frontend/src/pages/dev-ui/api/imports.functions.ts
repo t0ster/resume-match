@@ -4,7 +4,7 @@ import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
 /**
- * Starts importing job URLs into every resume of the development user. Retries of one
+ * Starts importing job URLs into the development user's ready resumes. Retries of one
  * submission reuse batchId.
  */
 export const importUrls = createServerFn({ method: "POST" })

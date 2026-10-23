@@ -30,8 +30,8 @@ const importUserIdSchema = z.string().regex(/\S/);
 const importUrlSchema = z.url({ protocol: /^https?$/ });
 
 /**
- * Import URLs for a user supplied by the authenticated server. Processing snapshots all active
- * resumes, waits indefinitely for unfinished resumes, and skips subsequently deleted resumes.
+ * Import URLs for a user supplied by the authenticated server. The batch snapshots ready,
+ * non-deleted resumes when it starts. Processing resumes require a later import.
  */
 export const importUrlsInputSchema = z.object({
   userId: importUserIdSchema,
@@ -48,7 +48,7 @@ export const importUrlsOutputSchema = z.object({ batchId: importBatchIdSchema })
 /** The first accepted submission wins for a batch ID, including its URLs. */
 export type ImportUrlsOutput = z.infer<typeof importUrlsOutputSchema>;
 
-/** User-visible progress of one import batch; failures are reported by its items. */
+/** URL import progress; a completed batch has settled all import and match attempts. */
 export const importBatchSchema = z.object({
   id: importBatchIdSchema,
   /** When the batch was submitted, ISO 8601 UTC. */

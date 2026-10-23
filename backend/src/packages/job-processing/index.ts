@@ -1,6 +1,6 @@
 /**
- * Job processing: stored jobs, and URL imports that fetch, prepare and match jobs against every
- * resume of the user.
+ * Job processing: stored jobs, and URL imports that fetch, prepare and match jobs against the
+ * user's ready resumes.
  *
  * Imports run on Restate: {@link jobImports}, keyed by user ID, holds the user's import batches
  * and starts {@link jobImportBatch} for each; the batch reports its progress back to the user's
@@ -12,11 +12,7 @@ import * as restate from "@restatedev/restate-sdk";
 import { z } from "zod";
 
 import { importJobFromUrl, matchImportedJob } from "./lib/job-import";
-import {
-  findResumeReadiness,
-  listActiveResumeIds,
-  listLatestJobs as listStoredLatestJobs,
-} from "./lib/store";
+import { listReadyResumeIds, listLatestJobs as listStoredLatestJobs } from "./lib/store";
 import {
   importBatchIdSchema,
   importBatchSchema,
@@ -33,20 +29,8 @@ const completedBatchRetention = { days: 1 };
 /** Attempts of one URL import or one match before it is reported failed. */
 const stepRetry = { maxRetryAttempts: 3, initialRetryInterval: { seconds: 2 } };
 
-/** First and longest waits between readiness checks of resumes that are still processing. */
-const resumeWaitSeconds = { first: 5, max: 300 };
-
-/** Private batch state; per-resume matching progress never leaves the listing boundary. */
-const importBatchStateSchema = importBatchSchema.extend({
-  waitingResumeIds: z.array(z.string().regex(/\S/)),
-});
-type ImportBatchState = z.infer<typeof importBatchStateSchema>;
-
-/** A user's batches, newest submission first; the `JobImports` object's only state. */
-const batchesSchema = z.array(importBatchStateSchema);
-
 /** Input of `JobImportBatch/run`, sent only by `JobImports/importUrls`: a just-submitted batch. */
-const jobImportBatchInputSchema = z.object({ userId: z.string(), batch: importBatchStateSchema });
+const jobImportBatchInputSchema = z.object({ userId: z.string(), batch: importBatchSchema });
 
 /** User-facing reason a URL failed to import; other failures stay in Restate's logs. */
 function importFailureMessage(failure: unknown): string {
@@ -56,9 +40,6 @@ function importFailureMessage(failure: unknown): string {
   if (message.includes("page request failed")) return "Job page could not be fetched";
   return "Job import failed";
 }
-
-/** Input of `JobImportBatch/checkResumes`: the batch so far and the wait before this check. */
-const checkResumesInputSchema = jobImportBatchInputSchema.extend({ waitSeconds: z.number() });
 
 /** A completed step of a batch run, keyed by the pending step it completes. */
 type BatchEvent = { key: string } & (
@@ -79,35 +60,10 @@ function matchPair(
 }
 
 /**
- * Ends a run of the batch: schedules the next readiness check while resumes are still
- * processing, or marks the batch completed. Waiting is a delayed message, not a sleeping run.
- */
-function finishRun(
-  ctx: restate.Context,
-  userId: string,
-  batch: ImportBatchState,
-  waitSeconds: number,
-): void {
-  if (!batch.items.some((item) => item.job.status === "ready")) batch.waitingResumeIds = [];
-  if (batch.waitingResumeIds.length > 0) {
-    ctx
-      .serviceSendClient(jobImportBatch)
-      .checkResumes(
-        { userId, batch, waitSeconds },
-        restate.rpc.sendOpts({ delay: { seconds: waitSeconds } }),
-      );
-    return;
-  }
-  batch.status = "completed";
-  ctx.objectSendClient(jobImports, userId).saveProgress(batch);
-}
-
-/**
  * Import batches: fetches and prepares each URL's job, and matches each job against every
- * resume the user had when the batch started. Resumes still processing are checked again later,
- * from 5 seconds up to every 5 minutes, indefinitely; resumes deleted meanwhile drop out. Every
- * run is short: waiting is a delayed `checkResumes` message. URLs and matches progress and fail
- * independently. Reports every change to the user's {@link jobImports}.
+ * ready resume the user had when the batch started. Processing resumes require a later import;
+ * this batch never waits for them. URLs and matches fail independently. Reports job progress
+ * and batch completion to the user's {@link jobImports}.
  */
 export const jobImportBatch = restate.service({
   name: "JobImportBatch",
@@ -118,15 +74,7 @@ export const jobImportBatch = restate.service({
       async (ctx: restate.Context, { userId, batch }): Promise<void> => {
         const publish = () => ctx.objectSendClient(jobImports, userId).saveProgress(batch);
 
-        // The user's resumes now, including those still processing.
-        const resumeIds = await ctx.run("list-active-resumes", () => listActiveResumeIds(userId));
-        const readiness = await ctx.run("find-resume-readiness", () =>
-          findResumeReadiness(resumeIds),
-        );
-        const listedIds = resumeIds.filter((id) => readiness[id] !== "deleted");
-        const readyIds = listedIds.filter((id) => readiness[id] === "ready");
-        batch.waitingResumeIds = listedIds.filter((id) => readiness[id] === "processing");
-        publish();
+        const readyIds = await ctx.run("list-ready-resumes", () => listReadyResumeIds(userId));
 
         // Import every URL concurrently; match each job as soon as it is imported.
         const pending = new Map<string, restate.RestatePromise<BatchEvent>>();
@@ -168,33 +116,11 @@ export const jobImportBatch = restate.service({
             const item = batch.items[event.index];
             if (item) item.job = { status: "failed", error: event.error };
           }
-          publish();
+          if (event.kind !== "matched") publish();
         }
 
-        finishRun(ctx, userId, batch, resumeWaitSeconds.first);
-      },
-    ),
-    /** Matches waiting resumes that have become ready; sent only by this service, delayed. */
-    checkResumes: restate.handlers.handler(
-      { input: restate.serde.schema(checkResumesInputSchema), ingressPrivate: true },
-      async (ctx: restate.Context, { userId, batch, waitSeconds }): Promise<void> => {
-        const waiting = batch.waitingResumeIds;
-        const readiness = await ctx.run("find-resume-readiness", () =>
-          findResumeReadiness(waiting),
-        );
-        const jobIds = [
-          ...new Set(batch.items.flatMap(({ job }) => (job.status === "ready" ? [job.jobId] : []))),
-        ];
-        const pairs = waiting
-          .filter((resumeId) => readiness[resumeId] === "ready")
-          .flatMap((resumeId) => jobIds.map((jobId) => ({ resumeId, jobId })));
-        await restate.RestatePromise.all(
-          pairs.map(({ resumeId, jobId }) => matchPair(ctx, resumeId, jobId)),
-        );
-        batch.waitingResumeIds = waiting.filter((resumeId) => readiness[resumeId] === "processing");
-        ctx.objectSendClient(jobImports, userId).saveProgress(batch);
-
-        finishRun(ctx, userId, batch, Math.min(waitSeconds * 2, resumeWaitSeconds.max));
+        batch.status = "completed";
+        publish();
       },
     ),
   },
@@ -212,13 +138,12 @@ export const jobImports = restate.object({
     importUrls: restate.handlers.object.exclusive(
       { input: restate.serde.schema(importUrlsInputSchema.omit({ userId: true })) },
       async (ctx: restate.ObjectContext, { batchId, urls }): Promise<ImportUrlsOutput> => {
-        const batches = batchesSchema.parse((await ctx.get("batches")) ?? []);
+        const batches = listImportsOutputSchema.parse((await ctx.get("batches")) ?? []);
         if (batches.some((batch) => batch.id === batchId)) return { batchId };
-        const batch: ImportBatchState = {
+        const batch: ImportBatch = {
           id: batchId,
           submittedAt: new Date(await ctx.date.now()).toISOString(),
           status: "running",
-          waitingResumeIds: [],
           items: [...new Set(urls)].map((url) => ({
             url,
             job: { status: "pending" },
@@ -239,9 +164,9 @@ export const jobImports = restate.object({
      * batch is removed after {@link completedBatchRetention}.
      */
     saveProgress: restate.handlers.object.exclusive(
-      { input: restate.serde.schema(importBatchStateSchema), ingressPrivate: true },
+      { input: restate.serde.schema(importBatchSchema), ingressPrivate: true },
       async (ctx: restate.ObjectContext, progress): Promise<void> => {
-        const batches = batchesSchema.parse((await ctx.get("batches")) ?? []);
+        const batches = listImportsOutputSchema.parse((await ctx.get("batches")) ?? []);
         ctx.set(
           "batches",
           batches.map((batch) => (batch.id === progress.id ? progress : batch)),
@@ -257,7 +182,7 @@ export const jobImports = restate.object({
     removeBatch: restate.handlers.object.exclusive(
       { input: restate.serde.schema(importBatchIdSchema), ingressPrivate: true },
       async (ctx: restate.ObjectContext, batchId): Promise<void> => {
-        const batches = batchesSchema.parse((await ctx.get("batches")) ?? []);
+        const batches = listImportsOutputSchema.parse((await ctx.get("batches")) ?? []);
         ctx.set(
           "batches",
           batches.filter((batch) => batch.id !== batchId),

@@ -1,14 +1,13 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
 
-import { type ClassifierResults, classifierResultsSchema } from "#packages/classify/schema";
+import { yearMonthSchema } from "#lib/dates";
+import { classifierResultsSchema } from "#packages/classify/schema";
 import { db } from "#packages/db";
 import { jobs, profiles, resumeBuckets, resumeJobs, resumes } from "#packages/db/schema";
 import type { FetchedJob } from "#packages/job-sources";
-import {
-  type CriterionAssessment,
-  criterionAssessmentSchema,
-} from "#packages/matching-core/schema";
-import { type StructuredJob, structuredJobSchema } from "#packages/structured-job/schema";
+import { criterionAssessmentSchema } from "#packages/matching-core/schema";
+import { structuredJobSchema } from "#packages/structured-job/schema";
 import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
 
 import type { JobSummary } from "../schema";
@@ -26,40 +25,23 @@ export async function listLatestJobs(): Promise<JobSummary[]> {
   return rows.map((row) => ({ ...row, datePosted: row.datePosted.toISOString() }));
 }
 
-/** IDs of the user's resumes that are not deleted, processing or ready, oldest first. */
-export async function listActiveResumeIds(userId: string): Promise<string[]> {
+/** Snapshot of the user's ready, non-deleted resumes, oldest first; processing resumes are skipped. */
+export async function listReadyResumeIds(userId: string): Promise<string[]> {
   const rows = await db
     .select({ id: resumes.id })
     .from(resumes)
     .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
     .innerJoin(profiles, eq(profiles.id, resumeBuckets.profileId))
     .where(
-      and(eq(profiles.userId, userId), isNull(resumes.deletedAt), isNull(resumeBuckets.deletedAt)),
-    )
-    .orderBy(asc(resumes.createdAt), asc(resumes.id));
-  return rows.map(({ id }) => id);
-}
-
-/** Whether a resume can be matched now, must be waited for, or was deleted since snapshotting. */
-export type ResumeReadiness = "ready" | "processing" | "deleted";
-
-/** Readiness by resume ID; absent resumes and resumes in deleted buckets are deleted. */
-export async function findResumeReadiness(
-  resumeIds: string[],
-): Promise<Record<string, ResumeReadiness>> {
-  const rows = await db
-    .select({ id: resumes.id, status: resumes.status })
-    .from(resumes)
-    .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
-    .where(
       and(
-        inArray(resumes.id, resumeIds),
+        eq(profiles.userId, userId),
+        eq(resumes.status, "ready"),
         isNull(resumes.deletedAt),
         isNull(resumeBuckets.deletedAt),
       ),
-    );
-  const statuses = new Map(rows.map((row) => [row.id, row.status]));
-  return Object.fromEntries(resumeIds.map((id) => [id, statuses.get(id) ?? "deleted"]));
+    )
+    .orderBy(asc(resumes.createdAt), asc(resumes.id));
+  return rows.map(({ id }) => id);
 }
 
 /**
@@ -87,16 +69,19 @@ export async function saveFetchedJob({ job, sourceMetadata }: FetchedJob): Promi
     .onConflictDoUpdate({ target: jobs.id, set: fetchState });
 }
 
-/** A stored job's description and what has been computed from it. */
-export interface JobPreparation {
-  markdown: string;
-  structured: StructuredJob | null;
-  /** Job-only classifier results; absent keys are not computed yet. */
-  classifierResults: ClassifierResults;
-}
+/** Preparation is published as one complete result; partial classifier maps are invalid. */
+const jobPreparationSchema = z.object({
+  structured: structuredJobSchema,
+  classifierResults: classifierResultsSchema
+    .pick({ "job-professionalism": true, "job-professionalism-extended": true })
+    .required(),
+});
+type JobPreparation = z.infer<typeof jobPreparationSchema>;
 
-/** A stored job's preparation state; throws when the job is absent. */
-export async function findJobPreparation(jobId: string): Promise<JobPreparation> {
+/** The stored description and its canonical complete preparation; null means not prepared. */
+export async function findJobPreparation(
+  jobId: string,
+): Promise<{ markdown: string; preparation: JobPreparation | null }> {
   const [row] = await db
     .select({
       markdown: jobs.markdown,
@@ -108,23 +93,19 @@ export async function findJobPreparation(jobId: string): Promise<JobPreparation>
   if (!row) throw new Error(`Job ${jobId} is not stored`);
   return {
     markdown: row.markdown,
-    structured: row.structured && structuredJobSchema.parse(row.structured),
-    classifierResults: classifierResultsSchema.parse(row.classifierResults ?? {}),
+    preparation: row.structured === null ? null : jobPreparationSchema.parse(row),
   };
 }
 
-/** Atomically fills missing preparation results; existing structure and classifier keys win. */
+/** Publishes a complete preparation once; concurrent losers must read the stored winner. */
 export async function saveJobPreparation(
   jobId: string,
-  { structured, classifierResults }: Omit<JobPreparation, "markdown">,
+  preparation: JobPreparation,
 ): Promise<void> {
   await db
     .update(jobs)
-    .set({
-      structured: sql`coalesce(${jobs.structured}, ${structured === null ? null : JSON.stringify(structured)}::jsonb)`,
-      classifierResults: sql`${JSON.stringify(classifierResults)}::jsonb || coalesce(${jobs.classifierResults}, '{}'::jsonb)`,
-    })
-    .where(eq(jobs.id, jobId));
+    .set(preparation)
+    .where(and(eq(jobs.id, jobId), isNull(jobs.structured)));
 }
 
 /** A ready resume's content; undefined unless ready and not deleted. */
@@ -147,77 +128,56 @@ export async function findReadyResume(
   return { markdown: row.markdown, structured: structuredResumeSchema.parse(row.structured) };
 }
 
-/** What a resume's match against a job already holds; undefined when the job is not listed. */
+/** A match is one immutable result: assessments, their month, and both classifier scores. */
+const completedMatchSchema = z.object({
+  asOf: yearMonthSchema,
+  criterionAssessments: criterionAssessmentSchema.array(),
+  classifierResults: classifierResultsSchema
+    .pick({ "cv-relevance": true, "seniority-fit": true })
+    .required(),
+});
+type CompletedMatch = z.infer<typeof completedMatchSchema>;
+
+/** The complete stored match, or undefined when the resume has no ready match for this job. */
 export async function findStoredMatch(
   resumeId: string,
   jobId: string,
-): Promise<Partial<CompletedMatch> | undefined> {
+): Promise<CompletedMatch | undefined> {
   const [row] = await db
     .select({
-      status: resumeJobs.matchStatus,
       asOf: resumeJobs.matchedAsOf,
       criterionAssessments: resumeJobs.criterionAssessments,
       classifierResults: resumeJobs.classifierResults,
     })
     .from(resumeJobs)
-    .where(and(eq(resumeJobs.resumeId, resumeId), eq(resumeJobs.jobId, jobId)));
-  if (!row) return undefined;
-  const classifierResults: MatchClassifierResults = classifierResultsSchema.parse(
-    row.classifierResults ?? {},
-  );
-  return row.status === "ready" && row.asOf && row.criterionAssessments
-    ? {
-        asOf: row.asOf,
-        criterionAssessments: criterionAssessmentSchema.array().parse(row.criterionAssessments),
-        classifierResults,
-      }
-    : { classifierResults };
-}
-
-/** Resume–job classifier results stored with a match. */
-export type MatchClassifierResults = Pick<ClassifierResults, MatchClassifierId>;
-
-/** Classifiers run for every resume–job match. */
-export const matchClassifierIds = ["cv-relevance", "seniority-fit"] as const;
-
-/** A resume–job classifier. */
-export type MatchClassifierId = (typeof matchClassifierIds)[number];
-
-/** A completed match of a resume against a job. */
-export interface CompletedMatch {
-  /** Month the assessments are as of, "YYYY-MM". */
-  asOf: string;
-  criterionAssessments: CriterionAssessment[];
-  /** Resume–job classifier results. */
-  classifierResults: MatchClassifierResults;
+    .where(
+      and(
+        eq(resumeJobs.resumeId, resumeId),
+        eq(resumeJobs.jobId, jobId),
+        eq(resumeJobs.matchStatus, "ready"),
+      ),
+    );
+  return row ? completedMatchSchema.parse(row) : undefined;
 }
 
 /**
- * Adds the job to the resume's job list, or updates its match; triage is kept. Without criterion
- * assessments a new entry stays processing. Concurrent writes preserve completed assessments,
- * their month, ready status, and existing classifier keys.
+ * Inserts a complete match once. Conflicts leave the winning match, triage, and labels untouched;
+ * imports never create partial or processing matches.
  */
 export async function saveMatch(
   resumeId: string,
   jobId: string,
-  { asOf, criterionAssessments, classifierResults }: Partial<CompletedMatch>,
+  { asOf, criterionAssessments, classifierResults }: CompletedMatch,
 ): Promise<void> {
-  const match = {
-    ...(asOf && criterionAssessments
-      ? { matchStatus: "ready" as const, matchedAsOf: asOf, criterionAssessments }
-      : { matchStatus: "processing" as const }),
-    classifierResults,
-  };
   await db
     .insert(resumeJobs)
-    .values({ resumeId, jobId, ...match })
-    .onConflictDoUpdate({
-      target: [resumeJobs.resumeId, resumeJobs.jobId],
-      set: {
-        matchStatus: sql`case when ${resumeJobs.matchStatus} = 'ready' then ${resumeJobs.matchStatus} else excluded.match_status end`,
-        matchedAsOf: sql`case when ${resumeJobs.criterionAssessments} is not null then ${resumeJobs.matchedAsOf} else excluded.matched_as_of end`,
-        criterionAssessments: sql`coalesce(${resumeJobs.criterionAssessments}, excluded.criterion_assessments)`,
-        classifierResults: sql`coalesce(excluded.classifier_results, '{}'::jsonb) || coalesce(${resumeJobs.classifierResults}, '{}'::jsonb)`,
-      },
-    });
+    .values({
+      resumeId,
+      jobId,
+      matchStatus: "ready",
+      matchedAsOf: asOf,
+      criterionAssessments,
+      classifierResults,
+    })
+    .onConflictDoNothing({ target: [resumeJobs.resumeId, resumeJobs.jobId] });
 }

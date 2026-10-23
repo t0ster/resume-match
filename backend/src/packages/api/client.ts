@@ -105,8 +105,8 @@ export interface ApiClient {
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
     listLatestJobs(): Promise<ApiResult<JobSummary[]>>;
     /**
-     * Starts importing URLs into every resume of input.userId and returns without waiting.
-     * Retries reuse input.batchId; the first submission's URLs win.
+     * Starts importing URLs into input.userId's ready resumes and returns without waiting.
+     * Processing resumes require a later import. Retries reuse input.batchId; the first URLs win.
      */
     importUrls(input: ImportUrlsInput): Promise<ApiResult<ImportUrlsOutput>>;
     /** Lists input.userId's recent import batches with progress, newest first. */
