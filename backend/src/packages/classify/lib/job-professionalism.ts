@@ -6,18 +6,18 @@ import type { JobProfessionalismResult } from "../schema";
 import { decideWithJev } from "./jev";
 
 export interface JobProfessionalismInput {
-  /** Job description Markdown; nonempty after trimming. */
+  /** Job Markdown; nonempty after trimming. */
   jobMarkdown: string;
 }
 
-/** Scores the description body with one holistic Jev judgment. */
+/** Scores Job Markdown with one holistic Jev judgment. */
 export const scoreJobProfessionalism = Effect.fn("scoreJobProfessionalism")(function* (
   input: JobProfessionalismInput,
 ): Effect.fn.Return<JobProfessionalismResult, ModelError> {
   const body = input.jobMarkdown.trim();
   if (!body)
     return yield* Effect.die(
-      new Error("Job professionalism rating requires a nonempty description body"),
+      new Error("Job professionalism rating requires nonempty Job Markdown"),
     );
   const result = yield* decideWithJev(
     "job-professionalism",

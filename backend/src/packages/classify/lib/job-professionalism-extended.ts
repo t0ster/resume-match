@@ -10,11 +10,11 @@ import type {
 import { decideWithJev } from "./jev";
 
 export interface JobProfessionalismExtendedInput {
-  /** Job description Markdown; nonempty after trimming. */
+  /** Job Markdown; nonempty after trimming. */
   jobMarkdown: string;
 }
 
-/** Rates the description body on seven Jev aspects and returns their equal-weight average. */
+/** Rates Job Markdown on seven Jev aspects and returns their equal-weight average. */
 export const rateJobProfessionalismExtended = Effect.fn("rateJobProfessionalismExtended")(
   function* (
     input: JobProfessionalismExtendedInput,
@@ -22,7 +22,7 @@ export const rateJobProfessionalismExtended = Effect.fn("rateJobProfessionalismE
     const body = input.jobMarkdown.trim();
     if (!body)
       return yield* Effect.die(
-        new Error("Job professionalism rating requires a nonempty description body"),
+        new Error("Job professionalism rating requires nonempty Job Markdown"),
       );
     const result = yield* decideWithJev(
       "job-professionalism-extended",

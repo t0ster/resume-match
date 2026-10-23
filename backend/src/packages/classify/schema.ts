@@ -43,7 +43,7 @@ export type JobProfessionalismExtendedResult = NonNullable<
   ClassifierResults["job-professionalism-extended"]
 >;
 
-/** One dimension of job description professionalism. */
+/** One dimension of Job Markdown professionalism. */
 export type JobProfessionalismAspect = keyof JobProfessionalismExtendedResult["aspects"];
 
 /** Rubric position scaled from 0 (worst) to 1 (best). */

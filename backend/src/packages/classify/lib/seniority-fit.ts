@@ -7,13 +7,13 @@ import { decideWithJev } from "./jev";
 
 /** Resume and job Markdown; metadata is not assessed. */
 export interface SeniorityFitInput {
-  /** Job description Markdown; nonempty after trimming. */
+  /** Job Markdown; nonempty after trimming. */
   jobMarkdown: string;
   /** Resume Markdown; nonempty after trimming. */
   resume: string;
 }
 
-/** Scores how well the resume body's seniority fits the job description body's; two-sided. */
+/** Scores how well the seniority in resume Markdown fits that in Job Markdown; two-sided. */
 export const scoreSeniorityFit = Effect.fn("scoreSeniorityFit")(function* (
   input: SeniorityFitInput,
 ): Effect.fn.Return<SeniorityFitResult, ModelError> {
@@ -22,9 +22,7 @@ export const scoreSeniorityFit = Effect.fn("scoreSeniorityFit")(function* (
   if (!resume)
     return yield* Effect.die(new Error("Seniority fit scoring requires a nonempty resume body"));
   if (!jobDescription)
-    return yield* Effect.die(
-      new Error("Seniority fit scoring requires a nonempty job description body"),
-    );
+    return yield* Effect.die(new Error("Seniority fit scoring requires nonempty Job Markdown"));
   const result = yield* decideWithJev(
     "seniority-fit",
     { resume, jobDescription },

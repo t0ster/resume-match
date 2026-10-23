@@ -7,13 +7,13 @@ import { decideWithJev } from "./jev";
 
 /** Resume and job Markdown; metadata is not assessed. */
 export interface CvRelevanceInput {
-  /** Job description Markdown; nonempty after trimming. */
+  /** Job Markdown; nonempty after trimming. */
   jobMarkdown: string;
   /** Resume Markdown; nonempty after trimming. */
   resume: string;
 }
 
-/** Scores documented relevance of the resume body to the job description body. */
+/** Scores documented relevance of resume Markdown to Job Markdown. */
 export const scoreCvRelevance = Effect.fn("scoreCvRelevance")(function* (
   input: CvRelevanceInput,
 ): Effect.fn.Return<CvRelevanceResult, ModelError> {
@@ -22,9 +22,7 @@ export const scoreCvRelevance = Effect.fn("scoreCvRelevance")(function* (
   if (!resume)
     return yield* Effect.die(new Error("CV relevance scoring requires a nonempty resume body"));
   if (!jobDescription)
-    return yield* Effect.die(
-      new Error("CV relevance scoring requires a nonempty job description body"),
-    );
+    return yield* Effect.die(new Error("CV relevance scoring requires nonempty Job Markdown"));
   const result = yield* decideWithJev(
     "cv-relevance",
     { resume, jobDescription },

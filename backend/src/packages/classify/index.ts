@@ -1,5 +1,5 @@
 /**
- * Jev classifiers of job descriptions and candidate–job relevance; every result has a 0–1 score.
+ * Jev classifiers of Job Markdown and candidate–job relevance; every result has a 0–1 score.
  * Metadata is not assessed; empty Markdown bodies are defects. Expected failures are
  * {@link ModelError}s.
  *
