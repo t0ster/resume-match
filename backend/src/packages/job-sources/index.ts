@@ -5,8 +5,10 @@
  *
  * @packageDocumentation
  */
+import { Effect } from "effect";
+
 import type { MarkdownWithMeta } from "#lib/markdown";
-import { jobPageToMarkdown } from "#packages/job-scraper";
+import { type JobPageError, jobPageToMarkdown } from "#packages/job-scraper";
 import { type Job, jobSchema } from "#packages/structured-job";
 
 import * as djinni from "./lib/djinni";
@@ -23,13 +25,16 @@ export interface FetchedJob {
 }
 
 /**
- * Fetches one job page and converts it to a job, online and without a structured job. Rejects
- * unsupported sites and pages that do not convert to a valid job.
+ * Fetches one job page and converts it to a job, online and without a structured job. A page that
+ * does not convert to a valid job is, for now, a defect.
  */
-export async function fetchJob(url: URL): Promise<FetchedJob> {
-  const { markdown, metadata } = await jobPageToMarkdown(url);
-  const sourceMetadata = { ...metadata };
-  return { job: sourceDocumentToJob({ markdown, metadata: sourceMetadata }), sourceMetadata };
+export function fetchJob(url: URL): Effect.Effect<FetchedJob, JobPageError> {
+  return jobPageToMarkdown(url).pipe(
+    Effect.map(({ markdown, metadata }) => {
+      const sourceMetadata = { ...metadata };
+      return { job: sourceDocumentToJob({ markdown, metadata: sourceMetadata }), sourceMetadata };
+    }),
+  );
 }
 
 /**

@@ -1,8 +1,20 @@
+import { Effect } from "effect";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { type HTMLElement, parse } from "node-html-parser";
 import { z } from "zod";
 
 import type { MarkdownWithMeta } from "#lib/markdown";
+
+import {
+  JobPageNotFound,
+  JobPageUnavailable,
+  JobPageUnreadable,
+  NotAJobListUrl,
+  NotAJobPageUrl,
+} from "./errors";
+
+/** Page content that is missing or not recognized; becomes {@link JobPageUnreadable}. */
+class UnrecognizedContent extends Error {}
 
 /** schema.org JobPosting `employmentType` values, as published in the page's JSON-LD. */
 const employmentTypeSchema = z.enum([
@@ -152,25 +164,25 @@ const languageCodes = codesByEnglishName("language", "abcdefghijklmnopqrstuvwxyz
 
 function countryCode(name: string): string {
   const code = countryCodes.get(name);
-  if (!code) throw new Error(`Unknown country "${name}"`);
+  if (!code) throw new UnrecognizedContent(`Unknown country "${name}"`);
   return code;
 }
 
 /** "5 years", "1 year", "0.5 years", "6 months" → months. */
 function durationMonths(text: string): number {
   const match = /^(\d+(?:\.\d+)?) (year|month)s?\b/.exec(text);
-  if (!match) throw new Error(`Unknown duration "${text}"`);
+  if (!match) throw new UnrecognizedContent(`Unknown duration "${text}"`);
   return Math.round(Number(match[1]) * (match[2] === "year" ? 12 : 1));
 }
 
 /** "English" and "B2 - Upper Intermediate" or "Native" → ["en", "B2"]. */
 function languageRequirement(language: string, level: string): [string, LanguageLevel] {
   const code = languageCodes.get(language);
-  if (!code) throw new Error(`Unknown language "${language}"`);
+  if (!code) throw new UnrecognizedContent(`Unknown language "${language}"`);
   const cefr = /^(A1|A2|B1|B2|C1|C2) - /.exec(level)?.[1];
   if (cefr) return [code, cefr as LanguageLevel];
   if (level === "Native") return [code, "NATIVE"];
-  throw new Error(`Unknown language level "${level}"`);
+  throw new UnrecognizedContent(`Unknown language level "${level}"`);
 }
 
 /** Fields Djinni shows in the job page sidebar. */
@@ -211,7 +223,7 @@ function parseSidebar(items: HTMLElement[]): SidebarFields {
     } else if (item.querySelector("strong.d-block")) {
       fields.locationTypes = text.split(", ").map((name) => {
         const type = locationTypes[name];
-        if (!type) throw new Error(`Unknown work arrangement "${name}"`);
+        if (!type) throw new UnrecognizedContent(`Unknown work arrangement "${name}"`);
         return type;
       });
     } else if (/years? of experience|^No experience$/.test(text)) {
@@ -229,7 +241,7 @@ function parseSidebar(items: HTMLElement[]): SidebarFields {
     } else if (text === "Test task is needed") {
       fields.testTask = true;
     } else if (!/^(Employment|Domain): /.test(text)) {
-      throw new Error(`Unknown sidebar item "${text}"`);
+      throw new UnrecognizedContent(`Unknown sidebar item "${text}"`);
     }
   }
   return fields;
@@ -277,7 +289,7 @@ function parseRequirementSections(page: HTMLElement): RequirementFields {
           .filter(Boolean);
         break;
       default:
-        throw new Error(`Unknown requirement section "${title}"`);
+        throw new UnrecognizedContent(`Unknown requirement section "${title}"`);
     }
   }
   return fields;
@@ -287,70 +299,94 @@ function parseRequirementSections(page: HTMLElement): RequirementFields {
  * Collects job page URLs from a Djinni job list (e.g. https://djinni.co/jobs/ or a search
  * such as https://djinni.co/jobs/?primary_keyword=Fullstack), following pagination to the last page.
  */
-export async function listJobUrls(listUrl: URL): Promise<URL[]> {
-  if (listUrl.hostname !== "djinni.co" || !listUrl.pathname.startsWith("/jobs/")) {
-    throw new Error(`Not a Djinni job list URL: ${listUrl.href}`);
-  }
-
-  const jobUrls = new Map<string, URL>();
-  const visitedPages = new Set<string>();
-  let pageUrl: URL | undefined = listUrl;
-  while (pageUrl && !visitedPages.has(pageUrl.href)) {
-    visitedPages.add(pageUrl.href);
-    const page = await fetchDjinniPage(pageUrl);
-
-    for (const link of page.querySelectorAll('a[href^="/jobs/"]')) {
-      const href = link.getAttribute("href");
-      if (!href || !/^\/jobs\/\d+-/.test(href)) continue;
-      const jobUrl = new URL(href, pageUrl);
-      jobUrl.search = "";
-      jobUrls.set(jobUrl.href, jobUrl);
+export function listJobUrls(
+  listUrl: URL,
+): Effect.Effect<URL[], NotAJobListUrl | JobPageNotFound | JobPageUnavailable> {
+  return Effect.gen(function* () {
+    if (listUrl.hostname !== "djinni.co" || !listUrl.pathname.startsWith("/jobs/")) {
+      return yield* Effect.fail(new NotAJobListUrl({ url: listUrl.href }));
     }
 
-    const nextLink = page.querySelector('.pagination use[href$="#chevron-right"]')?.closest("a");
-    const nextHref = nextLink?.getAttribute("href");
-    pageUrl = nextHref && nextHref !== "#" ? new URL(nextHref, pageUrl) : undefined;
-  }
+    const jobUrls = new Map<string, URL>();
+    const visitedPages = new Set<string>();
+    let pageUrl: URL | undefined = listUrl;
+    while (pageUrl && !visitedPages.has(pageUrl.href)) {
+      visitedPages.add(pageUrl.href);
+      const page: HTMLElement = yield* fetchDjinniPage(pageUrl);
 
-  return [...jobUrls.values()];
+      for (const link of page.querySelectorAll('a[href^="/jobs/"]')) {
+        const href = link.getAttribute("href");
+        if (!href || !/^\/jobs\/\d+-/.test(href)) continue;
+        const jobUrl = new URL(href, pageUrl);
+        jobUrl.search = "";
+        jobUrls.set(jobUrl.href, jobUrl);
+      }
+
+      const nextLink = page.querySelector('.pagination use[href$="#chevron-right"]')?.closest("a");
+      const nextHref = nextLink?.getAttribute("href");
+      pageUrl = nextHref && nextHref !== "#" ? new URL(nextHref, pageUrl) : undefined;
+    }
+
+    return [...jobUrls.values()];
+  });
 }
 
 /**
- * Converts a djinni.co job page to separate metadata and Markdown title, company and description.
+ * Fetches a djinni.co job page and converts it to separate metadata and Markdown title, company
+ * and description.
  */
-export async function jobPageToMarkdown(url: URL): Promise<MarkdownWithMeta<DjinniJobMeta>> {
-  const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
-  if (!listingId) throw new Error(`Djinni job URL has no valid listing ID: ${url.href}`);
-  const page = await fetchDjinniPage(url);
-  const lastFetchedAt = Temporal.Now.instant().toString({ smallestUnit: "second" });
+export function jobPageToMarkdown(
+  url: URL,
+): Effect.Effect<
+  MarkdownWithMeta<DjinniJobMeta>,
+  NotAJobPageUrl | JobPageNotFound | JobPageUnavailable | JobPageUnreadable
+> {
+  return Effect.gen(function* () {
+    const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
+    if (!listingId) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
+    const page = yield* fetchDjinniPage(url);
+    const lastFetchedAt = Temporal.Now.instant().toString({ smallestUnit: "second" });
+    return yield* Effect.try({
+      try: () => readJobPage(page, url, listingId, lastFetchedAt),
+      catch: (cause) => cause,
+    }).pipe(
+      Effect.catch((cause) =>
+        cause instanceof UnrecognizedContent
+          ? Effect.fail(new JobPageUnreadable({ url: url.href, reason: cause.message }))
+          : Effect.die(cause),
+      ),
+    );
+  });
+}
 
+/** Reads a fetched job page; throws {@link UnrecognizedContent} for missing or unknown content. */
+function readJobPage(
+  page: HTMLElement,
+  url: URL,
+  listingId: string,
+  lastFetchedAt: string,
+): MarkdownWithMeta<DjinniJobMeta> {
   const description = page.querySelector(".job-post__description");
-  if (!description) throw new Error(`Djinni job page has no description: ${url.href}`);
+  if (!description) throw new UnrecognizedContent("No description");
 
   const jsonLd = page.querySelector('script[type="application/ld+json"]')?.text;
-  const posting = jsonLd ? jobPostingSchema.safeParse(JSON.parse(jsonLd)) : undefined;
-  if (!posting?.success)
-    throw new Error(`Djinni job page has no valid JobPosting JSON-LD: ${url.href}`);
+  const posting = jsonLd ? jobPostingSchema.safeParse(parseJson(jsonLd)) : undefined;
+  if (!posting?.success) throw new UnrecognizedContent("No valid JobPosting JSON-LD");
   const { data } = posting;
 
   const title = textOf(page.querySelector("h1"));
-  if (!title) throw new Error(`Djinni job page has no title: ${url.href}`);
+  if (!title) throw new UnrecognizedContent("No title");
   const companyLink = page.querySelector("h1")?.nextElementSibling?.querySelector("a");
   const company = textOf(companyLink);
-  if (!company) throw new Error(`Djinni job page has no company: ${url.href}`);
+  if (!company) throw new UnrecognizedContent("No company");
   const salaryBadge = textOf(page.querySelector('span[title^="Salary level"]'));
   const salaryLevel = salaryLevels[salaryBadge];
-  if (salaryBadge && !salaryLevel)
-    throw new Error(`Djinni job page has unknown salary level "${salaryBadge}": ${url.href}`);
-  const companyHref = companyLink?.getAttribute("href");
-  let sidebar: SidebarFields;
-  let requirements: RequirementFields;
-  try {
-    sidebar = parseSidebar(page.querySelectorAll("aside .card-body li:not(:has(li))"));
-    requirements = parseRequirementSections(page);
-  } catch (error) {
-    throw new Error(`Djinni job page: ${(error as Error).message}: ${url.href}`);
+  if (salaryBadge && !salaryLevel) {
+    throw new UnrecognizedContent(`Unknown salary level "${salaryBadge}"`);
   }
+  const companyHref = companyLink?.getAttribute("href");
+  const sidebar = parseSidebar(page.querySelectorAll("aside .card-body li:not(:has(li))"));
+  const requirements = parseRequirementSections(page);
   const { consideredMaxSalary, ...sidebarFields } = sidebar;
 
   const published = data.baseSalary;
@@ -405,10 +441,36 @@ export async function jobPageToMarkdown(url: URL): Promise<MarkdownWithMeta<Djin
   };
 }
 
-async function fetchDjinniPage(url: URL): Promise<HTMLElement> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`Djinni page request failed: ${response.status} ${url.href}`);
-  return parse(await response.text());
+/** Undefined when the text is not JSON. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Fetches and parses a Djinni page. Times out after 30 seconds, aborting the request. */
+function fetchDjinniPage(
+  url: URL,
+): Effect.Effect<HTMLElement, JobPageNotFound | JobPageUnavailable> {
+  return Effect.gen(function* () {
+    const { ok, status, body } = yield* Effect.tryPromise({
+      try: async (signal) => {
+        const response = await fetch(url, { signal });
+        return { ok: response.ok, status: response.status, body: await response.text() };
+      },
+      catch: (cause) => cause,
+    }).pipe(
+      Effect.timeout("30 seconds"),
+      Effect.catch((cause) => Effect.fail(new JobPageUnavailable({ url: url.href, cause }))),
+    );
+    if (ok) return parse(body);
+    if (status === 404 || status === 410) {
+      return yield* Effect.fail(new JobPageNotFound({ url: url.href, status }));
+    }
+    return yield* Effect.fail(new JobPageUnavailable({ url: url.href, status }));
+  });
 }
 
 /** Djinni dates are Kyiv local time without an offset; DST-aware conversion to UTC. */
