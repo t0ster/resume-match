@@ -5,6 +5,7 @@ import {
   InvalidResponseDataError,
   JSONParseError,
   NoObjectGeneratedError,
+  NoOutputGeneratedError,
   TypeValidationError,
   type LanguageModel,
 } from "ai";
@@ -63,7 +64,7 @@ export class ModelRequestRejected extends Schema.TaggedError<ModelRequestRejecte
   }
 }
 
-/** A model answered, but its output did not fit the requested shape. */
+/** A model returned no structured output or output that did not fit the requested shape. */
 export class ModelOutputInvalid extends Schema.TaggedError<ModelOutputInvalid>()(
   "ModelOutputInvalid",
   { operation: Schema.String, cause: Schema.Defect() },
@@ -119,7 +120,8 @@ export function modelFailure(operation: string) {
       InvalidResponseDataError.isInstance(cause) ||
       TypeValidationError.isInstance(cause) ||
       JSONParseError.isInstance(cause) ||
-      NoObjectGeneratedError.isInstance(cause)
+      NoObjectGeneratedError.isInstance(cause) ||
+      NoOutputGeneratedError.isInstance(cause)
     ) {
       return Effect.fail(new ModelOutputInvalid({ operation, cause }));
     }

@@ -40,7 +40,9 @@ export default class MatchingProvider implements ApiProvider {
         extractStructuredResume(resumeDocument.markdown),
       ]);
       const match: ProviderMatch = {
-        assessments: await matchResumeToJob(structuredResume, structuredJob, asOf),
+        assessments: await Effect.runPromise(
+          matchResumeToJob(structuredResume, structuredJob, asOf),
+        ),
       };
       return {
         output: formatMatch(match, structuredJob),
