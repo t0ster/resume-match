@@ -49,8 +49,9 @@ type StepResult<A> = { ok: true; value: A } | { ok: false; error: string };
 /** What a settled step of a batch run reports. */
 type BatchEventBody =
   | { kind: "job-found"; index: number; result: StepResult<string> }
-  | { kind: "job-structured" | "job-classified"; jobId: string; result: StepResult<void> }
-  | { kind: "matched" };
+  | { kind: "job-structured"; jobId: string; result: StepResult<void> }
+  // Job classifiers, matches and match classifiers: their failures stay private.
+  | { kind: "private" };
 
 /** A settled step of a batch run, keyed by its step. */
 type BatchEvent = { key: string } & BatchEventBody;
@@ -58,14 +59,11 @@ type BatchEvent = { key: string } & BatchEventBody;
 /** A settled item's job: ready, or failed with a safe message. */
 type SettledItemJob = Exclude<ImportBatch["items"][number]["job"], { status: "pending" }>;
 
-/**
- * A job's preparation within a batch: the items it serves, and its unsettled steps with the first
- * failure so far, or its outcome once every step settled.
- */
-type JobPreparationState = { indexes: number[] } & (
-  | { status: "preparing"; unsettled: number; error?: string }
-  | { status: "settled"; outcome: SettledItemJob }
-);
+/** A job within a batch: the items it serves, and its outcome once its structure step settled. */
+interface BatchJob {
+  indexes: number[];
+  outcome?: SettledItemJob;
+}
 
 /**
  * The import pipeline: finds or fetches each URL's job and prepares it: its structured job and
@@ -74,8 +72,8 @@ type JobPreparationState = { indexes: number[] } & (
  * for job classifiers; absent match and match classifier results are computed. Processing
  * resumes require a later import; this batch never waits for them.
  *
- * A URL is ready once its job is prepared, failed if any preparation step failed; matching
- * failures are not reported. Expected failures are independent; the batch completes once every
+ * A URL is ready once its job is prepared: its structured job is stored; failed if that failed.
+ * Job classifier and matching failures are not reported. Expected failures are independent; the batch completes once every
  * step settled. A defect stops the batch as failed. Reports progress and the terminal batch
  * status to the user's {@link jobImports}.
  */
@@ -132,8 +130,8 @@ export const jobImportBatch = restate.service({
             }));
           });
 
-          // Two URLs may lead to the same job: prepare and match it once. Returns its step count.
-          const jobs = new Map<string, JobPreparationState>();
+          // Two URLs may lead to the same job: prepare and match it once.
+          const jobs = new Map<string, BatchJob>();
           const prepare = (jobId: string) => {
             schedule(`structure ${jobId}`, preparation.structureJob(jobId), (result) => ({
               kind: "job-structured",
@@ -144,10 +142,9 @@ export const jobImportBatch = restate.service({
               schedule(
                 `classify ${classifier} ${jobId}`,
                 preparation.classifyJob({ jobId, classifier }),
-                (result) => ({ kind: "job-classified", jobId, result }),
+                () => ({ kind: "private" }),
               );
             }
-            return 1 + jobClassifierIds.length;
           };
           // Matching failures stay private: a later import computes what is still absent.
           const match = (jobId: string) => {
@@ -155,13 +152,13 @@ export const jobImportBatch = restate.service({
               schedule(
                 `match ${resumeId} ${jobId}`,
                 matching.matchResume({ resumeId, jobId }),
-                () => ({ kind: "matched" }),
+                () => ({ kind: "private" }),
               );
               for (const classifier of matchClassifierIds) {
                 schedule(
                   `classify ${classifier} ${resumeId} ${jobId}`,
                   matching.classifyResumeJob({ resumeId, jobId, classifier }),
-                  () => ({ kind: "matched" }),
+                  () => ({ kind: "private" }),
                 );
               }
             }
@@ -187,40 +184,29 @@ export const jobImportBatch = restate.service({
                 const job = jobs.get(jobId);
                 if (job) {
                   job.indexes.push(event.index);
-                  if (job.status === "settled") {
+                  if (job.outcome) {
                     setItem(event.index, job.outcome);
                     publish();
                   }
                 } else {
-                  jobs.set(jobId, {
-                    indexes: [event.index],
-                    status: "preparing",
-                    unsettled: prepare(jobId),
-                  });
+                  jobs.set(jobId, { indexes: [event.index] });
+                  prepare(jobId);
                 }
                 break;
               }
-              case "job-structured":
-              case "job-classified": {
+              case "job-structured": {
                 const job = jobs.get(event.jobId);
-                if (job?.status !== "preparing")
-                  throw new Error(`Batch is not preparing job ${event.jobId}`);
-                job.unsettled -= 1;
-                if (!event.result.ok) job.error ??= event.result.error;
-                // Matching needs only the structured job, not job classifier results.
-                if (event.kind === "job-structured" && event.result.ok) match(event.jobId);
-                if (job.unsettled === 0) {
-                  const outcome: SettledItemJob =
-                    job.error === undefined
-                      ? { status: "ready", jobId: event.jobId }
-                      : { status: "failed", error: job.error };
-                  jobs.set(event.jobId, { indexes: job.indexes, status: "settled", outcome });
-                  for (const index of job.indexes) setItem(index, outcome);
-                  publish();
-                }
+                if (!job) throw new Error(`Batch is not preparing job ${event.jobId}`);
+                // The structured job prepares the job; job classifiers do not hold up matching.
+                if (event.result.ok) match(event.jobId);
+                job.outcome = event.result.ok
+                  ? { status: "ready", jobId: event.jobId }
+                  : { status: "failed", error: event.result.error };
+                for (const index of job.indexes) setItem(index, job.outcome);
+                publish();
                 break;
               }
-              case "matched":
+              case "private":
                 break;
             }
           }
