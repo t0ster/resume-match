@@ -6,6 +6,7 @@ import * as djinniModule from "./lib/djinni";
 import {
   JobPageNotFound,
   JobPageUnavailable,
+  JobPageRequestRejected,
   JobPageUnreadable,
   NotAJobListUrl,
   NotAJobPageUrl,
@@ -16,6 +17,7 @@ export type { DjinniJobMeta } from "./lib/djinni";
 export {
   JobPageNotFound,
   JobPageUnavailable,
+  JobPageRequestRejected,
   JobPageUnreadable,
   NotAJobListUrl,
   NotAJobPageUrl,
@@ -36,6 +38,7 @@ export type JobPageError =
   | NotAJobPageUrl
   | JobPageNotFound
   | JobPageUnavailable
+  | JobPageRequestRejected
   | JobPageUnreadable;
 
 /** Fetches a job description web page and converts it to Markdown, dispatching on hostname to a site module. */

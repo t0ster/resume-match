@@ -38,7 +38,7 @@ export class JobPageNotFound extends Schema.TaggedError<JobPageNotFound>()("JobP
   }
 }
 
-/** The page could not be fetched: network error, timeout, or another error status. */
+/** A temporary fetch failure: network error, timeout, or transient error status. */
 export class JobPageUnavailable extends Schema.TaggedError<JobPageUnavailable>()(
   "JobPageUnavailable",
   {
@@ -49,6 +49,20 @@ export class JobPageUnavailable extends Schema.TaggedError<JobPageUnavailable>()
 ) {
   override get message() {
     return `Job page unavailable: ${this.status ?? "no response"} ${this.url}`;
+  }
+}
+
+/** The site rejected the page request; retrying cannot resolve the rejection. */
+export class JobPageRequestRejected extends Schema.TaggedError<JobPageRequestRejected>()(
+  "JobPageRequestRejected",
+  {
+    url: Schema.String,
+    status: Schema.Number,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message() {
+    return `Job page request rejected: ${this.status} ${this.url}`;
   }
 }
 

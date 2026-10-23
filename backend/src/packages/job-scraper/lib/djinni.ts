@@ -9,6 +9,7 @@ import type { MarkdownWithMeta } from "#lib/markdown";
 import {
   JobPageNotFound,
   JobPageUnavailable,
+  JobPageRequestRejected,
   JobPageUnreadable,
   NotAJobListUrl,
   NotAJobPageUrl,
@@ -306,7 +307,7 @@ export const listJobUrls = Effect.fn("JobScraper.djinni.listJobUrls")(function* 
   listUrl: URL,
 ): Effect.fn.Return<
   URL[],
-  NotAJobListUrl | JobPageNotFound | JobPageUnavailable | JobPageUnreadable
+  NotAJobListUrl | JobPageNotFound | JobPageUnavailable | JobPageRequestRejected | JobPageUnreadable
 > {
   if (listUrl.hostname !== "djinni.co" || !listUrl.pathname.startsWith("/jobs/")) {
     return yield* Effect.fail(new NotAJobListUrl({ url: listUrl.href }));
@@ -373,7 +374,7 @@ export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (
   url: URL,
 ): Effect.fn.Return<
   MarkdownWithMeta<DjinniJobMeta>,
-  NotAJobPageUrl | JobPageNotFound | JobPageUnavailable | JobPageUnreadable
+  NotAJobPageUrl | JobPageNotFound | JobPageUnavailable | JobPageRequestRejected | JobPageUnreadable
 > {
   const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
   if (!listingId) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
@@ -486,10 +487,27 @@ function parseJson(text: string): unknown {
   }
 }
 
+/** Classifies fetch failures before HTTP details leave the scraper. */
+function jobPageFetchFailure(
+  url: string,
+  status: number | undefined,
+  cause?: unknown,
+): JobPageUnavailable | JobPageRequestRejected {
+  const transient =
+    status === undefined ||
+    status === 408 ||
+    status === 425 ||
+    status === 429 ||
+    (status >= 500 && status <= 599);
+  return transient
+    ? new JobPageUnavailable({ url, status, cause })
+    : new JobPageRequestRejected({ url, status, cause });
+}
+
 /** Fetches and parses a Djinni page. Times out after 30 seconds, aborting the request. */
 const fetchDjinniPage = Effect.fn("fetchDjinniPage")(function* (
   url: URL,
-): Effect.fn.Return<HTMLElement, JobPageNotFound | JobPageUnavailable> {
+): Effect.fn.Return<HTMLElement, JobPageNotFound | JobPageUnavailable | JobPageRequestRejected> {
   const body = yield* Effect.gen(function* () {
     const client = HttpClient.withScope(yield* HttpClient.HttpClient);
     const response = yield* client.get(url);
@@ -498,7 +516,7 @@ const fetchDjinniPage = Effect.fn("fetchDjinniPage")(function* (
       return yield* Effect.fail(new JobPageNotFound({ url: url.href, status }));
     }
     if (status < 200 || status >= 300) {
-      return yield* Effect.fail(new JobPageUnavailable({ url: url.href, status }));
+      return yield* Effect.fail(jobPageFetchFailure(url.href, status));
     }
     return yield* response.text;
   }).pipe(
@@ -506,9 +524,7 @@ const fetchDjinniPage = Effect.fn("fetchDjinniPage")(function* (
     Effect.timeout("30 seconds"),
     Effect.catchTags({
       HttpClientError: (cause) =>
-        Effect.fail(
-          new JobPageUnavailable({ url: url.href, status: cause.response?.status, cause }),
-        ),
+        Effect.fail(jobPageFetchFailure(url.href, cause.response?.status, cause)),
       TimeoutError: (cause) => Effect.fail(new JobPageUnavailable({ url: url.href, cause })),
     }),
     Effect.provide(FetchHttpClient.layer),
