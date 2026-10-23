@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ApiProvider, CallApiContextParams, ProviderResponse } from "promptfoo";
 
 import { extractStructuredJob, type StructuredJob } from "../index";
@@ -15,7 +16,7 @@ export default class StructuredJobProvider implements ApiProvider {
       return { error: "vars.job must be a string" };
     }
     try {
-      const structuredJob = await extractStructuredJob(job);
+      const structuredJob = await Effect.runPromise(extractStructuredJob(job));
       return { output: formatCriterions(structuredJob), metadata: { structuredJob } };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };

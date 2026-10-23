@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   ApiProvider,
   AssertionValueFunctionContext,
@@ -34,7 +35,7 @@ export default class MatchingProvider implements ApiProvider {
       const jobDocument = parseMarkdownWithMeta(job);
       const resumeDocument = parseMarkdownWithMeta(resume);
       const [structuredJob, structuredResume] = await Promise.all([
-        extractStructuredJob(jobDocument.markdown),
+        Effect.runPromise(extractStructuredJob(jobDocument.markdown)),
         extractStructuredResume(resumeDocument.markdown),
       ]);
       const match: ProviderMatch = {
