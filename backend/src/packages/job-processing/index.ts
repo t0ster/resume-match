@@ -12,11 +12,15 @@ import * as restate from "@restatedev/restate-sdk";
 import { Effect } from "effect";
 import { z } from "zod";
 
-import { createRestateHandler } from "#lib/restate-effect";
+import { runRestateEffect } from "#lib/restate-effect";
 
 import type { JobStoreError } from "./lib/errors";
-import { runJobImportStep } from "./lib/import-step";
-import { importJobFromUrl, matchImportedJob } from "./lib/job-import";
+import {
+  type ImportJobError,
+  type MatchImportedJobError,
+  importJobFromUrl,
+  matchImportedJob,
+} from "./lib/job-import";
 import { listReadyResumeIds, listLatestJobs as listStoredLatestJobs } from "./lib/store";
 import {
   importBatchIdSchema,
@@ -29,6 +33,36 @@ import {
 } from "./schema";
 
 export { type JobStoreError, JobStoreFailed, JobStoreUnavailable } from "./lib/errors";
+
+type JobImportStepError = ImportJobError | MatchImportedJobError;
+
+const jobImportFailureMessages = {
+  UnsupportedJobSite: "Unsupported job site",
+  NotAJobPageUrl: "Not a job page URL",
+  JobPageNotFound: "Job page not found",
+  JobPageUnavailable: "Job page could not be fetched",
+  JobPageRequestRejected: "Job page request was rejected",
+  JobPageUnreadable: "Job page could not be read",
+  JobConversionFailed: "Job posting could not be converted",
+  JobStoreFailed: "Job results could not be stored or loaded",
+  JobStoreUnavailable: "Job results could not be stored or loaded",
+  ModelUnavailable: "Model service is unavailable",
+  ModelRequestRejected: "Model request was rejected",
+  ModelRefused: "Model declined to process this content",
+  ModelOutputInvalid: "Model returned an unusable result",
+  StructuredJobEvidenceNotFound: "Extracted job evidence could not be verified",
+} as const satisfies Record<JobImportStepError["_tag"], string>;
+
+/** Retry decisions use typed failures, before Restate serializes them. */
+function isRetryableImportFailure(failure: JobImportStepError): boolean {
+  return (
+    failure._tag === "ModelUnavailable" ||
+    failure._tag === "ModelOutputInvalid" ||
+    failure._tag === "StructuredJobEvidenceNotFound" ||
+    failure._tag === "JobPageUnavailable" ||
+    failure._tag === "JobStoreUnavailable"
+  );
+}
 
 /** A completed or failed batch stays listed, and its batch ID deduplicated, this long. */
 const finishedBatchRetention = { days: 1 };
@@ -53,84 +87,117 @@ export const jobImportBatch = restate.service({
   name: "JobImportBatch",
   handlers: {
     /** Imports the batch's URLs and matches the resumes that are ready. */
-    run: createRestateHandler(
-      {
-        input: restate.serde.schema(jobImportBatchInputSchema),
-        diagnostics: ({ batch }) => ({ batchId: batch.id }),
-        failureMessage: "Import stopped because of an internal error.",
-        onFailure: async (ctx, { userId, batch }) => {
+    run: restate.handlers.handler(
+      { input: restate.serde.schema(jobImportBatchInputSchema) },
+      async (ctx: restate.Context, { userId, batch }): Promise<void> => {
+        try {
+          const publish = () => ctx.objectSendClient(jobImports, userId).saveProgress(batch);
+
+          // Translate application failures before the generic runner sees them.
+          const importFailure = (failure: JobImportStepError): Error => {
+            const retryable = isRetryableImportFailure(failure);
+            ctx.console.warn("Job import step failed", {
+              batchId: batch.id,
+              tag: failure._tag,
+              retryable,
+              ...("operation" in failure ? { operation: failure.operation } : {}),
+              ...("code" in failure ? { code: failure.code } : {}),
+              ...("status" in failure ? { status: failure.status } : {}),
+              ...("statusCode" in failure ? { statusCode: failure.statusCode } : {}),
+            });
+            const message = jobImportFailureMessages[failure._tag];
+            return retryable ? new Error(message) : new restate.TerminalError(message);
+          };
+          const retry = { maxRetryAttempts: 3, initialRetryInterval: { seconds: 2 } };
+          const readyIds = await runRestateEffect(
+            ctx,
+            "list-ready-resumes",
+            listReadyResumeIds(userId).pipe(Effect.mapError(importFailure)),
+            retry,
+          );
+
+          // Import every URL concurrently; match each job as soon as it is imported.
+          const pending = new Map<string, restate.RestatePromise<BatchEvent>>();
+          batch.items.forEach(({ url }, index) => {
+            const key = `import ${index}`;
+            pending.set(
+              key,
+              runRestateEffect(
+                ctx,
+                `import ${url}`,
+                importJobFromUrl(url).pipe(Effect.mapError(importFailure)),
+                retry,
+              ).map((jobId, failure): BatchEvent => {
+                if (failure !== undefined) {
+                  if (
+                    !(failure instanceof restate.TerminalError) ||
+                    failure.code === 409 ||
+                    failure.metadata?.effectDefect === "true"
+                  )
+                    throw failure;
+                  return { key, kind: "job-failed", index, error: failure.message };
+                }
+                if (jobId === undefined) throw new Error("Job import step returned no job ID");
+                return { key, kind: "job-imported", index, jobId };
+              }),
+            );
+          });
+          const startedJobIds = new Set<string>();
+          while (pending.size > 0) {
+            const event = await restate.RestatePromise.race([...pending.values()]);
+            pending.delete(event.key);
+            if (event.kind === "job-imported") {
+              const item = batch.items[event.index];
+              if (item) item.job = { status: "ready", jobId: event.jobId };
+              // Two URLs may lead to the same job: match it once.
+              if (!startedJobIds.has(event.jobId)) {
+                startedJobIds.add(event.jobId);
+                for (const resumeId of readyIds) {
+                  const key = `match ${resumeId} ${event.jobId}`;
+                  pending.set(
+                    key,
+                    runRestateEffect(
+                      ctx,
+                      key,
+                      matchImportedJob(resumeId, event.jobId).pipe(Effect.mapError(importFailure)),
+                      retry,
+                    ).map((_result, failure): BatchEvent => {
+                      if (
+                        failure !== undefined &&
+                        (!(failure instanceof restate.TerminalError) ||
+                          failure.code === 409 ||
+                          failure.metadata?.effectDefect === "true")
+                      )
+                        throw failure;
+                      return { key, kind: "matched" };
+                    }),
+                  );
+                }
+              }
+            } else if (event.kind === "job-failed") {
+              const item = batch.items[event.index];
+              if (item) item.job = { status: "failed", error: event.error };
+            }
+            if (event.kind !== "matched") publish();
+          }
+
+          batch.status = "completed";
+          publish();
+        } catch (failure) {
+          if (
+            ctx.request().attemptCompletedSignal.aborted ||
+            restate.internal.isSuspendedError(failure) ||
+            !(failure instanceof restate.TerminalError)
+          )
+            throw failure;
+          ctx.console.error("Restate handler stopped", {
+            batchId: batch.id,
+            invocationId: ctx.request().id,
+          });
           batch.status = "failed";
           await ctx.objectClient(jobImports, userId).saveProgress(batch);
-        },
-      },
-      async (ctx: restate.Context, { userId, batch }): Promise<void> => {
-        const publish = () => ctx.objectSendClient(jobImports, userId).saveProgress(batch);
-
-        const readyResumes = await runJobImportStep(
-          ctx,
-          "list-ready-resumes",
-          listReadyResumeIds(userId),
-        );
-        if (readyResumes.kind === "failure") {
-          throw new restate.TerminalError(readyResumes.message);
+          throw failure;
         }
-        const readyIds = readyResumes.value;
-
-        // Import every URL concurrently; match each job as soon as it is imported.
-        const pending = new Map<string, restate.RestatePromise<BatchEvent>>();
-        batch.items.forEach(({ url }, index) => {
-          const key = `import ${index}`;
-          pending.set(
-            key,
-            runJobImportStep(ctx, `import ${url}`, importJobFromUrl(url)).map(
-              (result, failure): BatchEvent => {
-                if (failure !== undefined) throw failure;
-                if (result === undefined) throw new Error("Job import step returned no result");
-                if (result.kind === "failure") {
-                  return {
-                    key,
-                    kind: "job-failed",
-                    index,
-                    error: result.message,
-                  };
-                }
-                return { key, kind: "job-imported", index, jobId: result.value };
-              },
-            ),
-          );
-        });
-        const startedJobIds = new Set<string>();
-        while (pending.size > 0) {
-          const event = await restate.RestatePromise.race([...pending.values()]);
-          pending.delete(event.key);
-          if (event.kind === "job-imported") {
-            const item = batch.items[event.index];
-            if (item) item.job = { status: "ready", jobId: event.jobId };
-            // Two URLs may lead to the same job: match it once.
-            if (!startedJobIds.has(event.jobId)) {
-              startedJobIds.add(event.jobId);
-              for (const resumeId of readyIds) {
-                const key = `match ${resumeId} ${event.jobId}`;
-                pending.set(
-                  key,
-                  runJobImportStep(ctx, key, matchImportedJob(resumeId, event.jobId)).map(
-                    (_result, failure): BatchEvent => {
-                      if (failure !== undefined) throw failure;
-                      return { key, kind: "matched" };
-                    },
-                  ),
-                );
-              }
-            }
-          } else if (event.kind === "job-failed") {
-            const item = batch.items[event.index];
-            if (item) item.job = { status: "failed", error: event.error };
-          }
-          if (event.kind !== "matched") publish();
-        }
-
-        batch.status = "completed";
-        publish();
       },
     ),
   },
