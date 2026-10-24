@@ -47,7 +47,7 @@ import {
   ensureJobPrepared,
   jobPreparation,
 } from "./lib/job-preparation";
-import { computeResumeJobResults, jobMatching } from "./lib/resume-job-results";
+import { computeResumeJobResults, jobMatching } from "./lib/job-matching";
 import { listReadyResumeIds, listLatestJobs as listStoredLatestJobs } from "./lib/store";
 import {
   importBatchIdSchema,
