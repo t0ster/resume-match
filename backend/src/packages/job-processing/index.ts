@@ -12,14 +12,30 @@
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
-import { Effect } from "effect";
+import { Effect, Result, Schema } from "effect";
 import { z } from "zod";
 
-import type { JobStoreError } from "./lib/errors";
-import { isExpectedStepFailure, runImportStep } from "./lib/import-step";
+import {
+  type RestateCall,
+  awaitRestate,
+  isAttemptEnd,
+  raceRestate,
+  typedHandler,
+  typedObject,
+  typedObjectHandler,
+  typedService,
+} from "#lib/restate-effect";
+
+import {
+  type FindJobError,
+  type ImportStepError,
+  type JobStoreError,
+  type StructureJobError,
+  jobStoreErrorSchema,
+} from "./lib/errors";
+import { runImportStep } from "./lib/import-step";
 import { jobFetching, jobMatching, jobPreparation } from "./lib/step-services";
 import {
-  isJobStructured,
   jobClassifierIds,
   listReadyResumeIds,
   listLatestJobs as listStoredLatestJobs,
@@ -31,13 +47,12 @@ import {
   importUrlsInputSchema,
   listImportsOutputSchema,
   type ImportBatch,
-  type ImportUrlsOutput,
   type JobSummary,
 } from "./schema";
 
 export { type JobStoreError, JobStoreFailed, JobStoreUnavailable } from "./lib/errors";
 export { jobFetching, jobMatching, jobPreparation };
-export { userJobMatching } from "./lib/user-job-matching";
+export { JobNotPrepared, MatchingIncomplete } from "./lib/errors";
 
 /** A completed or failed batch stays listed, and its batch ID deduplicated, this long. */
 const finishedBatchRetention = { days: 1 };
@@ -45,13 +60,28 @@ const finishedBatchRetention = { days: 1 };
 /** Input of `JobImportBatch/run`, sent only by `JobImports/importUrls`: a just-submitted batch. */
 const jobImportBatchInputSchema = z.object({ userId: z.string(), batch: importBatchSchema });
 
-/** A settled step: its value, or the safe message of its expected failure. */
-type StepResult<A> = { ok: true; value: A } | { ok: false; error: string };
+/** Safe progress messages by failure tag; error contents are never shown. */
+const importFailureMessages = {
+  UnsupportedJobSite: "Unsupported job site",
+  NotAJobPageUrl: "Not a job page URL",
+  JobPageNotFound: "Job page not found",
+  JobPageUnavailable: "Job page could not be fetched",
+  JobPageRequestRejected: "Job page request was rejected",
+  JobPageUnreadable: "Job page could not be read",
+  JobConversionFailed: "Job posting could not be converted",
+  JobStoreFailed: "Job results could not be stored or loaded",
+  JobStoreUnavailable: "Job results could not be stored or loaded",
+  ModelUnavailable: "Model service is unavailable",
+  ModelRequestRejected: "Model request was rejected",
+  ModelRefused: "Model declined to process this content",
+  ModelOutputInvalid: "Model returned an unusable result",
+  StructuredJobEvidenceNotFound: "Extracted job evidence could not be verified",
+} as const satisfies Record<ImportStepError["_tag"], string>;
 
 /** What a settled step of a batch run reports. */
 type BatchEventBody =
-  | { kind: "job-found"; index: number; result: StepResult<string> }
-  | { kind: "job-structured"; jobId: string; result: StepResult<void> }
+  | { kind: "job-found"; index: number; result: Result.Result<string, FindJobError> }
+  | { kind: "job-structured"; jobId: string; result: Result.Result<void, StructureJobError> }
   // Job classifiers, matches and match classifiers: their failures stay private.
   | { kind: "private" };
 
@@ -79,227 +109,224 @@ interface BatchJob {
  * step settled. A defect stops the batch as failed. Reports progress and the terminal batch
  * status to the user's {@link jobImports}.
  */
-export const jobImportBatch = restate.service({
-  name: "JobImportBatch",
-  handlers: {
+export const jobImportBatch = typedService(
+  "JobImportBatch",
+  {
     /** Imports the batch's URLs and matches the resumes that are ready. */
-    run: restate.handlers.handler(
-      { input: restate.serde.schema(jobImportBatchInputSchema) },
-      async (ctx: restate.Context, { userId, batch }): Promise<void> => {
-        try {
-          const publish = () => ctx.objectSendClient(jobImports, userId).saveProgress(batch);
-          const fetching = ctx.serviceClient(jobFetching);
-          const preparation = ctx.serviceClient(jobPreparation);
-          const matching = ctx.serviceClient(jobMatching);
-
-          const readyResumeIds = await runImportStep(
-            ctx,
-            "list-ready-resumes",
-            listReadyResumeIds(userId),
-          );
-
-          const pending = new Map<string, restate.RestatePromise<BatchEvent>>();
-          /**
-           * Awaits one step call as `key`; an expected failure settles it with its safe message,
-           * other failures stop the batch.
-           */
-          const schedule = <A>(
-            key: string,
-            call: restate.RestatePromise<A>,
-            settled: (result: StepResult<A>) => BatchEventBody,
-          ) => {
-            if (pending.has(key)) throw new Error(`Batch step ${key} scheduled twice`);
-            pending.set(
-              key,
-              call.map((value, failure): BatchEvent => {
-                if (failure !== undefined && !isExpectedStepFailure(failure)) throw failure;
-                const result: StepResult<A> =
-                  failure === undefined
-                    ? // SAFETY: Restate omits the failure only for a successful call, with its value.
-                      { ok: true, value: value as A }
-                    : { ok: false, error: failure.message };
-                return { key, ...settled(result) };
-              }),
-            );
-          };
-
-          // Find every URL's job concurrently.
-          batch.items.forEach(({ url }, index) => {
-            schedule(`find ${url}`, fetching.findOrFetchJob(url), (result) => ({
-              kind: "job-found",
-              index,
-              result,
-            }));
-          });
-
-          // Two URLs may lead to the same job: prepare and match it once.
-          const jobs = new Map<string, BatchJob>();
-          const prepare = (jobId: string) => {
-            schedule(`structure ${jobId}`, preparation.structureJob(jobId), (result) => ({
-              kind: "job-structured",
-              jobId,
-              result,
-            }));
-            for (const classifier of jobClassifierIds) {
-              schedule(
-                `classify ${classifier} ${jobId}`,
-                preparation.classifyJob({ jobId, classifier }),
-                () => ({ kind: "private" }),
-              );
-            }
-          };
-          // Matching failures stay private: a later import computes what is still absent.
-          const match = (jobId: string) => {
-            for (const resumeId of readyResumeIds) {
-              schedule(
-                `match ${resumeId} ${jobId}`,
-                matching.matchResume({ resumeId, jobId }),
-                () => ({ kind: "private" }),
-              );
-              for (const classifier of matchClassifierIds) {
-                schedule(
-                  `classify ${classifier} ${resumeId} ${jobId}`,
-                  matching.classifyResumeJob({ resumeId, jobId, classifier }),
-                  () => ({ kind: "private" }),
-                );
-              }
-            }
-          };
-          const setItem = (index: number, job: ImportBatch["items"][number]["job"]) => {
-            const item = batch.items[index];
-            if (!item) throw new Error(`Batch has no item ${index}`);
-            item.job = job;
-          };
-
-          while (pending.size > 0) {
-            const event = await restate.RestatePromise.race([...pending.values()]);
-            pending.delete(event.key);
-            switch (event.kind) {
-              case "job-found": {
-                const { result } = event;
-                if (!result.ok) {
-                  setItem(event.index, { status: "failed", error: result.error });
-                  publish();
-                  break;
-                }
-                const jobId = result.value;
-                const job = jobs.get(jobId);
-                if (job) {
-                  job.indexes.push(event.index);
-                  if (job.outcome) {
-                    setItem(event.index, job.outcome);
-                    publish();
-                  }
-                } else {
-                  jobs.set(jobId, { indexes: [event.index] });
-                  prepare(jobId);
-                }
-                break;
-              }
-              case "job-structured": {
-                const job = jobs.get(event.jobId);
-                if (!job) throw new Error(`Batch is not preparing job ${event.jobId}`);
-                // The structured job prepares the job; job classifiers do not hold up matching.
-                if (event.result.ok) match(event.jobId);
-                job.outcome = event.result.ok
-                  ? { status: "ready", jobId: event.jobId }
-                  : { status: "failed", error: event.result.error };
-                for (const index of job.indexes) setItem(index, job.outcome);
-                publish();
-                break;
-              }
-              case "private":
-                break;
-            }
-          }
-
-          batch.status = "completed";
-          publish();
-        } catch (failure) {
-          if (
-            ctx.request().attemptCompletedSignal.aborted ||
-            restate.internal.isSuspendedError(failure) ||
-            !(failure instanceof restate.TerminalError)
-          )
-            throw failure;
-          ctx.console.error("Restate handler stopped", {
-            batchId: batch.id,
-            invocationId: ctx.request().id,
-          });
-          batch.status = "failed";
-          await ctx.objectClient(jobImports, userId).saveProgress(batch);
-          throw failure;
-        }
-      },
+    run: typedHandler(
+      { input: jobImportBatchInputSchema, failure: jobStoreErrorSchema },
+      (ctx, { userId, batch }) => runBatch(ctx, userId, batch),
     ),
   },
-  options: { ingressPrivate: true },
-});
+  { ingressPrivate: true },
+);
+
+/** {@link jobImportBatch} `run`; any failure but the end of the attempt stops the batch as failed. */
+const runBatch = Effect.fn("JobImportBatch.run")(
+  function* (ctx: restate.Context, userId: string, batch: ImportBatch) {
+    const publish = () => ctx.objectSendClient(jobImports.definition, userId).saveProgress(batch);
+    const fetching = jobFetching.client(ctx);
+    const preparation = jobPreparation.client(ctx);
+    const matching = jobMatching.client(ctx);
+
+    const readyResumeIds = yield* runImportStep(
+      ctx,
+      "list-ready-resumes",
+      listReadyResumeIds(userId),
+      jobStoreErrorSchema,
+    );
+
+    const pending = new Map<string, restate.RestatePromise<BatchEvent>>();
+    /** Awaits one step call as `key`; a defect or cancellation stops the batch. */
+    const schedule = <A, E>(
+      key: string,
+      call: RestateCall<A, E>,
+      settled: (result: Result.Result<A, E>) => BatchEventBody,
+    ) => {
+      if (pending.has(key)) throw new Error(`Batch step ${key} scheduled twice`);
+      pending.set(
+        key,
+        call.settled((result): BatchEvent => ({ key, ...settled(result) })),
+      );
+    };
+
+    // Find every URL's job concurrently.
+    batch.items.forEach(({ url }, index) => {
+      schedule(`find ${url}`, fetching.findOrFetchJob(url), (result) => ({
+        kind: "job-found",
+        index,
+        result,
+      }));
+    });
+
+    // Two URLs may lead to the same job: prepare and match it once.
+    const jobs = new Map<string, BatchJob>();
+    const prepare = (jobId: string) => {
+      schedule(`structure ${jobId}`, preparation.structureJob(jobId), (result) => ({
+        kind: "job-structured",
+        jobId,
+        result,
+      }));
+      for (const classifier of jobClassifierIds) {
+        schedule(
+          `classify ${classifier} ${jobId}`,
+          preparation.classifyJob({ jobId, classifier }),
+          () => ({ kind: "private" }),
+        );
+      }
+    };
+    // Matching failures stay private: a later import computes what is still absent.
+    const match = (jobId: string) => {
+      for (const resumeId of readyResumeIds) {
+        schedule(`match ${resumeId} ${jobId}`, matching.matchResume({ resumeId, jobId }), () => ({
+          kind: "private",
+        }));
+        for (const classifier of matchClassifierIds) {
+          schedule(
+            `classify ${classifier} ${resumeId} ${jobId}`,
+            matching.classifyResumeJob({ resumeId, jobId, classifier }),
+            () => ({ kind: "private" }),
+          );
+        }
+      }
+    };
+    const setItem = (index: number, job: ImportBatch["items"][number]["job"]) => {
+      const item = batch.items[index];
+      if (!item) throw new Error(`Batch has no item ${index}`);
+      item.job = job;
+    };
+
+    while (pending.size > 0) {
+      const event = yield* raceRestate([...pending.values()]);
+      pending.delete(event.key);
+      switch (event.kind) {
+        case "job-found": {
+          const { result } = event;
+          if (Result.isFailure(result)) {
+            const error = importFailureMessages[result.failure._tag];
+            setItem(event.index, { status: "failed", error });
+            publish();
+            break;
+          }
+          const jobId = result.success;
+          const job = jobs.get(jobId);
+          if (job) {
+            job.indexes.push(event.index);
+            if (job.outcome) {
+              setItem(event.index, job.outcome);
+              publish();
+            }
+          } else {
+            jobs.set(jobId, { indexes: [event.index] });
+            prepare(jobId);
+          }
+          break;
+        }
+        case "job-structured": {
+          const job = jobs.get(event.jobId);
+          if (!job) throw new Error(`Batch is not preparing job ${event.jobId}`);
+          // The structured job prepares the job; job classifiers do not hold up matching.
+          const { result } = event;
+          if (Result.isSuccess(result)) match(event.jobId);
+          job.outcome = Result.isSuccess(result)
+            ? { status: "ready", jobId: event.jobId }
+            : { status: "failed", error: importFailureMessages[result.failure._tag] };
+          for (const index of job.indexes) setItem(index, job.outcome);
+          publish();
+          break;
+        }
+        case "private":
+          break;
+      }
+    }
+
+    batch.status = "completed";
+    publish();
+  },
+  (body, ctx, userId, batch) =>
+    body.pipe(
+      Effect.catchCause((cause) =>
+        isAttemptEnd(cause)
+          ? Effect.failCause(cause)
+          : Effect.gen(function* () {
+              ctx.console.error("Import batch stopped", {
+                batchId: batch.id,
+                invocationId: ctx.request().id,
+              });
+              batch.status = "failed";
+              yield* jobImports.client(ctx, userId).saveProgress(batch);
+              return yield* Effect.failCause(cause);
+            }),
+      ),
+    ),
+);
 
 /** A user's URL import batches, keyed by user ID. */
-export const jobImports = restate.object({
-  name: "JobImports",
-  handlers: {
-    /**
-     * Starts importing URLs for the user and returns without waiting; the batch is listed at once.
-     * Resubmitting a listed batch ID starts nothing; the first submission's URLs win.
-     */
-    importUrls: restate.handlers.object.exclusive(
-      { input: restate.serde.schema(importUrlsInputSchema.omit({ userId: true })) },
-      async (ctx: restate.ObjectContext, { batchId, urls }): Promise<ImportUrlsOutput> => {
-        const batches = listImportsOutputSchema.parse((await ctx.get("batches")) ?? []);
-        if (batches.some((batch) => batch.id === batchId)) return { batchId };
-        const batch: ImportBatch = {
-          id: batchId,
-          submittedAt: new Date(await ctx.date.now()).toISOString(),
-          status: "running",
-          items: [...new Set(urls)].map((url) => ({
-            url,
-            job: { status: "pending" },
-          })),
-        };
-        ctx.set("batches", [batch, ...batches]);
-        ctx.serviceSendClient(jobImportBatch).run({ userId: ctx.key, batch });
-        return { batchId };
-      },
-    ),
-    /** The user's batches, newest submission first, running and recently completed or failed. */
-    listImports: restate.handlers.object.shared(
-      async (ctx: restate.ObjectSharedContext): Promise<ImportBatch[]> =>
-        listImportsOutputSchema.parse((await ctx.get("batches")) ?? []),
-    ),
-    /**
-     * Replaces running progress; terminal batches cannot regress. A completed or failed batch
-     * is removed after {@link finishedBatchRetention}.
-     */
-    saveProgress: restate.handlers.object.exclusive(
-      { input: restate.serde.schema(importBatchSchema), ingressPrivate: true },
-      async (ctx: restate.ObjectContext, progress): Promise<void> => {
-        const batches = listImportsOutputSchema.parse((await ctx.get("batches")) ?? []);
-        if (batches.find((batch) => batch.id === progress.id)?.status !== "running") return;
-        ctx.set(
-          "batches",
-          batches.map((batch) => (batch.id === progress.id ? progress : batch)),
-        );
-        if (progress.status !== "running") {
-          ctx
-            .objectSendClient(jobImports, ctx.key)
-            .removeBatch(progress.id, restate.rpc.sendOpts({ delay: finishedBatchRetention }));
-        }
-      },
-    ),
-    /** Removes a batch from the user's list; sent only by `saveProgress`, delayed. */
-    removeBatch: restate.handlers.object.exclusive(
-      { input: restate.serde.schema(importBatchIdSchema), ingressPrivate: true },
-      async (ctx: restate.ObjectContext, batchId): Promise<void> => {
-        const batches = listImportsOutputSchema.parse((await ctx.get("batches")) ?? []);
-        ctx.set(
-          "batches",
-          batches.filter((batch) => batch.id !== batchId),
-        );
-      },
-    ),
-  },
+export const jobImports = typedObject("JobImports", {
+  /**
+   * Starts importing URLs for the user and returns without waiting; the batch is listed at once.
+   * Resubmitting a listed batch ID starts nothing; the first submission's URLs win.
+   */
+  importUrls: typedObjectHandler.exclusive(
+    { input: importUrlsInputSchema.omit({ userId: true }), failure: Schema.Never },
+    function* (ctx, { batchId, urls }) {
+      const batches = listImportsOutputSchema.parse(
+        (yield* awaitRestate(ctx.get("batches"))) ?? [],
+      );
+      if (batches.some((batch) => batch.id === batchId)) return { batchId };
+      const batch: ImportBatch = {
+        id: batchId,
+        submittedAt: new Date(yield* awaitRestate(ctx.date.now())).toISOString(),
+        status: "running",
+        items: [...new Set(urls)].map((url) => ({
+          url,
+          job: { status: "pending" },
+        })),
+      };
+      ctx.set("batches", [batch, ...batches]);
+      ctx.serviceSendClient(jobImportBatch.definition).run({ userId: ctx.key, batch });
+      return { batchId };
+    },
+  ),
+  /** The user's batches, newest submission first, running and recently completed or failed. */
+  listImports: typedObjectHandler.shared({ failure: Schema.Never }, function* (ctx) {
+    return listImportsOutputSchema.parse((yield* awaitRestate(ctx.get("batches"))) ?? []);
+  }),
+  /**
+   * Replaces running progress; terminal batches cannot regress. A completed or failed batch
+   * is removed after {@link finishedBatchRetention}.
+   */
+  saveProgress: typedObjectHandler.exclusive(
+    { input: importBatchSchema, failure: Schema.Never, ingressPrivate: true },
+    function* (ctx, progress) {
+      const batches = listImportsOutputSchema.parse(
+        (yield* awaitRestate(ctx.get("batches"))) ?? [],
+      );
+      if (batches.find((batch) => batch.id === progress.id)?.status !== "running") return;
+      ctx.set(
+        "batches",
+        batches.map((batch) => (batch.id === progress.id ? progress : batch)),
+      );
+      if (progress.status !== "running") {
+        ctx
+          .objectSendClient(jobImports.definition, ctx.key)
+          .removeBatch(progress.id, restate.rpc.sendOpts({ delay: finishedBatchRetention }));
+      }
+    },
+  ),
+  /** Removes a batch from the user's list; sent only by `saveProgress`, delayed. */
+  removeBatch: typedObjectHandler.exclusive(
+    { input: importBatchIdSchema, failure: Schema.Never, ingressPrivate: true },
+    function* (ctx, batchId) {
+      const batches = listImportsOutputSchema.parse(
+        (yield* awaitRestate(ctx.get("batches"))) ?? [],
+      );
+      ctx.set(
+        "batches",
+        batches.filter((batch) => batch.id !== batchId),
+      );
+    },
+  ),
 });
 
 /**
@@ -311,10 +338,3 @@ export const listLatestJobs = Effect.fn("JobProcessing.listLatestJobs")(
     return yield* listStoredLatestJobs();
   },
 );
-
-/** Whether the job is prepared for matching: stored with its structured job. */
-export const isJobPrepared = Effect.fn("JobProcessing.isJobPrepared")(function* (
-  jobId: string,
-): Effect.fn.Return<boolean, JobStoreError> {
-  return yield* isJobStructured(jobId);
-});

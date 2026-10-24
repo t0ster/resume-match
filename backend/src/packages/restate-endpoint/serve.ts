@@ -15,20 +15,20 @@ import {
   jobImports,
   jobMatching,
   jobPreparation,
-  userJobMatching,
 } from "#packages/job-processing";
+import { userJobMatching } from "#packages/job-processing/user-job-matching";
 import { profileService, resumeProcessing } from "#packages/profile";
 
 await restate.serve({
   services: [
     profileService,
     resumeProcessing,
-    jobImports,
-    jobImportBatch,
-    jobFetching,
-    jobPreparation,
-    jobMatching,
-    userJobMatching,
+    jobImports.definition,
+    jobImportBatch.definition,
+    jobFetching.definition,
+    jobPreparation.definition,
+    jobMatching.definition,
+    userJobMatching.definition,
   ],
   port: settings.restateEndpointPort,
 });

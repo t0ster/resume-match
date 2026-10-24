@@ -11,20 +11,17 @@ import { Effect } from "effect";
 import { z } from "zod";
 
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
+import { type FailureSchema, decodeTerminalErrorMetadata } from "#lib/restate-effect";
 import { settings } from "#lib/settings";
 import { getMatch, listJobEntries } from "#packages/handjob";
-import {
-  isJobPrepared,
-  jobImports,
-  listLatestJobs,
-  userJobMatching,
-} from "#packages/job-processing";
+import { jobImports, listLatestJobs } from "#packages/job-processing";
 import {
   importUrlsInputSchema,
   listImportsInputSchema,
   matchJobInputSchema,
   type MatchJobOutput,
 } from "#packages/job-processing/schema";
+import { userJobMatching } from "#packages/job-processing/user-job-matching";
 import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
 
 const ingress = restate.connect({ url: settings.restateIngressUrl.href });
@@ -39,6 +36,24 @@ const idempotentRequestSchema = z.object({
   requestId: z.string().regex(/\S/),
   input: z.unknown(),
 });
+
+/** The body of a Restate ingress error response; `metadata` carries a typed Effect error. */
+const ingressErrorBodySchema = z.object({
+  metadata: z.record(z.string(), z.string()).optional(),
+});
+
+/** The declared Effect error of a failed Restate call; undefined for any other failure. */
+function restateCallFailure<E>(error: unknown, failure: FailureSchema<E>): E | undefined {
+  if (!(error instanceof restate.HttpCallError)) return undefined;
+  let body: unknown;
+  try {
+    body = JSON.parse(error.responseText);
+  } catch {
+    return undefined;
+  }
+  const parsed = ingressErrorBodySchema.safeParse(body);
+  return parsed.success ? decodeTerminalErrorMetadata(parsed.data.metadata, failure) : undefined;
+}
 
 /** Passes a request body to a service function or Restate handler, which validates its own input. */
 function serviceInput<T>(body: unknown): T {
@@ -65,23 +80,31 @@ Bun.serve({
     "/job-processing/importUrls": {
       POST: async (req) => {
         const { userId, ...input } = parseInput(importUrlsInputSchema, await req.json());
-        const imports = ingress.objectClient(jobImports, userId);
+        const imports = ingress.objectClient(jobImports.definition, userId);
         return Response.json(await imports.importUrls(input), { status: 202 });
       },
     },
     "/job-processing/listImports": {
       POST: async (req) => {
         const { userId } = parseInput(listImportsInputSchema, await req.json());
-        return Response.json(await ingress.objectClient(jobImports, userId).listImports());
+        return Response.json(
+          await ingress.objectClient(jobImports.definition, userId).listImports(),
+        );
       },
     },
     "/job-processing/matchJob": {
       POST: async (req) => {
         const input = parseInput(matchJobInputSchema, await req.json());
-        if (!(await Effect.runPromise(isJobPrepared(input.jobId)))) {
-          return Response.json({ error: "Job is not prepared for matching" }, { status: 412 });
+        try {
+          await ingress.serviceClient(userJobMatching.definition).start(input);
+        } catch (error) {
+          if (
+            restateCallFailure(error, userJobMatching.failures.start)?._tag === "JobNotPrepared"
+          ) {
+            return Response.json({ error: "Job is not prepared for matching" }, { status: 412 });
+          }
+          throw error;
         }
-        await ingress.serviceSendClient(userJobMatching).matchJob(input);
         return Response.json({} satisfies MatchJobOutput, { status: 202 });
       },
     },

@@ -1,16 +1,11 @@
 import { Clock, Effect } from "effect";
 
-import type { ModelError } from "#lib/llm";
 import { classify } from "#packages/classify";
-import { type FetchJobError, fetchJob, identifyJob } from "#packages/job-sources";
+import { fetchJob, identifyJob } from "#packages/job-sources";
 import { type CriterionAssessment, matchResumeToJob } from "#packages/matching-core";
-import {
-  type StructuredJob,
-  type StructuredJobEvidenceNotFound,
-  extractStructuredJob,
-} from "#packages/structured-job";
+import { type StructuredJob, extractStructuredJob } from "#packages/structured-job";
 
-import type { JobStoreError } from "./errors";
+import type { ComputeResultError, FindJobError, StructureJobError } from "./errors";
 import {
   type JobClassifierId,
   type MatchClassifierId,
@@ -30,15 +25,6 @@ import {
  * results win over concurrent candidates, so later steps read the stored winners rather than
  * anything computed here.
  */
-
-/** Expected failures when finding or fetching a job by URL. */
-export type FindJobError = FetchJobError | JobStoreError;
-
-/** Expected failures when computing a structured job. */
-export type StructureJobError = JobStoreError | ModelError | StructuredJobEvidenceNotFound;
-
-/** Expected failures when computing a classifier result or a match. */
-export type ComputeResultError = JobStoreError | ModelError;
 
 /**
  * The ID of the job at `url`, fetching and storing it only when no job with that ID is stored.

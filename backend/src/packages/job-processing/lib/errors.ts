@@ -1,5 +1,24 @@
 import { Schema } from "effect";
 
+import {
+  type ModelError,
+  ModelOutputInvalid,
+  ModelRefused,
+  ModelRequestRejected,
+  ModelUnavailable,
+} from "#lib/llm";
+import { failureSchemaFor } from "#lib/restate-effect";
+import {
+  JobPageNotFound,
+  JobPageRequestRejected,
+  JobPageUnavailable,
+  JobPageUnreadable,
+  NotAJobPageUrl,
+  UnsupportedJobSite,
+} from "#packages/job-scraper";
+import { type FetchJobError, JobConversionFailed } from "#packages/job-sources";
+import { StructuredJobEvidenceNotFound } from "#packages/structured-job";
+
 const jobStoreErrorFields = {
   operation: Schema.String,
   /** PostgreSQL SQLSTATE or the connection error code. */
@@ -29,3 +48,82 @@ export class JobStoreFailed extends Schema.TaggedError<JobStoreFailed>()(
 
 /** Expected database failures, classified at the persistence boundary. */
 export type JobStoreError = JobStoreUnavailable | JobStoreFailed;
+
+/** Expected failures when finding or fetching a job by URL. */
+export type FindJobError = FetchJobError | JobStoreError;
+
+/** Expected failures when computing a classifier result or a match. */
+export type ComputeResultError = JobStoreError | ModelError;
+
+/** Expected failures when computing a structured job. */
+export type StructureJobError = ComputeResultError | StructuredJobEvidenceNotFound;
+
+/** Expected failures of any import step. */
+export type ImportStepError = FindJobError | StructureJobError;
+
+/*
+ * Schemas of the errors that cross Restate calls, to decode them back into their classes. They
+ * restate the error unions on purpose, as serialization boundaries do; each is checked at compile
+ * time to match its type exactly.
+ */
+
+/** Schema of {@link JobStoreError}. */
+export const jobStoreErrorSchema = failureSchemaFor<JobStoreError>()(
+  Schema.Union([JobStoreUnavailable, JobStoreFailed]),
+);
+
+/** Schema of {@link FindJobError}. */
+export const findJobErrorSchema = failureSchemaFor<FindJobError>()(
+  Schema.Union([
+    UnsupportedJobSite,
+    NotAJobPageUrl,
+    JobPageNotFound,
+    JobPageUnavailable,
+    JobPageRequestRejected,
+    JobPageUnreadable,
+    JobConversionFailed,
+    ...jobStoreErrorSchema.members,
+  ]),
+);
+
+/** Schema of {@link ComputeResultError}. */
+export const computeResultErrorSchema = failureSchemaFor<ComputeResultError>()(
+  Schema.Union([
+    ...jobStoreErrorSchema.members,
+    ModelUnavailable,
+    ModelRequestRejected,
+    ModelOutputInvalid,
+    ModelRefused,
+  ]),
+);
+
+/** Schema of {@link StructureJobError}. */
+export const structureJobErrorSchema = failureSchemaFor<StructureJobError>()(
+  Schema.Union([...computeResultErrorSchema.members, StructuredJobEvidenceNotFound]),
+);
+
+/** The job is not stored with its structured job, so it cannot be matched. */
+export class JobNotPrepared extends Schema.TaggedError<JobNotPrepared>()("JobNotPrepared", {
+  jobId: Schema.String,
+}) {
+  override get message() {
+    return `Job ${this.jobId} is not prepared for matching`;
+  }
+}
+
+/** Some results of matching a job against a user's resumes could not be computed; others are stored. */
+export class MatchingIncomplete extends Schema.TaggedError<MatchingIncomplete>()(
+  "MatchingIncomplete",
+  {
+    /** Matching steps that failed. */
+    failed: Schema.Number,
+    /** Matching steps run. */
+    total: Schema.Number,
+    /** Each failed step's error. */
+    errors: Schema.Array(computeResultErrorSchema),
+  },
+) {
+  override get message() {
+    return `${this.failed} of ${this.total} matching results could not be computed`;
+  }
+}
