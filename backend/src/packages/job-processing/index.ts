@@ -40,13 +40,15 @@ import {
   type SettledImportBatchStep,
 } from "./lib/import-batch-plan";
 import { runImportStep } from "./lib/import-step";
-import { computeResumeJobResults, jobMatching } from "./lib/resume-job-results";
-import { jobFetching, jobPreparation } from "./lib/step-services";
+import { findOrFetchJob, jobFetching } from "./lib/job-fetching";
 import {
-  isJobStructured,
-  listReadyResumeIds,
-  listLatestJobs as listStoredLatestJobs,
-} from "./lib/store";
+  computeJobClassifierResults,
+  computeStructuredJob,
+  ensureJobPrepared,
+  jobPreparation,
+} from "./lib/job-preparation";
+import { computeResumeJobResults, jobMatching } from "./lib/resume-job-results";
+import { listReadyResumeIds, listLatestJobs as listStoredLatestJobs } from "./lib/store";
 import {
   importBatchIdSchema,
   importBatchSchema,
@@ -120,8 +122,6 @@ const runPlan = Effect.fn("JobImportBatch.runPlan")(function* (
   userId: string,
   plan: ImportBatchPlan,
 ) {
-  const fetching = jobFetching.client(ctx);
-  const preparation = jobPreparation.client(ctx);
   const readyResumeIds = yield* runImportStep(
     ctx,
     "list-ready-resumes",
@@ -133,13 +133,14 @@ const runPlan = Effect.fn("JobImportBatch.runPlan")(function* (
   const run = (step: ImportBatchStep): restate.RestatePromise<SettledImportBatchStep> => {
     switch (step.kind) {
       case "find-job":
-        return fetching.findOrFetchJob(step.url).settled((result) => ({ step, result }));
+        return findOrFetchJob(ctx, step.url).settled((result) => ({ step, result }));
       case "structure-job":
-        return preparation.structureJob(step.jobId).settled((result) => ({ step, result }));
+        return computeStructuredJob(ctx, step.jobId).settled((result) => ({ step, result }));
       case "classify-job":
-        return preparation
-          .classifyJob({ jobId: step.jobId, classifier: step.classifier })
-          .settled(() => ({ step }));
+        return computeJobClassifierResults(ctx, step.jobId).map((_, defect) => {
+          if (defect !== undefined) throw defect;
+          return { step };
+        });
       case "match-job":
         return computeResumeJobResults(ctx, {
           jobId: step.jobId,
@@ -234,20 +235,6 @@ const startErrorSchema = Schema.Union([JobNotPrepared, ...jobStoreErrorSchema.me
 
 /** Expected failures of `UserJobMatching/matchJob`. */
 const matchJobErrorSchema = Schema.Union([...startErrorSchema.members, MatchingIncomplete]);
-
-/** Fails with {@link JobNotPrepared} unless the job is stored with its structured job. */
-const ensureJobPrepared = Effect.fn("UserJobMatching.ensureJobPrepared")(function* (
-  ctx: restate.Context,
-  jobId: string,
-) {
-  const prepared = yield* runImportStep(
-    ctx,
-    "is-job-structured",
-    isJobStructured(jobId),
-    jobStoreErrorSchema,
-  );
-  if (!prepared) return yield* new JobNotPrepared({ jobId });
-});
 
 /**
  * Matches one prepared job against a user's resumes on request: the match and every match

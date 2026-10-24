@@ -7,7 +7,6 @@ import { Result } from "effect";
 
 import type { ImportBatch } from "../schema";
 import type { FindJobError, ImportStepError, StructureJobError } from "./errors";
-import { type JobClassifierId, jobClassifierIds } from "./store";
 
 /** Safe progress messages by failure tag; error contents are never shown. */
 const importFailureMessages = {
@@ -31,8 +30,8 @@ const importFailureMessages = {
 type FindJobStep = { kind: "find-job"; index: number; url: string };
 /** Extracts a job's structured job. */
 type StructureJobStep = { kind: "structure-job"; jobId: string };
-/** Computes one job classifier result. */
-type ClassifyJobStep = { kind: "classify-job"; jobId: string; classifier: JobClassifierId };
+/** Computes a job's absent job classifier results. */
+type ClassifyJobStep = { kind: "classify-job"; jobId: string };
 /** Computes the results of the batch's ready resumes against a job with its structured job. */
 type MatchJobStep = { kind: "match-job"; jobId: string };
 
@@ -140,11 +139,7 @@ export class ImportBatchPlan {
     return this.#update(
       [
         { kind: "structure-job", jobId },
-        ...jobClassifierIds.map((classifier): ImportBatchStep => ({
-          kind: "classify-job",
-          jobId,
-          classifier,
-        })),
+        { kind: "classify-job", jobId },
       ],
       false,
     );

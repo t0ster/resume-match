@@ -27,7 +27,8 @@ import {
   jobStoreErrorSchema,
 } from "./errors";
 import { runImportStep } from "./import-step";
-import { findJobPreparation, findReadyResume, jobStoreQuery } from "./store";
+import { findJobPreparation } from "./job-preparation";
+import { findReadyResume, jobStoreQuery } from "./store";
 
 /** A match: criterion assessments with the month they are as of; stored whole or absent. */
 const matchSchema = z.object({

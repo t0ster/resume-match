@@ -1,13 +1,9 @@
-import { DrizzleQueryError, and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { DrizzleQueryError, and, asc, desc, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import postgres from "postgres";
-import { z } from "zod";
 
-import { classifierResultsSchema } from "#packages/classify/schema";
 import { db } from "#packages/db";
 import { jobs, profiles, resumeBuckets, resumes } from "#packages/db/schema";
-import type { FetchedJob } from "#packages/job-sources";
-import { type StructuredJob, structuredJobSchema } from "#packages/structured-job/schema";
 import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
 
 import type { JobSummary } from "../schema";
@@ -119,125 +115,6 @@ export const listReadyResumeIds = Effect.fn("JobProcessing.listReadyResumeIds")(
       .orderBy(asc(resumes.createdAt), asc(resumes.id)),
   );
   return rows.map(({ id }) => id);
-});
-
-/**
- * Inserts a fetched job. A job already stored keeps its description and what was computed from
- * it, so existing matches stay consistent; only its fetch time and online state are refreshed.
- */
-export const saveFetchedJob = Effect.fn("JobProcessing.saveFetchedJob")(function* ({
-  job,
-  sourceMetadata,
-}: FetchedJob): Effect.fn.Return<void, JobStoreError> {
-  const fetchState = { lastFetchedAt: new Date(job.lastFetchedAt), offline: job.offline };
-  yield* jobStoreQuery("saveFetchedJob", () =>
-    db
-      .insert(jobs)
-      .values({
-        id: job.id,
-        title: job.title,
-        company: job.company,
-        url: job.url,
-        datePosted: new Date(job.datePosted),
-        markdown: job.markdown,
-        salary: job.salary,
-        employmentType: job.employmentType,
-        locationTypes: job.locationTypes,
-        candidateCountries: job.candidateCountries,
-        meta: sourceMetadata,
-        ...fetchState,
-      })
-      .onConflictDoUpdate({ target: jobs.id, set: fetchState }),
-  );
-});
-
-/** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
-export const isJobStored = Effect.fn("JobProcessing.isJobStored")(function* (
-  jobId: string,
-): Effect.fn.Return<boolean, JobStoreError> {
-  const rows = yield* jobStoreQuery("isJobStored", () =>
-    db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId)),
-  );
-  return rows.length > 0;
-});
-
-/** Whether the job is stored with its structured job: prepared for matching. */
-export const isJobStructured = Effect.fn("JobProcessing.isJobStructured")(function* (
-  jobId: string,
-): Effect.fn.Return<boolean, JobStoreError> {
-  const rows = yield* jobStoreQuery("isJobStructured", () =>
-    db
-      .select({ id: jobs.id })
-      .from(jobs)
-      .where(and(eq(jobs.id, jobId), isNotNull(jobs.structured))),
-  );
-  return rows.length > 0;
-});
-
-/** Job classifier results stored on a job; each is its own result and absent until computed. */
-const jobClassifierResultsSchema = classifierResultsSchema.pick({
-  "job-professionalism": true,
-  "job-professionalism-extended": true,
-});
-type JobClassifierResults = z.infer<typeof jobClassifierResultsSchema>;
-
-/** Classifiers whose results are stored on a job: they read only its Job Markdown. */
-export type JobClassifierId = keyof JobClassifierResults;
-
-/** Every job classifier; all are required for a prepared job. */
-export const jobClassifierIds = jobClassifierResultsSchema.keyof().options;
-
-/** A job's preparation results so far; each is complete or absent. */
-const jobPreparationSchema = z.object({
-  structured: structuredJobSchema.nullable(),
-  classifierResults: jobClassifierResultsSchema,
-});
-type JobPreparation = z.infer<typeof jobPreparationSchema>;
-
-/** A stored job's Job Markdown and its preparation results so far; throws when the job is absent. */
-export const findJobPreparation = Effect.fn("JobProcessing.findJobPreparation")(function* (
-  jobId: string,
-): Effect.fn.Return<JobPreparation & { markdown: string }, JobStoreError> {
-  const [row] = yield* jobStoreQuery("findJobPreparation", () =>
-    db
-      .select({
-        markdown: jobs.markdown,
-        structured: jobs.structured,
-        classifierResults: jobs.classifierResults,
-      })
-      .from(jobs)
-      .where(eq(jobs.id, jobId)),
-  );
-  if (!row) throw new Error(`Job ${jobId} is not stored`);
-  const preparation = jobPreparationSchema.parse({
-    structured: row.structured,
-    classifierResults: row.classifierResults ?? {},
-  });
-  return { markdown: row.markdown, ...preparation };
-});
-
-/**
- * Stores preparation results that are still absent, atomically: a stored structured job and
- * stored classifier results win over these, so concurrent losers must read the stored winners.
- */
-export const saveJobPreparation = Effect.fn("JobProcessing.saveJobPreparation")(function* (
-  jobId: string,
-  {
-    structured,
-    classifierResults,
-  }: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
-): Effect.fn.Return<void, JobStoreError> {
-  yield* jobStoreQuery("saveJobPreparation", () =>
-    db
-      .update(jobs)
-      .set({
-        ...(structured && {
-          structured: sql`coalesce(${jobs.structured}, ${JSON.stringify(structured)}::jsonb)`,
-        }),
-        classifierResults: sql`${JSON.stringify(classifierResults)}::jsonb || coalesce(${jobs.classifierResults}, '{}'::jsonb)`,
-      })
-      .where(eq(jobs.id, jobId)),
-  );
 });
 
 /** A ready resume's content; undefined unless ready and not deleted. */
