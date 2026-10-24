@@ -9,6 +9,8 @@
  * {@link jobPreparation}, and {@link jobMatching} for each resume's results. Each step is its own
  * invocation with its own retries, so one step's retry never interrupts another.
  *
+ * {@link userJobMatching} matches one prepared job against a user's ready resumes on request.
+ *
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
@@ -25,7 +27,12 @@ import {
   typedService,
 } from "#lib/restate-effect";
 
-import { type JobStoreError, jobStoreErrorSchema } from "./lib/errors";
+import {
+  JobNotPrepared,
+  type JobStoreError,
+  MatchingIncomplete,
+  jobStoreErrorSchema,
+} from "./lib/errors";
 import {
   ImportBatchPlan,
   type ImportBatchPlanUpdate,
@@ -35,19 +42,24 @@ import {
 import { runImportStep } from "./lib/import-step";
 import { computeResumeJobResults, jobMatching } from "./lib/resume-job-results";
 import { jobFetching, jobPreparation } from "./lib/step-services";
-import { listReadyResumeIds, listLatestJobs as listStoredLatestJobs } from "./lib/store";
+import {
+  isJobStructured,
+  listReadyResumeIds,
+  listLatestJobs as listStoredLatestJobs,
+} from "./lib/store";
 import {
   importBatchIdSchema,
   importBatchSchema,
   importUrlsInputSchema,
   listImportsOutputSchema,
+  matchJobInputSchema,
   type ImportBatch,
   type JobSummary,
 } from "./schema";
 
 export { type JobStoreError, JobStoreFailed, JobStoreUnavailable } from "./lib/errors";
 export { jobFetching, jobMatching, jobPreparation };
-export { JobNotPrepared, MatchingIncomplete } from "./lib/errors";
+export { JobNotPrepared, MatchingIncomplete };
 
 /** A completed or failed batch stays listed, and its batch ID deduplicated, this long. */
 const finishedBatchRetention = { days: 1 };
@@ -213,6 +225,63 @@ export const jobImports = typedObject("JobImports", {
         "batches",
         batches.filter((batch) => batch.id !== batchId),
       );
+    },
+  ),
+});
+
+/** Expected failures of `UserJobMatching/start`. */
+const startErrorSchema = Schema.Union([JobNotPrepared, ...jobStoreErrorSchema.members]);
+
+/** Expected failures of `UserJobMatching/matchJob`. */
+const matchJobErrorSchema = Schema.Union([...startErrorSchema.members, MatchingIncomplete]);
+
+/** Fails with {@link JobNotPrepared} unless the job is stored with its structured job. */
+const ensureJobPrepared = Effect.fn("UserJobMatching.ensureJobPrepared")(function* (
+  ctx: restate.Context,
+  jobId: string,
+) {
+  const prepared = yield* runImportStep(
+    ctx,
+    "is-job-structured",
+    isJobStructured(jobId),
+    jobStoreErrorSchema,
+  );
+  if (!prepared) return yield* new JobNotPrepared({ jobId });
+});
+
+/**
+ * Matches one prepared job against a user's resumes on request: the match and every match
+ * classifier result, computing only absent ones, as an import batch does.
+ */
+export const userJobMatching = typedService("UserJobMatching", {
+  /**
+   * Starts `matchJob` and returns without waiting; fails with {@link JobNotPrepared} when the job
+   * is not stored with its structured job.
+   */
+  start: typedHandler(
+    { input: matchJobInputSchema, failure: startErrorSchema },
+    function* (ctx, input) {
+      yield* ensureJobPrepared(ctx, input.jobId);
+      ctx.serviceSendClient(userJobMatching.definition).matchJob(input);
+    },
+  ),
+  /**
+   * Matches the job against each ready, non-deleted resume the user has when the call starts,
+   * and returns once every result is stored. Fails with {@link JobNotPrepared} when the job is
+   * not stored with its structured job, and with {@link MatchingIncomplete} when any result
+   * could not be computed; stored results are kept.
+   */
+  matchJob: typedHandler(
+    { input: matchJobInputSchema, failure: matchJobErrorSchema },
+    function* (ctx, { userId, jobId }) {
+      yield* ensureJobPrepared(ctx, jobId);
+      const resumeIds = yield* runImportStep(
+        ctx,
+        "list-ready-resumes",
+        listReadyResumeIds(userId),
+        jobStoreErrorSchema,
+      );
+      yield* computeResumeJobResults(ctx, { jobId, resumeIds });
     },
   ),
 });

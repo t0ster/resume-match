@@ -14,14 +14,13 @@ import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
 import { type FailureSchema, decodeTerminalErrorMetadata } from "#lib/restate-effect";
 import { settings } from "#lib/settings";
 import { getMatch, listJobEntries } from "#packages/handjob";
-import { jobImports, listLatestJobs } from "#packages/job-processing";
+import { jobImports, listLatestJobs, userJobMatching } from "#packages/job-processing";
 import {
   importUrlsInputSchema,
   listImportsInputSchema,
   matchJobInputSchema,
   type MatchJobOutput,
 } from "#packages/job-processing/schema";
-import { userJobMatching } from "#packages/job-processing/user-job-matching";
 import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
 
 const ingress = restate.connect({ url: settings.restateIngressUrl.href });

@@ -15,8 +15,8 @@ import {
   jobImports,
   jobMatching,
   jobPreparation,
+  userJobMatching,
 } from "#packages/job-processing";
-import { userJobMatching } from "#packages/job-processing/user-job-matching";
 import { profileService, resumeProcessing } from "#packages/profile";
 
 await restate.serve({
