@@ -6,8 +6,11 @@
 import { z } from "zod";
 
 import {
+  getJobOutputSchema,
   listJobEntriesOutputSchema,
   matchSchema,
+  type GetJobInput,
+  type GetJobOutput,
   type JobListEntry,
   type ListJobEntriesInput,
   type Match,
@@ -50,8 +53,14 @@ import {
   type ListResumesInput,
 } from "#packages/profile/schema";
 
-export { getMatchInputSchema, listJobEntriesInputSchema } from "#packages/handjob/schema";
+export {
+  getJobInputSchema,
+  getMatchInputSchema,
+  listJobEntriesInputSchema,
+} from "#packages/handjob/schema";
 export type {
+  GetJobInput,
+  GetJobOutput,
   JobListEntry,
   JobListJob,
   ListJobEntriesInput,
@@ -161,6 +170,8 @@ export interface ApiClient {
     getJobPreparation(input: GetJobPreparationInput): Promise<ApiResult<JobPreparation>>;
   };
   handjob: {
+    /** Reads the job, note and classifiers; absent entries and inaccessible resumes return not_found. */
+    getJob(input: GetJobInput): Promise<ApiResult<GetJobOutput>>;
     /** Retrieves the match of input.userId's resume and a job; absent matches and not-owned resumes return not_found. */
     getMatch(input: GetMatchInput): Promise<ApiResult<Match>>;
     /**
@@ -242,6 +253,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         request("/job-processing/getJobPreparation", input, jobPreparationSchema),
     },
     handjob: {
+      getJob: (input) => request("/handjob/getJob", input, getJobOutputSchema),
       getMatch: (input) => request("/handjob/getMatch", input, matchSchema),
       listJobEntries: (input) =>
         request("/handjob/listJobEntries", input, listJobEntriesOutputSchema),

@@ -1,14 +1,25 @@
-import { Banknote, CalendarDays, MapPin, WifiOff } from "lucide-react"
-import { locationTypeLabels } from "../../model/display"
-import { longDate, salaryLabel } from "../../model/format"
-import type { JobListItem } from "../../model/types"
+import {
+  Banknote,
+  BriefcaseBusiness,
+  CalendarDays,
+  ExternalLink,
+  Globe,
+  MapPin,
+  WifiOff,
+} from "lucide-react"
+import { buttonVariants } from "#components/ui/button"
+import { employmentTypeLabels, locationTypeLabels } from "../../model/display"
+import { countryLabel, longDate, salaryLabel } from "../../model/format"
+import type { JobDetail, JobListItem } from "../../model/types"
 
-/** Job title, company and the posting facts the job list item carries. */
+/** Row facts render immediately; detail facts and source link appear after the pane read. */
 export function JobHeader({
   item,
+  detail,
   titleId,
 }: {
   item: JobListItem
+  detail: JobDetail | undefined
   titleId: string
 }) {
   return (
@@ -24,12 +35,28 @@ export function JobHeader({
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">{item.company}</p>
         </div>
+        {detail && (
+          <a
+            href={detail.url}
+            target="_blank"
+            rel="noreferrer noopener"
+            className={buttonVariants({
+              variant: "outline",
+              size: "xs",
+              className: "shrink-0",
+            })}
+          >
+            Posting <ExternalLink aria-hidden="true" data-icon="inline-end" />
+          </a>
+        )}
       </div>
 
       {item.offline && (
         <p className="flex items-center gap-2 bg-red-500/10 px-3 py-2 text-sm text-red-700">
           <WifiOff aria-hidden="true" className="size-4" />
-          This posting is no longer active.
+          {detail
+            ? `This posting was no longer active on ${longDate(detail.lastFetchedAt)}.`
+            : "This posting is no longer active."}
         </p>
       )}
 
@@ -44,6 +71,16 @@ export function JobHeader({
         {item.salary && (
           <Fact icon={<Banknote />} term="Salary">
             <span className="tabular-nums">{salaryLabel(item.salary)}</span>
+          </Fact>
+        )}
+        {detail?.employmentType && (
+          <Fact icon={<BriefcaseBusiness />} term="Employment">
+            {employmentTypeLabels[detail.employmentType]}
+          </Fact>
+        )}
+        {detail && detail.candidateCountries.length > 0 && (
+          <Fact icon={<Globe />} term="Candidates from">
+            {detail.candidateCountries.map(countryLabel).join(", ")}
           </Fact>
         )}
         <Fact icon={<CalendarDays />} term="Posted">

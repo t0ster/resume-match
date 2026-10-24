@@ -1,7 +1,12 @@
 /** Display names for contract values. */
 import { stageSchema } from "@repo/backend/handjob/schema"
 import type { Stage } from "@repo/backend/api/client"
-import type { LocationType, RowScores } from "./types"
+import type {
+  JobDetailFacts,
+  LocationType,
+  ProfessionalismAspects,
+  RowScores,
+} from "./types"
 
 /** Pipeline stages in board order. */
 export const stages = stageSchema.options
@@ -19,6 +24,43 @@ export const locationTypeLabels: Record<LocationType, string> = {
   telecommute: "Remote",
   onsite: "Office",
   hybrid: "Hybrid",
+}
+
+/** Employment types as presented in the reading pane. */
+export const employmentTypeLabels: Record<
+  NonNullable<JobDetailFacts["employmentType"]>,
+  string
+> = {
+  full_time: "Full-time",
+  part_time: "Part-time",
+  contractor: "Contract",
+  temporary: "Temporary",
+  intern: "Internship",
+  volunteer: "Volunteer",
+  per_diem: "Per diem",
+  other: "Other",
+}
+
+/** Professionalism aspect names in reading-pane order. */
+export const professionalismAspectLabels = {
+  roleSpecificity: "Role specificity",
+  requirementAssessability: "Requirement assessability",
+  requirementPriority: "Requirement priority",
+  requirementRelevance: "Requirement relevance",
+  organizationalContext: "Organizational context",
+  realisticExpectationDisclosure: "Realistic expectation disclosure",
+  internalConsistency: "Internal consistency",
+} satisfies Record<keyof ProfessionalismAspects, string>
+
+/** Ordered professionalism scores without exposing backend classifier records to the pane. */
+export function presentProfessionalismAspects(
+  aspects: ProfessionalismAspects
+): { label: string; score: number }[] {
+  return Object.entries(professionalismAspectLabels).map(([key, label]) => ({
+    label,
+    // SAFETY: the exhaustive labels above have exactly the keys of ProfessionalismAspects.
+    score: aspects[key as keyof ProfessionalismAspects],
+  }))
 }
 
 /** Row classifiers in display order, with a short and a full name. */

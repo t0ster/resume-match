@@ -4,6 +4,8 @@
  */
 import type {
   JobListEntry,
+  GetJobOutput,
+  Match,
   ResumeSummary,
   Stage,
 } from "@repo/backend/api/client"
@@ -74,3 +76,59 @@ export type RowScores = Partial<
 
 export type JobSalary = NonNullable<JobListItem["salary"]>
 export type LocationType = JobListItem["locationTypes"][number]
+
+type MatchCriterion = NonNullable<Match["criterions"]>[string]
+type CriterionAssessment = NonNullable<Match["criterionAssessments"]>[number]
+
+/** One criterion with its assessment and joined evidence; unresolved resume lines remain visible. */
+export type CriterionResult = Pick<
+  MatchCriterion,
+  "description" | "importance"
+> &
+  Pick<CriterionAssessment, "assessment" | "reason"> & {
+    id: CriterionAssessment["criterionId"]
+    followUpQuestion: NonNullable<
+      CriterionAssessment["followUpQuestion"]
+    > | null
+    jobQuotes: Match["jobEvidence"][string]["quote"][]
+    resumeLines: {
+      id: CriterionAssessment["resumeEvidenceIds"][number]
+      text: Match["resumeEvidence"][string]["text"] | null
+    }[]
+  }
+
+/** Seven professionalism scores, keyed by aspect; null on the detail until computed. */
+export type ProfessionalismAspects = {
+  [
+    Aspect in keyof NonNullable<
+      GetJobOutput["classifiers"]["job-professionalism-extended"]
+    >["aspects"]
+  ]: number
+}
+
+/** Posting facts, note and available scores shown regardless of the match's state. */
+export type JobDetailFacts = Pick<
+  GetJobOutput,
+  "url" | "lastFetchedAt" | "employmentType" | "candidateCountries" | "note"
+> & {
+  jobMarkdown: GetJobOutput["markdown"]
+  scores: RowScores
+  professionalismAspects: ProfessionalismAspects | null
+}
+
+/** Flat reading-pane data; its meter and criterion rows belong to this read, not the list's. */
+export type JobDetail = JobDetailFacts &
+  (
+    | {
+        matchStatus: "processing" | "failed"
+        asOf: null
+        counts: null
+        criteria: null
+      }
+    | {
+        matchStatus: "ready"
+        asOf: NonNullable<Match["asOf"]>
+        counts: MatchCounts
+        criteria: CriterionResult[]
+      }
+  )

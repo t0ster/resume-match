@@ -1,5 +1,9 @@
 import { queryOptions } from "@tanstack/react-query"
-import { listJobItems, listResumes } from "#pages/app/api/app.functions.ts"
+import {
+  getJobDetail,
+  listJobItems,
+  listResumes,
+} from "#pages/app/api/app.functions.ts"
 
 /** How often the resume listing is read again while any resume is processing. */
 const resumeProcessingPollMs = 2_000
@@ -27,6 +31,20 @@ export function jobListQueryOptions(resumeId: string) {
     queryFn: () => listJobItems({ data: { resumeId } }),
     refetchInterval: (query) =>
       query.state.data?.some((item) => item.match.kind === "matching")
+        ? matchProcessingPollMs
+        : false,
+  })
+}
+
+/** Detail cache is isolated by resume and job; processing matches are read again until settled. */
+export function jobDetailQueryOptions(resumeId: string, jobId: string) {
+  return queryOptions({
+    queryKey: [...appQueryKey, "jobDetail", resumeId, jobId],
+    queryFn: () => getJobDetail({ data: { resumeId, jobId } }),
+    staleTime: 0,
+    retry: false,
+    refetchInterval: (query) =>
+      query.state.data?.matchStatus === "processing"
         ? matchProcessingPollMs
         : false,
   })

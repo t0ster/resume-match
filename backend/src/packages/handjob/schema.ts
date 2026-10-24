@@ -1,5 +1,5 @@
 /**
- * Side-effect-free handjob job-list and match-reading contracts, shared by the service and HTTP clients.
+ * Side-effect-free handjob job-list, job and match-reading contracts, shared by the service and HTTP clients.
  * @packageDocumentation
  */
 import { z } from "zod";
@@ -92,6 +92,21 @@ export const getMatchInputSchema = z.object({
 
 /** Match lookup input scoped to one user's resume. */
 export type GetMatchInput = z.infer<typeof getMatchInputSchema>;
+
+/** Job lookup scoped to an entry in one user's resume's job list, like the match lookup. */
+export const getJobInputSchema = getMatchInputSchema;
+
+/** Input of getJob; the resume and its bucket must be accessible to the user. */
+export type GetJobInput = z.infer<typeof getJobInputSchema>;
+
+/** Full job with the requesting resume's note and available job-only and resume–job classifiers. */
+export const getJobOutputSchema = jobSchema.extend({
+  note: jobListEntrySchema.shape.note,
+  classifiers: classifierResultsSchema,
+});
+
+/** A job in one user's resume's job list; the note is scoped to that resume, not the shared job. */
+export type GetJobOutput = z.infer<typeof getJobOutputSchema>;
 
 /** A match: its status, criterion assessments and the job's criterions they refer to. */
 export const matchSchema = z.object({

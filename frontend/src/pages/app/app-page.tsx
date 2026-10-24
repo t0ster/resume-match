@@ -235,8 +235,9 @@ function JobTriage({
                   emptyMessage={folderEmptyMessage(folder, view.query)}
                   showStage={folder.kind !== "stage" && folder.kind !== "inbox"}
                 />
-                {openItem ? (
+                {openItem && resumeId ? (
                   <EntryDetail
+                    resumeId={resumeId}
                     key={openItem.id}
                     className="min-w-0 flex-1"
                     item={openItem}

@@ -5,6 +5,7 @@ import type {
   MatchCounts,
   MatchState,
   ResumePickerItem,
+  RowScores,
 } from "#pages/app/model/types.ts"
 
 export function toResumePickerItem({
@@ -27,16 +28,26 @@ export function toJobListItem(entry: JobListEntry): JobListItem {
     locationTypes: job.locationTypes,
     offline: job.offline,
     match: toMatchState(entry.match),
-    scores: {
-      cvRelevance: classifiers["cv-relevance"]?.score,
-      seniorityFit: classifiers["seniority-fit"]?.score,
-      jobProfessionalism: classifiers["job-professionalism"]?.score,
-    },
+    scores: toRowScores(classifiers),
     stage: entry.stage,
     seen: entry.seenAt !== null,
     starred: entry.starredAt !== null,
     hidden: entry.hiddenAt !== null,
     labelIds: entry.labelIds,
+  }
+}
+
+/** Completed row classifier scores only; absent results are not represented as zero. */
+export function toRowScores(
+  classifiers: JobListEntry["classifiers"]
+): RowScores {
+  const cvRelevance = classifiers["cv-relevance"]?.score
+  const seniorityFit = classifiers["seniority-fit"]?.score
+  const jobProfessionalism = classifiers["job-professionalism"]?.score
+  return {
+    ...(cvRelevance !== undefined && { cvRelevance }),
+    ...(seniorityFit !== undefined && { seniorityFit }),
+    ...(jobProfessionalism !== undefined && { jobProfessionalism }),
   }
 }
 

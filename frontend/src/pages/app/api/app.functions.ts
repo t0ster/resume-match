@@ -1,10 +1,13 @@
 import { createServerFn } from "@tanstack/react-start"
+import { getJobInputSchema } from "@repo/backend/api/client"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
   toJobListItem,
   toResumePickerItem,
 } from "#pages/app/api/app.mappers.ts"
+import { toJobDetail } from "#pages/app/api/job-detail.mappers.ts"
+import type { JobDetail } from "#pages/app/model/types.ts"
 
 /** The development user's resumes that are not deleted, oldest first. */
 export const listResumes = createServerFn({ method: "GET" }).handler(async () =>
@@ -28,4 +31,24 @@ export const listJobItems = createServerFn({ method: "GET" })
       return null
     }
     return unwrap(result).map(toJobListItem)
+  })
+
+/** One pane read: job and match concurrently; null for missing or inaccessible entries. */
+export const getJobDetail = createServerFn({ method: "GET" })
+  .validator((data: unknown) =>
+    getJobInputSchema.omit({ userId: true }).parse(data)
+  )
+  .handler(async ({ data }): Promise<JobDetail | null> => {
+    const handjob = backendApi().handjob
+    const input = { ...data, userId: profileUserId }
+    const [job, match] = await Promise.all([
+      handjob.getJob(input),
+      handjob.getMatch(input),
+    ])
+    if (
+      (job.status === "error" && job.error.code === "not_found") ||
+      (match.status === "error" && match.error.code === "not_found")
+    )
+      return null
+    return toJobDetail(unwrap(job), unwrap(match))
   })

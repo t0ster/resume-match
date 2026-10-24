@@ -13,7 +13,7 @@ import { z } from "zod";
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
 import { type FailureSchema, decodeTerminalErrorMetadata } from "#lib/restate-effect";
 import { settings } from "#lib/settings";
-import { getMatch, listJobEntries } from "#packages/handjob";
+import { getJob, getMatch, listJobEntries } from "#packages/handjob";
 import {
   getJobPreparation,
   jobImports,
@@ -176,6 +176,9 @@ Bun.serve({
           ? Response.json(preparation)
           : Response.json({ error: "Job not found" }, { status: 404 });
       },
+    },
+    "/handjob/getJob": {
+      POST: async (req) => Response.json(await getJob(serviceInput(await req.json()))),
     },
     "/handjob/getMatch": {
       POST: async (req) => {

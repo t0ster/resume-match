@@ -4,15 +4,30 @@
  */
 import { NotFoundError, parseInput } from "#lib/errors";
 
-import { findJobEntries, findMatch } from "./lib/store";
+import { findJob, findJobEntries, findMatch } from "./lib/store";
 import {
+  getJobInputSchema,
   getMatchInputSchema,
   listJobEntriesInputSchema,
+  type GetJobInput,
+  type GetJobOutput,
   type GetMatchInput,
   type Match,
   type ListJobEntriesInput,
   type ListJobEntriesOutput,
 } from "./schema";
+
+/**
+ * Reads the full job, resume–job note and available classifiers without triggering matching.
+ * Parses input before querying; invalid input rejects with an InvalidInputError.
+ * @throws {NotFoundError} When the entry is absent, or its resume/bucket is deleted or not owned.
+ */
+export async function getJob(input: GetJobInput): Promise<GetJobOutput> {
+  const { userId, resumeId, jobId } = parseInput(getJobInputSchema, input);
+  const job = await findJob(userId, resumeId, jobId);
+  if (job === undefined) throw new NotFoundError("Job not found");
+  return job;
+}
 
 /**
  * Lists all entries for an owned, non-deleted resume in a non-deleted bucket, including

@@ -1,10 +1,18 @@
-import { percentLabel, presentRowScores } from "../../model/display"
+import {
+  percentLabel,
+  presentProfessionalismAspects,
+  presentRowScores,
+} from "../../model/display"
 import { monthLabel } from "../../model/format"
-import type { MatchState, RowScores } from "../../model/types"
+import type { JobDetail, MatchState } from "../../model/types"
 import { MatchMeter } from "../shared/match-meter"
 
 /** The match meter, as of the match's month. */
-export function MatchFacts({ match }: { match: MatchState }) {
+export function MatchFacts({ detail }: { detail: JobDetail }) {
+  const match: MatchState =
+    detail.matchStatus === "ready"
+      ? { kind: "matched", asOf: detail.asOf, counts: detail.counts }
+      : { kind: detail.matchStatus === "processing" ? "matching" : "failed" }
   return (
     <section aria-labelledby="match-heading" className="space-y-3">
       <h3 id="match-heading" className="text-sm font-semibold">
@@ -20,15 +28,18 @@ export function MatchFacts({ match }: { match: MatchState }) {
   )
 }
 
-/** Stored row classifier scores; absent results are left out. */
-export function ClassifierFacts({ scores }: { scores: RowScores }) {
-  const shown = presentRowScores(scores)
+/** Stored classifier scores and the seven professionalism aspects; absent results are left out. */
+export function ClassifierFacts({ detail }: { detail: JobDetail }) {
+  const shown = presentRowScores(detail.scores)
+  const aspects = detail.professionalismAspects
+    ? presentProfessionalismAspects(detail.professionalismAspects)
+    : []
   return (
     <section aria-labelledby="classifiers-heading" className="space-y-3">
       <h3 id="classifiers-heading" className="text-sm font-semibold">
         Classifiers
       </h3>
-      {shown.length === 0 ? (
+      {shown.length === 0 && aspects.length === 0 ? (
         <p className="text-sm text-muted-foreground">No results yet.</p>
       ) : (
         <dl className="grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm">
@@ -37,6 +48,14 @@ export function ClassifierFacts({ scores }: { scores: RowScores }) {
               <dt>{item.name}</dt>
               <dd className="text-right tabular-nums">
                 {percentLabel(item.score)}
+              </dd>
+            </div>
+          ))}
+          {aspects.map((aspect) => (
+            <div key={aspect.label} className="contents">
+              <dt className="pl-4 text-muted-foreground">{aspect.label}</dt>
+              <dd className="text-right tabular-nums">
+                {percentLabel(aspect.score)}
               </dd>
             </div>
           ))}

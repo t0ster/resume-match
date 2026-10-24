@@ -13,7 +13,44 @@ import {
 import { criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { structuredJobSchema } from "#packages/structured-job/schema";
 
-import type { JobListEntry, Match } from "../schema";
+import { getJobOutputSchema, type GetJobOutput, type JobListEntry, type Match } from "../schema";
+
+/** Full job and resume-specific facts; inaccessible entries are indistinguishable from missing ones. */
+export async function findJob(
+  userId: string,
+  resumeId: string,
+  jobId: string,
+): Promise<GetJobOutput | undefined> {
+  const [row] = await db
+    .select({
+      job: jobs,
+      note: resumeJobs.note,
+      classifiers: resumeJobs.classifierResults,
+    })
+    .from(resumeJobs)
+    .innerJoin(resumes, eq(resumes.id, resumeJobs.resumeId))
+    .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
+    .innerJoin(profiles, eq(profiles.id, resumeBuckets.profileId))
+    .innerJoin(jobs, eq(jobs.id, resumeJobs.jobId))
+    .where(
+      and(
+        eq(resumeJobs.resumeId, resumeId),
+        eq(resumeJobs.jobId, jobId),
+        eq(profiles.userId, userId),
+        isNull(resumes.deletedAt),
+        isNull(resumeBuckets.deletedAt),
+      ),
+    );
+  if (!row) return undefined;
+  // Stored JSON is a boundary: corrupt jobs/classifiers are defects, not partial responses.
+  return getJobOutputSchema.parse({
+    ...row.job,
+    datePosted: row.job.datePosted.toISOString(),
+    lastFetchedAt: row.job.lastFetchedAt.toISOString(),
+    note: row.note,
+    classifiers: { ...row.job.classifierResults, ...row.classifiers },
+  });
+}
 
 /**
  * The job list of the user's resume, newest posting first, then by job ID. Undefined unless the
