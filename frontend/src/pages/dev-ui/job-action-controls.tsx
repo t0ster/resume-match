@@ -18,7 +18,7 @@ import {
   setJobStage,
   setJobStarred,
   setJobHidden,
-} from "#pages/dev-ui/api/job-actions.functions.ts"
+} from "#lib/job-actions.functions"
 import {
   jobActionMutationKey,
   jobEntriesQueryOptions,

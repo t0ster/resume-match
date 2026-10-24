@@ -1,5 +1,5 @@
 import type { RefObject } from "react"
-import { BriefcaseBusiness, Search, X } from "lucide-react"
+import { BriefcaseBusiness, LoaderCircle, Search, X } from "lucide-react"
 import {
   InputGroup,
   InputGroupAddon,
@@ -9,12 +9,13 @@ import {
 import { Kbd } from "#components/ui/kbd"
 import { ShortcutsHelp } from "./shortcuts/shortcuts-help"
 
-/** App bar: brand, job search and the shortcuts help. */
+/** App bar with a reserved save-status slot so pending writes never shift the layout. */
 export function AppHeader({
   query,
   onQueryChange,
   searchRef,
   searchDisabled,
+  saving,
   helpOpen,
   onHelpOpenChange,
 }: {
@@ -23,6 +24,7 @@ export function AppHeader({
   searchRef: RefObject<HTMLInputElement | null>
   /** No job list to search. */
   searchDisabled: boolean
+  saving: boolean
   helpOpen: boolean
   onHelpOpenChange: (open: boolean) => void
 }) {
@@ -76,6 +78,20 @@ export function AppHeader({
         </InputGroup>
       </form>
       <div className="ml-auto flex items-center">
+        <span
+          role="status"
+          className="flex size-8 shrink-0 items-center justify-center text-muted-foreground"
+        >
+          {saving && (
+            <>
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 animate-spin motion-reduce:animate-none"
+              />
+              <span className="sr-only">Saving changes</span>
+            </>
+          )}
+        </span>
         <ShortcutsHelp open={helpOpen} onOpenChange={onHelpOpenChange} />
       </div>
     </header>

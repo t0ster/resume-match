@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import {
   jobListQueryOptions,
+  jobActionMutationKey,
   resumesQueryOptions,
 } from "#pages/app/api/app.queries.ts"
 import { AppPage } from "#pages/app/app-page"
@@ -33,7 +34,13 @@ export const Route = createFileRoute("/")({
       .catch(() => undefined)
     if (!resumes) return
     const selection = selectResume(resumes, deps.resume)
-    if (selection.kind === "resume" && selection.resume.status === "ready") {
+    if (
+      selection.kind === "resume" &&
+      selection.resume.status === "ready" &&
+      queryClient.isMutating({
+        mutationKey: jobActionMutationKey(selection.resume.id),
+      }) === 0
+    ) {
       await queryClient
         .query(jobListQueryOptions(selection.resume.id))
         .catch(() => undefined)

@@ -10,6 +10,7 @@ import {
 } from "#components/ui/empty"
 import type { JobListItem } from "../../model/types"
 import type { SortOrder } from "../../state/use-job-list-view"
+import type { JobActions } from "../../state/use-job-actions"
 import { useNow } from "../../state/use-now"
 import { JobListToolbar } from "./job-list-toolbar"
 import { JobRow } from "./job-row"
@@ -20,6 +21,9 @@ export function JobList({
   items,
   openJobId,
   onOpen,
+  actions,
+  writing,
+  onToggleStar,
   checked,
   onCheckedChange,
   sort,
@@ -32,6 +36,9 @@ export function JobList({
   items: ReadonlyArray<JobListItem>
   openJobId: string | undefined
   onOpen: (jobId: string) => void
+  actions: Omit<JobActions, "pending">
+  writing: boolean
+  onToggleStar: (item: JobListItem) => void
   checked: ReadonlySet<string>
   onCheckedChange: (checked: Set<string>) => void
   sort: SortOrder
@@ -67,7 +74,9 @@ export function JobList({
       <JobListToolbar
         title={title}
         total={items.length}
-        checkedCount={items.filter((item) => checked.has(item.id)).length}
+        checkedItems={items.filter((item) => checked.has(item.id))}
+        actions={actions}
+        writing={writing}
         onCheckAll={(on) =>
           onCheckedChange(
             on ? new Set(items.map((item) => item.id)) : new Set()
@@ -100,6 +109,8 @@ export function JobList({
               checked={checked.has(item.id)}
               showStage={showStage}
               onOpen={() => onOpen(item.id)}
+              writing={writing}
+              onToggleStar={() => onToggleStar(item)}
               onCheckedChange={(on) => setChecked(item.id, on)}
             />
           ))}

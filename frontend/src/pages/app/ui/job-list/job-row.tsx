@@ -6,6 +6,7 @@ import { salaryLabel, shortDate } from "../../model/format"
 import type { JobListItem } from "../../model/types"
 import { ClassifierScores } from "../shared/classifier-scores"
 import { MatchMeter } from "../shared/match-meter"
+import { IconAction } from "../shared/icon-action"
 
 /**
  * One job in the list: check control and star state, then company, title, match, classifier
@@ -18,6 +19,8 @@ export function JobRow({
   checked,
   showStage,
   onOpen,
+  writing,
+  onToggleStar,
   onCheckedChange,
 }: {
   item: JobListItem
@@ -27,6 +30,8 @@ export function JobRow({
   /** Show the job's stage; off in folders that imply it. */
   showStage: boolean
   onOpen: () => void
+  writing: boolean
+  onToggleStar: () => void
   onCheckedChange: (checked: boolean) => void
 }) {
   const unseen = !item.seen
@@ -48,16 +53,18 @@ export function JobRow({
             onCheckedChange={onCheckedChange}
           />
         </span>
-        {/* Read-only until triage is saved. */}
-        <span className="flex size-8 items-center justify-center">
-          {item.starred ? (
-            <Star
-              role="img"
-              aria-label="Starred"
-              className="size-4 fill-amber-400 text-amber-500"
-            />
-          ) : null}
-        </span>
+        <IconAction
+          label={item.starred ? `Unstar ${item.title}` : `Star ${item.title}`}
+          disabled={writing}
+          onClick={onToggleStar}
+        >
+          <Star
+            className={cn(
+              "size-4",
+              item.starred && "fill-amber-400 text-amber-500"
+            )}
+          />
+        </IconAction>
       </div>
       <div className="min-w-0 flex-1 pt-1.5">
         <div className="flex items-baseline gap-3">
@@ -65,6 +72,7 @@ export function JobRow({
           <button
             type="button"
             onClick={onOpen}
+            disabled={writing}
             aria-current={open ? "true" : undefined}
             className="min-w-0 flex-1 truncate text-left text-sm outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
           >

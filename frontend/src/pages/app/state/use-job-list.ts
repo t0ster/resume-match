@@ -1,5 +1,8 @@
-import { useQuery } from "@tanstack/react-query"
-import { jobListQueryOptions } from "#pages/app/api/app.queries.ts"
+import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  jobActionMutationKey,
+  jobListQueryOptions,
+} from "#pages/app/api/app.queries.ts"
 import type { ResumeSelection } from "../model/resume-selection"
 import type { JobListItem } from "../model/types"
 
@@ -26,20 +29,30 @@ export type JobListState =
 
 /** Reads the selected ready resume's job list; nothing is read for other selections. */
 export function useJobList(selection: ResumeSelection): JobListState {
+  const client = useQueryClient()
   const resumeId =
     selection.kind === "resume" && selection.resume.status === "ready"
       ? selection.resume.id
       : undefined
+  const mutationKey = jobActionMutationKey(resumeId ?? "")
+  const writing = useIsMutating({ mutationKey }) > 0
   const query = useQuery({
     ...jobListQueryOptions(resumeId ?? ""),
-    enabled: resumeId !== undefined,
+    // Polls, focus refreshes and detail invalidations must not replace optimistic state.
+    // The final mutation invalidates this read; enabling again fetches persisted state.
+    enabled: resumeId !== undefined && !writing,
   })
 
   if (selection.kind !== "resume") return { kind: "unavailable" }
   if (selection.resume.status === "processing")
     return { kind: "resume-processing" }
   const failure: ReadFailure | undefined = query.isError
-    ? { message: query.error.message, retry: () => void query.refetch() }
+    ? {
+        message: query.error.message,
+        retry: () => {
+          if (client.isMutating({ mutationKey }) === 0) void query.refetch()
+        },
+      }
     : undefined
   if (query.data === null) return { kind: "unavailable" }
   if (query.data)

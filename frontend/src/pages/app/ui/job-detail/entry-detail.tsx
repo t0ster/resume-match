@@ -16,6 +16,9 @@ import { IconAction } from "../shared/icon-action"
 import { ClassifierFacts } from "./entry-facts"
 import { CriteriaSection } from "./criteria-section"
 import { JobHeader } from "./job-header"
+import { JobNoteEditor } from "./job-note-editor"
+import { JobActionButtons } from "../shared/job-action-buttons"
+import type { JobActions } from "../../state/use-job-actions"
 
 const titleId = "job-detail-title"
 
@@ -26,6 +29,9 @@ const titleId = "job-detail-title"
 export function EntryDetail({
   resumeId,
   item,
+  actions,
+  writing,
+  onMarkUnseen,
   position,
   onPrevious,
   onNext,
@@ -34,6 +40,9 @@ export function EntryDetail({
 }: {
   resumeId: string
   item: JobListItem
+  actions: Omit<JobActions, "pending">
+  writing: boolean
+  onMarkUnseen: () => void
   /** Undefined when the open job is not in the current folder. */
   position: { index: number; total: number } | undefined
   onPrevious: (() => void) | undefined
@@ -49,8 +58,8 @@ export function EntryDetail({
     >
       <div
         role="toolbar"
-        aria-label="Job navigation"
-        className="flex h-12 shrink-0 items-center gap-0.5 border-b px-2"
+        aria-label="Job actions and navigation"
+        className="flex min-h-12 shrink-0 flex-wrap items-center gap-0.5 border-b px-2"
       >
         <IconAction
           label="Back to list"
@@ -59,6 +68,13 @@ export function EntryDetail({
         >
           <ArrowLeft />
         </IconAction>
+        <JobActionButtons
+          kind="open-job"
+          item={item}
+          actions={actions}
+          disabled={writing}
+          onMarkUnseen={onMarkUnseen}
+        />
         <div className="ml-auto flex items-center gap-0.5">
           {position && (
             <span className="mr-2 hidden text-xs text-muted-foreground tabular-nums sm:inline">
@@ -91,7 +107,12 @@ export function EntryDetail({
             detail={state.kind === "loaded" ? state.detail : undefined}
             titleId={titleId}
           />
-          <DetailContent state={state} jobId={item.id} />
+          <DetailContent
+            state={state}
+            resumeId={resumeId}
+            jobId={item.id}
+            writing={writing}
+          />
         </div>
       </div>
     </article>
@@ -101,9 +122,13 @@ export function EntryDetail({
 function DetailContent({
   state,
   jobId,
+  resumeId,
+  writing,
 }: {
   state: JobDetailState
   jobId: string
+  resumeId: string
+  writing: boolean
 }) {
   switch (state.kind) {
     case "loading":
@@ -143,14 +168,12 @@ function DetailContent({
           )}
           <CriteriaSection detail={detail} />
           <ClassifierFacts detail={detail} />
-          <section aria-labelledby="note-heading" className="space-y-3">
-            <h3 id="note-heading" className="text-sm font-semibold">
-              Note
-            </h3>
-            <p className="text-sm whitespace-pre-wrap text-muted-foreground">
-              {detail.note ?? "No note."}
-            </p>
-          </section>
+          <JobNoteEditor
+            resumeId={resumeId}
+            jobId={jobId}
+            note={detail.note}
+            disabled={writing}
+          />
           <section
             aria-labelledby="job-description-heading"
             className="space-y-3"

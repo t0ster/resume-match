@@ -51,18 +51,6 @@ export function useJobListView({
   const openItem = jobList.find((item) => item.id === openJobId)
   const openIndex = visible.findIndex((item) => item.id === openJobId)
 
-  /** Opens the next (1) or previous (-1) visible job; the first or last when none is open. */
-  const step = (delta: 1 | -1) => {
-    const next =
-      openIndex === -1
-        ? delta === 1
-          ? 0
-          : visible.length - 1
-        : openIndex + delta
-    const item = next >= 0 ? visible.at(next) : undefined
-    if (item) setOpenJobId(item.id)
-  }
-
   return {
     query,
     checked,
@@ -82,7 +70,6 @@ export function useJobListView({
       setChecked(new Set())
       setOpenJobId(undefined)
     },
-    step,
     toggleOpenChecked: () => {
       if (!openJobId) return
       const next = new Set(checked)

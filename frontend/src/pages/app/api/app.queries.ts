@@ -14,6 +14,13 @@ const matchProcessingPollMs = 3_000
 /** Root key of the app page's queries. */
 export const appQueryKey = ["app"] as const
 
+/** Pending job writes are isolated by resume, including across page remounts. */
+export const jobActionMutationKey = (resumeId: string): readonly string[] => [
+  ...appQueryKey,
+  "jobAction",
+  resumeId,
+]
+
 /** The development user's resumes; polled while any resume is processing. */
 export const resumesQueryOptions = queryOptions({
   queryKey: [...appQueryKey, "resumes"],

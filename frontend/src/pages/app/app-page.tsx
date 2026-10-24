@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, getRouteApi } from "@tanstack/react-router"
 import {
   CircleAlert,
@@ -12,15 +12,21 @@ import {
 import { cn } from "cn"
 import { Button, buttonVariants } from "#components/ui/button"
 import { TooltipProvider } from "#components/ui/tooltip"
-import { resumesQueryOptions } from "#pages/app/api/app.queries.ts"
-import { folderEmptyMessage, folderTitle } from "./model/folders"
+import { Toaster } from "#components/ui/sonner"
+import {
+  jobActionMutationKey,
+  resumesQueryOptions,
+} from "#pages/app/api/app.queries.ts"
+import { folderEmptyMessage, folderTitle, inFolder } from "./model/folders"
 import type { Folder } from "./model/folders"
 import { selectResume } from "./model/resume-selection"
 import type { ResumeSelection } from "./model/resume-selection"
-import type { ResumePickerItem } from "./model/types"
+import type { JobListItem, ResumePickerItem } from "./model/types"
 import { useJobList } from "./state/use-job-list"
 import type { JobListState, ReadFailure } from "./state/use-job-list"
 import { useJobListView } from "./state/use-job-list-view"
+import { useJobActions } from "./state/use-job-actions"
+import type { JobActions } from "./state/use-job-actions"
 import type { SortOrder } from "./state/use-job-list-view"
 import { AppHeader } from "./ui/app-header"
 import { EntryDetail } from "./ui/job-detail/entry-detail"
@@ -39,7 +45,16 @@ const route = getRouteApi("/")
  * Gmail-like triage of the selected resume's job list: folders by triage state, the job list and
  * a reading pane. `?resume=` selects the resume; folder and sort survive resume switches.
  */
-export function AppPage() {
+export function AppPage(): React.JSX.Element {
+  return (
+    <>
+      <AppContent />
+      <Toaster position="bottom-left" closeButton />
+    </>
+  )
+}
+
+function AppContent() {
   const { resume: requestedId } = route.useSearch()
   const navigate = route.useNavigate()
   const resumes = useQuery(resumesQueryOptions)
@@ -90,7 +105,7 @@ export function AppPage() {
 
   return (
     // Remounts per resume, so search, checks and the open job never carry over.
-    <JobTriage
+    <ResumeJobs
       key={
         selection.kind === "resume"
           ? selection.resume.id
@@ -117,7 +132,7 @@ export function AppPage() {
   )
 }
 
-function JobTriage({
+function ResumeJobs({
   resumes,
   resumesRefreshFailure,
   selection,
@@ -145,9 +160,88 @@ function JobTriage({
     sort,
   })
   const [helpOpen, setHelpOpen] = useState(false)
+  const client = useQueryClient()
   const searchRef = useRef<HTMLInputElement>(null)
   const { openItem, openIndex, visible } = view
   const resumeId = selection.kind === "resume" ? selection.resume.id : undefined
+  const actions = useJobActions(resumeId ?? "")
+  // Synchronous guard also catches two shortcut events before React rerenders disabled controls.
+  const writing = () =>
+    client.isMutating({ mutationKey: jobActionMutationKey(resumeId ?? "") }) > 0
+  const open = (jobId: string | undefined) => {
+    view.setOpenJobId(jobId)
+    const item = ready?.items.find((entry) => entry.id === jobId)
+    if (item && !item.seen) actions.setSeen([item.id], true)
+  }
+  const step = (delta: 1 | -1) => {
+    if (writing()) return
+    const index =
+      openIndex === -1
+        ? delta === 1
+          ? 0
+          : visible.length - 1
+        : openIndex + delta
+    if (index >= 0 && visible[index]) open(visible[index].id)
+  }
+  const act = (
+    ids: string[],
+    save: () => void,
+    preview: (item: JobListItem) => JobListItem
+  ) => {
+    if (writing() || ids.length === 0 || ids.length > 500) return
+    const targets = new Set(ids)
+    const leaving = new Set(
+      ready?.items
+        .filter(
+          (item) => targets.has(item.id) && !inFolder(preview(item), folder)
+        )
+        .map((item) => item.id)
+    )
+    save()
+    view.setChecked(new Set([...view.checked].filter((id) => !leaving.has(id))))
+    if (openItem && leaving.has(openItem.id)) {
+      const remaining = visible.filter(
+        (item) => item.id === openItem.id || !targets.has(item.id)
+      )
+      const index = remaining.findIndex((item) => item.id === openItem.id)
+      const next =
+        remaining.at(index + 1) ??
+        (index > 0 ? remaining.at(index - 1) : undefined)
+      // The next job is outside the action's target set; its automatic seen write is independent.
+      open(next?.id)
+    }
+  }
+  const controls: Omit<JobActions, "pending"> = {
+    setSeen: (ids, seen) =>
+      act(
+        ids,
+        () => actions.setSeen(ids, seen),
+        (item) => ({ ...item, seen })
+      ),
+    setStage: (ids, stage) =>
+      act(
+        ids,
+        () => actions.setStage(ids, stage),
+        (item) => ({ ...item, stage })
+      ),
+    setStarred: (ids, starred) =>
+      act(
+        ids,
+        () => actions.setStarred(ids, starred),
+        (item) => ({ ...item, starred })
+      ),
+    setHidden: (ids, hidden) =>
+      act(
+        ids,
+        () => actions.setHidden(ids, hidden),
+        (item) => ({ ...item, hidden })
+      ),
+  }
+  const markOpenUnseen = () => {
+    if (!openItem || writing()) return
+    controls.setSeen([openItem.id], false)
+    view.setOpenJobId(undefined)
+  }
 
   const selectFolder = (next: Folder) => {
     onFolderChange(next)
@@ -155,9 +249,13 @@ function JobTriage({
   }
 
   useShortcuts({
-    j: () => view.step(1),
-    k: () => view.step(-1),
+    j: () => step(1),
+    k: () => step(-1),
     x: view.toggleOpenChecked,
+    s: () => openItem && controls.setStarred([openItem.id], !openItem.starred),
+    h: () => openItem && controls.setHidden([openItem.id], !openItem.hidden),
+    u: markOpenUnseen,
+    a: () => openItem && controls.setStage([openItem.id], "applied"),
     "/": () => searchRef.current?.focus(),
     Escape: () => {
       if (helpOpen) setHelpOpen(false)
@@ -177,6 +275,7 @@ function JobTriage({
           onQueryChange={view.setQuery}
           searchRef={searchRef}
           searchDisabled={!ready}
+          saving={actions.pending}
           helpOpen={helpOpen}
           onHelpOpenChange={setHelpOpen}
         />
@@ -227,7 +326,14 @@ function JobTriage({
                   title={folderTitle(folder)}
                   items={visible}
                   openJobId={view.openJobId}
-                  onOpen={view.setOpenJobId}
+                  onOpen={(id) => {
+                    if (!writing()) open(id)
+                  }}
+                  actions={controls}
+                  writing={actions.pending}
+                  onToggleStar={(item) =>
+                    controls.setStarred([item.id], !item.starred)
+                  }
                   checked={view.checked}
                   onCheckedChange={view.setChecked}
                   sort={sort}
@@ -241,15 +347,24 @@ function JobTriage({
                     key={openItem.id}
                     className="min-w-0 flex-1"
                     item={openItem}
+                    actions={controls}
+                    writing={actions.pending}
+                    onMarkUnseen={markOpenUnseen}
                     position={
                       openIndex === -1
                         ? undefined
                         : { index: openIndex, total: visible.length }
                     }
-                    onPrevious={openIndex > 0 ? () => view.step(-1) : undefined}
+                    onPrevious={
+                      !actions.pending && openIndex > 0
+                        ? () => step(-1)
+                        : undefined
+                    }
                     onNext={
-                      openIndex !== -1 && openIndex < visible.length - 1
-                        ? () => view.step(1)
+                      !actions.pending &&
+                      openIndex !== -1 &&
+                      openIndex < visible.length - 1
+                        ? () => step(1)
                         : undefined
                     }
                     onClose={() => view.setOpenJobId(undefined)}

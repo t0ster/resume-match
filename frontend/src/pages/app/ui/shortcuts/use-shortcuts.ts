@@ -1,10 +1,14 @@
 import { useEffect, useRef } from "react"
 
-/** Navigation-only shortcuts; triage shortcuts arrive with saved triage. */
+/** Navigation and persisted job action shortcuts; disabled while typing or inside menus. */
 export const shortcutList = [
   { key: "j", label: "Older job" },
   { key: "k", label: "Newer job" },
   { key: "x", label: "Check job" },
+  { key: "s", label: "Star / unstar job" },
+  { key: "h", label: "Hide / unhide job" },
+  { key: "u", label: "Mark unread and close" },
+  { key: "a", label: "Move to Applied" },
   { key: "/", label: "Search" },
   { key: "Escape", label: "Close job / uncheck all" },
   { key: "?", label: "Show shortcuts" },

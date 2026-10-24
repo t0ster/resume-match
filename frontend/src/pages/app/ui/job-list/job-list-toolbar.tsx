@@ -1,5 +1,6 @@
 import { ArrowDownUp } from "lucide-react"
 import { Checkbox } from "#components/ui/checkbox"
+import { cn } from "cn"
 import {
   Select,
   SelectContent,
@@ -8,6 +9,9 @@ import {
   SelectValue,
 } from "#components/ui/select"
 import type { SortOrder } from "../../state/use-job-list-view"
+import type { JobActions } from "../../state/use-job-actions"
+import type { JobListItem } from "../../model/types"
+import { JobActionButtons } from "../shared/job-action-buttons"
 
 const sortItems: Array<{ value: SortOrder; label: string }> = [
   { value: "newest", label: "Newest" },
@@ -18,24 +22,29 @@ const sortItems: Array<{ value: SortOrder; label: string }> = [
 export function JobListToolbar({
   title,
   total,
-  checkedCount,
+  checkedItems,
+  actions,
+  writing,
   onCheckAll,
   sort,
   onSortChange,
 }: {
   title: string
   total: number
-  checkedCount: number
+  checkedItems: ReadonlyArray<JobListItem>
+  actions: Omit<JobActions, "pending">
+  writing: boolean
   onCheckAll: (checked: boolean) => void
   sort: SortOrder
   onSortChange: (sort: SortOrder) => void
 }) {
+  const checkedCount = checkedItems.length
   const anyChecked = checkedCount > 0
   const allChecked = total > 0 && checkedCount === total
   const someChecked = anyChecked && !allChecked
 
   return (
-    <div className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
+    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3">
       <span className="flex size-9 items-center justify-center">
         <Checkbox
           aria-label={allChecked ? "Uncheck all jobs" : "Check all jobs"}
@@ -46,7 +55,22 @@ export function JobListToolbar({
           onCheckedChange={(on) => onCheckAll(on && !someChecked)}
         />
       </span>
-      <h1 className="ml-1 truncate text-sm font-semibold">{title}</h1>
+      {anyChecked && (
+        <JobActionButtons
+          kind="checked-jobs"
+          items={checkedItems}
+          actions={actions}
+          disabled={writing || checkedCount > 500}
+        />
+      )}
+      <h1
+        className={cn(
+          "ml-1 truncate text-sm font-semibold",
+          anyChecked && "sr-only"
+        )}
+      >
+        {title}
+      </h1>
       <div className="ml-auto flex items-center gap-3">
         <span
           aria-live="polite"
@@ -78,6 +102,11 @@ export function JobListToolbar({
           </SelectContent>
         </Select>
       </div>
+      {checkedCount > 500 && (
+        <p role="status" className="w-full pb-2 text-xs text-muted-foreground">
+          Select at most 500 jobs
+        </p>
+      )}
     </div>
   )
 }

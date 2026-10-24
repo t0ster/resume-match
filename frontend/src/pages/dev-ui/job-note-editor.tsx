@@ -7,7 +7,7 @@ import type { JobListEntry } from "@repo/backend/api/client"
 import { Button } from "#components/ui/button"
 import { Field, FieldLabel } from "#components/ui/field"
 import { Textarea } from "#components/ui/textarea"
-import { setJobNote } from "#pages/dev-ui/api/job-actions.functions.ts"
+import { setJobNote } from "#lib/job-actions.functions"
 import {
   jobActionMutationKey,
   jobEntriesQueryOptions,
