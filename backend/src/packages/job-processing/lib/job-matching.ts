@@ -9,8 +9,7 @@ import { z } from "zod";
 
 import { RestateCall, isAttemptEnd, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
-import { type CriterionAssessment, matchResumeToJob } from "#packages/matching-core";
-import type { StructuredJob } from "#packages/structured-job";
+import { matchResumeToJob } from "#packages/matching-core";
 
 import {
   type ComputeResultError,
@@ -21,15 +20,12 @@ import {
 import { runImportStep } from "./import-step";
 import {
   type MatchClassifierId,
-  findResumeJobResults,
+  classifyJobListEntry,
   markMatchFailed,
   matchClassifierIds,
-  startMatch,
-  storeClassifierResult,
-  storeMatch,
+  matchJobListEntry,
 } from "./job-list-entry";
 import { findJobPreparation } from "./job-preparation";
-import { findReadyResume } from "./store";
 
 /**
  * Computes every absent result of each resume against a job with its structured job: the match
@@ -145,19 +141,16 @@ const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
 ): Effect.fn.Return<void, ComputeResultError> {
   const { structured } = yield* findJobPreparation(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
-  if (!recompute) {
-    const stored = yield* findResumeJobResults(resumeId, jobId);
-    if (stored?.match) {
-      assertMatchesStructure(stored.match.criterionAssessments, structured.criterions, jobId);
-      return;
-    }
-  }
-  const resume = yield* findReadyResume(resumeId);
-  if (!resume) return;
-  yield* startMatch(resumeId, jobId, { recompute });
-  const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
-  const criterionAssessments = yield* matchResumeToJob(resume.structured, structured, asOf);
-  yield* storeMatch(resumeId, jobId, { asOf, criterionAssessments });
+  yield* matchJobListEntry(resumeId, jobId, {
+    structuredJob: structured,
+    recompute,
+    computeMatch: (resume) =>
+      Effect.gen(function* () {
+        const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
+        const criterionAssessments = yield* matchResumeToJob(resume, structured, asOf);
+        return { asOf, criterionAssessments };
+      }),
+  });
 });
 
 /**
@@ -170,29 +163,18 @@ const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(function*
   classifier: MatchClassifierId,
   recompute: boolean,
 ): Effect.fn.Return<void, ComputeResultError> {
-  if (!recompute) {
-    const stored = yield* findResumeJobResults(resumeId, jobId);
-    if (stored?.classifierResults[classifier]) return;
-  }
-  const resume = yield* findReadyResume(resumeId);
-  if (!resume) return;
-  const { markdown } = yield* findJobPreparation(jobId);
-  const { classifier: _, ...result } = yield* classify({
+  yield* classifyJobListEntry(resumeId, jobId, {
     classifier,
-    jobMarkdown: markdown,
-    resume: resume.markdown,
+    recompute,
+    computeResult: (resumeMarkdown) =>
+      Effect.gen(function* () {
+        const { markdown } = yield* findJobPreparation(jobId);
+        const { classifier: _, ...result } = yield* classify({
+          classifier,
+          jobMarkdown: markdown,
+          resume: resumeMarkdown,
+        });
+        return result;
+      }),
   });
-  yield* storeClassifierResult(resumeId, jobId, classifier, result, { replace: recompute });
 });
-
-/** A stored match assesses exactly the structured job's criterions; otherwise a defect. */
-function assertMatchesStructure(
-  assessments: readonly CriterionAssessment[],
-  criterions: StructuredJob["criterions"],
-  jobId: string,
-): void {
-  const assessed = assessments.map(({ criterionId }) => criterionId).join(" ");
-  if (assessed !== criterions.map(({ id }) => id).join(" ")) {
-    throw new Error(`Stored match for job ${jobId} does not assess its structured job criterions`);
-  }
-}

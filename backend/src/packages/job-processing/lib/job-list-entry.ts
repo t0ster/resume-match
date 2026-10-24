@@ -6,8 +6,10 @@
  * - ready: a match is stored; it stays ready until a recompute starts;
  * - failed: matching ended without storing a match.
  *
- * Each operation is one atomic statement and never touches triage or labels. A stored match
- * wins over a concurrently computed one; stored classifier results win unless replaced.
+ * Matching and classification load the ready resume, skip stored results unless recomputing,
+ * and persist the computation's result. Each write is atomic and never touches triage or labels.
+ * A stored match wins over a concurrently computed one; stored classifier results win unless
+ * replaced. The durable caller records failure only after matching's retries have ended.
  */
 import { and, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
@@ -17,10 +19,15 @@ import { yearMonthSchema } from "#lib/dates";
 import { classifierResultsSchema } from "#packages/classify/schema";
 import { db } from "#packages/db";
 import { resumeJobs } from "#packages/db/schema";
-import { criterionAssessmentSchema } from "#packages/matching-core/schema";
+import {
+  type CriterionAssessment,
+  criterionAssessmentSchema,
+} from "#packages/matching-core/schema";
+import type { StructuredJob } from "#packages/structured-job/schema";
+import type { StructuredResume } from "#packages/structured-resume/schema";
 
-import type { JobStoreError } from "./errors";
-import { jobStoreQuery } from "./store";
+import type { ComputeResultError, JobStoreError } from "./errors";
+import { findReadyResume, jobStoreQuery } from "./store";
 
 /** A match: criterion assessments with the month they are as of; stored whole or absent. */
 const matchSchema = z.object({
@@ -45,10 +52,73 @@ export type MatchClassifierId = keyof MatchClassifierResults;
 export const matchClassifierIds = matchClassifierResultsSchema.keyof().options;
 
 /** A resume's stored results for one job: its match and match classifier results. */
-export interface ResumeJobResults {
+interface ResumeJobResults {
   match?: Match;
   classifierResults: MatchClassifierResults;
 }
+
+/**
+ * Stores a match computed from the ready resume, skipping stored matches unless `recompute`.
+ * Checks a reused match against the structured job; a resume no longer ready keeps its results.
+ * Marks processing only after loading the resume. The caller records failure after retries end.
+ */
+export const matchJobListEntry = Effect.fn("JobListEntry.matchJobListEntry")(function* (
+  resumeId: string,
+  jobId: string,
+  {
+    structuredJob,
+    recompute,
+    computeMatch,
+  }: {
+    structuredJob: StructuredJob;
+    recompute: boolean;
+    computeMatch: (resume: StructuredResume) => Effect.Effect<Match, ComputeResultError>;
+  },
+): Effect.fn.Return<void, ComputeResultError> {
+  if (!recompute) {
+    const stored = yield* findResumeJobResults(resumeId, jobId);
+    if (stored?.match) {
+      assertMatchesStructure(stored.match.criterionAssessments, structuredJob.criterions, jobId);
+      return;
+    }
+  }
+  const resume = yield* findReadyResume(resumeId);
+  if (!resume) return;
+  yield* startMatch(resumeId, jobId, { recompute });
+  const match = yield* computeMatch(resume.structured);
+  yield* storeMatch(resumeId, jobId, match);
+});
+
+/**
+ * Stores one match classifier result computed from the ready resume's Markdown, skipping stored
+ * results unless `recompute`. A resume no longer ready keeps its results; triage is untouched.
+ */
+export const classifyJobListEntry = Effect.fn("JobListEntry.classifyJobListEntry")(function* <
+  K extends MatchClassifierId,
+>(
+  resumeId: string,
+  jobId: string,
+  {
+    classifier,
+    recompute,
+    computeResult,
+  }: {
+    classifier: K;
+    recompute: boolean;
+    computeResult: (
+      resumeMarkdown: string,
+    ) => Effect.Effect<NonNullable<MatchClassifierResults[K]>, ComputeResultError>;
+  },
+): Effect.fn.Return<void, ComputeResultError> {
+  if (!recompute) {
+    const stored = yield* findResumeJobResults(resumeId, jobId);
+    if (stored?.classifierResults[classifier]) return;
+  }
+  const resume = yield* findReadyResume(resumeId);
+  if (!resume) return;
+  const result = yield* computeResult(resume.markdown);
+  yield* storeClassifierResult(resumeId, jobId, classifier, result, { replace: recompute });
+});
 
 const entryKey = (resumeId: string, jobId: string) =>
   and(eq(resumeJobs.resumeId, resumeId), eq(resumeJobs.jobId, jobId));
@@ -57,7 +127,7 @@ const entryKey = (resumeId: string, jobId: string) =>
 const unmatched = sql`${resumeJobs.criterionAssessments} is null`;
 
 /** The resume's stored results for the job; undefined when the job is not in its job list. */
-export const findResumeJobResults = Effect.fn("JobListEntry.findResumeJobResults")(function* (
+const findResumeJobResults = Effect.fn("JobListEntry.findResumeJobResults")(function* (
   resumeId: string,
   jobId: string,
 ): Effect.fn.Return<ResumeJobResults | undefined, JobStoreError> {
@@ -85,7 +155,7 @@ export const findResumeJobResults = Effect.fn("JobListEntry.findResumeJobResults
  * Marks matching as started: adds the job to the resume's job list as processing, or makes a
  * failed entry processing again. A stored match stays ready, unless `recompute`, which removes it.
  */
-export function startMatch(resumeId: string, jobId: string, { recompute }: { recompute: boolean }) {
+function startMatch(resumeId: string, jobId: string, { recompute }: { recompute: boolean }) {
   return jobStoreQuery("startMatch", () =>
     db
       .insert(resumeJobs)
@@ -101,7 +171,7 @@ export function startMatch(resumeId: string, jobId: string, { recompute }: { rec
 }
 
 /** Stores the match and makes the entry ready, unless a match is stored: the stored one wins. */
-export function storeMatch(resumeId: string, jobId: string, match: Match) {
+function storeMatch(resumeId: string, jobId: string, match: Match) {
   const stored = {
     matchStatus: "ready" as const,
     matchedAsOf: match.asOf,
@@ -137,7 +207,7 @@ export function markMatchFailed(resumeId: string, jobId: string) {
  * Stores one match classifier result, adding the job to the resume's job list as processing when
  * absent; the match status is otherwise kept. A stored result wins, unless `replace`.
  */
-export function storeClassifierResult<K extends MatchClassifierId>(
+function storeClassifierResult<K extends MatchClassifierId>(
   resumeId: string,
   jobId: string,
   classifier: K,
@@ -165,4 +235,16 @@ export function storeClassifierResult<K extends MatchClassifierId>(
         },
       }),
   );
+}
+
+/** A stored match assesses exactly the structured job's criterions; otherwise a defect. */
+function assertMatchesStructure(
+  assessments: readonly CriterionAssessment[],
+  criterions: StructuredJob["criterions"],
+  jobId: string,
+): void {
+  const assessed = assessments.map(({ criterionId }) => criterionId).join(" ");
+  if (assessed !== criterions.map(({ id }) => id).join(" ")) {
+    throw new Error(`Stored match for job ${jobId} does not assess its structured job criterions`);
+  }
 }
