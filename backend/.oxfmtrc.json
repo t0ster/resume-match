@@ -1,4 +1,4 @@
 {
   "sortImports": true,
-  "ignorePatterns": ["src/packages/db/migrations/**"]
+  "ignorePatterns": ["src/packages/db/migrations/**", "**/*.md", "**/*.toml"]
 }
