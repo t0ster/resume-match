@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start"
+import { matchJobInputSchema } from "@repo/backend/api/client"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
@@ -29,6 +30,23 @@ export const listJobEntries = createServerFn({ method: "GET" })
       await backendApi().handjob.listJobEntries({
         userId: profileUserId,
         ...data,
+      })
+    )
+  )
+
+/**
+ * Starts matching a prepared job against the development user's ready resumes; fails when the
+ * job is not prepared. Repeats compute only missing results.
+ */
+export const matchJob = createServerFn({ method: "POST" })
+  .validator((data: { jobId: string }) =>
+    matchJobInputSchema.omit({ userId: true }).parse(data)
+  )
+  .handler(async ({ data }) =>
+    unwrap(
+      await backendApi().jobProcessing.matchJob({
+        ...data,
+        userId: profileUserId,
       })
     )
   )

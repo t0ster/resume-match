@@ -8,6 +8,10 @@ import {
 /** How often a processing match is read again until it is ready or failed. */
 const processingPollMs = 3_000
 
+/** After matching starts, how often and how long a match is read until it shows as processing. */
+const startPollMs = 1_000
+const startWindowMs = 15_000
+
 /** Root key of all handjob queries. */
 export const handjobQueryKey = ["handjob"] as const
 
@@ -18,13 +22,25 @@ export const jobsQueryOptions = queryOptions({
   staleTime: 60_000,
 })
 
-/** A resume–job match; null until first matched. Polled while processing. */
-export function matchQueryOptions(resumeId: string, jobId: string) {
+/**
+ * A resume–job match; null until first matched. Polled while processing, and briefly after
+ * matchStartedAt (epoch ms) since matching starts asynchronously.
+ */
+export function matchQueryOptions(
+  resumeId: string,
+  jobId: string,
+  matchStartedAt?: number
+) {
   return queryOptions({
     queryKey: [...handjobQueryKey, "match", resumeId, jobId],
     queryFn: () => getMatch({ data: { resumeId, jobId } }),
     refetchInterval: (query) =>
-      query.state.data?.status === "processing" ? processingPollMs : false,
+      query.state.data?.status === "processing"
+        ? processingPollMs
+        : matchStartedAt !== undefined &&
+            Date.now() - matchStartedAt < startWindowMs
+          ? startPollMs
+          : false,
   })
 }
 
