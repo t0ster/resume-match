@@ -120,8 +120,8 @@ export interface ApiClient {
     /**
      * Starts matching a prepared job (its structured job stored) against input.userId's ready
      * resumes and returns without waiting; an unprepared or unknown job returns not_prepared.
-     * Each match appears in the resume's job list as processing, then ready or failed. Only
-     * missing results are computed, so repeating a call retries what failed.
+     * Each match appears in the resume's job list as processing, then ready or failed. Stored
+     * matches and match classifier results are computed again; the last computation wins.
      */
     matchJob(input: MatchJobInput): Promise<ApiResult<MatchJobOutput>>;
   };

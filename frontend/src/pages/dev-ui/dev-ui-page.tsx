@@ -181,7 +181,7 @@ export function DevUiPage() {
 /**
  * One match of a resume: status and criterion assessments, with resume
  * evidence lines; polls while processing. "Match job" matches the job against
- * every ready resume, computing only missing results.
+ * every ready resume again, replacing stored results.
  */
 function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
   const queryClient = useQueryClient()

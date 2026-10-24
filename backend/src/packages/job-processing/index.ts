@@ -41,13 +41,13 @@ import {
 } from "./lib/import-batch-plan";
 import { runImportStep } from "./lib/import-step";
 import { findOrFetchJob, jobFetching } from "./lib/job-fetching";
+import { computeResumeJobResults, jobMatching } from "./lib/job-matching";
 import {
   computeJobClassifierResults,
   computeStructuredJob,
   ensureJobPrepared,
   jobPreparation,
 } from "./lib/job-preparation";
-import { computeResumeJobResults, jobMatching } from "./lib/job-matching";
 import { listReadyResumeIds, listLatestJobs as listStoredLatestJobs } from "./lib/store";
 import {
   importBatchIdSchema,
@@ -238,7 +238,7 @@ const matchJobErrorSchema = Schema.Union([...startErrorSchema.members, MatchingI
 
 /**
  * Matches one prepared job against a user's resumes on request: the match and every match
- * classifier result, computing only absent ones, as an import batch does.
+ * classifier result, recomputing stored ones, unlike an import batch.
  */
 export const userJobMatching = typedService("UserJobMatching", {
   /**
@@ -254,9 +254,9 @@ export const userJobMatching = typedService("UserJobMatching", {
   ),
   /**
    * Matches the job against each ready, non-deleted resume the user has when the call starts,
-   * and returns once every result is stored. Fails with {@link JobNotPrepared} when the job is
-   * not stored with its structured job, and with {@link MatchingIncomplete} when any result
-   * could not be computed; stored results are kept.
+   * recomputing every result, and returns once every result is stored. Fails with
+   * {@link JobNotPrepared} when the job is not stored with its structured job, and with
+   * {@link MatchingIncomplete} when any result could not be computed; the last computation wins.
    */
   matchJob: typedHandler(
     { input: matchJobInputSchema, failure: matchJobErrorSchema },
@@ -268,7 +268,7 @@ export const userJobMatching = typedService("UserJobMatching", {
         listReadyResumeIds(userId),
         jobStoreErrorSchema,
       );
-      yield* computeResumeJobResults(ctx, { jobId, resumeIds });
+      yield* computeResumeJobResults(ctx, { jobId, resumeIds, recompute: true });
     },
   ),
 });

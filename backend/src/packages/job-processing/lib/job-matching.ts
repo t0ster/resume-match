@@ -52,19 +52,24 @@ const matchClassifierIds = matchClassifierResultsSchema.keyof().options;
 
 /**
  * Computes every absent result of each resume against a job with its structured job: the match
- * and each match classifier result, each its own `JobMatching` call with its own retries.
- * Settles once every call settled; fails with {@link MatchingIncomplete} when any result could not
- * be computed, keeping stored ones. A defect or cancellation of any call dies.
+ * and each match classifier result, each its own `JobMatching` call with its own retries. With
+ * `recompute` (default false), stored results are cleared and computed again; the last
+ * computation wins. Settles once every call settled; fails with {@link MatchingIncomplete} when
+ * any result could not be computed, keeping stored ones. A defect or cancellation of any call dies.
  */
 export function computeResumeJobResults(
   ctx: restate.Context,
-  { jobId, resumeIds }: { jobId: string; resumeIds: readonly string[] },
+  {
+    jobId,
+    resumeIds,
+    recompute = false,
+  }: { jobId: string; resumeIds: readonly string[]; recompute?: boolean },
 ): RestateCall<void, MatchingIncomplete> {
   const matching = jobMatching.client(ctx);
   const calls = resumeIds.flatMap((resumeId) => [
-    matching.matchResume({ resumeId, jobId }),
+    matching.matchResume({ resumeId, jobId, recompute }),
     ...matchClassifierIds.map((classifier) =>
-      matching.classifyResumeJob({ resumeId, jobId, classifier }),
+      matching.classifyResumeJob({ resumeId, jobId, classifier, recompute }),
     ),
   ]);
   const settled = restate.RestatePromise.all(calls.map((call) => call.settled((result) => result)));
@@ -88,19 +93,20 @@ export const jobMatching = typedService(
   "JobMatching",
   {
     /**
-     * Matches a ready resume against the job's structured job and stores it, unless stored. The
-     * match is processing meanwhile, and failed when matching ends without storing one.
+     * Matches a ready resume against the job's structured job and stores it, unless stored or
+     * `recompute`. The match is processing meanwhile, and failed when matching ends without
+     * storing one.
      */
     matchResume: typedHandler(
       {
-        input: z.object({ resumeId: idSchema, jobId: idSchema }),
+        input: z.object({ resumeId: idSchema, jobId: idSchema, recompute: z.boolean() }),
         failure: computeResultErrorSchema,
       },
-      (ctx, { resumeId, jobId }) =>
+      (ctx, { resumeId, jobId, recompute }) =>
         runImportStep(
           ctx,
           "match-resume",
-          matchResume(resumeId, jobId),
+          matchResume(resumeId, jobId, recompute),
           computeResultErrorSchema,
         ).effect.pipe(
           // A declared failure, a defect or cancellation: the match did not complete.
@@ -116,21 +122,22 @@ export const jobMatching = typedService(
           ),
         ),
     ),
-    /** Computes and stores one match classifier result, unless stored. */
+    /** Computes and stores one match classifier result, unless stored or `recompute`. */
     classifyResumeJob: typedHandler(
       {
         input: z.object({
           resumeId: idSchema,
           jobId: idSchema,
           classifier: z.enum(matchClassifierIds),
+          recompute: z.boolean(),
         }),
         failure: computeResultErrorSchema,
       },
-      (ctx, { resumeId, jobId, classifier }) =>
+      (ctx, { resumeId, jobId, classifier, recompute }) =>
         runImportStep(
           ctx,
           `classify-${classifier}`,
-          classifyResumeJob(resumeId, jobId, classifier),
+          classifyResumeJob(resumeId, jobId, classifier, recompute),
           computeResultErrorSchema,
         ).effect,
     ),
@@ -141,19 +148,21 @@ export const jobMatching = typedService(
 /*
  * Each operation below computes one logical result and is one durable step: it reads what is
  * stored, skips work already done, and stores only what is absent. Stored results win over
- * concurrent candidates.
+ * concurrent candidates. With `recompute`, an operation first clears its stored result.
  */
 
 /**
  * Matches a ready resume against the job's stored structured job as of the current UTC month and
  * stores the match, unless one is stored: a stored match keeps its month. Adds the job to the
  * resume's job list as processing before matching. Skips a resume no longer ready, such as a
- * deleted one; the job must have its structured job.
+ * deleted one; the job must have its structured job. `recompute` clears a stored match first.
  */
 const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
   resumeId: string,
   jobId: string,
+  recompute: boolean,
 ): Effect.fn.Return<void, ComputeResultError> {
+  if (recompute) yield* clearMatch(resumeId, jobId);
   const { structured } = yield* findJobPreparation(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
   const stored = yield* findResumeJobResults(resumeId, jobId);
@@ -175,12 +184,15 @@ const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
 /**
  * Computes and stores one match classifier result from the resume's and the job's stored
  * Markdown, unless stored; adds the job to the resume's job list. Skips a resume no longer ready.
+ * `recompute` clears a stored result first.
  */
 const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(function* (
   resumeId: string,
   jobId: string,
   classifier: MatchClassifierId,
+  recompute: boolean,
 ): Effect.fn.Return<void, ComputeResultError> {
+  if (recompute) yield* clearClassifierResult(resumeId, jobId, classifier);
   const stored = yield* findResumeJobResults(resumeId, jobId);
   if (stored?.classifierResults[classifier]) return;
   const resume = yield* findReadyResume(resumeId);
@@ -294,5 +306,25 @@ function setMatchStatusUnlessMatched(
         set: { matchStatus },
         setWhere: sql`${resumeJobs.criterionAssessments} is null`,
       }),
+  );
+}
+
+/** Removes the stored match of a job list entry, so it is computed again; a missing entry is kept missing. */
+function clearMatch(resumeId: string, jobId: string) {
+  return jobStoreQuery("clearMatch", () =>
+    db
+      .update(resumeJobs)
+      .set({ matchStatus: "processing", matchedAsOf: null, criterionAssessments: null })
+      .where(and(eq(resumeJobs.resumeId, resumeId), eq(resumeJobs.jobId, jobId))),
+  );
+}
+
+/** Removes one stored match classifier result of a job list entry, so it is computed again. */
+function clearClassifierResult(resumeId: string, jobId: string, classifier: MatchClassifierId) {
+  return jobStoreQuery("clearClassifierResult", () =>
+    db
+      .update(resumeJobs)
+      .set({ classifierResults: sql`${resumeJobs.classifierResults} - ${classifier}::text` })
+      .where(and(eq(resumeJobs.resumeId, resumeId), eq(resumeJobs.jobId, jobId))),
   );
 }

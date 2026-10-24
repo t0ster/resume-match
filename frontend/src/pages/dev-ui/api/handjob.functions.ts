@@ -36,7 +36,7 @@ export const listJobEntries = createServerFn({ method: "GET" })
 
 /**
  * Starts matching a prepared job against the development user's ready resumes; fails when the
- * job is not prepared. Repeats compute only missing results.
+ * job is not prepared. Stored results are computed again.
  */
 export const matchJob = createServerFn({ method: "POST" })
   .validator((data: { jobId: string }) =>
