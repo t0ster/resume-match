@@ -31,7 +31,7 @@ export interface FetchedJob {
   sourceMetadata: Record<string, unknown>;
 }
 
-/** Fetches one job page and converts it to a job, online and without a structured job. */
+/** Fetches one job page and converts it to a job with its fetched offline state and no structured job. */
 export const fetchJob = Effect.fn("JobSources.fetchJob")(function* (
   url: URL,
 ): Effect.fn.Return<FetchedJob, FetchJobError> {
@@ -43,7 +43,7 @@ export const fetchJob = Effect.fn("JobSources.fetchJob")(function* (
 
 /**
  * Converts a job source document (Markdown and the source's own frontmatter) to a validated job
- * with the job source named by its `metadata.source`: online, without a structured job. An
+ * with the job source named by its `metadata.source`, preserving offline state, without a structured job. An
  * unknown source is a defect: `job-scraper` only produces documents of known sources.
  */
 const sourceDocumentToJob = Effect.fn("sourceDocumentToJob")(function* (

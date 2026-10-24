@@ -69,6 +69,8 @@ export interface DjinniJobMeta {
   source: "djinni";
   url: string;
   title: string;
+  /** Posting was inactive at fetch time; absent in older crawled documents. */
+  offline?: boolean;
   company: string;
   companyProfileUrl?: string;
   companyWebsite?: string;
@@ -96,7 +98,7 @@ export interface DjinniJobMeta {
   testTask?: true;
   category?: string;
   industry?: string;
-  /** UTC, e.g. "2026-10-14T10:42:36Z". */
+  /** UTC; fetch time when an offline page omits its JobPosting JSON-LD. */
   datePosted: string;
   /** When the crawler last fetched the job page, UTC, e.g. "2026-10-16T01:31:32Z". */
   lastFetchedAt: string;
@@ -390,12 +392,24 @@ function readJobPage(
   const description = page.querySelector(".job-post__description");
   if (!description) throw new UnrecognizedContent("No description");
 
+  const heading = page.querySelector("h1");
+  const offlineBadges =
+    heading?.querySelectorAll(".badge").filter((badge) => textOf(badge) === "Offline") ?? [];
+  const offline =
+    offlineBadges.length > 0 ||
+    page
+      .querySelectorAll('.alert[role="alert"] .fw-medium')
+      .some((banner) => textOf(banner) === "The job ad is no longer active");
+  for (const badge of offlineBadges) badge.remove();
+
   const jsonLd = page.querySelector('script[type="application/ld+json"]')?.text;
   const posting = jsonLd ? jobPostingSchema.safeParse(parseJson(jsonLd)) : undefined;
-  if (!posting?.success) throw new UnrecognizedContent("No valid JobPosting JSON-LD");
-  const { data } = posting;
+  const data = posting?.success ? posting.data : undefined;
+  if (!data && (!offline || jsonLd !== undefined)) {
+    throw new UnrecognizedContent("No valid JobPosting JSON-LD");
+  }
 
-  const title = textOf(page.querySelector("h1"));
+  const title = textOf(heading);
   if (!title) throw new UnrecognizedContent("No title");
   const companyLink = page.querySelector("h1")?.nextElementSibling?.querySelector("a");
   const company = textOf(companyLink);
@@ -410,7 +424,7 @@ function readJobPage(
   const requirements = parseRequirementSections(page);
   const { consideredMaxSalary, ...sidebarFields } = sidebar;
 
-  const published = data.baseSalary;
+  const published = data?.baseSalary;
   const salary: DjinniSalary | undefined = published
     ? {
         min: published.value.minValue,
@@ -427,16 +441,17 @@ function readJobPage(
     source: "djinni",
     url: url.href,
     title,
+    offline,
     company,
     companyProfileUrl: companyHref ? resolveLink(companyHref, url).href : undefined,
-    companyWebsite: data.hiringOrganization?.sameAs,
+    companyWebsite: data?.hiringOrganization?.sameAs,
     salary,
-    employmentType: data.employmentType,
+    employmentType: data?.employmentType,
     locationTypes: sidebarFields.locationTypes,
     candidateCountries: sidebarFields.candidateCountries,
     offices: sidebarFields.offices,
     languages: requirements.languages,
-    experienceMonths: data.experienceRequirements?.monthsOfExperience,
+    experienceMonths: data?.experienceRequirements?.monthsOfExperience,
     consideredExperienceMonths: sidebarFields.consideredExperienceMonths,
     specializations: sidebarFields.specializations,
     skillExperienceMonths: requirements.skillExperienceMonths,
@@ -444,9 +459,9 @@ function readJobPage(
     domainExperienceMonths: requirements.domainExperienceMonths,
     companyType: sidebarFields.companyType,
     testTask: sidebarFields.testTask,
-    category: data.category,
-    industry: data.industry,
-    datePosted: kyivToUtc(data.datePosted),
+    category: data?.category,
+    industry: data?.industry,
+    datePosted: data ? kyivToUtc(data.datePosted) : lastFetchedAt,
     lastFetchedAt,
   };
 

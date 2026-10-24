@@ -17,7 +17,7 @@ export function documentToJob(document: MarkdownWithMeta): Job {
     url: metadata.url,
     datePosted: metadata.datePosted,
     lastFetchedAt: metadata.lastFetchedAt,
-    offline: false,
+    offline: metadata.offline ?? false,
     markdown,
     salary: salary
       ? "level" in salary
