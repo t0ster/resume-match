@@ -9,6 +9,21 @@ import {
   getJobOutputSchema,
   listJobEntriesOutputSchema,
   matchSchema,
+  setJobSeenOutputSchema,
+  setJobStageOutputSchema,
+  setJobStarredOutputSchema,
+  setJobHiddenOutputSchema,
+  setJobNoteOutputSchema,
+  type SetJobSeenInput,
+  type SetJobSeenOutput,
+  type SetJobStageInput,
+  type SetJobStageOutput,
+  type SetJobStarredInput,
+  type SetJobStarredOutput,
+  type SetJobHiddenInput,
+  type SetJobHiddenOutput,
+  type SetJobNoteInput,
+  type SetJobNoteOutput,
   type GetJobInput,
   type GetJobOutput,
   type JobListEntry,
@@ -57,6 +72,11 @@ export {
   getJobInputSchema,
   getMatchInputSchema,
   listJobEntriesInputSchema,
+  setJobSeenInputSchema,
+  setJobStageInputSchema,
+  setJobStarredInputSchema,
+  setJobHiddenInputSchema,
+  setJobNoteInputSchema,
 } from "#packages/handjob/schema";
 export type {
   GetJobInput,
@@ -68,6 +88,16 @@ export type {
   GetMatchInput,
   MatchStatus,
   Stage,
+  SetJobSeenInput,
+  SetJobSeenOutput,
+  SetJobStageInput,
+  SetJobStageOutput,
+  SetJobStarredInput,
+  SetJobStarredOutput,
+  SetJobHiddenInput,
+  SetJobHiddenOutput,
+  SetJobNoteInput,
+  SetJobNoteOutput,
 } from "#packages/handjob/schema";
 export {
   importUrlsInputSchema,
@@ -171,6 +201,16 @@ export interface ApiClient {
     getJobPreparation(input: GetJobPreparationInput): Promise<ApiResult<JobPreparation>>;
   };
   handjob: {
+    /** Marks jobs of an owned resume seen/unseen atomically; repeats retain existing seen times. */
+    setJobSeen(input: SetJobSeenInput): Promise<ApiResult<SetJobSeenOutput>>;
+    /** Sets jobs' stage atomically, marking transitions seen and recording their time. */
+    setJobStage(input: SetJobStageInput): Promise<ApiResult<SetJobStageOutput>>;
+    /** Stars or unstars jobs atomically without marking them seen. */
+    setJobStarred(input: SetJobStarredInput): Promise<ApiResult<SetJobStarredOutput>>;
+    /** Hides or restores jobs atomically; both actions mark them seen. */
+    setJobHidden(input: SetJobHiddenInput): Promise<ApiResult<SetJobHiddenOutput>>;
+    /** Saves one private resume–job note; blank input clears it without marking seen. */
+    setJobNote(input: SetJobNoteInput): Promise<ApiResult<SetJobNoteOutput>>;
     /** Reads the job, note and classifiers; absent entries and inaccessible resumes return not_found. */
     getJob(input: GetJobInput): Promise<ApiResult<GetJobOutput>>;
     /** Retrieves the match of input.userId's resume and a job; absent matches and not-owned resumes return not_found. */
@@ -254,6 +294,11 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         request("/job-processing/getJobPreparation", input, jobPreparationSchema),
     },
     handjob: {
+      setJobSeen: (input) => request("/handjob/setJobSeen", input, setJobSeenOutputSchema),
+      setJobStage: (input) => request("/handjob/setJobStage", input, setJobStageOutputSchema),
+      setJobStarred: (input) => request("/handjob/setJobStarred", input, setJobStarredOutputSchema),
+      setJobHidden: (input) => request("/handjob/setJobHidden", input, setJobHiddenOutputSchema),
+      setJobNote: (input) => request("/handjob/setJobNote", input, setJobNoteOutputSchema),
       getJob: (input) => request("/handjob/getJob", input, getJobOutputSchema),
       getMatch: (input) => request("/handjob/getMatch", input, matchSchema),
       listJobEntries: (input) =>

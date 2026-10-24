@@ -13,7 +13,16 @@ import { z } from "zod";
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
 import { type FailureSchema, decodeTerminalErrorMetadata } from "#lib/restate-effect";
 import { settings } from "#lib/settings";
-import { getJob, getMatch, listJobEntries } from "#packages/handjob";
+import {
+  getJob,
+  getMatch,
+  listJobEntries,
+  setJobSeen,
+  setJobStage,
+  setJobStarred,
+  setJobHidden,
+  setJobNote,
+} from "#packages/handjob";
 import {
   getJobPreparation,
   jobImports,
@@ -182,6 +191,21 @@ Bun.serve({
     },
     "/handjob/getJob": {
       POST: async (req) => Response.json(await getJob(serviceInput(await req.json()))),
+    },
+    "/handjob/setJobSeen": {
+      POST: async (req) => Response.json(await setJobSeen(serviceInput(await req.json()))),
+    },
+    "/handjob/setJobStage": {
+      POST: async (req) => Response.json(await setJobStage(serviceInput(await req.json()))),
+    },
+    "/handjob/setJobStarred": {
+      POST: async (req) => Response.json(await setJobStarred(serviceInput(await req.json()))),
+    },
+    "/handjob/setJobHidden": {
+      POST: async (req) => Response.json(await setJobHidden(serviceInput(await req.json()))),
+    },
+    "/handjob/setJobNote": {
+      POST: async (req) => Response.json(await setJobNote(serviceInput(await req.json()))),
     },
     "/handjob/getMatch": {
       POST: async (req) => {

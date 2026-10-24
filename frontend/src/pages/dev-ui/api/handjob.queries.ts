@@ -15,6 +15,9 @@ const startWindowMs = 15_000
 /** Root key of all handjob queries. */
 export const handjobQueryKey = ["handjob"] as const
 
+/** Pending job writes disable target changes until their outcome can be displayed. */
+export const jobActionMutationKey = [...handjobQueryKey, "jobActions"] as const
+
 /** The 100 latest stored jobs, newest posting first. */
 export const jobsQueryOptions = queryOptions({
   queryKey: [...handjobQueryKey, "jobs"],

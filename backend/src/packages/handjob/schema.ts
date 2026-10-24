@@ -99,6 +99,91 @@ export const getJobInputSchema = getMatchInputSchema;
 /** Input of getJob; the resume and its bucket must be accessible to the user. */
 export type GetJobInput = z.infer<typeof getJobInputSchema>;
 
+/** Mark 1–500 jobs of an owned resume seen or unseen; duplicate IDs are ignored. */
+export const setJobSeenInputSchema = listJobEntriesInputSchema.extend({
+  jobIds: z.array(getJobInputSchema.shape.jobId).min(1).max(500),
+  seen: z.boolean(),
+});
+
+/** Input of setJobSeen; timestamps are assigned by the backend. */
+export type SetJobSeenInput = z.infer<typeof setJobSeenInputSchema>;
+
+/** Persisted seen time for every unique requested job, including unchanged jobs. */
+export const setJobSeenOutputSchema = z.array(
+  jobListEntrySchema.pick({ seenAt: true }).extend({ jobId: getJobInputSchema.shape.jobId }),
+);
+
+/** Output of setJobSeen; timestamp strings are ISO UTC. */
+export type SetJobSeenOutput = z.infer<typeof setJobSeenOutputSchema>;
+
+/** Set the stage of 1–500 jobs of an owned resume; null returns jobs to Inbox. */
+export const setJobStageInputSchema = setJobSeenInputSchema.omit({ seen: true }).extend({
+  stage: stageSchema.nullable(),
+});
+
+/** Input of setJobStage; timestamps and seen side effects belong to the backend. */
+export type SetJobStageInput = z.infer<typeof setJobStageInputSchema>;
+
+/** Persisted stage and its timestamp/seen side effects for every unique requested job. */
+export const setJobStageOutputSchema = z.array(
+  jobListEntrySchema
+    .pick({ stage: true, stageChangedAt: true, appliedAt: true, seenAt: true })
+    .extend({ jobId: getJobInputSchema.shape.jobId }),
+);
+
+/** Output of setJobStage, including unchanged jobs. */
+export type SetJobStageOutput = z.infer<typeof setJobStageOutputSchema>;
+
+/** Star or unstar 1–500 jobs of an owned resume. */
+export const setJobStarredInputSchema = setJobSeenInputSchema.omit({ seen: true }).extend({
+  starred: z.boolean(),
+});
+
+/** Input of setJobStarred. */
+export type SetJobStarredInput = z.infer<typeof setJobStarredInputSchema>;
+
+/** Persisted star time for every unique requested job. */
+export const setJobStarredOutputSchema = z.array(
+  jobListEntrySchema.pick({ starredAt: true }).extend({ jobId: getJobInputSchema.shape.jobId }),
+);
+
+/** Output of setJobStarred, including unchanged jobs. */
+export type SetJobStarredOutput = z.infer<typeof setJobStarredOutputSchema>;
+
+/** Hide or restore 1–500 jobs of an owned resume; both actions mark jobs seen. */
+export const setJobHiddenInputSchema = setJobSeenInputSchema.omit({ seen: true }).extend({
+  hidden: z.boolean(),
+});
+
+/** Input of setJobHidden. */
+export type SetJobHiddenInput = z.infer<typeof setJobHiddenInputSchema>;
+
+/** Persisted hidden and seen times for every unique requested job. */
+export const setJobHiddenOutputSchema = z.array(
+  jobListEntrySchema
+    .pick({ hiddenAt: true, seenAt: true })
+    .extend({ jobId: getJobInputSchema.shape.jobId }),
+);
+
+/** Output of setJobHidden, including unchanged jobs. */
+export type SetJobHiddenOutput = z.infer<typeof setJobHiddenOutputSchema>;
+
+/** Save one resume–job note; blank input clears it, nonblank text is preserved exactly. */
+export const setJobNoteInputSchema = getJobInputSchema.extend({
+  note: z.string().max(10_000),
+});
+
+/** Input of setJobNote; notes never mark a job seen. */
+export type SetJobNoteInput = z.infer<typeof setJobNoteInputSchema>;
+
+/** One persisted resume–job note, null when cleared. */
+export const setJobNoteOutputSchema = jobListEntrySchema
+  .pick({ note: true })
+  .extend({ jobId: getJobInputSchema.shape.jobId });
+
+/** Output of setJobNote, a single object rather than a bulk response. */
+export type SetJobNoteOutput = z.infer<typeof setJobNoteOutputSchema>;
+
 /** Full job with the requesting resume's note and available job-only and resume–job classifiers. */
 export const getJobOutputSchema = jobSchema.extend({
   note: jobListEntrySchema.shape.note,

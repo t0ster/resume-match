@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import {
   useMutation,
+  useIsMutating,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
@@ -30,6 +31,7 @@ import {
   matchQueryOptions,
   jobEntriesQueryOptions,
   jobsQueryOptions,
+  jobActionMutationKey,
 } from "#pages/dev-ui/api/handjob.queries.ts"
 import { matchJob } from "#pages/dev-ui/api/handjob.functions.ts"
 import { JobEntriesPanel } from "#pages/dev-ui/job-entries-panel"
@@ -72,6 +74,12 @@ export function DevUiPage() {
   const { data: jobs } = useSuspenseQuery(jobsQueryOptions)
   const [resumeId, setResumeId] = useState(() => resumes.at(0)?.id ?? "")
   const [job, setJob] = useState<JobSummary | null>(null)
+  // Keep failed and unsaved notes when selecting another job or resume within this page.
+  const [noteDrafts, setNoteDrafts] = useState<
+    Record<string, string | undefined>
+  >({})
+  const noteDraftKey = JSON.stringify([resumeId, job?.id ?? ""])
+  const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
   const resume = resumes.find((item) => item.id === resumeId)
 
   return (
@@ -94,6 +102,7 @@ export function DevUiPage() {
         <Field>
           <FieldLabel id="handjob-resume-label">Resume</FieldLabel>
           <Select
+            disabled={writing}
             items={resumes.map((item) => ({
               value: item.id,
               label: `${item.title}${item.status === "processing" ? " (processing)" : ""}`,
@@ -122,6 +131,7 @@ export function DevUiPage() {
             Job ({jobs.length})
           </FieldLabel>
           <Combobox
+            disabled={writing}
             modal={false}
             items={jobs}
             value={job}
@@ -132,6 +142,7 @@ export function DevUiPage() {
             itemToStringValue={(item) => item.id}
           >
             <ComboboxInput
+              disabled={writing}
               id="handjob-job"
               aria-labelledby="handjob-job-label"
               placeholder="Search jobs by title, company or ID…"
@@ -163,6 +174,10 @@ export function DevUiPage() {
           resumeId={resume.id}
           selectedJobId={job?.id}
           onSelect={setJob}
+          noteDraft={noteDrafts[noteDraftKey]}
+          onNoteDraftChange={(draft) =>
+            setNoteDrafts((current) => ({ ...current, [noteDraftKey]: draft }))
+          }
         />
       )}
 

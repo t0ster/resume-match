@@ -4,11 +4,33 @@
  */
 import { NotFoundError, parseInput } from "#lib/errors";
 
+import {
+  saveJobSeen,
+  saveJobStage,
+  saveJobStarred,
+  saveJobHidden,
+  saveJobNote,
+} from "./lib/job-actions";
 import { findJob, findJobEntries, findMatch } from "./lib/store";
 import {
   getJobInputSchema,
   getMatchInputSchema,
   listJobEntriesInputSchema,
+  setJobSeenInputSchema,
+  setJobStageInputSchema,
+  setJobStarredInputSchema,
+  setJobHiddenInputSchema,
+  setJobNoteInputSchema,
+  type SetJobSeenInput,
+  type SetJobSeenOutput,
+  type SetJobStageInput,
+  type SetJobStageOutput,
+  type SetJobStarredInput,
+  type SetJobStarredOutput,
+  type SetJobHiddenInput,
+  type SetJobHiddenOutput,
+  type SetJobNoteInput,
+  type SetJobNoteOutput,
   type GetJobInput,
   type GetJobOutput,
   type GetMatchInput,
@@ -16,6 +38,46 @@ import {
   type ListJobEntriesInput,
   type ListJobEntriesOutput,
 } from "./schema";
+
+/**
+ * Marks jobs of an owned resume seen or unseen atomically; repeats retain existing seen times.
+ * Invalid input rejects with InvalidInputError; inaccessible entries reject with NotFoundError.
+ */
+export async function setJobSeen(input: SetJobSeenInput): Promise<SetJobSeenOutput> {
+  return saveJobSeen(parseInput(setJobSeenInputSchema, input));
+}
+
+/**
+ * Sets jobs' stage atomically, marking transitions seen and recording their time.
+ * Invalid input rejects with InvalidInputError; inaccessible entries reject with NotFoundError.
+ */
+export async function setJobStage(input: SetJobStageInput): Promise<SetJobStageOutput> {
+  return saveJobStage(parseInput(setJobStageInputSchema, input));
+}
+
+/**
+ * Stars or unstars jobs of an owned resume atomically, without marking them seen.
+ * Invalid input rejects with InvalidInputError; inaccessible entries reject with NotFoundError.
+ */
+export async function setJobStarred(input: SetJobStarredInput): Promise<SetJobStarredOutput> {
+  return saveJobStarred(parseInput(setJobStarredInputSchema, input));
+}
+
+/**
+ * Hides or restores jobs of an owned resume atomically; both actions mark them seen.
+ * Invalid input rejects with InvalidInputError; inaccessible entries reject with NotFoundError.
+ */
+export async function setJobHidden(input: SetJobHiddenInput): Promise<SetJobHiddenOutput> {
+  return saveJobHidden(parseInput(setJobHiddenInputSchema, input));
+}
+
+/**
+ * Saves one owned resume–job note without marking seen; blank text clears the note.
+ * Invalid input rejects with InvalidInputError; an inaccessible entry rejects with NotFoundError.
+ */
+export async function setJobNote(input: SetJobNoteInput): Promise<SetJobNoteOutput> {
+  return saveJobNote(parseInput(setJobNoteInputSchema, input));
+}
 
 /**
  * Reads the full job, resume–job note and available classifiers without triggering matching.

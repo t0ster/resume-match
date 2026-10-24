@@ -1,9 +1,17 @@
-import { useQuery } from "@tanstack/react-query"
+import { useState } from "react"
+import { useIsMutating, useQuery } from "@tanstack/react-query"
 import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
 import type { JobListEntry } from "@repo/backend/api/client"
+import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
-import { jobEntriesQueryOptions } from "#pages/dev-ui/api/handjob.queries.ts"
+import { Checkbox } from "#components/ui/checkbox"
+import {
+  jobActionMutationKey,
+  jobEntriesQueryOptions,
+} from "#pages/dev-ui/api/handjob.queries.ts"
+import { JobActionControls } from "#pages/dev-ui/job-action-controls"
+import { JobNoteEditor } from "#pages/dev-ui/job-note-editor"
 
 /** "2026-10-14T10:42:36Z" as e.g. "14 Oct 2026", UTC. */
 function dateLabel(iso: string) {
@@ -21,19 +29,35 @@ function scoreLabel(result: { score: number } | undefined) {
 }
 
 /**
- * A resume's job list: posting facts, match summary, classifier scores and triage, polled
- * while any match is processing. Selecting a row shows its match.
+ * A resume's job list and persisted job actions, polled while any match is processing.
+ * Selecting a row shows its match and single-job controls; checks target bulk actions.
  */
 export function JobEntriesPanel({
   resumeId,
   selectedJobId,
   onSelect,
+  noteDraft,
+  onNoteDraftChange,
 }: {
   resumeId: string
   selectedJobId: string | undefined
   onSelect: (job: JobListEntry["job"]) => void
-}) {
+  noteDraft: string | undefined
+  onNoteDraftChange: (draft: string | undefined) => void
+}): React.JSX.Element {
   const entries = useQuery(jobEntriesQueryOptions(resumeId))
+  const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
+  const [checked, setChecked] = useState(new Set<string>())
+  const checkedIds =
+    entries.data
+      ?.filter((entry) => checked.has(entry.job.id))
+      .map((entry) => entry.job.id) ?? []
+  const selectedEntry = entries.data?.find(
+    (entry) => entry.job.id === selectedJobId
+  )
+  const allChecked = Boolean(
+    entries.data?.length && checkedIds.length === entries.data.length
+  )
 
   return (
     <Card className="mb-8">
@@ -42,20 +66,44 @@ export function JobEntriesPanel({
           Job list{entries.data && ` (${entries.data.length})`}
         </CardTitle>
       </CardHeader>
-      <CardContent className="text-sm">
+      <CardContent className="space-y-4 text-sm">
+        {entries.error && (
+          <div role="alert" className="text-red-700 dark:text-red-300">
+            {entries.data ? "Failed to refresh job list: " : ""}
+            {entries.error.message}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void entries.refetch()}
+            >
+              Retry read
+            </Button>
+          </div>
+        )}
         {entries.isPending ? (
           <p className="text-muted-foreground">Loading job list…</p>
-        ) : entries.error ? (
-          <p role="alert" className="text-red-700 dark:text-red-300">
-            {entries.error.message}
-          </p>
-        ) : entries.data.length === 0 ? (
+        ) : !entries.data ? null : entries.data.length === 0 ? (
           <p className="text-muted-foreground">No jobs for this resume yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead className="text-xs text-muted-foreground">
                 <tr className="border-b">
+                  <th scope="col" className="py-2 pr-4">
+                    <Checkbox
+                      aria-label="Check all jobs"
+                      checked={allChecked}
+                      disabled={writing}
+                      indeterminate={checkedIds.length > 0 && !allChecked}
+                      onCheckedChange={(on) =>
+                        setChecked(
+                          new Set(
+                            on ? entries.data.map((entry) => entry.job.id) : []
+                          )
+                        )
+                      }
+                    />
+                  </th>
                   <th scope="col" className="py-2 pr-4 font-medium">
                     Job
                   </th>
@@ -69,7 +117,7 @@ export function JobEntriesPanel({
                     Prof. / CV / Seniority
                   </th>
                   <th scope="col" className="py-2 font-medium">
-                    Triage
+                    State
                   </th>
                 </tr>
               </thead>
@@ -79,12 +127,57 @@ export function JobEntriesPanel({
                     key={entry.job.id}
                     entry={entry}
                     selected={entry.job.id === selectedJobId}
+                    checked={checked.has(entry.job.id)}
+                    disabled={writing}
+                    onCheckedChange={(on) =>
+                      setChecked((current) => {
+                        const next = new Set(current)
+                        if (on) next.add(entry.job.id)
+                        else next.delete(entry.job.id)
+                        return next
+                      })
+                    }
                     onSelect={() => onSelect(entry.job)}
                   />
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+        {checkedIds.length > 0 && (
+          <section
+            aria-label="Checked job actions"
+            className="space-y-3 border p-4"
+          >
+            <h3 className="font-semibold">
+              Checked jobs ({checkedIds.length})
+            </h3>
+            <JobActionControls
+              key={JSON.stringify(checkedIds)}
+              resumeId={resumeId}
+              jobIds={checkedIds}
+            />
+          </section>
+        )}
+        {selectedEntry && (
+          <section
+            key={selectedEntry.job.id}
+            aria-label="Selected job actions"
+            className="space-y-4 border p-4"
+          >
+            <h3 className="font-semibold">
+              Job actions: {selectedEntry.job.title}
+            </h3>
+            <JobActionControls
+              resumeId={resumeId}
+              jobIds={[selectedEntry.job.id]}
+            />
+            <JobNoteEditor
+              entry={selectedEntry}
+              draft={noteDraft}
+              onDraftChange={onNoteDraftChange}
+            />
+          </section>
         )}
       </CardContent>
     </Card>
@@ -94,14 +187,20 @@ export function JobEntriesPanel({
 function JobEntryRow({
   entry,
   selected,
+  checked,
+  disabled,
+  onCheckedChange,
   onSelect,
 }: {
   entry: JobListEntry
   selected: boolean
+  checked: boolean
+  disabled: boolean
+  onCheckedChange: (checked: boolean) => void
   onSelect: () => void
 }) {
   const { job, match, classifiers } = entry
-  const triage = [
+  const stateLabels = [
     entry.stage,
     entry.starredAt && "starred",
     entry.hiddenAt && "hidden",
@@ -119,8 +218,17 @@ function JobEntryRow({
       )}
     >
       <td className="py-2 pr-4">
+        <Checkbox
+          aria-label={`Check ${job.title}`}
+          checked={checked}
+          disabled={disabled}
+          onCheckedChange={onCheckedChange}
+        />
+      </td>
+      <td className="py-2 pr-4">
         <button
           type="button"
+          disabled={disabled}
           onClick={onSelect}
           aria-pressed={selected}
           className="text-left font-medium hover:underline"
@@ -176,7 +284,7 @@ function JobEntryRow({
         {scoreLabel(classifiers["seniority-fit"])}
       </td>
       <td className="py-2 text-xs text-muted-foreground">
-        {triage.join(" · ")}
+        {stateLabels.join(" · ")}
       </td>
     </tr>
   )
