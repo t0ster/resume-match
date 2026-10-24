@@ -1,12 +1,12 @@
 import * as restate from "@restatedev/restate-sdk";
-import { Effect, Result, Schema } from "effect";
+import { Effect, Schema } from "effect";
 
-import { settleAll, typedHandler, typedService } from "#lib/restate-effect";
+import { typedHandler, typedService } from "#lib/restate-effect";
 
 import { JobNotPrepared, MatchingIncomplete, jobStoreErrorSchema } from "./lib/errors";
 import { runImportStep } from "./lib/import-step";
-import { jobMatching } from "./lib/step-services";
-import { isJobStructured, listReadyResumeIds, matchClassifierIds } from "./lib/store";
+import { computeResumeJobResults } from "./lib/resume-job-results";
+import { isJobStructured, listReadyResumeIds } from "./lib/store";
 import { matchJobInputSchema } from "./schema";
 
 /** Expected failures of `UserJobMatching/start`. */
@@ -61,23 +61,7 @@ export const userJobMatching = typedService("UserJobMatching", {
         listReadyResumeIds(userId),
         jobStoreErrorSchema,
       );
-      const matching = jobMatching.client(ctx);
-      const results = yield* settleAll(
-        resumeIds.flatMap((resumeId) => [
-          matching.matchResume({ resumeId, jobId }),
-          ...matchClassifierIds.map((classifier) =>
-            matching.classifyResumeJob({ resumeId, jobId, classifier }),
-          ),
-        ]),
-      );
-      const errors = results.filter(Result.isFailure).map((result) => result.failure);
-      if (errors.length > 0) {
-        yield* new MatchingIncomplete({
-          failed: errors.length,
-          total: results.length,
-          errors,
-        });
-      }
+      yield* computeResumeJobResults(ctx, { jobId, resumeIds });
     },
   ),
 });

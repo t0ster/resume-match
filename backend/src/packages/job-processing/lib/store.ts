@@ -3,12 +3,10 @@ import { Effect } from "effect";
 import postgres from "postgres";
 import { z } from "zod";
 
-import { yearMonthSchema } from "#lib/dates";
 import { classifierResultsSchema } from "#packages/classify/schema";
 import { db } from "#packages/db";
-import { jobs, profiles, resumeBuckets, resumeJobs, resumes } from "#packages/db/schema";
+import { jobs, profiles, resumeBuckets, resumes } from "#packages/db/schema";
 import type { FetchedJob } from "#packages/job-sources";
-import { criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { type StructuredJob, structuredJobSchema } from "#packages/structured-job/schema";
 import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
 
@@ -45,7 +43,7 @@ function jobStoreFailure(operation: string, code: string, cause: unknown): JobSt
 }
 
 /** Runs only the database call; parsing and application invariants stay outside this boundary. */
-function jobStoreQuery<A>(operation: string, query: () => PromiseLike<A>) {
+export function jobStoreQuery<A>(operation: string, query: () => PromiseLike<A>) {
   return Effect.tryPromise({ try: async () => await query(), catch: (cause) => cause }).pipe(
     Effect.catch((failure) => {
       // Drizzle's wrapper includes SQL and parameters; retain only the underlying failure.
@@ -263,129 +261,3 @@ export const findReadyResume = Effect.fn("JobProcessing.findReadyResume")(functi
   if (!row?.markdown || !row.structured) return undefined;
   return { markdown: row.markdown, structured: structuredResumeSchema.parse(row.structured) };
 });
-
-/** A match: criterion assessments with the month they are as of; stored whole or absent. */
-const matchSchema = z.object({
-  asOf: yearMonthSchema,
-  criterionAssessments: criterionAssessmentSchema.array(),
-});
-type Match = z.infer<typeof matchSchema>;
-
-/** Match classifier results; each is its own result and absent until computed. */
-const matchClassifierResultsSchema = classifierResultsSchema.pick({
-  "cv-relevance": true,
-  "seniority-fit": true,
-});
-type MatchClassifierResults = z.infer<typeof matchClassifierResultsSchema>;
-
-/** Classifiers whose results are stored on a resume's job list entry: they read both Markdowns. */
-export type MatchClassifierId = keyof MatchClassifierResults;
-
-/** Every match classifier. */
-export const matchClassifierIds = matchClassifierResultsSchema.keyof().options;
-
-/** A resume's computed results for one job: its match and match classifier results. */
-interface ResumeJobResults {
-  match?: Match;
-  classifierResults: MatchClassifierResults;
-}
-
-/** The resume's stored results for the job; undefined when the job is not in its job list. */
-export const findResumeJobResults = Effect.fn("JobProcessing.findResumeJobResults")(function* (
-  resumeId: string,
-  jobId: string,
-): Effect.fn.Return<ResumeJobResults | undefined, JobStoreError> {
-  const [row] = yield* jobStoreQuery("findResumeJobResults", () =>
-    db
-      .select({
-        asOf: resumeJobs.matchedAsOf,
-        criterionAssessments: resumeJobs.criterionAssessments,
-        classifierResults: resumeJobs.classifierResults,
-      })
-      .from(resumeJobs)
-      .where(and(eq(resumeJobs.resumeId, resumeId), eq(resumeJobs.jobId, jobId))),
-  );
-  if (!row) return undefined;
-  const { asOf, criterionAssessments, classifierResults } = row;
-  return {
-    ...(criterionAssessments !== null && {
-      match: matchSchema.parse({ asOf, criterionAssessments }),
-    }),
-    classifierResults: matchClassifierResultsSchema.parse(classifierResults ?? {}),
-  };
-});
-
-/**
- * Adds the job to the resume's job list and stores results atomically; triage and labels are never
- * touched. Stores the match only if none is stored, so the first stored match wins, and makes the
- * entry ready; adds missing classifier results, keeping stored ones. Without a match the match
- * status is kept, or processing for a new entry.
- */
-export const saveResumeJobResults = Effect.fn("JobProcessing.saveResumeJobResults")(function* (
-  resumeId: string,
-  jobId: string,
-  { match, classifierResults }: ResumeJobResults,
-): Effect.fn.Return<void, JobStoreError> {
-  const storeMatch = sql`${resumeJobs.criterionAssessments} is null and excluded.criterion_assessments is not null`;
-  yield* jobStoreQuery("saveResumeJobResults", () =>
-    db
-      .insert(resumeJobs)
-      .values({
-        resumeId,
-        jobId,
-        matchStatus: match ? "ready" : "processing",
-        matchedAsOf: match?.asOf ?? null,
-        criterionAssessments: match?.criterionAssessments ?? null,
-        classifierResults,
-      })
-      .onConflictDoUpdate({
-        target: [resumeJobs.resumeId, resumeJobs.jobId],
-        set: {
-          matchStatus: sql`case when ${storeMatch} then excluded.match_status else ${resumeJobs.matchStatus} end`,
-          matchedAsOf: sql`case when ${storeMatch} then excluded.matched_as_of else ${resumeJobs.matchedAsOf} end`,
-          criterionAssessments: sql`case when ${storeMatch} then excluded.criterion_assessments else ${resumeJobs.criterionAssessments} end`,
-          classifierResults: sql`coalesce(excluded.classifier_results, '{}'::jsonb) || coalesce(${resumeJobs.classifierResults}, '{}'::jsonb)`,
-        },
-      }),
-  );
-});
-
-/**
- * Adds the job to the resume's job list as processing, before its match is computed: a new entry,
- * or a failed one being retried. A stored match stays ready.
- */
-export const startMatch = Effect.fn("JobProcessing.startMatch")(function* (
-  resumeId: string,
-  jobId: string,
-): Effect.fn.Return<void, JobStoreError> {
-  yield* setMatchStatusUnlessMatched("startMatch", resumeId, jobId, "processing");
-});
-
-/**
- * Marks the resume's match for the job failed after matching ended without storing one; adds the
- * job to the resume's job list if absent. A stored match stays ready.
- */
-export const markMatchFailed = Effect.fn("JobProcessing.markMatchFailed")(function* (
-  resumeId: string,
-  jobId: string,
-): Effect.fn.Return<void, JobStoreError> {
-  yield* setMatchStatusUnlessMatched("markMatchFailed", resumeId, jobId, "failed");
-});
-
-function setMatchStatusUnlessMatched(
-  operation: string,
-  resumeId: string,
-  jobId: string,
-  matchStatus: "processing" | "failed",
-) {
-  return jobStoreQuery(operation, () =>
-    db
-      .insert(resumeJobs)
-      .values({ resumeId, jobId, matchStatus })
-      .onConflictDoUpdate({
-        target: [resumeJobs.resumeId, resumeJobs.jobId],
-        set: { matchStatus },
-        setWhere: sql`${resumeJobs.criterionAssessments} is null`,
-      }),
-  );
-}

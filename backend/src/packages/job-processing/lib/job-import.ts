@@ -1,26 +1,20 @@
-import { Clock, Effect } from "effect";
+import { Effect } from "effect";
 
 import { classify } from "#packages/classify";
 import { fetchJob, identifyJob } from "#packages/job-sources";
-import { type CriterionAssessment, matchResumeToJob } from "#packages/matching-core";
-import { type StructuredJob, extractStructuredJob } from "#packages/structured-job";
+import { extractStructuredJob } from "#packages/structured-job";
 
 import type { ComputeResultError, FindJobError, StructureJobError } from "./errors";
 import {
   type JobClassifierId,
-  type MatchClassifierId,
   findJobPreparation,
-  findReadyResume,
-  findResumeJobResults,
   isJobStored,
   saveFetchedJob,
   saveJobPreparation,
-  saveResumeJobResults,
-  startMatch,
 } from "./store";
 
 /*
- * Each operation below computes one logical result, or finds the job, and is one durable step:
+ * Each operation below computes one job preparation result, or finds the job, and is one durable step:
  * it reads what is stored, skips work already done, and stores only what is absent. Stored
  * results win over concurrent candidates, so later steps read the stored winners rather than
  * anything computed here.
@@ -67,66 +61,3 @@ export const classifyJob = Effect.fn("JobProcessing.classifyJob")(function* (
   const { classifier: _, ...result } = yield* classify({ classifier, jobMarkdown: markdown });
   yield* saveJobPreparation(jobId, { classifierResults: { [classifier]: result } });
 });
-
-/**
- * Matches a ready resume against the job's stored structured job as of the current UTC month and
- * stores the match, unless one is stored: a stored match keeps its month. Adds the job to the
- * resume's job list as processing before matching. Skips a resume no longer ready, such as a deleted one; the job must have
- * its structured job.
- */
-export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
-  resumeId: string,
-  jobId: string,
-): Effect.fn.Return<void, ComputeResultError> {
-  const job = yield* findJobPreparation(jobId);
-  const { structured } = job;
-  if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
-  const stored = yield* findResumeJobResults(resumeId, jobId);
-  if (stored?.match) {
-    assertMatchesStructure(stored.match.criterionAssessments, structured.criterions, jobId);
-    return;
-  }
-  const resume = yield* findReadyResume(resumeId);
-  if (!resume) return;
-  yield* startMatch(resumeId, jobId);
-  const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
-  const criterionAssessments = yield* matchResumeToJob(resume.structured, structured, asOf);
-  yield* saveResumeJobResults(resumeId, jobId, {
-    match: { asOf, criterionAssessments },
-    classifierResults: {},
-  });
-});
-
-/**
- * Computes and stores one match classifier result from the resume's and the job's stored
- * Markdown, unless stored; adds the job to the resume's job list. Skips a resume no longer ready.
- */
-export const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(function* (
-  resumeId: string,
-  jobId: string,
-  classifier: MatchClassifierId,
-): Effect.fn.Return<void, ComputeResultError> {
-  const stored = yield* findResumeJobResults(resumeId, jobId);
-  if (stored?.classifierResults[classifier]) return;
-  const resume = yield* findReadyResume(resumeId);
-  if (!resume) return;
-  const { markdown } = yield* findJobPreparation(jobId);
-  const { classifier: _, ...result } = yield* classify({
-    classifier,
-    jobMarkdown: markdown,
-    resume: resume.markdown,
-  });
-  yield* saveResumeJobResults(resumeId, jobId, { classifierResults: { [classifier]: result } });
-});
-
-/** A stored match assesses exactly the structured job's criterions; otherwise a defect. */
-function assertMatchesStructure(
-  assessments: readonly CriterionAssessment[],
-  criterions: StructuredJob["criterions"],
-  jobId: string,
-): void {
-  const assessed = assessments.map(({ criterionId }) => criterionId).join(" ");
-  if (assessed !== criterions.map(({ id }) => id).join(" ")) {
-    throw new Error(`Stored match for job ${jobId} does not assess its structured job criterions`);
-  }
-}
