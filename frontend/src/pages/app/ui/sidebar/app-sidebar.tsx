@@ -86,10 +86,6 @@ export function AppSidebar({
           {...link({ kind: "starred" })}
         />
         <FolderLink
-          icon={<Layers aria-hidden="true" />}
-          {...link({ kind: "all" })}
-        />
-        <FolderLink
           icon={<EyeOff aria-hidden="true" />}
           {...link({ kind: "hidden" })}
         />
@@ -104,6 +100,10 @@ export function AppSidebar({
           Pipeline
         </h2>
         <ul className="space-y-0.5 pr-3">
+          <FolderLink
+            icon={<Layers aria-hidden="true" />}
+            {...link({ kind: "all" })}
+          />
           {stages.map((stage) => {
             const Icon = stageIcons[stage]
             return (

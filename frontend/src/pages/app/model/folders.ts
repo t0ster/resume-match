@@ -96,8 +96,8 @@ export function folderEmptyMessage(folder: Folder, query: string) {
 export const folders: ReadonlyArray<Folder> = [
   { kind: "inbox" },
   { kind: "starred" },
-  { kind: "all" },
   { kind: "hidden" },
+  { kind: "all" },
   ...stages.map((stage) => ({ kind: "stage" as const, stage })),
 ]
 

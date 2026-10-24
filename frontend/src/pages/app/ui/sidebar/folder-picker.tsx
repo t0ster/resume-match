@@ -20,8 +20,12 @@ const items = folders.map((folder) => ({
   value: encodeFolder(folder),
   label: folderTitle(folder),
 }))
-const systemItems = items.filter((item) => !item.value.startsWith("stage:"))
-const stageItems = items.filter((item) => item.value.startsWith("stage:"))
+const systemItems = items.filter(
+  (item) => item.value !== "all" && !item.value.startsWith("stage:")
+)
+const pipelineItems = items.filter(
+  (item) => item.value === "all" || item.value.startsWith("stage:")
+)
 
 /** Folder choice on screens without the sidebar. */
 export function FolderPicker({
@@ -52,7 +56,7 @@ export function FolderPicker({
         <SelectSeparator />
         <SelectGroup>
           <SelectLabel>Pipeline</SelectLabel>
-          {stageItems.map((item) => (
+          {pipelineItems.map((item) => (
             <SelectItem key={item.value} value={item.value}>
               {item.label}
             </SelectItem>
