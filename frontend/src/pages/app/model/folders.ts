@@ -1,5 +1,6 @@
-import type { JobListEntry, Stage } from "@repo/backend/api/client"
+import type { Stage } from "@repo/backend/api/client"
 import { stageLabels, stages } from "./display"
+import type { JobListItem } from "./types"
 
 /** Sidebar destinations; every folder except "hidden" excludes hidden jobs. */
 export type Folder =
@@ -14,18 +15,18 @@ export function sameFolder(a: Folder, b: Folder): boolean {
   return a.kind === b.kind
 }
 
-export function inFolder(entry: JobListEntry, folder: Folder): boolean {
-  if (folder.kind === "hidden") return entry.hiddenAt !== null
-  if (entry.hiddenAt !== null) return false
+export function inFolder(item: JobListItem, folder: Folder): boolean {
+  if (folder.kind === "hidden") return item.hidden
+  if (item.hidden) return false
   switch (folder.kind) {
     case "inbox":
-      return entry.stage === null
+      return item.stage === null
     case "starred":
-      return entry.starredAt !== null
+      return item.starred
     case "all":
       return true
     case "stage":
-      return entry.stage === folder.stage
+      return item.stage === folder.stage
   }
 }
 
@@ -36,13 +37,13 @@ export interface FolderCount {
 }
 
 export function folderCount(
-  jobList: ReadonlyArray<JobListEntry>,
+  jobList: ReadonlyArray<JobListItem>,
   folder: Folder
 ): FolderCount {
-  const inTarget = jobList.filter((entry) => inFolder(entry, folder))
+  const inTarget = jobList.filter((item) => inFolder(item, folder))
   return {
     total: inTarget.length,
-    unseen: inTarget.filter((entry) => !entry.seenAt).length,
+    unseen: inTarget.filter((item) => !item.seen).length,
   }
 }
 

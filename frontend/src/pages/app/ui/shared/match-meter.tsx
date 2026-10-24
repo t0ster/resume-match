@@ -1,26 +1,19 @@
 import { LoaderCircle } from "lucide-react"
 import { cn } from "cn"
-import type { MatchView } from "../../model/match-summary"
-
-const rematchingIcon = (
-  <LoaderCircle
-    aria-label="Matching again"
-    className="size-3 shrink-0 animate-spin text-muted-foreground"
-  />
-)
+import type { MatchState } from "../../model/types"
 
 /**
  * Segmented bar of met / unknown / not-met criterions with a "met of total" count and required
  * misses, or the reason there are no counts.
  */
 export function MatchMeter({
-  view,
+  match,
   className,
 }: {
-  view: MatchView
+  match: MatchState
   className?: string
 }) {
-  switch (view.kind) {
+  switch (match.kind) {
     case "matching":
       return (
         <span
@@ -33,26 +26,20 @@ export function MatchMeter({
           Matching…
         </span>
       )
-    case "not-matched":
+    case "failed":
       return (
-        <span className={cn("text-xs text-muted-foreground", className)}>
-          Not matched
+        <span className={cn("text-xs text-red-700", className)}>
+          Matching failed
         </span>
       )
-    case "no-criteria":
-      return (
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 text-xs text-muted-foreground",
-            className
-          )}
-        >
-          No criteria
-          {view.rematching && rematchingIcon}
-        </span>
-      )
-    case "counted": {
-      const { counts } = view
+    case "matched": {
+      const { counts } = match
+      if (counts.total === 0)
+        return (
+          <span className={cn("text-xs text-muted-foreground", className)}>
+            No criteria
+          </span>
+        )
       const segment = (count: number) => `${(count / counts.total) * 100}%`
       return (
         <span
@@ -85,7 +72,6 @@ export function MatchMeter({
               {counts.requiredNotMet} required missing
             </span>
           )}
-          {view.rematching && rematchingIcon}
         </span>
       )
     }

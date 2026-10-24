@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import type { ResumeSummary, Stage } from "@repo/backend/api/client"
+import type { Stage } from "@repo/backend/api/client"
 import {
   BriefcaseBusiness,
   CircleCheckBig,
@@ -17,6 +17,7 @@ import { cn } from "cn"
 import { stages } from "../../model/display"
 import { folderTitle, sameFolder } from "../../model/folders"
 import type { Folder, FolderCount } from "../../model/folders"
+import type { ResumePickerItem } from "../../model/types"
 import { FolderLink } from "./folder-link"
 import { ResumePicker } from "./resume-picker"
 
@@ -39,7 +40,7 @@ export function AppSidebar({
   countOf,
   className,
 }: {
-  resumes: ReadonlyArray<ResumeSummary>
+  resumes: ReadonlyArray<ResumePickerItem>
   resumeId: string | undefined
   onResumeChange: (resumeId: string) => void
   folder: Folder

@@ -1,5 +1,4 @@
 import { useRef, useState } from "react"
-import type { ResumeSummary } from "@repo/backend/api/client"
 import { useQuery } from "@tanstack/react-query"
 import { Link, getRouteApi } from "@tanstack/react-router"
 import {
@@ -18,6 +17,7 @@ import { folderEmptyMessage, folderTitle } from "./model/folders"
 import type { Folder } from "./model/folders"
 import { selectResume } from "./model/resume-selection"
 import type { ResumeSelection } from "./model/resume-selection"
+import type { ResumePickerItem } from "./model/types"
 import { useJobList } from "./state/use-job-list"
 import type { JobListState, ReadFailure } from "./state/use-job-list"
 import { useJobListView } from "./state/use-job-list-view"
@@ -127,7 +127,7 @@ function JobTriage({
   sort,
   onSortChange,
 }: {
-  resumes: ReadonlyArray<ResumeSummary>
+  resumes: ReadonlyArray<ResumePickerItem>
   /** Reading the resume listing again failed; `resumes` is from before. */
   resumesRefreshFailure: ReadFailure | undefined
   selection: Exclude<ResumeSelection, { kind: "none" }>
@@ -140,13 +140,13 @@ function JobTriage({
   const jobList = useJobList(selection)
   const ready = jobList.kind === "ready" ? jobList : undefined
   const view = useJobListView({
-    jobList: ready?.entries ?? [],
+    jobList: ready?.items ?? [],
     folder,
     sort,
   })
   const [helpOpen, setHelpOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
-  const { openEntry, openIndex, visible } = view
+  const { openItem, openIndex, visible } = view
   const resumeId = selection.kind === "resume" ? selection.resume.id : undefined
 
   const selectFolder = (next: Folder) => {
@@ -214,7 +214,7 @@ function JobTriage({
           />
 
           <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:shadow-[0_0_0_1px_var(--border)]">
-            {!ready || ready.entries.length === 0 ? (
+            {!ready || ready.items.length === 0 ? (
               <JobListStatus state={jobList} />
             ) : (
               <>
@@ -222,10 +222,10 @@ function JobTriage({
                 <JobList
                   className={cn(
                     "w-full md:w-[22rem] md:shrink-0 md:border-r xl:w-[27rem]",
-                    openEntry && "hidden md:flex"
+                    openItem && "hidden md:flex"
                   )}
                   title={folderTitle(folder)}
-                  entries={visible}
+                  items={visible}
                   openJobId={view.openJobId}
                   onOpen={view.setOpenJobId}
                   checked={view.checked}
@@ -235,11 +235,11 @@ function JobTriage({
                   emptyMessage={folderEmptyMessage(folder, view.query)}
                   showStage={folder.kind !== "stage" && folder.kind !== "inbox"}
                 />
-                {openEntry ? (
+                {openItem ? (
                   <EntryDetail
-                    key={openEntry.job.id}
+                    key={openItem.id}
                     className="min-w-0 flex-1"
-                    entry={openEntry}
+                    item={openItem}
                     position={
                       openIndex === -1
                         ? undefined

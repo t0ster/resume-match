@@ -1,10 +1,9 @@
-import type { JobListEntry } from "@repo/backend/api/client"
 import { Star, WifiOff } from "lucide-react"
 import { cn } from "cn"
 import { Checkbox } from "#components/ui/checkbox"
 import { locationTypeLabels, stageLabels } from "../../model/display"
 import { salaryLabel, shortDate } from "../../model/format"
-import { matchView } from "../../model/match-summary"
+import type { JobListItem } from "../../model/types"
 import { ClassifierScores } from "../shared/classifier-scores"
 import { MatchMeter } from "../shared/match-meter"
 
@@ -13,7 +12,7 @@ import { MatchMeter } from "../shared/match-meter"
  * scores and stage. The whole row opens the job; unseen jobs are bold.
  */
 export function JobRow({
-  entry,
+  item,
   now,
   open,
   checked,
@@ -21,7 +20,7 @@ export function JobRow({
   onOpen,
   onCheckedChange,
 }: {
-  entry: JobListEntry
+  item: JobListItem
   now: Date | null
   open: boolean
   checked: boolean
@@ -30,11 +29,10 @@ export function JobRow({
   onOpen: () => void
   onCheckedChange: (checked: boolean) => void
 }) {
-  const { job } = entry
-  const unseen = !entry.seenAt
+  const unseen = !item.seen
   return (
     <li
-      data-job-id={job.id}
+      data-job-id={item.id}
       className={cn(
         "group relative flex gap-1 border-b py-2.5 pr-4 pl-3 transition-colors hover:z-10 hover:shadow-[inset_1px_0_0_var(--border),inset_-1px_0_0_var(--border),0_1px_2px_0_rgb(0_0_0/0.08)]",
         unseen ? "bg-background" : "bg-muted/40",
@@ -45,14 +43,14 @@ export function JobRow({
       <div className="relative z-10 flex flex-col items-center">
         <span className="flex size-9 items-center justify-center">
           <Checkbox
-            aria-label={`Check ${job.title} at ${job.company}`}
+            aria-label={`Check ${item.title} at ${item.company}`}
             checked={checked}
             onCheckedChange={onCheckedChange}
           />
         </span>
         {/* Read-only until triage is saved. */}
         <span className="flex size-8 items-center justify-center">
-          {entry.starredAt ? (
+          {item.starred ? (
             <Star
               role="img"
               aria-label="Starred"
@@ -76,17 +74,17 @@ export function JobRow({
                 unseen ? "font-semibold text-foreground" : "text-foreground/80"
               )}
             >
-              {job.company}
+              {item.company}
             </span>
           </button>
           <time
-            dateTime={job.datePosted}
+            dateTime={item.datePosted}
             className={cn(
               "shrink-0 text-xs tabular-nums",
               unseen ? "font-semibold text-foreground" : "text-muted-foreground"
             )}
           >
-            {shortDate(job.datePosted, now)}
+            {shortDate(item.datePosted, now)}
           </time>
         </div>
         <p
@@ -95,34 +93,34 @@ export function JobRow({
             unseen ? "font-medium text-foreground" : "text-muted-foreground"
           )}
         >
-          {job.title}
+          {item.title}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-          <MatchMeter view={matchView(entry)} />
-          <ClassifierScores classifiers={entry.classifiers} />
+          <MatchMeter match={item.match} />
+          <ClassifierScores scores={item.scores} />
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-          {job.locationTypes.length > 0 && (
+          {item.locationTypes.length > 0 && (
             <span>
-              {job.locationTypes
+              {item.locationTypes
                 .map((type) => locationTypeLabels[type])
                 .join(" · ")}
             </span>
           )}
-          {job.salary && (
-            <span className="tabular-nums">{salaryLabel(job.salary)}</span>
+          {item.salary && (
+            <span className="tabular-nums">{salaryLabel(item.salary)}</span>
           )}
-          {job.offline && (
+          {item.offline && (
             <span className="inline-flex items-center gap-1 text-red-600">
               <WifiOff aria-hidden="true" className="size-3" />
               Closed
             </span>
           )}
         </div>
-        {showStage && entry.stage && (
+        {showStage && item.stage && (
           <div className="mt-2 flex flex-wrap gap-1">
             <span className="inline-flex h-5 items-center border px-1.5 text-[0.6875rem] font-medium text-foreground/80">
-              {stageLabels[entry.stage]}
+              {stageLabels[item.stage]}
             </span>
           </div>
         )}

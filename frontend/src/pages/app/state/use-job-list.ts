@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
-import type { JobListEntry } from "@repo/backend/api/client"
 import { jobListQueryOptions } from "#pages/app/api/app.queries.ts"
 import type { ResumeSelection } from "../model/resume-selection"
+import type { JobListItem } from "../model/types"
 
 /** A failed read, with a way to read again. */
 export interface ReadFailure {
@@ -17,10 +17,10 @@ export type JobListState =
   | { kind: "unavailable" }
   /** The resume has no job list until it is ready. */
   | { kind: "resume-processing" }
-  /** `refreshFailure` is set while the last read again failed; the entries are from before it. */
+  /** `refreshFailure` is set while the last read again failed; the items are from before it. */
   | {
       kind: "ready"
-      entries: Array<JobListEntry>
+      items: Array<JobListItem>
       refreshFailure: ReadFailure | undefined
     }
 
@@ -43,7 +43,7 @@ export function useJobList(selection: ResumeSelection): JobListState {
     : undefined
   if (query.data === null) return { kind: "unavailable" }
   if (query.data)
-    return { kind: "ready", entries: query.data, refreshFailure: failure }
+    return { kind: "ready", items: query.data, refreshFailure: failure }
   if (failure) return { kind: "failed", ...failure }
   return { kind: "loading" }
 }

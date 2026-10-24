@@ -1,36 +1,40 @@
 import { useState } from "react"
-import type { JobListEntry } from "@repo/backend/api/client"
 import { folderCount, inFolder } from "../model/folders"
 import type { Folder } from "../model/folders"
-import { matchScore } from "../model/match-summary"
+import type { JobListItem } from "../model/types"
 
 /** Presentation choices for ordering a resume's job list. */
 export type SortOrder = "newest" | "best-match"
 
-function matchesQuery({ job }: JobListEntry, query: string) {
+function matchesQuery(item: JobListItem, query: string) {
   const needle = query.trim().toLowerCase()
   return (
     !needle ||
-    job.title.toLowerCase().includes(needle) ||
-    job.company.toLowerCase().includes(needle)
+    item.title.toLowerCase().includes(needle) ||
+    item.company.toLowerCase().includes(needle)
   )
 }
 
-/** Best match first; entries without a match score last; ties keep the backend's newest-first order. */
-function byMatchScore(a: JobListEntry, b: JobListEntry) {
+/** Share of criterions met; null unless matched against criterions. */
+function matchScore({ match }: JobListItem): number | null {
+  return match.kind === "matched" ? match.counts.score : null
+}
+
+/** Best match first; items without a match score last; ties keep the backend's newest-first order. */
+function byMatchScore(a: JobListItem, b: JobListItem) {
   return (matchScore(b) ?? -1) - (matchScore(a) ?? -1)
 }
 
 /**
  * Search, checked jobs and the open job over one resume's job list, with the folder's visible
- * entries. Mount once per resume so switching resumes starts clean.
+ * items. Mount once per resume so switching resumes starts clean.
  */
 export function useJobListView({
   jobList,
   folder,
   sort,
 }: {
-  jobList: ReadonlyArray<JobListEntry>
+  jobList: ReadonlyArray<JobListItem>
   folder: Folder
   sort: SortOrder
 }) {
@@ -40,12 +44,12 @@ export function useJobListView({
 
   // The backend lists newest posting first; sorting is stable.
   const inView = jobList.filter(
-    (entry) => inFolder(entry, folder) && matchesQuery(entry, query)
+    (item) => inFolder(item, folder) && matchesQuery(item, query)
   )
   const visible = sort === "best-match" ? inView.sort(byMatchScore) : inView
-  /** The open entry, even after it leaves the folder. */
-  const openEntry = jobList.find((entry) => entry.job.id === openJobId)
-  const openIndex = visible.findIndex((entry) => entry.job.id === openJobId)
+  /** The open item, even after it leaves the folder. */
+  const openItem = jobList.find((item) => item.id === openJobId)
+  const openIndex = visible.findIndex((item) => item.id === openJobId)
 
   /** Opens the next (1) or previous (-1) visible job; the first or last when none is open. */
   const step = (delta: 1 | -1) => {
@@ -55,8 +59,8 @@ export function useJobListView({
           ? 0
           : visible.length - 1
         : openIndex + delta
-    const entry = next >= 0 ? visible.at(next) : undefined
-    if (entry) setOpenJobId(entry.job.id)
+    const item = next >= 0 ? visible.at(next) : undefined
+    if (item) setOpenJobId(item.id)
   }
 
   return {
@@ -64,7 +68,7 @@ export function useJobListView({
     checked,
     openJobId,
     visible,
-    openEntry,
+    openItem,
     openIndex,
     countOf: (target: Folder) => folderCount(jobList, target),
     setQuery: (next: string) => {

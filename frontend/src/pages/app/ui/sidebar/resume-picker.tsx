@@ -1,4 +1,3 @@
-import type { ResumeSummary } from "@repo/backend/api/client"
 import { cn } from "cn"
 import {
   Select,
@@ -8,6 +7,7 @@ import {
   SelectValue,
 } from "#components/ui/select"
 import { utcDate } from "../../model/format"
+import type { ResumePickerItem } from "../../model/types"
 
 /** Picks the resume whose job list is shown; each is named by its resume bucket title. */
 export function ResumePicker({
@@ -16,7 +16,7 @@ export function ResumePicker({
   onChange,
   className,
 }: {
-  resumes: ReadonlyArray<ResumeSummary>
+  resumes: ReadonlyArray<ResumePickerItem>
   /** Undefined when the requested resume is unavailable. */
   resumeId: string | undefined
   onChange: (resumeId: string) => void

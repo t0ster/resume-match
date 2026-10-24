@@ -1,85 +1,53 @@
-import {
-  Banknote,
-  BriefcaseBusiness,
-  CalendarDays,
-  ExternalLink,
-  Globe,
-  MapPin,
-  WifiOff,
-} from "lucide-react"
-import { buttonVariants } from "#components/ui/button"
-import { employmentTypeLabels, locationTypeLabels } from "../../model/display"
-import { countryLabel, longDate, salaryLabel } from "../../model/format"
-import type { JobListJob } from "../../model/types"
+import { Banknote, CalendarDays, MapPin, WifiOff } from "lucide-react"
+import { locationTypeLabels } from "../../model/display"
+import { longDate, salaryLabel } from "../../model/format"
+import type { JobListItem } from "../../model/types"
 
-/** Job title, company, posting link and posting facts. */
+/** Job title, company and the posting facts the job list item carries. */
 export function JobHeader({
-  job,
+  item,
   titleId,
 }: {
-  job: JobListJob
+  item: JobListItem
   titleId: string
 }) {
   return (
     <header className="space-y-4">
       <div className="flex items-start gap-4">
-        <CompanyMark company={job.company} />
+        <CompanyMark company={item.company} />
         <div className="min-w-0 flex-1">
           <h2
             id={titleId}
             className="text-xl leading-tight font-semibold text-balance"
           >
-            {job.title}
+            {item.title}
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{job.company}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{item.company}</p>
         </div>
-        <a
-          href={job.url}
-          target="_blank"
-          rel="noreferrer noopener"
-          className={buttonVariants({
-            variant: "outline",
-            size: "xs",
-            className: "shrink-0",
-          })}
-        >
-          Posting
-          <ExternalLink data-icon="inline-end" aria-hidden="true" />
-        </a>
       </div>
 
-      {job.offline && (
+      {item.offline && (
         <p className="flex items-center gap-2 bg-red-500/10 px-3 py-2 text-sm text-red-700">
           <WifiOff aria-hidden="true" className="size-4" />
-          This posting was no longer active on {longDate(job.lastFetchedAt)}.
+          This posting is no longer active.
         </p>
       )}
 
       <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
-        {job.locationTypes.length > 0 && (
+        {item.locationTypes.length > 0 && (
           <Fact icon={<MapPin />} term="Work arrangement">
-            {job.locationTypes
+            {item.locationTypes
               .map((type) => locationTypeLabels[type])
               .join(", ")}
           </Fact>
         )}
-        {job.employmentType && (
-          <Fact icon={<BriefcaseBusiness />} term="Employment">
-            {employmentTypeLabels[job.employmentType]}
-          </Fact>
-        )}
-        {job.candidateCountries.length > 0 && (
-          <Fact icon={<Globe />} term="Candidates from">
-            {job.candidateCountries.map(countryLabel).join(", ")}
-          </Fact>
-        )}
-        {job.salary && (
+        {item.salary && (
           <Fact icon={<Banknote />} term="Salary">
-            <span className="tabular-nums">{salaryLabel(job.salary)}</span>
+            <span className="tabular-nums">{salaryLabel(item.salary)}</span>
           </Fact>
         )}
         <Fact icon={<CalendarDays />} term="Posted">
-          <time dateTime={job.datePosted}>{longDate(job.datePosted)}</time>
+          <time dateTime={item.datePosted}>{longDate(item.datePosted)}</time>
         </Fact>
       </dl>
     </header>

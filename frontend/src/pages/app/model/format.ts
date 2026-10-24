@@ -1,17 +1,5 @@
 import type { JobSalary } from "./types"
 
-const countryNames = new Intl.DisplayNames(["en"], { type: "region" })
-
-const regionLabels: Partial<Record<string, string>> = {
-  EUROPE: "Europe",
-  EU: "EU",
-  WORLDWIDE: "Worldwide",
-}
-
-export function countryLabel(code: string): string {
-  return regionLabels[code] ?? countryNames.of(code) ?? code
-}
-
 const salaryPeriods: Record<
   Extract<JobSalary, { period: unknown }>["period"],
   string

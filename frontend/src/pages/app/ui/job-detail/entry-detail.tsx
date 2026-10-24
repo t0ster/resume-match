@@ -1,26 +1,25 @@
-import type { JobListEntry } from "@repo/backend/api/client"
 import { ArrowLeft, ChevronLeft, ChevronRight, X } from "lucide-react"
 import { cn } from "cn"
-import { longDate } from "../../model/format"
+import type { JobListItem } from "../../model/types"
 import { IconAction } from "../shared/icon-action"
-import { ClassifierFacts, MatchFacts, TriageFacts } from "./entry-facts"
+import { ClassifierFacts, MatchFacts } from "./entry-facts"
 import { JobHeader } from "./job-header"
 
 const titleId = "job-detail-title"
 
 /**
- * Reading pane for an open job, built from its job list entry only: posting facts, match counts,
- * classifier scores and triage state. Rendered only after the reader opens a job, on the client.
+ * Reading pane for an open job, built from its job list item only: row posting facts, match counts
+ * and row classifier scores. Rendered only after the reader opens a job, on the client.
  */
 export function EntryDetail({
-  entry,
+  item,
   position,
   onPrevious,
   onNext,
   onClose,
   className,
 }: {
-  entry: JobListEntry
+  item: JobListItem
   /** Undefined when the open job is not in the current folder. */
   position: { index: number; total: number } | undefined
   onPrevious: (() => void) | undefined
@@ -28,7 +27,6 @@ export function EntryDetail({
   onClose: () => void
   className?: string
 }) {
-  const { job } = entry
   return (
     <article
       aria-labelledby={titleId}
@@ -73,13 +71,12 @@ export function EntryDetail({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto max-w-3xl space-y-8 px-6 py-6 lg:px-8">
-          <JobHeader job={job} titleId={titleId} />
-          <MatchFacts entry={entry} />
-          <ClassifierFacts entry={entry} />
-          <TriageFacts entry={entry} />
+          <JobHeader item={item} titleId={titleId} />
+          <MatchFacts match={item.match} />
+          <ClassifierFacts scores={item.scores} />
           <p className="text-xs text-muted-foreground">
-            The Job Markdown and criterion assessments are not shown here yet.
-            Last fetched {longDate(job.lastFetchedAt)} · {job.id}
+            The job description, posting link and criterion assessments are not
+            shown here yet · {item.id}
           </p>
         </div>
       </div>

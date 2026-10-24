@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react"
-import type { JobListEntry } from "@repo/backend/api/client"
 import { SearchX } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -9,15 +8,16 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty"
+import type { JobListItem } from "../../model/types"
 import type { SortOrder } from "../../state/use-job-list-view"
 import { useNow } from "../../state/use-now"
 import { JobListToolbar } from "./job-list-toolbar"
 import { JobRow } from "./job-row"
 
-/** Toolbar and entries of the jobs in the current folder. */
+/** Toolbar and rows of the jobs in the current folder. */
 export function JobList({
   title,
-  entries,
+  items,
   openJobId,
   onOpen,
   checked,
@@ -29,7 +29,7 @@ export function JobList({
   className,
 }: {
   title: string
-  entries: ReadonlyArray<JobListEntry>
+  items: ReadonlyArray<JobListItem>
   openJobId: string | undefined
   onOpen: (jobId: string) => void
   checked: ReadonlySet<string>
@@ -66,19 +66,17 @@ export function JobList({
     >
       <JobListToolbar
         title={title}
-        total={entries.length}
-        checkedCount={
-          entries.filter((entry) => checked.has(entry.job.id)).length
-        }
+        total={items.length}
+        checkedCount={items.filter((item) => checked.has(item.id)).length}
         onCheckAll={(on) =>
           onCheckedChange(
-            on ? new Set(entries.map((entry) => entry.job.id)) : new Set()
+            on ? new Set(items.map((item) => item.id)) : new Set()
           )
         }
         sort={sort}
         onSortChange={onSortChange}
       />
-      {entries.length === 0 ? (
+      {items.length === 0 ? (
         <Empty className="m-auto p-8">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -93,16 +91,16 @@ export function JobList({
           ref={listRef}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
-          {entries.map((entry) => (
+          {items.map((item) => (
             <JobRow
-              key={entry.job.id}
-              entry={entry}
+              key={item.id}
+              item={item}
               now={now}
-              open={entry.job.id === openJobId}
-              checked={checked.has(entry.job.id)}
+              open={item.id === openJobId}
+              checked={checked.has(item.id)}
               showStage={showStage}
-              onOpen={() => onOpen(entry.job.id)}
-              onCheckedChange={(on) => setChecked(entry.job.id, on)}
+              onOpen={() => onOpen(item.id)}
+              onCheckedChange={(on) => setChecked(item.id, on)}
             />
           ))}
         </ul>

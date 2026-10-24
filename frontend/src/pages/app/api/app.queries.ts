@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
-import { listJobEntries, listResumes } from "#pages/app/api/app.functions.ts"
+import { listJobItems, listResumes } from "#pages/app/api/app.functions.ts"
 
 /** How often the resume listing is read again while any resume is processing. */
 const resumeProcessingPollMs = 2_000
@@ -24,9 +24,9 @@ export const resumesQueryOptions = queryOptions({
 export function jobListQueryOptions(resumeId: string) {
   return queryOptions({
     queryKey: [...appQueryKey, "jobList", resumeId],
-    queryFn: () => listJobEntries({ data: { resumeId } }),
+    queryFn: () => listJobItems({ data: { resumeId } }),
     refetchInterval: (query) =>
-      query.state.data?.some((entry) => entry.match.status === "processing")
+      query.state.data?.some((item) => item.match.kind === "matching")
         ? matchProcessingPollMs
         : false,
   })
