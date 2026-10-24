@@ -5,13 +5,15 @@
 import { NotFoundError, parseInput } from "#lib/errors";
 
 import {
+  findJob,
+  findJobEntries,
+  findMatch,
   saveJobSeen,
   saveJobStage,
   saveJobStarred,
   saveJobHidden,
   saveJobNote,
-} from "./lib/job-actions";
-import { findJob, findJobEntries, findMatch } from "./lib/store";
+} from "./lib/store";
 import {
   getJobInputSchema,
   getMatchInputSchema,
