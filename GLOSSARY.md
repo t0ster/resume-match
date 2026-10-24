@@ -50,6 +50,9 @@ A job's criterions, each with its own description and the job Markdown quotes it
 **Job list**:
 The jobs considered for one resume, each with its match, resume–job classifier results and triage.
 
+**Job list entry**:
+One job in a resume's job list: its match status, match, resume–job classifier results and triage. The match status is processing while matching runs or before any match, ready once a match is stored, failed when matching ended without one.
+
 ### Matching
 
 **Match**:
