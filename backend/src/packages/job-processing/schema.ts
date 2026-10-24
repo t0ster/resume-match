@@ -83,18 +83,19 @@ export type ListImportsInput = z.input<typeof listImportsInputSchema>;
 export const listImportsOutputSchema = z.array(importBatchSchema);
 
 /**
- * Match a prepared job (one with its structured job) against the user's ready resumes, supplied
- * by the authenticated server.
+ * Match a prepared job (one with its structured job) against one ready resume owned by the user.
+ * The authenticated server supplies the user ID.
  */
 export const matchJobInputSchema = z.object({
   userId: importUserIdSchema,
+  resumeId: z.string().regex(/\S/),
   jobId: z.string().regex(/\S/),
 });
 
 /** Input of job matching, scoped to the owning user. */
 export type MatchJobInput = z.input<typeof matchJobInputSchema>;
 
-/** Job matching started; each match's outcome appears in the resume's job list. */
+/** Job matching started; its outcome appears in the selected resume's job list. */
 export const matchJobOutputSchema = z.object({});
 
 /** Output of job matching. */

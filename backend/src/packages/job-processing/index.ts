@@ -9,7 +9,7 @@
  * {@link jobPreparation}, and {@link jobMatching} for each resume's results. Each step is its own
  * invocation with its own retries, so one step's retry never interrupts another.
  *
- * {@link userJobMatching} matches one prepared job against a user's ready resumes on request.
+ * {@link userJobMatching} matches one prepared job against one owned, ready resume on request.
  *
  * {@link jobUrlPreparation} prepares the job at a URL without a user or matching: the import
  * pipeline's find and prepare steps. Callers start it with an idempotency key and read its result
@@ -35,6 +35,8 @@ import {
   JobNotPrepared,
   type JobStoreError,
   MatchingIncomplete,
+  MatchingResumeNotFound,
+  MatchingResumeNotReady,
   importStepErrorSchema,
   jobStoreErrorSchema,
 } from "./lib/errors";
@@ -53,7 +55,11 @@ import {
   ensureJobPrepared,
   jobPreparation,
 } from "./lib/job-preparation";
-import { listReadyResumeIds, listLatestJobs as listStoredLatestJobs } from "./lib/store";
+import {
+  findOwnedResumeStatus,
+  listReadyResumeIds,
+  listLatestJobs as listStoredLatestJobs,
+} from "./lib/store";
 import {
   importBatchIdSchema,
   importBatchSchema,
@@ -63,12 +69,13 @@ import {
   prepareJobInputSchema,
   type ImportBatch,
   type JobSummary,
+  type MatchJobInput,
 } from "./schema";
 
 export { type JobStoreError, JobStoreFailed, JobStoreUnavailable } from "./lib/errors";
 export { getJobPreparation } from "./lib/job-preparation";
 export { jobFetching, jobMatching, jobPreparation };
-export { JobNotPrepared, MatchingIncomplete };
+export { JobNotPrepared, MatchingIncomplete, MatchingResumeNotFound, MatchingResumeNotReady };
 
 /** A completed or failed batch stays listed, and its batch ID deduplicated, this long. */
 const finishedBatchRetention = { days: 1 };
@@ -238,44 +245,68 @@ export const jobImports = typedObject("JobImports", {
 });
 
 /** Expected failures of `UserJobMatching/start`. */
-const startErrorSchema = Schema.Union([JobNotPrepared, ...jobStoreErrorSchema.members]);
+const startErrorSchema = Schema.Union([
+  JobNotPrepared,
+  MatchingResumeNotFound,
+  MatchingResumeNotReady,
+  ...jobStoreErrorSchema.members,
+]);
 
 /** Expected failures of `UserJobMatching/matchJob`. */
 const matchJobErrorSchema = Schema.Union([...startErrorSchema.members, MatchingIncomplete]);
 
+/** Checks ownership and readiness before accepting or running a matching request. */
+const ensureMatchReady = Effect.fn("UserJobMatching.ensureMatchReady")(function* (
+  ctx: restate.Context,
+  input: MatchJobInput,
+) {
+  const status = yield* runImportStep(
+    ctx,
+    "find-owned-resume-status",
+    findOwnedResumeStatus(input),
+    jobStoreErrorSchema,
+  );
+  if (status === undefined) {
+    return yield* new MatchingResumeNotFound({ resumeId: input.resumeId });
+  }
+  if (status !== "ready") {
+    return yield* new MatchingResumeNotReady({ resumeId: input.resumeId });
+  }
+  yield* ensureJobPrepared(ctx, input.jobId);
+});
+
 /**
- * Matches one prepared job against a user's resumes on request: the match and every match
+ * Matches one prepared job against one owned, ready resume on request: the match and every match
  * classifier result, recomputing stored ones, unlike an import batch.
  */
 export const userJobMatching = typedService("UserJobMatching", {
   /**
-   * Starts `matchJob` and returns without waiting; fails with {@link JobNotPrepared} when the job
-   * is not stored with its structured job.
+   * Starts `matchJob` and returns without waiting. Rejects inaccessible or processing resumes
+   * with {@link MatchingResumeNotFound} or {@link MatchingResumeNotReady}, and jobs without their
+   * structured job with {@link JobNotPrepared}.
    */
   start: typedHandler(
     { input: matchJobInputSchema, failure: startErrorSchema },
     function* (ctx, input) {
-      yield* ensureJobPrepared(ctx, input.jobId);
+      yield* ensureMatchReady(ctx, input);
       ctx.serviceSendClient(userJobMatching.definition).matchJob(input);
     },
   ),
   /**
-   * Matches the job against each ready, non-deleted resume the user has when the call starts,
-   * recomputing every result, and returns once every result is stored. Fails with
-   * {@link JobNotPrepared} when the job is not stored with its structured job, and with
-   * {@link MatchingIncomplete} when any result could not be computed; the last computation wins.
+   * Matches only the requested resume, rechecking ownership and readiness before recomputing
+   * every result, and returns once every result is stored. Has the same preconditions as `start`;
+   * fails with {@link MatchingIncomplete} when any result could not be computed; the last
+   * computation wins.
    */
   matchJob: typedHandler(
     { input: matchJobInputSchema, failure: matchJobErrorSchema },
-    function* (ctx, { userId, jobId }) {
-      yield* ensureJobPrepared(ctx, jobId);
-      const resumeIds = yield* runImportStep(
-        ctx,
-        "list-ready-resumes",
-        listReadyResumeIds(userId),
-        jobStoreErrorSchema,
-      );
-      yield* computeResumeJobResults(ctx, { jobId, resumeIds, recompute: true });
+    function* (ctx, input) {
+      yield* ensureMatchReady(ctx, input);
+      yield* computeResumeJobResults(ctx, {
+        jobId: input.jobId,
+        resumeIds: [input.resumeId],
+        recompute: true,
+      });
     },
   ),
 });

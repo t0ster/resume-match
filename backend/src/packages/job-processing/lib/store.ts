@@ -1,12 +1,13 @@
 import { DrizzleQueryError, and, asc, desc, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import postgres from "postgres";
+import { z } from "zod";
 
 import { db } from "#packages/db";
 import { jobs, profiles, resumeBuckets, resumes } from "#packages/db/schema";
 import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
 
-import type { JobSummary } from "../schema";
+import type { JobSummary, MatchJobInput } from "../schema";
 import { type JobStoreError, JobStoreFailed, JobStoreUnavailable } from "./errors";
 
 /** Jobs returned by {@link listLatestJobs}. */
@@ -115,6 +116,44 @@ export const listReadyResumeIds = Effect.fn("JobProcessing.listReadyResumeIds")(
       .orderBy(asc(resumes.createdAt), asc(resumes.id)),
   );
   return rows.map(({ id }) => id);
+});
+
+/** Stored resume lifecycle; persistence values are parsed before leaving this module. */
+const resumeStatusSchema = z.enum(["processing", "ready"]);
+
+/** One owned resume's status; absent, deleted and not-owned resumes all return undefined. */
+export const findOwnedResumeStatus = Effect.fn("JobProcessing.findOwnedResumeStatus")(function* ({
+  userId,
+  resumeId,
+}: Pick<MatchJobInput, "userId" | "resumeId">): Effect.fn.Return<
+  z.infer<typeof resumeStatusSchema> | undefined,
+  JobStoreError
+> {
+  const [row] = yield* jobStoreQuery("findOwnedResumeStatus", () =>
+    db
+      .select({ status: resumes.status })
+      .from(resumes)
+      .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
+      .innerJoin(profiles, eq(profiles.id, resumeBuckets.profileId))
+      .where(
+        and(
+          eq(resumes.id, resumeId),
+          eq(profiles.userId, userId),
+          isNull(resumes.deletedAt),
+          isNull(resumeBuckets.deletedAt),
+        ),
+      ),
+  );
+  if (!row) return undefined;
+  const status = resumeStatusSchema.safeParse(row.status);
+  if (!status.success) {
+    return yield* new JobStoreFailed({
+      operation: "findOwnedResumeStatus",
+      code: "INVALID_RESUME_STATUS",
+      cause: status.error,
+    });
+  }
+  return status.data;
 });
 
 /** A ready resume's content; undefined unless ready and not deleted. */

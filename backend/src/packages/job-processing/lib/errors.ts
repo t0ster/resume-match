@@ -123,6 +123,28 @@ export class JobNotPrepared extends Schema.TaggedError<JobNotPrepared>()("JobNot
   }
 }
 
+/** The requested resume is absent, deleted or not owned by the user. */
+export class MatchingResumeNotFound extends Schema.TaggedError<MatchingResumeNotFound>()(
+  "MatchingResumeNotFound",
+  { resumeId: Schema.String },
+) {
+  /** Does not distinguish missing, deleted and not-owned resumes. */
+  override get message() {
+    return `Matching resume not found: ${this.resumeId}`;
+  }
+}
+
+/** The owned resume is still processing and cannot be matched yet. */
+export class MatchingResumeNotReady extends Schema.TaggedError<MatchingResumeNotReady>()(
+  "MatchingResumeNotReady",
+  { resumeId: Schema.String },
+) {
+  /** Explains why matching cannot start without including resume content. */
+  override get message() {
+    return `Matching resume is not ready: ${this.resumeId}`;
+  }
+}
+
 /** Some results of matching a job against a user's resumes could not be computed; others are stored. */
 export class MatchingIncomplete extends Schema.TaggedError<MatchingIncomplete>()(
   "MatchingIncomplete",

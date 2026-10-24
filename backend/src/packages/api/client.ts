@@ -146,9 +146,10 @@ export interface ApiClient {
     /** Lists input.userId's recent import batches with progress, newest first. */
     listImports(input: ListImportsInput): Promise<ApiResult<ImportBatch[]>>;
     /**
-     * Starts matching a prepared job (its structured job stored) against input.userId's ready
-     * resumes and returns without waiting; an unprepared or unknown job returns not_prepared.
-     * Each match appears in the resume's job list as processing, then ready or failed. Stored
+     * Starts matching a prepared job (its structured job stored) against only input.resumeId,
+     * owned by input.userId, and returns without waiting. Missing, deleted or not-owned resumes
+     * return not_found; processing resumes and unprepared or unknown jobs return not_prepared.
+     * The match appears in the resume's job list as processing, then ready or failed. Stored
      * matches and match classifier results are computed again; the last computation wins.
      */
     matchJob(input: MatchJobInput): Promise<ApiResult<MatchJobOutput>>;
@@ -203,7 +204,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
           400: { code: "invalid_input", message: "Invalid operation input." },
           404: { code: "not_found", message: "Not found." },
           409: { code: "conflict", message: "Resume already exists." },
-          412: { code: "not_prepared", message: "Job is not prepared for matching." },
+          412: { code: "not_prepared", message: "Job or resume is not ready for matching." },
         };
         return {
           status: "error",

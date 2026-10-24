@@ -184,14 +184,14 @@ export function DevUiPage() {
 /**
  * One match of a resume: status and criterion assessments, with resume
  * evidence lines; polls while processing. "Match job" matches the job against
- * every ready resume again, replacing stored results.
+ * only the selected resume again, replacing stored results.
  */
 function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
   const queryClient = useQueryClient()
   const [startedAt, setStartedAt] = useState<number>()
   const match = useQuery(matchQueryOptions(resumeId, job.id, startedAt))
   const matchMutation = useMutation({
-    mutationFn: () => matchJob({ data: { jobId: job.id } }),
+    mutationFn: () => matchJob({ data: { resumeId, jobId: job.id } }),
     onSuccess: () => setStartedAt(Date.now()),
   })
 

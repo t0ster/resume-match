@@ -137,10 +137,13 @@ Bun.serve({
         try {
           await ingress.serviceClient(userJobMatching.definition).start(input);
         } catch (error) {
-          if (
-            restateCallFailure(error, userJobMatching.failures.start)?._tag === "JobNotPrepared"
-          ) {
-            return Response.json({ error: "Job is not prepared for matching" }, { status: 412 });
+          switch (restateCallFailure(error, userJobMatching.failures.start)?._tag) {
+            case "MatchingResumeNotFound":
+              return Response.json({ error: "Resume not found" }, { status: 404 });
+            case "MatchingResumeNotReady":
+              return Response.json({ error: "Resume is not ready for matching" }, { status: 412 });
+            case "JobNotPrepared":
+              return Response.json({ error: "Job is not prepared for matching" }, { status: 412 });
           }
           throw error;
         }
