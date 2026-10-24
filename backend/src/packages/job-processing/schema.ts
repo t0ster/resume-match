@@ -93,7 +93,7 @@ export const matchJobInputSchema = z.object({
 /** Input of job matching, scoped to the owning user. */
 export type MatchJobInput = z.input<typeof matchJobInputSchema>;
 
-/** Job matching returns nothing: every result is stored once the call succeeds. */
+/** Job matching started; each match's outcome appears in the resume's job list. */
 export const matchJobOutputSchema = z.object({});
 
 /** Output of job matching. */

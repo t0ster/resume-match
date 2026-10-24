@@ -19,6 +19,7 @@ import type { JobStoreError } from "./lib/errors";
 import { isExpectedStepFailure, runImportStep } from "./lib/import-step";
 import { jobFetching, jobMatching, jobPreparation } from "./lib/step-services";
 import {
+  isJobStructured,
   jobClassifierIds,
   listReadyResumeIds,
   listLatestJobs as listStoredLatestJobs,
@@ -310,3 +311,10 @@ export const listLatestJobs = Effect.fn("JobProcessing.listLatestJobs")(
     return yield* listStoredLatestJobs();
   },
 );
+
+/** Whether the job is prepared for matching: stored with its structured job. */
+export const isJobPrepared = Effect.fn("JobProcessing.isJobPrepared")(function* (
+  jobId: string,
+): Effect.fn.Return<boolean, JobStoreError> {
+  return yield* isJobStructured(jobId);
+});
