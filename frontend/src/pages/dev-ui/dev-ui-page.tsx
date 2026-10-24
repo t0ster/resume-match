@@ -34,6 +34,7 @@ import {
 import { matchJob } from "#pages/dev-ui/api/handjob.functions.ts"
 import { JobEntriesPanel } from "#pages/dev-ui/job-entries-panel"
 import { ImportJobsPanel } from "#pages/dev-ui/import-jobs-panel"
+import { PrepareJobPanel } from "#pages/dev-ui/prepare-job-panel"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 
 const assessmentLabels = {
@@ -86,6 +87,8 @@ export function DevUiPage() {
       </header>
 
       <ImportJobsPanel />
+
+      <PrepareJobPanel />
 
       <div className="mb-8 grid items-end gap-4 sm:grid-cols-[220px_minmax(0,1fr)]">
         <Field>

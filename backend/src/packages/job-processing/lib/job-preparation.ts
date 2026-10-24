@@ -13,12 +13,16 @@ import { z } from "zod";
 
 import { type RestateCall, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
-import { classifierResultsSchema } from "#packages/classify/schema";
 import { db } from "#packages/db";
 import { jobs } from "#packages/db/schema";
 import { extractStructuredJob } from "#packages/structured-job";
-import { type StructuredJob, structuredJobSchema } from "#packages/structured-job/schema";
+import type { StructuredJob } from "#packages/structured-job/schema";
 
+import {
+  type JobPreparation as StoredJobPreparation,
+  jobClassifierResultsSchema,
+  jobPreparationSchema as storedJobPreparationSchema,
+} from "../schema";
 import {
   type ComputeResultError,
   type JobStoreError,
@@ -31,12 +35,6 @@ import {
 import { runImportStep } from "./import-step";
 import { jobStoreQuery } from "./store";
 
-/** Job classifier results stored on a job; each is its own result and absent until computed. */
-const jobClassifierResultsSchema = classifierResultsSchema.pick({
-  "job-professionalism": true,
-  "job-professionalism-extended": true,
-});
-
 /** Classifiers whose results are stored on a job: they read only its Job Markdown. */
 type JobClassifierId = keyof z.infer<typeof jobClassifierResultsSchema>;
 
@@ -44,9 +42,9 @@ type JobClassifierId = keyof z.infer<typeof jobClassifierResultsSchema>;
 const jobClassifierIds = jobClassifierResultsSchema.keyof().options;
 
 /** A job's preparation results so far; each is complete or absent. */
-const jobPreparationSchema = z.object({
-  structured: structuredJobSchema.nullable(),
-  classifierResults: jobClassifierResultsSchema,
+const jobPreparationSchema = storedJobPreparationSchema.pick({
+  structured: true,
+  classifierResults: true,
 });
 type JobPreparation = z.infer<typeof jobPreparationSchema>;
 
@@ -175,6 +173,32 @@ export const findJobPreparation = Effect.fn("JobPreparation.findJobPreparation")
     classifierResults: row.classifierResults ?? {},
   });
   return { markdown: row.markdown, ...preparation };
+});
+
+/** A stored job with its preparation so far; undefined when the job is not stored. */
+export const getJobPreparation = Effect.fn("JobPreparation.getJobPreparation")(function* (
+  jobId: string,
+): Effect.fn.Return<StoredJobPreparation | undefined, JobStoreError> {
+  const [row] = yield* jobStoreQuery("getJobPreparation", () =>
+    db
+      .select({
+        id: jobs.id,
+        title: jobs.title,
+        company: jobs.company,
+        url: jobs.url,
+        datePosted: jobs.datePosted,
+        structured: jobs.structured,
+        classifierResults: jobs.classifierResults,
+      })
+      .from(jobs)
+      .where(eq(jobs.id, jobId)),
+  );
+  if (!row) return undefined;
+  return storedJobPreparationSchema.parse({
+    ...row,
+    datePosted: row.datePosted.toISOString(),
+    classifierResults: row.classifierResults ?? {},
+  });
 });
 
 /** Whether the job is stored with its structured job: prepared for matching. */

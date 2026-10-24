@@ -14,12 +14,23 @@ import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
 import { type FailureSchema, decodeTerminalErrorMetadata } from "#lib/restate-effect";
 import { settings } from "#lib/settings";
 import { getMatch, listJobEntries } from "#packages/handjob";
-import { jobImports, listLatestJobs, userJobMatching } from "#packages/job-processing";
 import {
+  getJobPreparation,
+  jobImports,
+  jobUrlPreparation,
+  listLatestJobs,
+  userJobMatching,
+} from "#packages/job-processing";
+import {
+  getJobPreparationInputSchema,
+  getPrepareJobResultInputSchema,
   importUrlsInputSchema,
   listImportsInputSchema,
   matchJobInputSchema,
+  prepareJobInputSchema,
   type MatchJobOutput,
+  type PrepareJobOutput,
+  type PrepareJobResult,
 } from "#packages/job-processing/schema";
 import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
 
@@ -58,6 +69,35 @@ function restateCallFailure<E>(error: unknown, failure: FailureSchema<E>): E | u
 function serviceInput<T>(body: unknown): T {
   // SAFETY: service functions and Restate handlers parse their input before use.
   return body as T;
+}
+
+/** Body of Restate's output of a completed invocation that failed. */
+const restateFailureBodySchema = z.object({ message: z.string().min(1) });
+
+/** Output of `JobUrlPreparation/prepareJob`. */
+const prepareJobHandlerOutputSchema = z.object({ jobId: z.string() });
+
+/**
+ * The result of the `JobUrlPreparation/prepareJob` invocation started with this idempotency key,
+ * as Restate retains it; undefined when Restate knows no such invocation.
+ */
+async function readPrepareJobResult(requestId: string): Promise<PrepareJobResult | undefined> {
+  const { name } = jobUrlPreparation.definition;
+  const path = `restate/invocation/${name}/prepareJob/${encodeURIComponent(requestId)}/output`;
+  const response = await fetch(new URL(path, settings.restateIngressUrl));
+  // 470: the invocation has not completed yet.
+  if (response.status === 470) return { status: "pending" };
+  if (response.status === 404) return undefined;
+  // 500: the invocation completed with a failure.
+  if (response.status === 500) {
+    const { message } = restateFailureBodySchema.parse(await response.json());
+    return { status: "failed", error: message };
+  }
+  if (!response.ok) throw new Error(`Restate output request failed with ${response.status}`);
+  return {
+    status: "ready",
+    jobId: prepareJobHandlerOutputSchema.parse(await response.json()).jobId,
+  };
 }
 
 Bun.serve({
@@ -105,6 +145,36 @@ Bun.serve({
           throw error;
         }
         return Response.json({} satisfies MatchJobOutput, { status: 202 });
+      },
+    },
+    "/job-processing/prepareJob": {
+      POST: async (req) => {
+        const { requestId, input } = parseInput(idempotentRequestSchema, await req.json());
+        await ingress
+          .serviceSendClient(jobUrlPreparation.definition)
+          .prepareJob(
+            parseInput(prepareJobInputSchema, input),
+            restate.rpc.sendOpts({ idempotencyKey: requestId }),
+          );
+        return Response.json({} satisfies PrepareJobOutput, { status: 202 });
+      },
+    },
+    "/job-processing/getPrepareJobResult": {
+      POST: async (req) => {
+        const { requestId } = parseInput(getPrepareJobResultInputSchema, await req.json());
+        const result = await readPrepareJobResult(requestId);
+        return result
+          ? Response.json(result)
+          : Response.json({ error: "Preparation request not found" }, { status: 404 });
+      },
+    },
+    "/job-processing/getJobPreparation": {
+      POST: async (req) => {
+        const { jobId } = parseInput(getJobPreparationInputSchema, await req.json());
+        const preparation = await Effect.runPromise(getJobPreparation(jobId));
+        return preparation
+          ? Response.json(preparation)
+          : Response.json({ error: "Job not found" }, { status: 404 });
       },
     },
     "/handjob/getMatch": {

@@ -102,6 +102,18 @@ export const structureJobErrorSchema = failureSchemaFor<StructureJobError>()(
   Schema.Union([...computeResultErrorSchema.members, StructuredJobEvidenceNotFound]),
 );
 
+/** Schema of {@link ImportStepError}. */
+export const importStepErrorSchema = failureSchemaFor<ImportStepError>()(
+  Schema.Union([
+    ...findJobErrorSchema.members,
+    ModelUnavailable,
+    ModelRequestRejected,
+    ModelOutputInvalid,
+    ModelRefused,
+    StructuredJobEvidenceNotFound,
+  ]),
+);
+
 /** The job is not stored with its structured job, so it cannot be matched. */
 export class JobNotPrepared extends Schema.TaggedError<JobNotPrepared>()("JobNotPrepared", {
   jobId: Schema.String,

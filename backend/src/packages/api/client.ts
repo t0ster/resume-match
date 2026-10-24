@@ -15,16 +15,25 @@ import {
 } from "#packages/handjob/schema";
 import {
   importUrlsOutputSchema,
+  jobPreparationSchema,
   listImportsOutputSchema,
   listLatestJobsOutputSchema,
   matchJobOutputSchema,
+  prepareJobOutputSchema,
+  prepareJobResultSchema,
+  type GetJobPreparationInput,
+  type GetPrepareJobResultInput,
   type ImportBatch,
   type ImportUrlsInput,
   type ImportUrlsOutput,
+  type JobPreparation,
   type JobSummary,
   type ListImportsInput,
   type MatchJobInput,
   type MatchJobOutput,
+  type PrepareJobInput,
+  type PrepareJobOutput,
+  type PrepareJobResult,
 } from "#packages/job-processing/schema";
 import {
   resumeSchema,
@@ -51,15 +60,25 @@ export type {
   MatchStatus,
   Stage,
 } from "#packages/handjob/schema";
-export { importUrlsInputSchema, matchJobInputSchema } from "#packages/job-processing/schema";
+export {
+  importUrlsInputSchema,
+  matchJobInputSchema,
+  prepareJobInputSchema,
+} from "#packages/job-processing/schema";
 export type {
+  GetJobPreparationInput,
+  GetPrepareJobResultInput,
   ImportBatch,
   ImportUrlsInput,
   ImportUrlsOutput,
+  JobPreparation,
   JobSummary,
   ListImportsInput,
   MatchJobInput,
   MatchJobOutput,
+  PrepareJobInput,
+  PrepareJobOutput,
+  PrepareJobResult,
 } from "#packages/job-processing/schema";
 export {
   getResumeInputSchema,
@@ -124,6 +143,22 @@ export interface ApiClient {
      * matches and match classifier results are computed again; the last computation wins.
      */
     matchJob(input: MatchJobInput): Promise<ApiResult<MatchJobOutput>>;
+    /**
+     * Starts preparing the job at input.url and returns without waiting: finds or fetches it, then
+     * computes its absent structured job and job classifier results; no user, no matching. Retries
+     * of one preparation reuse requestId; read its result with getPrepareJobResult.
+     */
+    prepareJob(
+      input: PrepareJobInput,
+      options: { requestId: string },
+    ): Promise<ApiResult<PrepareJobOutput>>;
+    /**
+     * The result of the preparation started with input.requestId: pending, ready with the job ID,
+     * or failed; unknown or expired (after a day) request IDs return not_found.
+     */
+    getPrepareJobResult(input: GetPrepareJobResultInput): Promise<ApiResult<PrepareJobResult>>;
+    /** A stored job with its structured job and job classifier results so far; absent returns not_found. */
+    getJobPreparation(input: GetJobPreparationInput): Promise<ApiResult<JobPreparation>>;
   };
   handjob: {
     /** Retrieves the match of input.userId's resume and a job; absent matches and not-owned resumes return not_found. */
@@ -199,6 +234,12 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
       listImports: (input) =>
         request("/job-processing/listImports", input, listImportsOutputSchema),
       matchJob: (input) => request("/job-processing/matchJob", input, matchJobOutputSchema),
+      prepareJob: (input, { requestId }) =>
+        request("/job-processing/prepareJob", { requestId, input }, prepareJobOutputSchema),
+      getPrepareJobResult: (input) =>
+        request("/job-processing/getPrepareJobResult", input, prepareJobResultSchema),
+      getJobPreparation: (input) =>
+        request("/job-processing/getJobPreparation", input, jobPreparationSchema),
     },
     handjob: {
       getMatch: (input) => request("/handjob/getMatch", input, matchSchema),

@@ -11,10 +11,14 @@
  *
  * {@link userJobMatching} matches one prepared job against a user's ready resumes on request.
  *
+ * {@link jobUrlPreparation} prepares the job at a URL without a user or matching: the import
+ * pipeline's find and prepare steps. Callers start it with an idempotency key and read its result
+ * by that key.
+ *
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
-import { Effect, Schema } from "effect";
+import { Effect, Result, Schema } from "effect";
 import { z } from "zod";
 
 import {
@@ -31,6 +35,7 @@ import {
   JobNotPrepared,
   type JobStoreError,
   MatchingIncomplete,
+  importStepErrorSchema,
   jobStoreErrorSchema,
 } from "./lib/errors";
 import {
@@ -55,11 +60,13 @@ import {
   importUrlsInputSchema,
   listImportsOutputSchema,
   matchJobInputSchema,
+  prepareJobInputSchema,
   type ImportBatch,
   type JobSummary,
 } from "./schema";
 
 export { type JobStoreError, JobStoreFailed, JobStoreUnavailable } from "./lib/errors";
+export { getJobPreparation } from "./lib/job-preparation";
 export { jobFetching, jobMatching, jobPreparation };
 export { JobNotPrepared, MatchingIncomplete };
 
@@ -269,6 +276,32 @@ export const userJobMatching = typedService("UserJobMatching", {
         jobStoreErrorSchema,
       );
       yield* computeResumeJobResults(ctx, { jobId, resumeIds, recompute: true });
+    },
+  ),
+});
+
+/**
+ * Prepares the job at a URL, without a user or matching: finds or fetches it, then computes its
+ * absent structured job and job classifier results, the same steps an import batch runs.
+ */
+export const jobUrlPreparation = typedService("JobUrlPreparation", {
+  /**
+   * The job's ID once every step settled; fails when finding the job or its structured job
+   * failed. Job classifier failures are not reported. Start it with an idempotency key to read
+   * its result later by that key.
+   */
+  prepareJob: typedHandler(
+    { input: prepareJobInputSchema, failure: importStepErrorSchema },
+    function* (ctx, { url }) {
+      const jobId = yield* findOrFetchJob(ctx, url);
+      const [structured] = yield* awaitRestate(
+        restate.RestatePromise.all([
+          computeStructuredJob(ctx, jobId).settled((result) => result),
+          computeJobClassifierResults(ctx, jobId),
+        ]),
+      );
+      if (Result.isFailure(structured)) return yield* Effect.fail(structured.failure);
+      return { jobId };
     },
   ),
 });

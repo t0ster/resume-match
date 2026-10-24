@@ -4,7 +4,8 @@
  */
 import { z } from "zod";
 
-import { jobSchema } from "#packages/structured-job/schema";
+import { classifierResultsSchema } from "#packages/classify/schema";
+import { jobSchema, structuredJobSchema } from "#packages/structured-job/schema";
 
 /** One stored job as a job picker lists it. */
 export const jobSummarySchema = jobSchema.pick({
@@ -98,3 +99,61 @@ export const matchJobOutputSchema = z.object({});
 
 /** Output of job matching. */
 export type MatchJobOutput = z.infer<typeof matchJobOutputSchema>;
+
+/**
+ * Prepare the job at a URL, without a user or matching: find or fetch it, then compute its absent
+ * structured job and job classifier results.
+ */
+export const prepareJobInputSchema = z.object({ url: importUrlSchema });
+
+/** Input of job preparation by URL. */
+export type PrepareJobInput = z.input<typeof prepareJobInputSchema>;
+
+/** Job preparation by URL started; read its result by the same request ID. */
+export const prepareJobOutputSchema = z.object({});
+
+/** Output of starting job preparation by URL. */
+export type PrepareJobOutput = z.infer<typeof prepareJobOutputSchema>;
+
+/** Read the result of the job preparation started with this request ID. */
+export const getPrepareJobResultInputSchema = z.object({ requestId: z.string().regex(/\S/) });
+
+/** Input of reading a job preparation result. */
+export type GetPrepareJobResultInput = z.input<typeof getPrepareJobResultInputSchema>;
+
+/**
+ * A job preparation request: pending until every step settled; ready once the job is stored with
+ * its structured job; failed when finding the job or its structured job failed, with Restate's
+ * failure message. Job classifier failures are not reported.
+ */
+export const prepareJobResultSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("pending") }),
+  z.object({ status: z.literal("ready"), jobId: z.string().regex(/\S/) }),
+  z.object({ status: z.literal("failed"), error: z.string().min(1) }),
+]);
+
+/** The result of a job preparation request. */
+export type PrepareJobResult = z.infer<typeof prepareJobResultSchema>;
+
+/** Job classifier results stored on a job; each is its own result and absent until computed. */
+export const jobClassifierResultsSchema = classifierResultsSchema.pick({
+  "job-professionalism": true,
+  "job-professionalism-extended": true,
+});
+
+/** Read a stored job's preparation. */
+export const getJobPreparationInputSchema = z.object({ jobId: z.string().regex(/\S/) });
+
+/** Input of reading a job's preparation. */
+export type GetJobPreparationInput = z.input<typeof getJobPreparationInputSchema>;
+
+/** A stored job with its preparation so far: the structured job and each job classifier result. */
+export const jobPreparationSchema = jobSummarySchema.extend({
+  url: jobSchema.shape.url,
+  /** Null until extracted. */
+  structured: structuredJobSchema.nullable(),
+  classifierResults: jobClassifierResultsSchema,
+});
+
+/** A stored job with its preparation so far. */
+export type JobPreparation = z.infer<typeof jobPreparationSchema>;
