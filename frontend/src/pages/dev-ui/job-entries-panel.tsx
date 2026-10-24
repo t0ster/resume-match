@@ -156,6 +156,10 @@ function JobEntryRow({
                 {match.summary.preferred.unknown} unknown
               </span>
             </span>
+          ) : match.status === "failed" ? (
+            <span className="text-red-700 dark:text-red-300">
+              Matching failed
+            </span>
           ) : (
             "Not matched yet"
           )}

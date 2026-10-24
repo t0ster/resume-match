@@ -21,6 +21,7 @@ import {
   saveFetchedJob,
   saveJobPreparation,
   saveResumeJobResults,
+  startMatch,
 } from "./store";
 
 /*
@@ -84,7 +85,7 @@ export const classifyJob = Effect.fn("JobProcessing.classifyJob")(function* (
 /**
  * Matches a ready resume against the job's stored structured job as of the current UTC month and
  * stores the match, unless one is stored: a stored match keeps its month. Adds the job to the
- * resume's job list. Skips a resume no longer ready, such as a deleted one; the job must have
+ * resume's job list as processing before matching. Skips a resume no longer ready, such as a deleted one; the job must have
  * its structured job.
  */
 export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
@@ -101,6 +102,7 @@ export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
   }
   const resume = yield* findReadyResume(resumeId);
   if (!resume) return;
+  yield* startMatch(resumeId, jobId);
   const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
   const criterionAssessments = yield* matchResumeToJob(resume.structured, structured, asOf);
   yield* saveResumeJobResults(resumeId, jobId, {

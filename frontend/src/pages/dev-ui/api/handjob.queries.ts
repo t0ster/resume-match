@@ -5,7 +5,7 @@ import {
   listLatestJobs,
 } from "#pages/dev-ui/api/handjob.functions.ts"
 
-/** How often a processing match is read again until it is ready. */
+/** How often a processing match is read again until it is ready or failed. */
 const processingPollMs = 3_000
 
 /** Root key of all handjob queries. */

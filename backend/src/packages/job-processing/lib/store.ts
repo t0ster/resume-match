@@ -317,15 +317,16 @@ export const findResumeJobResults = Effect.fn("JobProcessing.findResumeJobResult
 
 /**
  * Adds the job to the resume's job list and stores results atomically; triage and labels are never
- * touched. Stores the match only if none is stored, so the first stored match wins; adds missing
- * classifier results, keeping stored ones. Without a match the entry is processing.
+ * touched. Stores the match only if none is stored, so the first stored match wins, and makes the
+ * entry ready; adds missing classifier results, keeping stored ones. Without a match the match
+ * status is kept, or processing for a new entry.
  */
 export const saveResumeJobResults = Effect.fn("JobProcessing.saveResumeJobResults")(function* (
   resumeId: string,
   jobId: string,
   { match, classifierResults }: ResumeJobResults,
 ): Effect.fn.Return<void, JobStoreError> {
-  const storeMatch = sql`${resumeJobs.criterionAssessments} is null`;
+  const storeMatch = sql`${resumeJobs.criterionAssessments} is null and excluded.criterion_assessments is not null`;
   yield* jobStoreQuery("saveResumeJobResults", () =>
     db
       .insert(resumeJobs)
@@ -348,3 +349,43 @@ export const saveResumeJobResults = Effect.fn("JobProcessing.saveResumeJobResult
       }),
   );
 });
+
+/**
+ * Adds the job to the resume's job list as processing, before its match is computed: a new entry,
+ * or a failed one being retried. A stored match stays ready.
+ */
+export const startMatch = Effect.fn("JobProcessing.startMatch")(function* (
+  resumeId: string,
+  jobId: string,
+): Effect.fn.Return<void, JobStoreError> {
+  yield* setMatchStatusUnlessMatched("startMatch", resumeId, jobId, "processing");
+});
+
+/**
+ * Marks the resume's match for the job failed after matching ended without storing one; adds the
+ * job to the resume's job list if absent. A stored match stays ready.
+ */
+export const markMatchFailed = Effect.fn("JobProcessing.markMatchFailed")(function* (
+  resumeId: string,
+  jobId: string,
+): Effect.fn.Return<void, JobStoreError> {
+  yield* setMatchStatusUnlessMatched("markMatchFailed", resumeId, jobId, "failed");
+});
+
+function setMatchStatusUnlessMatched(
+  operation: string,
+  resumeId: string,
+  jobId: string,
+  matchStatus: "processing" | "failed",
+) {
+  return jobStoreQuery(operation, () =>
+    db
+      .insert(resumeJobs)
+      .values({ resumeId, jobId, matchStatus })
+      .onConflictDoUpdate({
+        target: [resumeJobs.resumeId, resumeJobs.jobId],
+        set: { matchStatus },
+        setWhere: sql`${resumeJobs.criterionAssessments} is null`,
+      }),
+  );
+}

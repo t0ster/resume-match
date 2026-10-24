@@ -9,7 +9,7 @@ import {
   matchResume,
   structureJob,
 } from "./job-import";
-import { jobClassifierIds, matchClassifierIds } from "./store";
+import { jobClassifierIds, markMatchFailed, matchClassifierIds } from "./store";
 
 const idSchema = z.string().regex(/\S/);
 
@@ -55,11 +55,22 @@ export const jobPreparation = restate.service({
 export const jobMatching = restate.service({
   name: "JobMatching",
   handlers: {
-    /** Matches a ready resume against the job's structured job and stores it, unless stored. */
+    /**
+     * Matches a ready resume against the job's structured job and stores it, unless stored. The
+     * match is processing meanwhile, and failed when matching ends without storing one.
+     */
     matchResume: restate.handlers.handler(
       { input: restate.serde.schema(z.object({ resumeId: idSchema, jobId: idSchema })) },
-      async (ctx: restate.Context, { resumeId, jobId }): Promise<void> =>
-        runImportStep(ctx, "match-resume", matchResume(resumeId, jobId)),
+      async (ctx: restate.Context, { resumeId, jobId }): Promise<void> => {
+        try {
+          await runImportStep(ctx, "match-resume", matchResume(resumeId, jobId));
+        } catch (failure) {
+          // Retries exhausted, a defect or cancellation: the match did not complete.
+          if (!(failure instanceof restate.TerminalError)) throw failure;
+          await runImportStep(ctx, "mark-match-failed", markMatchFailed(resumeId, jobId));
+          throw failure;
+        }
+      },
     ),
     /** Computes and stores one match classifier result, unless stored. */
     classifyResumeJob: restate.handlers.handler(

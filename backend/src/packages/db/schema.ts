@@ -39,6 +39,10 @@ type LanguageLevel = "a1" | "a2" | "b1" | "b2" | "c1" | "c2" | "native";
 /** Lifecycle of a background-computed result: processing until stored, then ready. */
 type ProcessingStatus = "processing" | "ready";
 
+/** A resume–job match: processing from when matching starts, then ready once the match is stored,
+ * or failed when matching ended without one; a retry starts processing again. Ready is final. */
+type MatchStatus = "processing" | "ready" | "failed";
+
 /** Resume line id: "L" + 1-based position. */
 type ResumeLineId = `L${number}`;
 
@@ -249,8 +253,8 @@ export const resumeJobs = pgTable(
       .notNull()
       .references(() => resumes.id, { onDelete: "cascade" }),
     // match (resume-match)
-    /** Processing while a match runs, then ready. */
-    matchStatus: text("match_status").$type<ProcessingStatus>().notNull(),
+    /** See {@link MatchStatus}. */
+    matchStatus: text("match_status").$type<MatchStatus>().notNull(),
     /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL until first matched. */
     criterionAssessments: jsonb("criterion_assessments").$type<CriterionAssessment[]>(),
     /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL until first matched. */

@@ -48,6 +48,7 @@ export type {
   ListJobEntriesInput,
   Match,
   GetMatchInput,
+  MatchStatus,
   Stage,
 } from "#packages/handjob/schema";
 export { importUrlsInputSchema, matchJobInputSchema } from "#packages/job-processing/schema";

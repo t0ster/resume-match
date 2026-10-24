@@ -205,26 +205,42 @@ function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
   )
 }
 
+const matchStatusLabels: Record<Match["status"], string> = {
+  processing: "Processing",
+  ready: "Ready",
+  failed: "Failed",
+}
+
 function MatchStatus({ status }: { status: Match["status"] }) {
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
-        status === "ready"
-          ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
-          : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+        status === "ready" &&
+          "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
+        status === "processing" &&
+          "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+        status === "failed" &&
+          "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200"
       )}
     >
       {status === "processing" && (
         <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />
       )}
-      {status === "ready" ? "Ready" : "Processing"}
+      {matchStatusLabels[status]}
     </span>
   )
 }
 
 function MatchCriteria({ match }: { match: Match }) {
   if (!match.criterionAssessments) {
+    if (match.status === "failed") {
+      return (
+        <p role="alert" className="text-red-700 dark:text-red-300">
+          Matching failed. Import the job again to retry.
+        </p>
+      )
+    }
     return (
       <p className="text-muted-foreground">
         {match.criterions
@@ -243,7 +259,6 @@ function MatchCriteria({ match }: { match: Match }) {
         {count("met")} met · {count("not_met")} not met · {count("unknown")}{" "}
         unknown · {match.criterionAssessments.length} criteria
         {match.asOf && ` · as of ${monthLabel(match.asOf)}`}
-        {match.status === "processing" && " · re-matching, showing previous"}
       </p>
       {match.asOf && match.asOf < currentMonth() && (
         <p className="text-amber-700 dark:text-amber-300">

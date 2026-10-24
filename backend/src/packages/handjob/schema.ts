@@ -37,6 +37,15 @@ export const stageSchema = z.enum([
 /** Pipeline stage of a job for a resume. */
 export type Stage = z.infer<typeof stageSchema>;
 
+/**
+ * Status of a match: processing from when matching starts, ready once the match is stored, failed
+ * when matching ended without one. A later import or job matching retries a failed match.
+ */
+export const matchStatusSchema = z.enum(["processing", "ready", "failed"]);
+
+/** Status of a match. */
+export type MatchStatus = z.infer<typeof matchStatusSchema>;
+
 /** One job's posting facts, match summary and flat triage fields. */
 export const jobListEntrySchema = z.object({
   resumeId: z.string().regex(/\S/),
@@ -44,7 +53,7 @@ export const jobListEntrySchema = z.object({
   /** Job-only and resume–job results, keyed by classifier ID; empty until any are stored. */
   classifiers: classifierResultsSchema,
   match: z.object({
-    status: z.enum(["processing", "ready"]),
+    status: matchStatusSchema,
     /** Month of the retained assessments; null until first matched. */
     asOf: yearMonthSchema.nullable(),
     /** Criterion counts by importance and assessment; null until first matched. */
@@ -86,7 +95,7 @@ export type GetMatchInput = z.infer<typeof getMatchInputSchema>;
 
 /** A match: its status, criterion assessments and the job's criterions they refer to. */
 export const matchSchema = z.object({
-  status: z.enum(["processing", "ready"]),
+  status: matchStatusSchema,
   /**
    * Month the criterion assessments are as of, "YYYY-MM"; null until first matched. Durations of
    * current roles count up to it, so assessments from an earlier month may be outdated.
