@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql, TransactionRollbackError } from "drizzle-orm";
 import type { z } from "zod";
 
 import { db } from "#packages/db";
@@ -55,43 +55,50 @@ type ProcessingResume = Omit<z.infer<typeof createResumeInputSchema>, "userId" |
 
 /**
  * Inserts a resume (title) with a processing original version into the profile; the version
- * reuses the resume ID. Returns false when either ID is taken, except by this profile's same
- * resume whose original version is still processing: a retried insert succeeds.
+ * reuses the resume ID. Only the original creation invocation can recover an existing insert
+ * whose durable step result was not recorded. Other attempts at either taken ID return false.
  */
 export async function insertProcessingResume(
   profileId: string,
   { resumeId, title }: ProcessingResume,
+  creationInvocationId: string,
 ): Promise<boolean> {
-  return db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select({
-        resumeId: resumeVersions.resumeId,
-        parentId: resumeVersions.parentId,
-        status: resumeVersions.status,
-        profileId: resumes.profileId,
-      })
-      .from(resumeVersions)
-      .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
-      .where(eq(resumeVersions.id, resumeId));
-    if (existing) {
-      return (
-        existing.resumeId === resumeId &&
-        existing.profileId === profileId &&
-        existing.parentId === null &&
-        existing.status === "processing"
-      );
-    }
-    const inserted = await tx
-      .insert(resumes)
-      .values({ id: resumeId, profileId, title })
-      .onConflictDoNothing({ target: resumes.id })
-      .returning({ id: resumes.id });
-    if (!inserted.length) return false;
-    await tx
-      .insert(resumeVersions)
-      .values({ id: resumeId, resumeId, parentId: null, status: "processing" });
-    return true;
-  });
+  try {
+    return await db.transaction(async (tx) => {
+      const inserted = await tx
+        .insert(resumes)
+        .values({ id: resumeId, profileId, title, creationInvocationId })
+        .onConflictDoNothing({ target: resumes.id })
+        .returning({ id: resumes.id });
+      if (!inserted.length) {
+        // Read after any concurrent insert commits, so its owner is visible.
+        const [existing] = await tx
+          .select({ id: resumes.id })
+          .from(resumes)
+          .innerJoin(resumeVersions, eq(resumes.id, resumeVersions.resumeId))
+          .where(
+            and(
+              eq(resumes.id, resumeId),
+              eq(resumes.profileId, profileId),
+              eq(resumes.creationInvocationId, creationInvocationId),
+              eq(resumeVersions.id, resumeId),
+              isNull(resumeVersions.parentId),
+            ),
+          );
+        return existing !== undefined;
+      }
+      const versions = await tx
+        .insert(resumeVersions)
+        .values({ id: resumeId, resumeId, parentId: null, status: "processing" })
+        .onConflictDoNothing()
+        .returning({ id: resumeVersions.id });
+      if (!versions.length) tx.rollback();
+      return true;
+    });
+  } catch (error) {
+    if (error instanceof TransactionRollbackError) return false;
+    throw error;
+  }
 }
 
 /** Stores a processing resume version's Markdown and structured resume; marks it ready. */

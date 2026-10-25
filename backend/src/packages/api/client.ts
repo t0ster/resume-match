@@ -182,8 +182,8 @@ export interface ApiClient {
     /** Replaces the user's candidate facts and preferences; returns the stored profile. */
     updateProfile(input: UpdateProfileInput): Promise<ApiResult<Profile>>;
     /**
-     * Creates a resume; resume processing continues asynchronously. Retries of one creation
-     * reuse requestId and receive the first attempt's result.
+     * Creates a resume; processing continues asynchronously. Reuse requestId to retrieve the
+     * retained first result. A different request for an already-taken resumeId conflicts.
      */
     createResume(
       input: CreateResumeInput,

@@ -118,14 +118,14 @@ export class ResumeAlreadyExists extends Schema.TaggedError<ResumeAlreadyExists>
   }
 }
 
-/** Resume creation; call with the caller's creation request ID as the idempotency key. */
+/** Resume creation; callers reuse the creation request ID as the ingress idempotency key. */
 export const profileService = typedService(
   "Profile",
   {
     /**
      * Creates a resume with a processing original version for the user, and the user's
      * profile with the first one, then starts {@link resumeProcessing} and returns without
-     * waiting. A taken resume ID fails with {@link ResumeAlreadyExists}.
+     * waiting. A different creation request for a taken ID fails with {@link ResumeAlreadyExists}.
      */
     createResume: typedHandler(
       { input: createResumeInputSchema, failure: ResumeAlreadyExists },
@@ -134,10 +134,11 @@ export const profileService = typedService(
         const { resumeId } = resume;
         const created = yield* awaitRestate(
           ctx.run("insert-processing-resume", async () =>
-            insertProcessingResume(await ensureProfile(userId), resume),
+            insertProcessingResume(await ensureProfile(userId), resume, ctx.request().id),
           ),
         );
         if (!created) {
+          // Resume IDs are globally unique; only the original creation can recover an existing insert.
           return yield* new ResumeAlreadyExists({ resumeId });
         }
         ctx.workflowSendClient(resumeProcessing, resumeId).run({ source });

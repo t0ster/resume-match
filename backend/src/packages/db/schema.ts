@@ -158,6 +158,8 @@ export const resumes = pgTable("resumes", {
     .references(() => profiles.id, { onDelete: "cascade" }),
   /** User-entered resume title, e.g. "Backend engineer"; trimmed and nonblank. */
   title: text("title").notNull(),
+  /** Restate invocation that inserted this resume; identifies retries of that creation. */
+  creationInvocationId: text("creation_invocation_id"),
   createdAt: createdAt(),
   /** Soft deletion: set when the user removes the resume; deleted resumes are never read. */
   deletedAt: timestamp("deleted_at", { withTimezone: true }),

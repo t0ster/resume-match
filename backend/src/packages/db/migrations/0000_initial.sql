@@ -83,6 +83,7 @@ CREATE TABLE "resumes" (
 	"id" text PRIMARY KEY NOT NULL,
 	"profile_id" uuid NOT NULL,
 	"title" text NOT NULL,
+	"creation_invocation_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone
 );

@@ -109,8 +109,9 @@ export function AddResume({
   const fileInput = useRef<HTMLInputElement>(null)
   const fileButton = useRef<HTMLButtonElement>(null)
   const dragDepth = useRef(0)
-  // One creation request: retries after a failure reuse it, so a lost response cannot create a
+  // One resume ID: retries after a failure reuse it, so a lost response cannot create a
   // second resume. Cleared once the creation succeeds.
+  const pendingResumeId = useRef<string>(undefined)
   const requestId = useRef<string>(undefined)
   const inactive = busy || !hydrated
 
@@ -128,18 +129,19 @@ export function AddResume({
       file: File
       format: ResumeFormat
     }) => {
+      pendingResumeId.current ??= crypto.randomUUID()
       requestId.current ??= crypto.randomUUID()
-      const id = crypto.randomUUID()
       return create({
         data: {
+          resumeId: pendingResumeId.current,
           requestId: requestId.current,
-          resumeId: id,
           title: input.title,
           source: await sourceOf(input.file, input.format),
         },
       })
     },
     onSuccess: async ({ resumeId }, { title }) => {
+      pendingResumeId.current = undefined
       requestId.current = undefined
       await queryClient.invalidateQueries({
         queryKey: resumesQueryOptions.queryKey,
