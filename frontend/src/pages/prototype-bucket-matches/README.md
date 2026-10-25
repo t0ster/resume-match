@@ -16,7 +16,7 @@ and version. The attribution variant switcher has been removed.
 
 - **Resume:** a titled collection, e.g. Backend engineer.
 - **Version:** a concrete document, e.g. Original or Python-focused.
-- **Job triage:** user-wide seen state, star, hidden state, pipeline stage, note
+- **Job triage:** user-wide star, hidden state, pipeline stage, note
   and labels. Filtering by resume never copies or resets this state.
 - **Match:** one version's assessments, evidence, questions and scores for a job.
 
@@ -35,9 +35,10 @@ Reuses the existing controls and action/undo implementation:
 - Inbox, Starred, All jobs and Hidden folders, with scoped counts.
 - Applied, Interviewing, Offer, Accepted, Rejected and Withdrawn stages.
 - Colored label filters and job labels; the label “+” is a disabled placeholder.
-- Job selection, check-all and bulk stage/label/star/hide/read actions.
+- Job selection, check-all and bulk stage/label/star/hide actions.
 - Search, clear search, Newest / Best match sorting.
-- Seen/unseen state; opening marks read, marking unread closes the job.
+- Read/unread controls and the U shortcut remain as no-ops. Every job stays
+  unread, including after opening, triage changes and undo.
 - Undo notifications for stage, label and hide changes; automatic advancement
   when an action moves the open job out of its folder.
 - Job toolbar, previous/next navigation, close/back, keyboard shortcuts and help.

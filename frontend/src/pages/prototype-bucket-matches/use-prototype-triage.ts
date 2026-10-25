@@ -30,7 +30,7 @@ const initialEntries: Array<JobListEntry> = prototypeJobs.map((job) => ({
   job,
   match: emptyMatch,
   triage: {
-    seenAt: job.id === "fans-api" ? "2026-10-25T08:00:00Z" : null,
+    seenAt: null,
     stage:
       job.id === "northstar"
         ? "applied"
@@ -80,11 +80,22 @@ export function usePrototypeTriage(): PrototypeTriage {
   const [openJobId, setOpenJobId] = useState<string | undefined>("fans-api")
   const version =
     resume.versions.find((item) => item.id === versionId) ?? resume.versions[0]
-  const store = useTriageStore({
+  const rawStore = useTriageStore({
     entries: initialEntries,
     labels: sampleLabels,
     buckets: [],
   })
+  // Keep the controls, but opening or triaging a job must never mark it read.
+  const store: TriageStore = {
+    ...rawStore,
+    changeTriage: (resumeId, jobIds, change, undoable) =>
+      rawStore.changeTriage(
+        resumeId,
+        jobIds,
+        (triage, now) => ({ ...change(triage, now), seenAt: null }),
+        undoable
+      ),
+  }
   const allEntries = store.jobListOf(sharedListId).map((entry) => {
     const evaluation = prototypeBestVersionEvaluation(entry.job.id, resume)
     return {
@@ -164,7 +175,7 @@ export function usePrototypeTriage(): PrototypeTriage {
   return {
     store,
     view,
-    actions,
+    actions: { ...actions, markOpenUnseen: () => undefined },
     resume,
     version,
     viewResumeId,
