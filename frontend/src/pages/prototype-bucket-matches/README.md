@@ -7,7 +7,12 @@ server is not already running.
 ## Chosen design
 
 **C replaces A/B:** one user-wide job list and shared triage, with optional resume
-views. The version comparison stays a table. No layout/ownership switcher remains.
+views. The version comparison stays a table. No ownership switcher remains.
+
+List metrics stay on one line. When a resume has multiple versions, a hoverable
+trophy button appears after the metrics on the right. Its light tooltip on hover or
+keyboard focus shows the winning resume
+and version. The attribution variant switcher has been removed.
 
 - **Resume:** a titled collection, e.g. Backend engineer.
 - **Version:** a concrete document, e.g. Original or Python-focused.

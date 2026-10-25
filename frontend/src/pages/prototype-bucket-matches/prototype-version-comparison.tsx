@@ -1,6 +1,7 @@
-import { Check, FileText } from "lucide-react"
+import { Check, FileText, Trophy } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "#components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip"
 import {
   Select,
   SelectContent,
@@ -47,16 +48,58 @@ export function PrototypeResumeSummary({
       </span>
     )
   return (
-    <>
+    <span className="relative z-10 inline-flex max-w-full items-center gap-2 overflow-x-auto text-[11px] whitespace-nowrap">
       <span className="font-semibold text-foreground">
         Score {evaluation.matchScore}%
       </span>
       <MatchMeter
+        className="shrink-0 [&>span:first-child]:w-10"
         summary={summarizeMatch({ ...entry, match: evaluation.match })}
       />
       <span>CV {evaluation.cv}%</span>
       <span>Seniority {evaluation.seniority}%</span>
-    </>
+      {resume.versions.length > 1 && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="size-6 cursor-help rounded-sm border border-border bg-muted/50 text-foreground hover:border-foreground/30 hover:bg-muted focus-visible:ring-2"
+                aria-label={`All metrics from the highest-scoring version: ${resume.title} · ${evaluation.version.title}. Score: ${evaluation.matchScore}%`}
+              >
+                <Trophy aria-hidden="true" className="size-3 text-amber-600" />
+              </Button>
+            }
+          />
+          <TooltipContent
+            side="bottom"
+            align="end"
+            className="block w-64 rounded-md border bg-popover p-3 text-popover-foreground shadow-lg [&>[data-slot=tooltip-arrow]]:hidden"
+          >
+            <p className="mb-2 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+              Highest-scoring version
+            </p>
+            <div className="flex items-start gap-2">
+              <FileText
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+              />
+              <div className="min-w-0">
+                <p className="font-semibold">{resume.title}</p>
+                <p className="mt-0.5 text-muted-foreground">
+                  {evaluation.version.title}
+                </p>
+              </div>
+            </div>
+            <p className="mt-3 border-t pt-2 leading-relaxed text-muted-foreground">
+              Score, criteria met, CV relevance and seniority fit all come from
+              this version.
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      )}
+    </span>
   )
 }
 
@@ -124,8 +167,8 @@ export function PrototypeVersionComparison({
           Changing the comparison doesn’t change your job list or triage.
         </p>
         <p className="text-xs text-muted-foreground">
-          Score combines the metrics into one ranking. Scores are mocked;
-          the formula will be defined on the backend.
+          Score combines the metrics into one ranking. Scores are mocked; the
+          formula will be defined on the backend.
         </p>
       </div>
       {job && !job.resumeIds.includes(resume.id) && (

@@ -290,8 +290,12 @@ const assessmentExamples: Partial<
 export function prototypeBestVersionEvaluation(
   jobId: string,
   resume: PrototypeResume
-): PrototypeVersionEvaluation {
-  let best: PrototypeVersionEvaluation = { status: "not_evaluated" }
+) {
+  let best:
+    | Exclude<PrototypeVersionEvaluation, { status: "ready" }>
+    | (Extract<PrototypeVersionEvaluation, { status: "ready" }> & {
+        version: PrototypeResumeVersion
+      }) = { status: "not_evaluated" }
   for (const version of resume.versions) {
     const evaluation = prototypeVersionEvaluation(jobId, version.id)
     if (
@@ -299,7 +303,8 @@ export function prototypeBestVersionEvaluation(
         ? best.status !== "ready" || evaluation.matchScore > best.matchScore
         : evaluation.status === "processing" && best.status !== "ready"
     )
-      best = evaluation
+      best =
+        evaluation.status === "ready" ? { ...evaluation, version } : evaluation
   }
   return best
 }
