@@ -89,11 +89,62 @@ export const prototypeResumes = [
   {
     id: "fullstack",
     title: "Full-stack engineer",
-    versions: prototypeResumeVersions
-      .filter(
-        (resume) => resume.id === "original" || resume.id === "typescript"
-      )
-      .map((resume) => ({ ...resume, id: `fullstack-${resume.id}` })),
+    versions: [
+      {
+        id: "fullstack-original",
+        title: "Original",
+        description: "General full-stack resume",
+        status: "ready",
+        structured: {
+          lines: [
+            {
+              id: "L1",
+              text: "Built Python APIs for a customer support platform.",
+            },
+            {
+              id: "L2",
+              text: "Developed React dashboards and JavaScript integrations.",
+            },
+            {
+              id: "L3",
+              text: "Designed REST endpoints and PostgreSQL reporting schemas.",
+            },
+            {
+              id: "L4",
+              text: "Collaborated with product managers and designers.",
+            },
+          ],
+        },
+      },
+      {
+        id: "fullstack-product",
+        title: "Product engineering",
+        description: "Derived from Original · Oct 25",
+        status: "ready",
+        structured: {
+          lines: [
+            {
+              id: "L1",
+              text: "Maintained Python APIs alongside the platform team.",
+            },
+            {
+              id: "L2",
+              text: "Owned production TypeScript and React product features from discovery to launch since 2021.",
+            },
+            {
+              id: "L3",
+              text: "Designed REST APIs and PostgreSQL schemas for customer-facing workflows.",
+            },
+            {
+              id: "L4",
+              text: "Mentored four engineers and led cross-functional design reviews.",
+            },
+          ],
+        },
+      },
+    ] satisfies Array<
+      LegacyResumeVersion & { title: string; description: string }
+    >,
   },
 ] as const
 
@@ -284,6 +335,108 @@ const assessmentExamples: Partial<
       reason: "Led five engineers and introduced design reviews.",
     },
   ],
+  "fullstack-original": [
+    {
+      assessment: "unknown",
+      reason:
+        "Python API work is stated, but duration and FastAPI experience are not.",
+      question:
+        "How long have you built Python APIs, and which frameworks did you use?",
+    },
+    {
+      assessment: "unknown",
+      reason:
+        "React and JavaScript experience does not establish TypeScript ownership.",
+      question: "Have you owned a production TypeScript application?",
+    },
+    {
+      assessment: "met",
+      reason:
+        "REST endpoints and PostgreSQL reporting schemas are explicitly stated.",
+    },
+    {
+      assessment: "unknown",
+      reason:
+        "Cross-functional collaboration does not establish mentoring or leadership.",
+      question: "Have you mentored engineers or led technical discussions?",
+    },
+  ],
+  "fullstack-product": [
+    {
+      assessment: "unknown",
+      reason:
+        "Maintaining Python APIs does not establish three years of FastAPI delivery.",
+      question:
+        "How much of your API work involved production Python and FastAPI?",
+    },
+    {
+      assessment: "met",
+      reason:
+        "Production TypeScript and React features owned from discovery to launch since 2021.",
+    },
+    {
+      assessment: "met",
+      reason:
+        "Explicit REST API and PostgreSQL schema design for customer workflows.",
+    },
+    {
+      assessment: "met",
+      reason:
+        "Mentored four engineers and led cross-functional design reviews.",
+    },
+  ],
+}
+
+// Mock backend results keyed by job and concrete version; no scoring formula is implied.
+const prototypeVersionResults: Partial<
+  Record<
+    string,
+    Partial<
+      Record<
+        string,
+        | { status: "processing" }
+        | { status: "ready"; cv: number; seniority: number; matchScore: number }
+      >
+    >
+  >
+> = {
+  "fans-api": {
+    original: { status: "ready", cv: 58, seniority: 76, matchScore: 51 },
+    python: { status: "ready", cv: 83, seniority: 92, matchScore: 82 },
+    typescript: { status: "ready", cv: 89, seniority: 94, matchScore: 87 },
+    "fullstack-original": {
+      status: "ready",
+      cv: 58,
+      seniority: 76,
+      matchScore: 51,
+    },
+    "fullstack-product": {
+      status: "ready",
+      cv: 89,
+      seniority: 94,
+      matchScore: 93,
+    },
+  },
+  northstar: {
+    original: { status: "ready", cv: 62, seniority: 78, matchScore: 55 },
+    python: { status: "ready", cv: 94, seniority: 96, matchScore: 91 },
+    typescript: { status: "ready", cv: 70, seniority: 89, matchScore: 76 },
+    latest: { status: "processing" },
+  },
+  pixelworks: {
+    "fullstack-original": {
+      status: "ready",
+      cv: 58,
+      seniority: 76,
+      matchScore: 51,
+    },
+    "fullstack-product": {
+      status: "ready",
+      cv: 89,
+      seniority: 94,
+      matchScore: 93,
+    },
+  },
 }
 
 /** Highest ready score across one resume's versions; pending only when none are ready. */
@@ -314,39 +467,13 @@ export function prototypeVersionEvaluation(
   jobId: string,
   versionId: string
 ): PrototypeVersionEvaluation {
-  const fullstackVersion =
-    versionId === "fullstack-original" || versionId === "fullstack-typescript"
-  if (
-    (fullstackVersion && jobId === "northstar") ||
-    (!fullstackVersion && jobId === "pixelworks")
-  )
-    return { status: "not_evaluated" }
-  if (versionId === "latest")
-    return { status: jobId === "northstar" ? "processing" : "not_evaluated" }
-  const assessmentId =
-    versionId === "fullstack-original"
-      ? "original"
-      : versionId === "fullstack-typescript"
-        ? "typescript"
-        : versionId
-  const examples = assessmentExamples[assessmentId]
+  const result = prototypeVersionResults[jobId]?.[versionId]
+  if (!result) return { status: "not_evaluated" }
+  if (result.status === "processing") return result
+  const examples = assessmentExamples[versionId]
   if (!examples) return { status: "not_evaluated" }
-  // Mock combined scores only; the backend formula is deliberately not defined here.
-  const scores =
-    jobId === "northstar"
-      ? { original: [62, 78, 55], python: [94, 96, 91], typescript: [70, 89, 76] }
-      : { original: [58, 76, 51], python: [83, 92, 82], typescript: [89, 94, 87] }
-  const [cv, seniority, matchScore] =
-    assessmentId === "python"
-      ? scores.python
-      : assessmentId === "typescript"
-        ? scores.typescript
-        : scores.original
   return {
-    status: "ready",
-    cv,
-    seniority,
-    matchScore,
+    ...result,
     match: {
       status: "ready",
       asOf: "2026-10",
