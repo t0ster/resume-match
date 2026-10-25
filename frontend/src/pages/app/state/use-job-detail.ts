@@ -18,17 +18,20 @@ export type JobDetailState =
       refreshFailure: ReadFailure | undefined
     }
 
-/** Polls the open detail and refreshes the resume's list after matching settles. */
-export function useJobDetail(resumeId: string, jobId: string): JobDetailState {
+/** Polls the open detail and refreshes the job list after the inspected match settles. */
+export function useJobDetail(
+  jobId: string,
+  resumeId: string | undefined
+): JobDetailState {
   const queryClient = useQueryClient()
-  const query = useQuery(jobDetailQueryOptions(resumeId, jobId))
+  const query = useQuery(jobDetailQueryOptions(jobId, resumeId))
   const detail = query.data
   useEffect(() => {
     if (detail && detail.matchStatus !== "processing")
       void queryClient.invalidateQueries({
-        queryKey: jobListQueryOptions(resumeId).queryKey,
+        queryKey: jobListQueryOptions.queryKey,
       })
-  }, [detail, queryClient, resumeId])
+  }, [detail, queryClient])
 
   const failure = query.isError
     ? { message: query.error.message, retry: () => void query.refetch() }

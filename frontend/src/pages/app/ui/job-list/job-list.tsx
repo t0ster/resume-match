@@ -8,7 +8,8 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty"
-import type { JobListItem } from "../../model/types"
+import type { ResumeScope } from "../../model/resume-scope"
+import type { JobListItem, ResumePickerItem } from "../../model/types"
 import type { SortOrder } from "../../state/use-job-list-view"
 import type { JobActions } from "../../state/use-job-actions"
 import { useNow } from "../../state/use-now"
@@ -19,6 +20,8 @@ import { JobRow } from "./job-row"
 export function JobList({
   title,
   items,
+  scope,
+  resumes,
   openJobId,
   onOpen,
   actions,
@@ -34,8 +37,11 @@ export function JobList({
 }: {
   title: string
   items: ReadonlyArray<JobListItem>
+  scope: ResumeScope
+  resumes: ReadonlyArray<ResumePickerItem>
   openJobId: string | undefined
-  onOpen: (jobId: string) => void
+  /** Opens a job, inspecting this resume's match, or the best in-scope one when undefined. */
+  onOpen: (jobId: string, resumeId?: string) => void
   actions: Omit<JobActions, "pending">
   writing: boolean
   onToggleStar: (item: JobListItem) => void
@@ -104,6 +110,9 @@ export function JobList({
             <JobRow
               key={item.id}
               item={item}
+              scope={scope}
+              resumes={resumes}
+              onInspect={(resumeId) => onOpen(item.id, resumeId)}
               now={now}
               open={item.id === openJobId}
               checked={checked.has(item.id)}

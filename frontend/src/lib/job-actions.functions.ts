@@ -14,7 +14,7 @@ import {
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
-/** Marks jobs of the development user's resume seen or unseen. */
+/** Marks jobs of the development user's job list seen or unseen. */
 export const setJobSeen = createServerFn({ method: "POST" })
   .validator((data: Omit<SetJobSeenInput, "userId">) =>
     setJobSeenInputSchema.omit({ userId: true }).parse(data)
@@ -25,7 +25,7 @@ export const setJobSeen = createServerFn({ method: "POST" })
     )
   )
 
-/** Sets stage on jobs of the development user's resume, including backend timestamp side effects. */
+/** Sets stage on jobs of the development user's job list, including backend timestamp side effects. */
 export const setJobStage = createServerFn({ method: "POST" })
   .validator((data: Omit<SetJobStageInput, "userId">) =>
     setJobStageInputSchema.omit({ userId: true }).parse(data)
@@ -36,7 +36,7 @@ export const setJobStage = createServerFn({ method: "POST" })
     )
   )
 
-/** Stars or unstars jobs of the development user's resume. */
+/** Stars or unstars jobs of the development user's job list. */
 export const setJobStarred = createServerFn({ method: "POST" })
   .validator((data: Omit<SetJobStarredInput, "userId">) =>
     setJobStarredInputSchema.omit({ userId: true }).parse(data)
@@ -50,7 +50,7 @@ export const setJobStarred = createServerFn({ method: "POST" })
     )
   )
 
-/** Hides or restores jobs of the development user's resume. */
+/** Hides or restores jobs of the development user's job list. */
 export const setJobHidden = createServerFn({ method: "POST" })
   .validator((data: Omit<SetJobHiddenInput, "userId">) =>
     setJobHiddenInputSchema.omit({ userId: true }).parse(data)
@@ -64,7 +64,7 @@ export const setJobHidden = createServerFn({ method: "POST" })
     )
   )
 
-/** Saves one private note for the development user's resume and job. */
+/** Saves the development user's private note on one job. */
 export const setJobNote = createServerFn({ method: "POST" })
   .validator((data: Omit<SetJobNoteInput, "userId">) =>
     setJobNoteInputSchema.omit({ userId: true }).parse(data)

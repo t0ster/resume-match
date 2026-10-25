@@ -15,19 +15,18 @@ import { jobActionMutationKey, jobListQueryOptions } from "../api/app.queries"
 import type { JobListItem } from "../model/types"
 
 type ActionFields = Pick<JobListItem, "stage" | "seen" | "starred" | "hidden">
-type JobActionInput = Pick<SetJobSeenInput, "resumeId" | "jobIds">
+type JobActionInput = Pick<SetJobSeenInput, "jobIds">
 
 // One cache lifecycle for the four setters; backend operations and responses remain separate.
 function useJobListMutation<TInput extends JobActionInput, TOutput>(
-  resumeId: string,
   save: (input: TInput) => Promise<TOutput>,
   optimistic: (item: JobListItem, input: TInput) => Partial<ActionFields>,
   persisted: (output: TOutput) => Array<{ id: string } & Partial<ActionFields>>
 ) {
   const client = useQueryClient()
-  const queryKey = jobListQueryOptions(resumeId).queryKey
+  const queryKey = jobListQueryOptions.queryKey
   return useMutation({
-    mutationKey: jobActionMutationKey(resumeId),
+    mutationKey: jobActionMutationKey,
     mutationFn: save,
     retry: false,
     onMutate: async (input) => {
@@ -93,16 +92,14 @@ export interface JobActions {
 }
 
 /** Optimistic job setters; controls prevent overlapping user writes while opening can mark a new job seen. */
-export function useJobActions(resumeId: string): JobActions {
+export function useJobActions(): JobActions {
   const seen = useJobListMutation(
-    resumeId,
     (data: Parameters<typeof setJobSeen>[0]["data"]) => setJobSeen({ data }),
     (_item, input) => ({ seen: input.seen }),
     (output) =>
       output.map((item) => ({ id: item.jobId, seen: item.seenAt !== null }))
   )
   const stage = useJobListMutation(
-    resumeId,
     (data: Parameters<typeof setJobStage>[0]["data"]) => setJobStage({ data }),
     (item, input) => ({
       stage: input.stage,
@@ -116,7 +113,6 @@ export function useJobActions(resumeId: string): JobActions {
       }))
   )
   const starred = useJobListMutation(
-    resumeId,
     (data: Parameters<typeof setJobStarred>[0]["data"]) =>
       setJobStarred({ data }),
     (_item, input) => ({ starred: input.starred }),
@@ -127,7 +123,6 @@ export function useJobActions(resumeId: string): JobActions {
       }))
   )
   const hidden = useJobListMutation(
-    resumeId,
     (data: Parameters<typeof setJobHidden>[0]["data"]) =>
       setJobHidden({ data }),
     (_item, input) => ({ hidden: input.hidden, seen: true }),
@@ -138,16 +133,12 @@ export function useJobActions(resumeId: string): JobActions {
         seen: item.seenAt !== null,
       }))
   )
-  const pending =
-    useIsMutating({ mutationKey: jobActionMutationKey(resumeId) }) > 0
+  const pending = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
   return {
     pending,
-    setSeen: (jobIds, value) => seen.mutate({ resumeId, jobIds, seen: value }),
-    setStage: (jobIds, value) =>
-      stage.mutate({ resumeId, jobIds, stage: value }),
-    setStarred: (jobIds, value) =>
-      starred.mutate({ resumeId, jobIds, starred: value }),
-    setHidden: (jobIds, value) =>
-      hidden.mutate({ resumeId, jobIds, hidden: value }),
+    setSeen: (jobIds, value) => seen.mutate({ jobIds, seen: value }),
+    setStage: (jobIds, value) => stage.mutate({ jobIds, stage: value }),
+    setStarred: (jobIds, value) => starred.mutate({ jobIds, starred: value }),
+    setHidden: (jobIds, value) => hidden.mutate({ jobIds, hidden: value }),
   }
 }

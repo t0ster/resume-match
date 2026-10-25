@@ -1,5 +1,9 @@
 import { createServerFn } from "@tanstack/react-start"
-import type { CreateResumeInput } from "@repo/backend/api/client"
+import {
+  updateProfileInputSchema,
+  type CreateResumeInput,
+  type UpdateProfileInput,
+} from "@repo/backend/api/client"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
@@ -39,6 +43,25 @@ export const createResume = createServerFn({ method: "POST" })
         { ...data, userId: profileUserId },
         { requestId }
       )
+    )
+  )
+
+/** The development user's candidate facts and preferences; empty until first saved. */
+export const getProfile = createServerFn({ method: "GET" }).handler(async () =>
+  unwrap(await backendApi().profile.getProfile({ userId: profileUserId }))
+)
+
+/** Replaces the development user's candidate facts and preferences. */
+export const updateProfile = createServerFn({ method: "POST" })
+  .validator((data: Omit<UpdateProfileInput, "userId">) =>
+    updateProfileInputSchema.omit({ userId: true }).parse(data)
+  )
+  .handler(async ({ data }) =>
+    unwrap(
+      await backendApi().profile.updateProfile({
+        ...data,
+        userId: profileUserId,
+      })
     )
   )
 

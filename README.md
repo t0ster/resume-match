@@ -29,8 +29,9 @@ hardcoded user ID `dev-user`, and server-only
 `BACKEND_API_URL` (default `http://127.0.0.1:47382`; see `frontend/.env.example`).
 Both are thin wrappers over the corresponding client methods: callers provide the API input
 without `userId`, and receive the API result unchanged. Creation enforces a 10 MB decoded PDF
-limit in its server-function validator and accepts `{ bucketId, resumeId, title, country?, employmentTypes?, locationTypes?, languages?, source }`;
-lookup accepts `{ bucketId }`. Upload adaptation belongs at the caller, not in these wrappers.
+limit in its server-function validator and accepts `{ resumeId, title, source }`;
+preferences are read and replaced with `getProfile` / `updateProfile`. Upload adaptation belongs
+at the caller, not in these wrappers.
 
 ## Usage
 
@@ -44,7 +45,8 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `matching-core`: structured resume + job → per-criterion match (`matchResumeToJob`).
 - `job-processing`: reads stored matches of users' resumes (`getMatch`) and the latest jobs (`listLatestJobs`, debugging only).
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
-- `profile`: users' resume buckets (title) and their resumes (Markdown, country, employment types, work arrangements, languages).
+- `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown).
+- `handjob`: the user's job list with shared triage, and each resume's matches.
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable
@@ -78,12 +80,15 @@ Run `bun run serve` for the API only. `API_PORT` defaults to `47382`; configurat
 This server-to-server API trusts the caller-supplied `userId`; it does not authenticate users.
 POST JSON to service-owned operation paths:
 
-- `/profile/createResume`: `{ requestId, input: { userId, resumeId, title, country?, employmentTypes?, locationTypes?, languages?, source } }` →
+- `/profile/getProfile`: `{ userId }` → `200 Profile`; an empty profile for unknown users.
+- `/profile/updateProfile`: `{ userId, country, employmentTypes, locationTypes, languages }` → `200 Profile`; replaces the profile.
+- `/profile/createResume`: `{ requestId, input: { userId, resumeId, title, source } }` →
   `202 { resumeId }`. Creates a processing resume; retries reuse `requestId` as the Restate idempotency key.
-- `/profile/getResume`: `{ userId, resumeId }` → `200 Resume` with title and facts
+- `/profile/getResume`: `{ userId, resumeId }` → `200 Resume` with title
   (`processing`, or `ready` with content), or `404` when absent, deleted or owned by another user.
 - `/profile/listResumes`: `{ userId }` → `200 ResumeSummary[]`, oldest first, without content.
 - `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
+- `/handjob/listJobEntries`: `{ userId }` → `200 JobListEntry[]`: triage per job, with `matches` per resume.
 - `/handjob/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
 
 Services own input validation. HTTP maps invalid input to `400`, taken resume IDs to `409`,
@@ -96,7 +101,7 @@ The side-effect-free client entrypoint is `backend/src/packages/api/client.ts`, 
 import { createApiClient } from "@repo/backend/api/client";
 
 const api = createApiClient({ baseUrl: "http://127.0.0.1:47382" });
-const result = await api.profile.getResumeBucket({ userId: "dev-user", bucketId: "resume-1" });
+const result = await api.profile.getResume({ userId: "dev-user", resumeId: "resume-1" });
 ```
 
 Both profile methods return `{ status: "success", data }` or `{ status: "error", error }`.

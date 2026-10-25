@@ -19,7 +19,7 @@ import { folderTitle, sameFolder } from "../../model/folders"
 import type { Folder, FolderCount } from "../../model/folders"
 import type { ResumePickerItem } from "../../model/types"
 import { FolderLink } from "./folder-link"
-import { ResumePicker } from "./resume-picker"
+import { ResumeList } from "./resume-list"
 
 const stageIcons: Record<Stage, LucideIcon> = {
   applied: Send,
@@ -30,19 +30,23 @@ const stageIcons: Record<Stage, LucideIcon> = {
   withdrawn: Undo2,
 }
 
-/** Resume picker, folders and pipeline stages. */
+/** Resume scopes, folders and pipeline stages; folder counts follow the scope. */
 export function AppSidebar({
   resumes,
   resumeId,
   onResumeChange,
+  countOfResume,
   folder,
   onFolderChange,
   countOf,
   className,
 }: {
   resumes: ReadonlyArray<ResumePickerItem>
+  /** Undefined for All resumes. */
   resumeId: string | undefined
-  onResumeChange: (resumeId: string) => void
+  onResumeChange: (resumeId: string | undefined) => void
+  /** Jobs in a resume scope; undefined while no job list is shown. */
+  countOfResume: ((resumeId: string | undefined) => number) | undefined
   folder: Folder
   onFolderChange: (folder: Folder) => void
   /** Undefined while no job list is shown. */
@@ -58,20 +62,18 @@ export function AppSidebar({
 
   return (
     <nav
-      aria-label="Job folders"
+      aria-label="Resumes and job folders"
       className={cn(
         "flex min-h-0 flex-col gap-5 overflow-y-auto pb-6",
         className
       )}
     >
-      <div className="px-5 pt-1">
-        <p className="mb-1 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
-          Resume
-        </p>
-        <ResumePicker
+      <div className="pt-1">
+        <ResumeList
           resumes={resumes}
           resumeId={resumeId}
           onChange={onResumeChange}
+          countOf={countOfResume}
         />
       </div>
 

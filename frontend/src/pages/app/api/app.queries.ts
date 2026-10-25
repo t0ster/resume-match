@@ -14,11 +14,10 @@ const matchProcessingPollMs = 3_000
 /** Root key of the app page's queries. */
 export const appQueryKey = ["app"] as const
 
-/** Pending job writes are isolated by resume, including across page remounts. */
-export const jobActionMutationKey = (resumeId: string): readonly string[] => [
+/** Pending job writes; triage is shared by all resumes, so one key covers the job list. */
+export const jobActionMutationKey: readonly string[] = [
   ...appQueryKey,
   "jobAction",
-  resumeId,
 ]
 
 /** The development user's resumes; polled while any resume is processing. */
@@ -31,23 +30,29 @@ export const resumesQueryOptions = queryOptions({
       : false,
 })
 
-/** A resume's job list; null when the resume is unavailable. Polled while any match is processing. */
-export function jobListQueryOptions(resumeId: string) {
-  return queryOptions({
-    queryKey: [...appQueryKey, "jobList", resumeId],
-    queryFn: () => listJobItems({ data: { resumeId } }),
-    refetchInterval: (query) =>
-      query.state.data?.some((item) => item.match.kind === "matching")
-        ? matchProcessingPollMs
-        : false,
-  })
-}
+/** The user's job list with every resume's matches. Polled while any match is processing. */
+export const jobListQueryOptions = queryOptions({
+  queryKey: [...appQueryKey, "jobList"],
+  queryFn: () => listJobItems(),
+  refetchInterval: (query) =>
+    query.state.data?.some((item) =>
+      item.matches.some(({ match }) => match.kind === "matching")
+    )
+      ? matchProcessingPollMs
+      : false,
+})
 
-/** Detail cache is isolated by resume and job; processing matches are read again until settled. */
-export function jobDetailQueryOptions(resumeId: string, jobId: string) {
+/**
+ * Detail cache is isolated by job and inspected resume (none when undefined); processing
+ * matches are read again until settled.
+ */
+export function jobDetailQueryOptions(
+  jobId: string,
+  resumeId: string | undefined
+) {
   return queryOptions({
-    queryKey: [...appQueryKey, "jobDetail", resumeId, jobId],
-    queryFn: () => getJobDetail({ data: { resumeId, jobId } }),
+    queryKey: [...appQueryKey, "jobDetail", jobId, resumeId ?? null],
+    queryFn: () => getJobDetail({ data: { jobId, resumeId } }),
     staleTime: 0,
     retry: false,
     refetchInterval: (query) =>

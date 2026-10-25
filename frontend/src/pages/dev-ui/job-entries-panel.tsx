@@ -29,8 +29,9 @@ function scoreLabel(result: { score: number } | undefined) {
 }
 
 /**
- * A resume's job list and persisted job actions, polled while any match is processing.
- * Selecting a row shows its match and single-job controls; checks target bulk actions.
+ * The user's job list with the selected resume's matches, and persisted job actions (shared by
+ * all resumes); polled while any match is processing. Selecting a row shows its match and
+ * single-job controls; checks target bulk actions.
  */
 export function JobEntriesPanel({
   resumeId,
@@ -45,7 +46,7 @@ export function JobEntriesPanel({
   noteDraft: string | undefined
   onNoteDraftChange: (draft: string | undefined) => void
 }): React.JSX.Element {
-  const entries = useQuery(jobEntriesQueryOptions(resumeId))
+  const entries = useQuery(jobEntriesQueryOptions())
   const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
   const [checked, setChecked] = useState(new Set<string>())
   const checkedIds =
@@ -83,7 +84,7 @@ export function JobEntriesPanel({
         {entries.isPending ? (
           <p className="text-muted-foreground">Loading job list…</p>
         ) : !entries.data ? null : entries.data.length === 0 ? (
-          <p className="text-muted-foreground">No jobs for this resume yet.</p>
+          <p className="text-muted-foreground">No jobs yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left">
@@ -126,6 +127,7 @@ export function JobEntriesPanel({
                   <JobEntryRow
                     key={entry.job.id}
                     entry={entry}
+                    resumeId={resumeId}
                     selected={entry.job.id === selectedJobId}
                     checked={checked.has(entry.job.id)}
                     disabled={writing}
@@ -154,7 +156,6 @@ export function JobEntriesPanel({
             </h3>
             <JobActionControls
               key={JSON.stringify(checkedIds)}
-              resumeId={resumeId}
               jobIds={checkedIds}
             />
           </section>
@@ -168,10 +169,7 @@ export function JobEntriesPanel({
             <h3 className="font-semibold">
               Job actions: {selectedEntry.job.title}
             </h3>
-            <JobActionControls
-              resumeId={resumeId}
-              jobIds={[selectedEntry.job.id]}
-            />
+            <JobActionControls jobIds={[selectedEntry.job.id]} />
             <JobNoteEditor
               entry={selectedEntry}
               draft={noteDraft}
@@ -186,6 +184,7 @@ export function JobEntriesPanel({
 
 function JobEntryRow({
   entry,
+  resumeId,
   selected,
   checked,
   disabled,
@@ -193,13 +192,16 @@ function JobEntryRow({
   onSelect,
 }: {
   entry: JobListEntry
+  resumeId: string
   selected: boolean
   checked: boolean
   disabled: boolean
   onCheckedChange: (checked: boolean) => void
   onSelect: () => void
 }) {
-  const { job, match, classifiers } = entry
+  const { job } = entry
+  const match = entry.matches.find((item) => item.resumeId === resumeId)
+  const classifiers = { ...entry.jobClassifiers, ...match?.classifiers }
   const stateLabels = [
     entry.stage,
     entry.starredAt && "starred",
@@ -245,13 +247,13 @@ function JobEntryRow({
       </td>
       <td className="py-2 pr-4 whitespace-nowrap">
         <span className="inline-flex items-center gap-1.5">
-          {match.status === "processing" && (
+          {match?.status === "processing" && (
             <LoaderCircle
               className="size-3 animate-spin"
               aria-label="Processing"
             />
           )}
-          {match.summary ? (
+          {match?.summary ? (
             <span>
               <span className="block">
                 Required: {match.summary.required.met} met ·{" "}
@@ -264,7 +266,7 @@ function JobEntryRow({
                 {match.summary.preferred.unknown} unknown
               </span>
             </span>
-          ) : match.status === "failed" ? (
+          ) : match?.status === "failed" ? (
             <span className="text-red-700 dark:text-red-300">
               Matching failed
             </span>
@@ -272,7 +274,7 @@ function JobEntryRow({
             "Not matched yet"
           )}
         </span>
-        {match.asOf && (
+        {match?.asOf && (
           <div className="text-xs text-muted-foreground">
             as of {match.asOf}
           </div>

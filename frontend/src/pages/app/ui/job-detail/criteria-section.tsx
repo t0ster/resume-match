@@ -28,7 +28,9 @@ export function CriteriaSection({ detail }: { detail: JobDetail }) {
         <p className="text-sm text-muted-foreground">
           {detail.matchStatus === "processing"
             ? "Criterion results appear here once matching finishes."
-            : "Matching ended without criterion results."}
+            : detail.matchStatus === "failed"
+              ? "Matching ended without criterion results."
+              : "Criterion results appear here once a resume is matched."}
         </p>
       ) : detail.criteria.length === 0 ? (
         <p className="text-sm text-muted-foreground">

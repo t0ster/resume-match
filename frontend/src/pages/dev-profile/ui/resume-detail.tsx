@@ -27,16 +27,11 @@ import {
   resumeQueryOptions,
   resumesQueryOptions,
 } from "#pages/dev-profile/api/profile.queries.ts"
-import {
-  countryName,
-  resumeStatusLabel,
-  workArrangementLabels,
-} from "#pages/dev-profile/profile-options.ts"
+import { resumeStatusLabel } from "#pages/dev-profile/profile-options.ts"
 import { ResumeMarkdown } from "./resume-markdown"
 
 /**
- * Resume detail panel: one resume's title and preferences and
- * Markdown, with removal. Loads in its own Suspense and error boundaries (streamed during SSR);
+ * Resume detail panel: one resume's title and Markdown, with removal. Loads in its own Suspense and error boundaries (streamed during SSR);
  * the resume query polls while the resume is processing. Reports removal after the resume list
  * is refreshed.
  */
@@ -154,8 +149,8 @@ function ResumeDetailCard({
             <AlertDialogHeader>
               <AlertDialogTitle>Remove this resume?</AlertDialogTitle>
               <AlertDialogDescription className="break-words">
-                {resume.title} and its work preferences will be removed from
-                your profile.
+                {resume.title} will be removed from your profile. Its matches
+                leave your job list; the jobs and their triage stay.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -178,18 +173,6 @@ function ResumeDetailCard({
           </p>
         )}
         <Separator />
-        <dl className="grid gap-5 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-muted-foreground">Country of residence</dt>
-            <dd className="mt-1">{countryName(resume.country)}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Work arrangements</dt>
-            <dd className="mt-1">
-              {workArrangementLabels(resume.locationTypes)}
-            </dd>
-          </div>
-        </dl>
         {resume.status === "processing" ? (
           <ResumeLoading label="Getting your resume ready…" />
         ) : (

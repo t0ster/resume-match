@@ -4,6 +4,7 @@
  */
 import type {
   JobListEntry,
+  JobListMatch,
   GetJobOutput,
   Match,
   ResumeSummary,
@@ -12,14 +13,20 @@ import type {
 
 type JobListEntryJob = JobListEntry["job"]
 
-/** One resume in the resume picker. */
+/** One resume in the resume list; processing resumes have no matches yet. */
 export type ResumePickerItem = Pick<
   ResumeSummary,
-  /** `title` is the resume bucket title; processing resumes have no job list yet. */
   "id" | "title" | "createdAt" | "status"
 >
 
-/** One row of the selected resume's job list: only what rows, folders, counts, sort and search use. */
+/** One resume's match in a job row; resumes without a match have none. */
+export interface ResumeMatchItem {
+  resumeId: JobListMatch["resumeId"]
+  match: MatchState
+  scores: Pick<RowScores, "cvRelevance" | "seniorityFit">
+}
+
+/** One row of the job list: only what rows, folders, counts, scopes, sort and search use. */
 export type JobListItem = Pick<
   JobListEntryJob,
   /** `id` is the job ID; it identifies the row, the check and the open job. */
@@ -31,8 +38,8 @@ export type JobListItem = Pick<
   | "locationTypes"
   | "offline"
 > & {
-  match: MatchState
-  scores: RowScores
+  /** One per resume with a match, oldest resume first; triage below is shared by all of them. */
+  matches: ResumeMatchItem[]
   /** Null is untriaged (inbox). */
   stage: Stage | null
   seen: boolean
@@ -52,7 +59,7 @@ export type MatchState =
   | { kind: "failed" }
   | {
       kind: "matched"
-      asOf: NonNullable<JobListEntry["match"]["asOf"]>
+      asOf: NonNullable<JobListMatch["asOf"]>
       counts: MatchCounts
     }
 
@@ -101,26 +108,30 @@ export type CriterionResult = Pick<
 export type ProfessionalismAspects = {
   [
     Aspect in keyof NonNullable<
-      GetJobOutput["classifiers"]["job-professionalism-extended"]
+      GetJobOutput["jobClassifiers"]["job-professionalism-extended"]
     >["aspects"]
   ]: number
 }
 
-/** Posting facts, note and available scores shown regardless of the match's state. */
+/** Posting facts, note and job-only scores shown regardless of the match's state. */
 export type JobDetailFacts = Pick<
   GetJobOutput,
   "url" | "lastFetchedAt" | "employmentType" | "candidateCountries" | "note"
 > & {
   jobMarkdown: GetJobOutput["markdown"]
-  scores: RowScores
+  /** Job-only scores; resume–job scores come from the inspected resume's list match. */
+  scores: Pick<RowScores, "jobProfessionalism">
   professionalismAspects: ProfessionalismAspects | null
 }
 
-/** Flat reading-pane data; its meter and criterion rows belong to this read, not the list's. */
+/**
+ * Flat reading-pane data for one inspected resume; its meter and criterion rows belong to this
+ * read, not the list's. "none": no resume is inspected, or its match is gone.
+ */
 export type JobDetail = JobDetailFacts &
   (
     | {
-        matchStatus: "processing" | "failed"
+        matchStatus: "processing" | "failed" | "none"
         asOf: null
         counts: null
         criteria: null

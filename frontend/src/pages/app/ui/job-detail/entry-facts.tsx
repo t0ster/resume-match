@@ -4,11 +4,22 @@ import {
   presentRowScores,
 } from "../../model/display"
 import { monthLabel } from "../../model/format"
-import type { JobDetail, MatchState } from "../../model/types"
+import type { JobDetail, MatchState, RowScores } from "../../model/types"
 import { MatchMeter } from "../shared/match-meter"
 
 /** The match meter, as of the match's month. */
 export function MatchFacts({ detail }: { detail: JobDetail }) {
+  if (detail.matchStatus === "none")
+    return (
+      <section aria-labelledby="match-heading" className="space-y-3">
+        <h3 id="match-heading" className="text-sm font-semibold">
+          Match
+        </h3>
+        <p className="text-sm text-muted-foreground">
+          No resume has a match for this job.
+        </p>
+      </section>
+    )
   const match: MatchState =
     detail.matchStatus === "ready"
       ? { kind: "matched", asOf: detail.asOf, counts: detail.counts }
@@ -28,9 +39,18 @@ export function MatchFacts({ detail }: { detail: JobDetail }) {
   )
 }
 
-/** Stored classifier scores and the seven professionalism aspects; absent results are left out. */
-export function ClassifierFacts({ detail }: { detail: JobDetail }) {
-  const shown = presentRowScores(detail.scores)
+/**
+ * Job-only and the inspected resume's classifier scores, and the seven professionalism aspects;
+ * absent results are left out.
+ */
+export function ClassifierFacts({
+  scores,
+  detail,
+}: {
+  scores: RowScores
+  detail: JobDetail
+}) {
+  const shown = presentRowScores(scores)
   const aspects = detail.professionalismAspects
     ? presentProfessionalismAspects(detail.professionalismAspects)
     : []

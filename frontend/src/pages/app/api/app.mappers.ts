@@ -1,9 +1,14 @@
 /** Builds the page's own shapes from backend contracts; runs in server functions. */
-import type { JobListEntry, ResumeSummary } from "@repo/backend/api/client"
+import type {
+  JobListEntry,
+  JobListMatch,
+  ResumeSummary,
+} from "@repo/backend/api/client"
 import type {
   JobListItem,
   MatchCounts,
   MatchState,
+  ResumeMatchItem,
   ResumePickerItem,
   RowScores,
 } from "#pages/app/model/types.ts"
@@ -18,7 +23,7 @@ export function toResumePickerItem({
 }
 
 export function toJobListItem(entry: JobListEntry): JobListItem {
-  const { job, classifiers } = entry
+  const { job } = entry
   return {
     id: job.id,
     title: job.title,
@@ -27,8 +32,7 @@ export function toJobListItem(entry: JobListEntry): JobListItem {
     salary: job.salary,
     locationTypes: job.locationTypes,
     offline: job.offline,
-    match: toMatchState(entry.match),
-    scores: toRowScores(classifiers),
+    matches: entry.matches.map(toResumeMatchItem),
     stage: entry.stage,
     seen: entry.seenAt !== null,
     starred: entry.starredAt !== null,
@@ -37,29 +41,32 @@ export function toJobListItem(entry: JobListEntry): JobListItem {
   }
 }
 
-/** Completed row classifier scores only; absent results are not represented as zero. */
-export function toRowScores(
-  classifiers: JobListEntry["classifiers"]
-): RowScores {
-  const cvRelevance = classifiers["cv-relevance"]?.score
-  const seniorityFit = classifiers["seniority-fit"]?.score
-  const jobProfessionalism = classifiers["job-professionalism"]?.score
+function toResumeMatchItem(match: JobListMatch): ResumeMatchItem {
+  const cvRelevance = match.classifiers["cv-relevance"]?.score
+  const seniorityFit = match.classifiers["seniority-fit"]?.score
   return {
-    ...(cvRelevance !== undefined && { cvRelevance }),
-    ...(seniorityFit !== undefined && { seniorityFit }),
-    ...(jobProfessionalism !== undefined && { jobProfessionalism }),
+    resumeId: match.resumeId,
+    match: toMatchState(match),
+    scores: {
+      ...(cvRelevance !== undefined && { cvRelevance }),
+      ...(seniorityFit !== undefined && { seniorityFit }),
+    },
   }
+}
+
+/** Completed job-only scores; absent results are not represented as zero. */
+export function toJobScores(
+  classifiers: JobListEntry["jobClassifiers"]
+): Pick<RowScores, "jobProfessionalism"> {
+  const jobProfessionalism = classifiers["job-professionalism"]?.score
+  return jobProfessionalism === undefined ? {} : { jobProfessionalism }
 }
 
 /**
  * A stored match is never replaced and its status stays ready, so processing and failed carry no
  * summary and ready always does; any other combination is a backend defect.
  */
-function toMatchState({
-  status,
-  asOf,
-  summary,
-}: JobListEntry["match"]): MatchState {
+function toMatchState({ status, asOf, summary }: JobListMatch): MatchState {
   if (status === "ready" && asOf !== null && summary !== null)
     return { kind: "matched", asOf, counts: matchCounts(summary) }
   if (status !== "ready" && asOf === null && summary === null)
@@ -70,7 +77,7 @@ function toMatchState({
 function matchCounts({
   required,
   preferred,
-}: NonNullable<JobListEntry["match"]["summary"]>): MatchCounts {
+}: NonNullable<JobListMatch["summary"]>): MatchCounts {
   const met = required.met + preferred.met
   const notMet = required.not_met + preferred.not_met
   const unknown = required.unknown + preferred.unknown

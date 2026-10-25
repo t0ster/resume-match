@@ -32,11 +32,8 @@ const stageItems = [
   })),
 ]
 
-/** Confirm writes before refreshing the displayed resume; no optimistic saved state. */
-function useJobActionMutation<T>(
-  resumeId: string,
-  save: (input: T) => Promise<unknown>
-) {
+/** Confirm writes before refreshing the job list; no optimistic saved state. */
+function useJobActionMutation<T>(save: (input: T) => Promise<unknown>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: jobActionMutationKey,
@@ -44,30 +41,28 @@ function useJobActionMutation<T>(
     retry: false,
     onSuccess: () =>
       queryClient.invalidateQueries({
-        queryKey: jobEntriesQueryOptions(resumeId).queryKey,
+        queryKey: jobEntriesQueryOptions().queryKey,
       }),
   })
 }
 
 /** Explicit setters for one job or a checked group; notes remain a separate single-job control. */
 export function JobActionControls({
-  resumeId,
   jobIds,
 }: {
-  resumeId: string
   jobIds: Array<string>
 }): React.JSX.Element {
-  const seen = useJobActionMutation(resumeId, (value: boolean) =>
-    setJobSeen({ data: { resumeId, jobIds, seen: value } })
+  const seen = useJobActionMutation((value: boolean) =>
+    setJobSeen({ data: { jobIds, seen: value } })
   )
-  const stage = useJobActionMutation(resumeId, (value: Stage | null) =>
-    setJobStage({ data: { resumeId, jobIds, stage: value } })
+  const stage = useJobActionMutation((value: Stage | null) =>
+    setJobStage({ data: { jobIds, stage: value } })
   )
-  const starred = useJobActionMutation(resumeId, (value: boolean) =>
-    setJobStarred({ data: { resumeId, jobIds, starred: value } })
+  const starred = useJobActionMutation((value: boolean) =>
+    setJobStarred({ data: { jobIds, starred: value } })
   )
-  const hidden = useJobActionMutation(resumeId, (value: boolean) =>
-    setJobHidden({ data: { resumeId, jobIds, hidden: value } })
+  const hidden = useJobActionMutation((value: boolean) =>
+    setJobHidden({ data: { jobIds, hidden: value } })
   )
   const mutations = [seen, stage, starred, hidden]
   const pending = mutations.some((mutation) => mutation.isPending)

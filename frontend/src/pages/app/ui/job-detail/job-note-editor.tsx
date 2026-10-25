@@ -5,20 +5,18 @@ import { setJobNoteInputSchema } from "@repo/backend/api/client"
 import { setJobNote } from "#lib/job-actions.functions"
 import { Button } from "#components/ui/button"
 import { Textarea } from "#components/ui/textarea"
-import {
-  jobActionMutationKey,
-  jobDetailQueryOptions,
-} from "../../api/app.queries"
+import { appQueryKey, jobActionMutationKey } from "../../api/app.queries"
 import type { JobDetail, JobListItem } from "../../model/types"
 
-/** Explicit note save; the local draft is discarded when this job's pane unmounts. */
+/**
+ * Explicit note save; the note belongs to the job, whichever resume is inspected. The local draft
+ * is discarded when this job's pane unmounts.
+ */
 export function JobNoteEditor({
-  resumeId,
   jobId,
   note,
   disabled,
 }: {
-  resumeId: string
   jobId: JobListItem["id"]
   note: JobDetail["note"]
   disabled: boolean
@@ -26,15 +24,15 @@ export function JobNoteEditor({
   const [draft, setDraft] = useState<string>()
   const text = draft ?? note ?? ""
   const client = useQueryClient()
-  const queryKey = jobDetailQueryOptions(resumeId, jobId).queryKey
+  // Every inspected resume's detail of this job.
+  const queryKey = [...appQueryKey, "jobDetail", jobId]
   const mutation = useMutation({
-    mutationKey: jobActionMutationKey(resumeId),
-    mutationFn: (value: string) =>
-      setJobNote({ data: { resumeId, jobId, note: value } }),
+    mutationKey: jobActionMutationKey,
+    mutationFn: (value: string) => setJobNote({ data: { jobId, note: value } }),
     retry: false,
     onSuccess: async (saved, submitted) => {
       await client.cancelQueries({ queryKey })
-      client.setQueryData(queryKey, (detail) =>
+      client.setQueriesData<JobDetail | null>({ queryKey }, (detail) =>
         detail ? { ...detail, note: saved.note } : detail
       )
       setDraft((current) => (current === submitted ? undefined : current))
@@ -54,8 +52,7 @@ export function JobNoteEditor({
   const save = () => {
     if (
       !disabled &&
-      client.isMutating({ mutationKey: jobActionMutationKey(resumeId) }) ===
-        0 &&
+      client.isMutating({ mutationKey: jobActionMutationKey }) === 0 &&
       dirty &&
       valid
     )

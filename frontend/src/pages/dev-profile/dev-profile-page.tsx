@@ -3,6 +3,7 @@ import { useSuspenseQuery } from "@tanstack/react-query"
 import { UserRound } from "lucide-react"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { AddResume } from "./ui/add-resume"
+import { ProfilePreferences } from "./ui/profile-preferences"
 import { ResumeDetail } from "./ui/resume-detail"
 import { ResumeList } from "./ui/resume-list"
 
@@ -35,13 +36,16 @@ export function DevProfilePage() {
           Resume match / Profile
         </div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Your resumes
+          Your profile
         </h1>
         <p className="max-w-xl text-sm leading-6 text-muted-foreground">
-          Add a resume for each kind of role you apply for, and tell us where
-          and how you want to work.
+          Tell us where and how you want to work, and add a resume for each kind
+          of role you apply for.
         </p>
       </header>
+      <div className="mb-10">
+        <ProfilePreferences />
+      </div>
       <div className="grid items-start gap-8 md:grid-cols-[260px_minmax(0,1fr)]">
         <ResumeList
           selectedId={selectedId}

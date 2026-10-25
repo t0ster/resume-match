@@ -6,7 +6,18 @@ import {
   X,
 } from "lucide-react"
 import { cn } from "cn"
-import type { JobListItem } from "../../model/types"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "#components/ui/select"
+import type {
+  JobListItem,
+  ResumeMatchItem,
+  ResumePickerItem,
+} from "../../model/types"
 import { longDate } from "../../model/format"
 import { useJobDetail } from "../../state/use-job-detail"
 import type { JobDetailState } from "../../state/use-job-detail"
@@ -23,11 +34,14 @@ import type { JobActions } from "../../state/use-job-actions"
 const titleId = "job-detail-title"
 
 /**
- * Reading pane for one resume's job: row facts immediately, actual content from one detail read.
- * Mounted only after the reader opens a job, with a cache isolated by resume and job.
+ * Reading pane for one job: row facts immediately, actual content from one detail read for the
+ * inspected resume's match. Choosing another resume never changes the list. Mounted only after
+ * the reader opens a job, with a cache isolated by job and inspected resume.
  */
 export function EntryDetail({
-  resumeId,
+  resumes,
+  inspectedResumeId,
+  onInspectedResumeChange,
   item,
   actions,
   writing,
@@ -38,7 +52,10 @@ export function EntryDetail({
   onClose,
   className,
 }: {
-  resumeId: string
+  resumes: ReadonlyArray<ResumePickerItem>
+  /** The resume whose match is shown; undefined when the job has no match. */
+  inspectedResumeId: string | undefined
+  onInspectedResumeChange: (resumeId: string) => void
   item: JobListItem
   actions: Omit<JobActions, "pending">
   writing: boolean
@@ -50,7 +67,11 @@ export function EntryDetail({
   onClose: () => void
   className?: string
 }) {
-  const state = useJobDetail(resumeId, item.id)
+  const state = useJobDetail(item.id, inspectedResumeId)
+  const inspected = item.matches.find(
+    (match) => match.resumeId === inspectedResumeId
+  )
+  const titles = new Map(resumes.map((resume) => [resume.id, resume.title]))
   return (
     <article
       aria-labelledby={titleId}
@@ -107,9 +128,40 @@ export function EntryDetail({
             detail={state.kind === "loaded" ? state.detail : undefined}
             titleId={titleId}
           />
+          {item.matches.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <label id="inspected-resume-label" className="font-semibold">
+                Resume
+              </label>
+              <Select
+                items={item.matches.map(({ resumeId }) => ({
+                  value: resumeId,
+                  label: titles.get(resumeId) ?? "Resume",
+                }))}
+                value={inspectedResumeId ?? null}
+                onValueChange={(value) =>
+                  value !== null && onInspectedResumeChange(value)
+                }
+              >
+                <SelectTrigger
+                  aria-labelledby="inspected-resume-label"
+                  className="min-w-48"
+                >
+                  <SelectValue placeholder="Choose a resume" />
+                </SelectTrigger>
+                <SelectContent>
+                  {item.matches.map(({ resumeId }) => (
+                    <SelectItem key={resumeId} value={resumeId}>
+                      {titles.get(resumeId) ?? "Resume"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <DetailContent
             state={state}
-            resumeId={resumeId}
+            scores={{ ...inspected?.scores }}
             jobId={item.id}
             writing={writing}
           />
@@ -121,13 +173,14 @@ export function EntryDetail({
 
 function DetailContent({
   state,
+  scores,
   jobId,
-  resumeId,
   writing,
 }: {
   state: JobDetailState
+  /** The inspected resume's scores from the list; job-only scores come from the detail. */
+  scores: ResumeMatchItem["scores"]
   jobId: string
-  resumeId: string
   writing: boolean
 }) {
   switch (state.kind) {
@@ -144,8 +197,7 @@ function DetailContent({
     case "unavailable":
       return (
         <p role="status" className="text-sm text-muted-foreground">
-          Job details unavailable. The job or resume may no longer be
-          accessible.
+          Job details unavailable. The job may no longer be accessible.
         </p>
       )
     case "failed":
@@ -167,13 +219,11 @@ function DetailContent({
             <RefreshFailure what="job details" failure={state.refreshFailure} />
           )}
           <CriteriaSection detail={detail} />
-          <ClassifierFacts detail={detail} />
-          <JobNoteEditor
-            resumeId={resumeId}
-            jobId={jobId}
-            note={detail.note}
-            disabled={writing}
+          <ClassifierFacts
+            scores={{ ...detail.scores, ...scores }}
+            detail={detail}
           />
+          <JobNoteEditor jobId={jobId} note={detail.note} disabled={writing} />
           <section
             aria-labelledby="job-description-heading"
             className="space-y-3"

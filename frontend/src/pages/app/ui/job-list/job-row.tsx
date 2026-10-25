@@ -3,17 +3,20 @@ import { cn } from "cn"
 import { Checkbox } from "#components/ui/checkbox"
 import { locationTypeLabels, stageLabels } from "../../model/display"
 import { salaryLabel, shortDate } from "../../model/format"
-import type { JobListItem } from "../../model/types"
-import { ClassifierScores } from "../shared/classifier-scores"
-import { MatchMeter } from "../shared/match-meter"
+import type { ResumeScope } from "../../model/resume-scope"
+import type { JobListItem, ResumePickerItem } from "../../model/types"
 import { IconAction } from "../shared/icon-action"
+import { RowMetrics } from "./row-metrics"
 
 /**
- * One job in the list: check control and star state, then company, title, match, classifier
- * scores and stage. The whole row opens the job; unseen jobs are bold.
+ * One job in the list: check control and star state, then company, title, the scope's metrics
+ * and stage. The whole row opens the job; unseen jobs are bold.
  */
 export function JobRow({
   item,
+  scope,
+  resumes,
+  onInspect,
   now,
   open,
   checked,
@@ -24,6 +27,10 @@ export function JobRow({
   onCheckedChange,
 }: {
   item: JobListItem
+  scope: ResumeScope
+  resumes: ReadonlyArray<ResumePickerItem>
+  /** Opens the job inspecting this resume's match. */
+  onInspect: (resumeId: string) => void
   now: Date | null
   open: boolean
   checked: boolean
@@ -104,8 +111,13 @@ export function JobRow({
           {item.title}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-          <MatchMeter match={item.match} />
-          <ClassifierScores scores={item.scores} />
+          <RowMetrics
+            item={item}
+            scope={scope}
+            resumes={resumes}
+            disabled={writing}
+            onInspect={onInspect}
+          />
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
           {item.locationTypes.length > 0 && (

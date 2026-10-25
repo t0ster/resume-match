@@ -1,0 +1,124 @@
+import { LoaderCircle } from "lucide-react"
+import { Button } from "#components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip"
+import { percentLabel } from "../../model/display"
+import { scopedMatches } from "../../model/resume-scope"
+import type { ResumeScope } from "../../model/resume-scope"
+import type {
+  JobListItem,
+  ResumeMatchItem,
+  ResumePickerItem,
+} from "../../model/types"
+import { MatchMeter } from "../shared/match-meter"
+
+/**
+ * A row's metrics in the sidebar scope: one chip per resume with a match across all resumes, or
+ * the scope resume's criteria, CV relevance and seniority fit.
+ */
+export function RowMetrics({
+  item,
+  scope,
+  resumes,
+  disabled,
+  onInspect,
+}: {
+  item: JobListItem
+  scope: ResumeScope
+  resumes: ReadonlyArray<ResumePickerItem>
+  disabled: boolean
+  /** Opens the job inspecting this resume's match. */
+  onInspect: (resumeId: string) => void
+}) {
+  const matches = scopedMatches(item, scope)
+  if (scope.kind !== "all")
+    return matches.map((match) => (
+      <span
+        key={match.resumeId}
+        className="inline-flex flex-wrap items-center gap-x-3 gap-y-1.5"
+      >
+        <MatchMeter match={match.match} />
+        <Scores match={match} />
+      </span>
+    ))
+  const titles = new Map(resumes.map((resume) => [resume.id, resume.title]))
+  return matches.map((match) => {
+    const title = titles.get(match.resumeId) ?? "Resume"
+    return (
+      <Tooltip key={match.resumeId}>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={disabled}
+              onClick={() => onInspect(match.resumeId)}
+              className="relative z-10 h-6 max-w-44 gap-1 bg-background px-1.5 text-[0.6875rem] font-normal tracking-normal text-foreground normal-case"
+            />
+          }
+        >
+          <span className="sr-only">Inspect </span>
+          <span className="truncate">{title}</span>
+          <ChipValue match={match} />
+        </TooltipTrigger>
+        <TooltipContent side="bottom" align="start" className="block">
+          <p className="font-semibold">{title}</p>
+          <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 [&_*]:text-inherit">
+            <MatchMeter match={match.match} />
+            <Scores match={match} />
+          </span>
+        </TooltipContent>
+      </Tooltip>
+    )
+  })
+}
+
+/** "CV 82% Seniority 70%"; missing scores are left out. */
+function Scores({ match }: { match: ResumeMatchItem }) {
+  const { cvRelevance, seniorityFit } = match.scores
+  return (
+    <span className="inline-flex gap-2 tabular-nums">
+      {cvRelevance !== undefined && (
+        <span title="CV relevance">
+          <span aria-hidden="true">CV</span>
+          <span className="sr-only">CV relevance</span>{" "}
+          {percentLabel(cvRelevance)}
+        </span>
+      )}
+      {seniorityFit !== undefined && (
+        <span title="Seniority fit">
+          <span aria-hidden="true">Seniority</span>
+          <span className="sr-only">Seniority fit</span>{" "}
+          {percentLabel(seniorityFit)}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** The chip's CV relevance, or why it has none. */
+function ChipValue({ match }: { match: ResumeMatchItem }) {
+  if (match.match.kind === "matching")
+    return (
+      <>
+        <LoaderCircle
+          aria-hidden="true"
+          className="size-3 shrink-0 animate-spin text-muted-foreground"
+        />
+        <span className="sr-only">Matching…</span>
+      </>
+    )
+  if (match.match.kind === "failed")
+    return <span className="shrink-0 text-red-700">Failed</span>
+  const score = match.scores.cvRelevance
+  return score === undefined ? (
+    <span className="shrink-0 text-muted-foreground">
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">No CV relevance</span>
+    </span>
+  ) : (
+    <span className="shrink-0 font-semibold tabular-nums">
+      <span className="sr-only">CV relevance </span>
+      {percentLabel(score)}
+    </span>
+  )
+}

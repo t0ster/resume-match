@@ -25,17 +25,11 @@ export const getMatch = createServerFn({ method: "GET" })
     return unwrap(result)
   })
 
-/** Every job of the development user's resume, newest posting first; empty when none. */
-export const listJobEntries = createServerFn({ method: "GET" })
-  .validator((data: { resumeId: string }) => data)
-  .handler(async ({ data }) =>
-    unwrap(
-      await backendApi().handjob.listJobEntries({
-        userId: profileUserId,
-        ...data,
-      })
-    )
-  )
+/** Every job of the development user's job list, newest posting first; empty when none. */
+export const listJobEntries = createServerFn({ method: "GET" }).handler(
+  async () =>
+    unwrap(await backendApi().handjob.listJobEntries({ userId: profileUserId }))
+)
 
 /**
  * Starts matching a prepared job against only the selected resume owned by the development user.

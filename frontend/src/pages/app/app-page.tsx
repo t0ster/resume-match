@@ -19,8 +19,8 @@ import {
 } from "#pages/app/api/app.queries.ts"
 import { folderEmptyMessage, folderTitle, inFolder } from "./model/folders"
 import type { Folder } from "./model/folders"
-import { selectResume } from "./model/resume-selection"
-import type { ResumeSelection } from "./model/resume-selection"
+import { bestResumeId, scopeResumeId, selectScope } from "./model/resume-scope"
+import type { ResumeScope } from "./model/resume-scope"
 import type { JobListItem, ResumePickerItem } from "./model/types"
 import { useJobList } from "./state/use-job-list"
 import type { JobListState, ReadFailure } from "./state/use-job-list"
@@ -42,8 +42,9 @@ import { StatusMessage } from "./ui/status-message"
 const route = getRouteApi("/")
 
 /**
- * Gmail-like triage of the selected resume's job list: folders by triage state, the job list and
- * a reading pane. `?resume=` selects the resume; folder and sort survive resume switches.
+ * Gmail-like triage of the user's job list: resume scopes, folders by triage state, the job list
+ * and a reading pane. `?resume=` selects the resume scope (absent: all resumes); folder and sort
+ * survive scope switches. Triage is shared by every resume.
  */
 export function AppPage(): React.JSX.Element {
   return (
@@ -86,31 +87,11 @@ function AppContent() {
       </main>
     )
 
-  const selection = selectResume(resumes.data, requestedId)
-  if (selection.kind === "none")
-    return (
-      <main className="flex h-dvh bg-background">
-        <StatusMessage
-          icon={<FileUser aria-hidden="true" />}
-          title="No resumes yet"
-          description="Add a resume to see the jobs matched against it."
-          action={
-            <Link to="/dev-profile" className={buttonVariants()}>
-              Add a resume
-            </Link>
-          }
-        />
-      </main>
-    )
-
+  const scope = selectScope(resumes.data, requestedId)
   return (
-    // Remounts per resume, so search, checks and the open job never carry over.
+    // Remounts per scope, so search, checks and the open job never carry over.
     <ResumeJobs
-      key={
-        selection.kind === "resume"
-          ? selection.resume.id
-          : `unavailable:${selection.resumeId}`
-      }
+      key={JSON.stringify([scope.kind, scopeResumeId(scope)])}
       resumes={resumes.data}
       resumesRefreshFailure={
         resumes.isError
@@ -120,9 +101,11 @@ function AppContent() {
             }
           : undefined
       }
-      selection={selection}
-      onResumeChange={(resumeId) =>
-        void navigate({ search: { resume: resumeId } })
+      scope={scope}
+      onScopeChange={(resumeId) =>
+        void navigate({
+          search: resumeId === undefined ? {} : { resume: resumeId },
+        })
       }
       folder={folder}
       onFolderChange={setFolder}
@@ -135,8 +118,8 @@ function AppContent() {
 function ResumeJobs({
   resumes,
   resumesRefreshFailure,
-  selection,
-  onResumeChange,
+  scope,
+  onScopeChange,
   folder,
   onFolderChange,
   sort,
@@ -145,34 +128,44 @@ function ResumeJobs({
   resumes: ReadonlyArray<ResumePickerItem>
   /** Reading the resume listing again failed; `resumes` is from before. */
   resumesRefreshFailure: ReadFailure | undefined
-  selection: Exclude<ResumeSelection, { kind: "none" }>
-  onResumeChange: (resumeId: string) => void
+  scope: ResumeScope
+  /** Undefined: all resumes. */
+  onScopeChange: (resumeId: string | undefined) => void
   folder: Folder
   onFolderChange: (folder: Folder) => void
   sort: SortOrder
   onSortChange: (sort: SortOrder) => void
 }) {
-  const jobList = useJobList(selection)
+  const jobList = useJobList()
   const ready = jobList.kind === "ready" ? jobList : undefined
   const view = useJobListView({
     jobList: ready?.items ?? [],
+    scope,
     folder,
     sort,
   })
+  const [inspectedResumeId, setInspectedResumeId] = useState<string>()
   const [helpOpen, setHelpOpen] = useState(false)
   const client = useQueryClient()
   const searchRef = useRef<HTMLInputElement>(null)
   const { openItem, openIndex, visible } = view
-  const resumeId = selection.kind === "resume" ? selection.resume.id : undefined
-  const actions = useJobActions(resumeId ?? "")
+  const resumeId = scopeResumeId(scope)
+  const actions = useJobActions()
   // Synchronous guard also catches two shortcut events before React rerenders disabled controls.
   const writing = () =>
-    client.isMutating({ mutationKey: jobActionMutationKey(resumeId ?? "") }) > 0
-  const open = (jobId: string | undefined) => {
+    client.isMutating({ mutationKey: jobActionMutationKey }) > 0
+  /** Opens a job inspecting this resume's match, or the best one in the scope. */
+  const open = (jobId: string | undefined, inspect?: string) => {
     view.setOpenJobId(jobId)
-    const item = ready?.items.find((entry) => entry.id === jobId)
+    const item = view.scoped.find((entry) => entry.id === jobId)
+    setInspectedResumeId(inspect ?? (item && bestResumeId(item, scope)))
     if (item && !item.seen) actions.setSeen([item.id], true)
   }
+  const countOfResume = (id: string | undefined) =>
+    ready?.items.filter(
+      (item) =>
+        id === undefined || item.matches.some((match) => match.resumeId === id)
+    ).length ?? 0
   const step = (delta: 1 | -1) => {
     if (writing()) return
     const index =
@@ -285,7 +278,8 @@ function ResumeJobs({
           <ResumePicker
             resumes={resumes}
             resumeId={resumeId}
-            onChange={onResumeChange}
+            unavailable={scope.kind === "unavailable"}
+            onChange={onScopeChange}
             className="h-9 flex-1"
           />
           <FolderPicker folder={folder} onChange={selectFolder} />
@@ -306,15 +300,24 @@ function ResumeJobs({
             className="hidden w-64 shrink-0 lg:flex"
             resumes={resumes}
             resumeId={resumeId}
-            onResumeChange={onResumeChange}
+            onResumeChange={onScopeChange}
+            countOfResume={ready ? countOfResume : undefined}
             folder={folder}
             onFolderChange={selectFolder}
-            countOf={ready ? view.countOf : undefined}
+            countOf={
+              ready && scope.kind !== "unavailable" ? view.countOf : undefined
+            }
           />
 
           <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:shadow-[0_0_0_1px_var(--border)]">
-            {!ready || ready.items.length === 0 ? (
-              <JobListStatus state={jobList} />
+            {!ready || view.scoped.length === 0 ? (
+              <JobListStatus
+                state={
+                  jobList.kind === "ready"
+                    ? { kind: "empty", scope, resumes }
+                    : jobList
+                }
+              />
             ) : (
               <>
                 {/* Below md, the list and the open job take turns. */}
@@ -325,9 +328,11 @@ function ResumeJobs({
                   )}
                   title={folderTitle(folder)}
                   items={visible}
+                  scope={scope}
+                  resumes={resumes}
                   openJobId={view.openJobId}
-                  onOpen={(id) => {
-                    if (!writing()) open(id)
+                  onOpen={(id, inspect) => {
+                    if (!writing()) open(id, inspect)
                   }}
                   actions={controls}
                   writing={actions.pending}
@@ -341,9 +346,17 @@ function ResumeJobs({
                   emptyMessage={folderEmptyMessage(folder, view.query)}
                   showStage={folder.kind !== "stage" && folder.kind !== "inbox"}
                 />
-                {openItem && resumeId ? (
+                {openItem ? (
                   <EntryDetail
-                    resumeId={resumeId}
+                    resumes={resumes}
+                    inspectedResumeId={
+                      openItem.matches.some(
+                        (match) => match.resumeId === inspectedResumeId
+                      )
+                        ? inspectedResumeId
+                        : bestResumeId(openItem, scope)
+                    }
+                    onInspectedResumeChange={setInspectedResumeId}
                     key={openItem.id}
                     className="min-w-0 flex-1"
                     item={openItem}
@@ -381,15 +394,25 @@ function ResumeJobs({
   )
 }
 
-/** Why the job list is not shown: loading, failed, unavailable, processing or empty. */
-function JobListStatus({ state }: { state: JobListState }) {
+/** Why the job list is not shown: loading, failed, or nothing in the scope. */
+function JobListStatus({
+  state,
+}: {
+  state:
+    | Exclude<JobListState, { kind: "ready" }>
+    | {
+        kind: "empty"
+        scope: ResumeScope
+        resumes: ReadonlyArray<ResumePickerItem>
+      }
+}) {
   switch (state.kind) {
     case "loading":
       return (
         <StatusMessage
           icon={<LoaderCircle aria-hidden="true" className="animate-spin" />}
           title="Loading job list…"
-          description="Reading the jobs matched against this resume."
+          description="Reading your jobs and their matches."
         />
       )
     case "failed":
@@ -406,29 +429,48 @@ function JobListStatus({ state }: { state: JobListState }) {
           }
         />
       )
-    case "unavailable":
-      return (
+    case "empty": {
+      const { scope } = state
+      if (scope.kind === "unavailable")
+        return (
+          <StatusMessage
+            icon={<FileQuestion aria-hidden="true" />}
+            title="Resume unavailable"
+            description="This resume does not exist or was removed. Choose another resume."
+          />
+        )
+      if (scope.kind === "resume")
+        return scope.resume.status === "processing" ? (
+          <StatusMessage
+            icon={<FileClock aria-hidden="true" />}
+            title="Resume is still processing"
+            description="Its matches appear once the resume is ready."
+          />
+        ) : (
+          <StatusMessage
+            icon={<Inbox aria-hidden="true" />}
+            title="No jobs for this resume yet"
+            description="Imported jobs appear here once they are matched against this resume."
+          />
+        )
+      return state.resumes.length === 0 ? (
         <StatusMessage
-          icon={<FileQuestion aria-hidden="true" />}
-          title="Resume unavailable"
-          description="This resume does not exist or was removed. Choose another resume."
+          icon={<FileUser aria-hidden="true" />}
+          title="No resumes yet"
+          description="Add a resume to see the jobs matched against it."
+          action={
+            <Link to="/dev-profile" className={buttonVariants()}>
+              Add a resume
+            </Link>
+          }
         />
-      )
-    case "resume-processing":
-      return (
-        <StatusMessage
-          icon={<FileClock aria-hidden="true" />}
-          title="Resume is still processing"
-          description="Its job list appears once the resume is ready."
-        />
-      )
-    case "ready":
-      return (
+      ) : (
         <StatusMessage
           icon={<Inbox aria-hidden="true" />}
-          title="No jobs for this resume yet"
-          description="Imported jobs appear here once they are added to this resume."
+          title="No jobs yet"
+          description="Imported jobs appear here once they are matched against your resumes."
         />
       )
+    }
   }
 }

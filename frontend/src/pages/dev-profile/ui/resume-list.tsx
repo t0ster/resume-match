@@ -10,14 +10,10 @@ import {
   EmptyTitle,
 } from "#components/ui/empty"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
-import {
-  countryName,
-  resumeStatusLabel,
-} from "#pages/dev-profile/profile-options.ts"
+import { resumeStatusLabel } from "#pages/dev-profile/profile-options.ts"
 
 /**
- * Resume list panel: the user's resumes with their country and
- * status, read from the resume list query (polled while any resume is processing). Reports
+ * Resume list panel: the user's resumes with their status, read from the resume list query (polled while any resume is processing). Reports
  * selection and requests to add one.
  */
 export function ResumeList({
@@ -58,7 +54,7 @@ export function ResumeList({
             </EmptyMedia>
             <EmptyTitle className="text-sm">No resumes yet</EmptyTitle>
             <EmptyDescription>
-              Add a resume to keep it and your work preferences together.
+              Add a resume for each kind of role you apply for.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -83,7 +79,6 @@ export function ResumeList({
                     {resume.title}
                   </span>
                   <span className="mt-1 block text-xs text-foreground/75">
-                    {countryName(resume.country)} ·{" "}
                     {resumeStatusLabel[resume.status]}
                   </span>
                 </span>

@@ -27,13 +27,11 @@ export function JobNoteEditor({
   const text = draft ?? entry.note ?? ""
   const queryClient = useQueryClient()
   const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
-  const queryKey = jobEntriesQueryOptions(entry.resumeId).queryKey
+  const queryKey = jobEntriesQueryOptions().queryKey
   const mutation = useMutation({
     mutationKey: jobActionMutationKey,
     mutationFn: (note: string) =>
-      setJobNote({
-        data: { resumeId: entry.resumeId, jobId: entry.job.id, note },
-      }),
+      setJobNote({ data: { jobId: entry.job.id, note } }),
     retry: false,
     onSuccess: async (saved) => {
       queryClient.setQueryData(queryKey, (entries) =>

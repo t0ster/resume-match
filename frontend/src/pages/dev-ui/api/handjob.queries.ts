@@ -47,13 +47,15 @@ export function matchQueryOptions(
   })
 }
 
-/** A resume's job list. Polled while any match is processing. */
-export function jobEntriesQueryOptions(resumeId: string) {
+/** The user's job list. Polled while any match is processing. */
+export function jobEntriesQueryOptions() {
   return queryOptions({
-    queryKey: [...handjobQueryKey, "jobEntries", resumeId],
-    queryFn: () => listJobEntries({ data: { resumeId } }),
+    queryKey: [...handjobQueryKey, "jobEntries"],
+    queryFn: () => listJobEntries(),
     refetchInterval: (query) =>
-      query.state.data?.some((entry) => entry.match.status === "processing")
+      query.state.data?.some((entry) =>
+        entry.matches.some((match) => match.status === "processing")
+      )
         ? processingPollMs
         : false,
   })

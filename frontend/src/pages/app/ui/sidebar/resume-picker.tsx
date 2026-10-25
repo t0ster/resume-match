@@ -9,32 +9,44 @@ import {
 import { utcDate } from "../../model/format"
 import type { ResumePickerItem } from "../../model/types"
 
-/** Picks the resume whose job list is shown; each is named by its resume bucket title. */
+/** The All resumes choice; resume IDs are never blank. */
+const allResumes = ""
+
+/** Compact resume scope picker (narrow screens): All resumes, then each resume by title. */
 export function ResumePicker({
   resumes,
   resumeId,
+  unavailable,
   onChange,
   className,
 }: {
   resumes: ReadonlyArray<ResumePickerItem>
-  /** Undefined when the requested resume is unavailable. */
+  /** Undefined for All resumes. */
   resumeId: string | undefined
-  onChange: (resumeId: string) => void
+  /** The requested resume is unavailable: nothing is selected. */
+  unavailable: boolean
+  onChange: (resumeId: string | undefined) => void
   className?: string
 }) {
   return (
     <Select
-      items={resumes.map((resume) => ({
-        value: resume.id,
-        label: resume.title,
-      }))}
-      value={resumeId ?? null}
-      onValueChange={(value) => value && onChange(value)}
+      items={[
+        { value: allResumes, label: "All resumes" },
+        ...resumes.map((resume) => ({
+          value: resume.id,
+          label: resume.title,
+        })),
+      ]}
+      value={unavailable ? null : (resumeId ?? allResumes)}
+      onValueChange={(value) =>
+        value !== null && onChange(value === allResumes ? undefined : value)
+      }
     >
       <SelectTrigger aria-label="Resume" className={cn("w-full", className)}>
         <SelectValue placeholder="Choose a resume" />
       </SelectTrigger>
       <SelectContent>
+        <SelectItem value={allResumes}>All resumes</SelectItem>
         {resumes.map((resume) => (
           <SelectItem key={resume.id} value={resume.id}>
             <span className="flex min-w-0 flex-col">

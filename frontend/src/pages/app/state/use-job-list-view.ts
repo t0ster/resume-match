@@ -1,9 +1,11 @@
 import { useState } from "react"
 import { folderCount, inFolder } from "../model/folders"
 import type { Folder } from "../model/folders"
+import { bestCvRelevance, inScope } from "../model/resume-scope"
+import type { ResumeScope } from "../model/resume-scope"
 import type { JobListItem } from "../model/types"
 
-/** Presentation choices for ordering a resume's job list. */
+/** Presentation choices for ordering the job list. */
 export type SortOrder = "newest" | "best-match"
 
 function matchesQuery(item: JobListItem, query: string) {
@@ -15,26 +17,27 @@ function matchesQuery(item: JobListItem, query: string) {
   )
 }
 
-/** Share of criterions met; null unless matched against criterions. */
-function matchScore({ match }: JobListItem): number | null {
-  return match.kind === "matched" ? match.counts.score : null
-}
-
-/** Best match first; items without a match score last; ties keep the backend's newest-first order. */
-function byMatchScore(a: JobListItem, b: JobListItem) {
-  return (matchScore(b) ?? -1) - (matchScore(a) ?? -1)
+/**
+ * Best match first: the highest CV relevance among in-scope resumes; items without one last; ties
+ * keep the backend's newest-first order.
+ */
+function byBestMatch(scope: ResumeScope) {
+  return (a: JobListItem, b: JobListItem) =>
+    (bestCvRelevance(b, scope) ?? -1) - (bestCvRelevance(a, scope) ?? -1)
 }
 
 /**
- * Search, checked jobs and the open job over one resume's job list, with the folder's visible
- * items. Mount once per resume so switching resumes starts clean.
+ * Search, checked jobs and the open job over the job list in a resume scope, with the folder's
+ * visible items. Mount once per scope so switching scopes starts clean.
  */
 export function useJobListView({
   jobList,
+  scope,
   folder,
   sort,
 }: {
   jobList: ReadonlyArray<JobListItem>
+  scope: ResumeScope
   folder: Folder
   sort: SortOrder
 }) {
@@ -42,13 +45,15 @@ export function useJobListView({
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [openJobId, setOpenJobId] = useState<string>()
 
+  const scoped = jobList.filter((item) => inScope(item, scope))
   // The backend lists newest posting first; sorting is stable.
-  const inView = jobList.filter(
+  const inView = scoped.filter(
     (item) => inFolder(item, folder) && matchesQuery(item, query)
   )
-  const visible = sort === "best-match" ? inView.sort(byMatchScore) : inView
+  const visible =
+    sort === "best-match" ? inView.sort(byBestMatch(scope)) : inView
   /** The open item, even after it leaves the folder. */
-  const openItem = jobList.find((item) => item.id === openJobId)
+  const openItem = scoped.find((item) => item.id === openJobId)
   const openIndex = visible.findIndex((item) => item.id === openJobId)
 
   return {
@@ -58,7 +63,9 @@ export function useJobListView({
     visible,
     openItem,
     openIndex,
-    countOf: (target: Folder) => folderCount(jobList, target),
+    /** Jobs in the scope, in any folder. */
+    scoped,
+    countOf: (target: Folder) => folderCount(scoped, target),
     setQuery: (next: string) => {
       setQueryState(next)
       setChecked(new Set())

@@ -215,7 +215,7 @@ function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
   useEffect(() => {
     if (startedAt === undefined) return
     void queryClient.invalidateQueries({
-      queryKey: jobEntriesQueryOptions(resumeId).queryKey,
+      queryKey: jobEntriesQueryOptions().queryKey,
     })
   }, [status, startedAt, resumeId, queryClient])
 

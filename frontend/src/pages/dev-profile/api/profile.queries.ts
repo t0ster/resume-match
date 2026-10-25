@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query"
 import {
+  getProfile,
   getResume,
   listResumes,
 } from "#pages/dev-profile/api/profile.functions.ts"
@@ -9,6 +10,12 @@ const processingPollMs = 2_000
 
 /** Root key of all profile queries; invalidate it after profile mutations. */
 export const profileQueryKey = ["profile"] as const
+
+/** The development user's candidate facts and preferences. */
+export const profileQueryOptions = queryOptions({
+  queryKey: [...profileQueryKey, "preferences"],
+  queryFn: () => getProfile(),
+})
 
 /** The development user's resumes; polled while any resume is processing. */
 export const resumesQueryOptions = queryOptions({

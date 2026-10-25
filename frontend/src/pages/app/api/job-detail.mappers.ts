@@ -1,6 +1,6 @@
 /** Joins backend evidence dictionaries into reading-pane rows; corrupt references are defects. */
 import type { GetJobOutput, Match } from "@repo/backend/api/client"
-import { toRowScores } from "#pages/app/api/app.mappers.ts"
+import { toJobScores } from "#pages/app/api/app.mappers.ts"
 import type {
   CriterionResult,
   JobDetail,
@@ -8,9 +8,12 @@ import type {
   MatchCounts,
 } from "#pages/app/model/types.ts"
 
-/** Builds a flat detail whose counts are computed from its own displayed criterion results. */
-export function toJobDetail(job: GetJobOutput, match: Match): JobDetail {
-  const aspects = job.classifiers["job-professionalism-extended"]?.aspects
+/**
+ * Builds a flat detail whose counts are computed from its own displayed criterion results; null
+ * match: no resume inspected, or its match is gone.
+ */
+export function toJobDetail(job: GetJobOutput, match: Match | null): JobDetail {
+  const aspects = job.jobClassifiers["job-professionalism-extended"]?.aspects
   const facts: JobDetailFacts = {
     url: job.url,
     lastFetchedAt: job.lastFetchedAt,
@@ -18,7 +21,7 @@ export function toJobDetail(job: GetJobOutput, match: Match): JobDetail {
     candidateCountries: job.candidateCountries,
     note: job.note,
     jobMarkdown: job.markdown,
-    scores: toRowScores(job.classifiers),
+    scores: toJobScores(job.jobClassifiers),
     professionalismAspects: aspects
       ? {
           roleSpecificity: aspects.roleSpecificity.score,
@@ -32,6 +35,14 @@ export function toJobDetail(job: GetJobOutput, match: Match): JobDetail {
         }
       : null,
   }
+  if (match === null)
+    return {
+      ...facts,
+      matchStatus: "none",
+      asOf: null,
+      counts: null,
+      criteria: null,
+    }
   if (match.status !== "ready") {
     if (match.asOf !== null || match.criterionAssessments !== null)
       throw new Error("Job detail has assessments on an unfinished match")

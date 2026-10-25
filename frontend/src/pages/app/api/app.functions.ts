@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start"
-import { getJobInputSchema } from "@repo/backend/api/client"
+import { getMatchInputSchema } from "@repo/backend/api/client"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
@@ -16,39 +16,39 @@ export const listResumes = createServerFn({ method: "GET" }).handler(async () =>
   )
 )
 
-/**
- * The job list of one of the development user's resumes, newest posting first; null when the
- * resume is missing, deleted or not the user's.
- */
-export const listJobItems = createServerFn({ method: "GET" })
-  .validator((data: { resumeId: string }) => data)
-  .handler(async ({ data }) => {
-    const result = await backendApi().handjob.listJobEntries({
-      userId: profileUserId,
-      resumeId: data.resumeId,
-    })
-    if (result.status === "error" && result.error.code === "not_found") {
-      return null
-    }
-    return unwrap(result).map(toJobListItem)
-  })
+/** The development user's job list with every resume's matches, newest posting first. */
+export const listJobItems = createServerFn({ method: "GET" }).handler(
+  async () =>
+    unwrap(
+      await backendApi().handjob.listJobEntries({ userId: profileUserId })
+    ).map(toJobListItem)
+)
 
-/** One pane read: job and match concurrently; null for missing or inaccessible entries. */
+/**
+ * One pane read: the job and, when a resume is inspected, its match, concurrently. Null when the
+ * job is not in the user's job list; a missing match reads as none.
+ */
 export const getJobDetail = createServerFn({ method: "GET" })
   .validator((data: unknown) =>
-    getJobInputSchema.omit({ userId: true }).parse(data)
+    getMatchInputSchema
+      .omit({ userId: true })
+      .partial({ resumeId: true })
+      .parse(data)
   )
   .handler(async ({ data }): Promise<JobDetail | null> => {
     const handjob = backendApi().handjob
-    const input = { ...data, userId: profileUserId }
+    const { resumeId, jobId } = data
     const [job, match] = await Promise.all([
-      handjob.getJob(input),
-      handjob.getMatch(input),
+      handjob.getJob({ userId: profileUserId, jobId }),
+      resumeId === undefined
+        ? undefined
+        : handjob.getMatch({ userId: profileUserId, resumeId, jobId }),
     ])
-    if (
-      (job.status === "error" && job.error.code === "not_found") ||
+    if (job.status === "error" && job.error.code === "not_found") return null
+    const inspected =
+      match === undefined ||
       (match.status === "error" && match.error.code === "not_found")
-    )
-      return null
-    return toJobDetail(unwrap(job), unwrap(match))
+        ? null
+        : unwrap(match)
+    return toJobDetail(unwrap(job), inspected)
   })

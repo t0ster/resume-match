@@ -13,33 +13,16 @@ import {
   CardHeader,
   CardTitle,
 } from "#components/ui/card"
-import { Checkbox } from "#components/ui/checkbox"
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "#components/ui/combobox"
 import {
   Field,
-  FieldContent,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
-  FieldTitle,
 } from "#components/ui/field"
 import { Input } from "#components/ui/input"
 import { createResume } from "#pages/dev-profile/api/profile.functions.ts"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
-import {
-  countryOptions,
-  workArrangementOptions,
-} from "#pages/dev-profile/profile-options.ts"
 
 /** Accepted resume file formats; Markdown and plain text are sent to the backend as Markdown. */
 type ResumeFormat = "pdf" | "markdown" | "text"
@@ -103,12 +86,9 @@ async function sourceOf(
   return { pdfBase64: dataUrl.slice(dataUrl.indexOf(",") + 1) }
 }
 
-type CountryOption = (typeof countryOptions)[number]
-
 /**
- * Add resume panel: a titled PDF, Markdown or plain-text resume file, country and
- * work arrangements. Creates a resume, refreshes the resume list,
- * then reports the new resume ID.
+ * Add resume panel: a titled PDF, Markdown or plain-text resume file. Creates a resume, refreshes
+ * the resume list, then reports the new resume ID.
  * Controls stay disabled until hydration and while adding; failures show a retry message.
  */
 export function AddResume({
@@ -120,17 +100,12 @@ export function AddResume({
   const hydrated = useHydrated()
   const create = useServerFn(createResume)
   const [file, setFile] = useState<File>()
-  const [country, setCountry] = useState<CountryOption | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [fileError, setFileError] = useState("")
   const [nameError, setNameError] = useState("")
-  const [countryError, setCountryError] = useState("")
-  const [arrangementsError, setArrangementsError] = useState("")
   const [dragging, setDragging] = useState(false)
   const nameInput = useRef<HTMLInputElement>(null)
-  const countryInput = useRef<HTMLInputElement>(null)
-  const firstArrangement = useRef<HTMLButtonElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const fileButton = useRef<HTMLButtonElement>(null)
   const dragDepth = useRef(0)
@@ -152,8 +127,6 @@ export function AddResume({
       title: string
       file: File
       format: ResumeFormat
-      country: string
-      workArrangements: Array<string>
     }) => {
       requestId.current ??= crypto.randomUUID()
       const id = crypto.randomUUID()
@@ -162,10 +135,6 @@ export function AddResume({
           requestId: requestId.current,
           resumeId: id,
           title: input.title,
-          country: input.country,
-          locationTypes: workArrangementOptions
-            .filter((option) => input.workArrangements.includes(option.value))
-            .map((option) => option.value),
           source: await sourceOf(input.file, input.format),
         },
       })
@@ -186,12 +155,9 @@ export function AddResume({
       onSubmit={async (event) => {
         event.preventDefault()
         const data = new FormData(event.currentTarget)
-        const arrangements = data.getAll("workArrangement").map(String)
         const title = String(data.get("title") ?? "").trim()
         setError("")
         setNameError("")
-        setCountryError("")
-        setArrangementsError("")
         if (!title) {
           setNameError("Enter a name for this resume.")
           nameInput.current?.focus()
@@ -220,16 +186,6 @@ export function AddResume({
           fileButton.current?.focus()
           return
         }
-        if (!country) {
-          setCountryError("Choose your country of residence.")
-          countryInput.current?.focus()
-          return
-        }
-        if (arrangements.length === 0) {
-          setArrangementsError("Choose at least one work arrangement.")
-          firstArrangement.current?.focus()
-          return
-        }
         setBusy(true)
         try {
           const contentError = await resumeFileError(file, format)
@@ -242,8 +198,6 @@ export function AddResume({
             title,
             file,
             format,
-            country: country.code,
-            workArrangements: arrangements,
           })
         } catch {
           setError("This resume could not be added. Please try again.")
@@ -258,8 +212,7 @@ export function AddResume({
             <h2>Add a resume</h2>
           </CardTitle>
           <CardDescription>
-            Name the kind of role, choose your resume file, then add your work
-            preferences.
+            Name the kind of role, then choose your resume file.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -391,102 +344,6 @@ export function AddResume({
                 {fileError}
               </FieldError>
             </Field>
-            <Field>
-              <FieldLabel id="resume-country-label" htmlFor="resume-country">
-                Country of residence
-              </FieldLabel>
-              <Combobox
-                modal={false}
-                items={countryOptions}
-                value={country}
-                onValueChange={(value) => {
-                  setCountry(value)
-                  setCountryError("")
-                }}
-                itemToStringLabel={(item) => item.name}
-                itemToStringValue={(item) => item.code}
-                name="country"
-                required
-                disabled={inactive}
-              >
-                <ComboboxInput
-                  ref={countryInput}
-                  id="resume-country"
-                  aria-labelledby="resume-country-label"
-                  placeholder="Search countries…"
-                  aria-describedby="country-hint resume-country-error"
-                  aria-invalid={Boolean(countryError)}
-                  className="w-full"
-                  showClear
-                />
-                <ComboboxContent
-                  role="region"
-                  aria-label="Country search results"
-                >
-                  <ComboboxEmpty className="text-foreground/75">
-                    No countries found.
-                  </ComboboxEmpty>
-                  <ComboboxList aria-label="Countries">
-                    {(item: CountryOption) => (
-                      <ComboboxItem key={item.code} value={item}>
-                        {item.name}
-                      </ComboboxItem>
-                    )}
-                  </ComboboxList>
-                </ComboboxContent>
-              </Combobox>
-              <FieldDescription id="country-hint">
-                Where you currently live, not your nationality.
-              </FieldDescription>
-              <FieldError id="resume-country-error">{countryError}</FieldError>
-            </Field>
-            <FieldSet aria-describedby="arrangements-hint resume-arrangements-error">
-              <FieldLegend>How would you like to work?</FieldLegend>
-              <FieldDescription id="arrangements-hint">
-                Choose at least one. Select all arrangements you would consider.
-              </FieldDescription>
-              <FieldGroup className="grid gap-3 sm:grid-cols-3">
-                {workArrangementOptions.map((arrangement) => (
-                  <FieldLabel
-                    key={arrangement.value}
-                    htmlFor={`arrangement-${arrangement.value}`}
-                  >
-                    <Field orientation="horizontal">
-                      <Checkbox
-                        ref={
-                          arrangement.value === workArrangementOptions[0].value
-                            ? firstArrangement
-                            : undefined
-                        }
-                        id={`arrangement-${arrangement.value}`}
-                        aria-labelledby={`arrangement-${arrangement.value}-title`}
-                        aria-describedby={`arrangement-${arrangement.value}-description`}
-                        name="workArrangement"
-                        value={arrangement.value}
-                        disabled={inactive}
-                        onCheckedChange={() => setArrangementsError("")}
-                      />
-                      <FieldContent>
-                        <FieldTitle
-                          id={`arrangement-${arrangement.value}-title`}
-                        >
-                          {arrangement.label}
-                        </FieldTitle>
-                        <FieldDescription
-                          id={`arrangement-${arrangement.value}-description`}
-                          className="text-xs text-foreground/75"
-                        >
-                          {arrangement.description}
-                        </FieldDescription>
-                      </FieldContent>
-                    </Field>
-                  </FieldLabel>
-                ))}
-              </FieldGroup>
-              <FieldError id="resume-arrangements-error">
-                {arrangementsError}
-              </FieldError>
-            </FieldSet>
             <FieldError className="text-red-700 dark:text-red-300">
               {error}
             </FieldError>
