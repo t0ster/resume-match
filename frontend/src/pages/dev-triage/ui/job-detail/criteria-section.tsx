@@ -12,9 +12,12 @@ import { MatchMeter } from "../shared/match-meter"
 export function CriteriaSection({
   entry,
   bucket,
+  evidenceLabel = "Resume evidence",
 }: {
   entry: JobListEntry
   bucket: ResumeBucket
+  /** Evidence refers to a version when embedded in a version comparison. */
+  evidenceLabel?: string
 }) {
   const { job, match } = entry
   const summary = summarizeMatch(entry)
@@ -83,6 +86,7 @@ export function CriteriaSection({
               criterion={criterion}
               assessment={assessment}
               lineById={lineById}
+              evidenceLabel={evidenceLabel}
             />
           )
         })}
@@ -95,10 +99,12 @@ function CriterionItem({
   criterion,
   assessment,
   lineById,
+  evidenceLabel,
 }: {
   criterion: JobCriterion | undefined
   assessment: CriterionAssessment
   lineById: Map<string, string>
+  evidenceLabel: string
 }) {
   const evidence = assessment.resumeEvidenceIds.map((id) => ({
     id,
@@ -126,10 +132,7 @@ function CriterionItem({
         </div>
         <p className="text-sm text-muted-foreground">{assessment.reason}</p>
         {evidence.length > 0 && (
-          <ul
-            aria-label="Resume evidence"
-            className="space-y-1 border-l-2 pl-3"
-          >
+          <ul aria-label={evidenceLabel} className="space-y-1 border-l-2 pl-3">
             {evidence.map((line) => (
               <li key={line.id} className="flex gap-2 text-xs leading-5">
                 <span className="w-7 shrink-0 font-mono text-muted-foreground/70">

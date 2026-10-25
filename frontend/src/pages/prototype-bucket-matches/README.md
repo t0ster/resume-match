@@ -1,51 +1,74 @@
-# Bucket matches UI prototype
+# Shared jobs and resume versions prototype
 
-**Question:** should jobs belong to the user, to a resume bucket, or to a shared
-library with bucket-specific views? What should navigation look like in each case?
+Open [the prototype](http://localhost:47381/prototype-bucket-matches).
+Run `bun run frontend:dev` from the repository root if the existing frontend
+server is not already running.
 
-Run `bun run frontend:dev` from the repository root (reuse the existing frontend
-server when running).
+## Chosen design
 
-- [A · One user-wide list](http://localhost:47381/prototype-bucket-matches?variant=user):
-  all three jobs stay visible. Bucket selection lives above the match table and
-  changes only the comparison, not the list or application status.
-- [B · Separate bucket lists](http://localhost:47381/prototype-bucket-matches?variant=bucket):
-  select a workspace in the sidebar. Each bucket has its own two-job list,
-  resume table and independent application status.
-- [C · Shared list, bucket views](http://localhost:47381/prototype-bucket-matches?variant=views):
-  start with all three jobs or filter by a bucket. Bucket views overlap; they
-  share application status. The comparison bucket can still be chosen separately.
+**C replaces A/B:** one user-wide job list and shared triage, with optional resume
+views. The version comparison stays a table. No layout/ownership switcher remains.
 
-Use the floating arrows (or left/right outside controls) to switch proposals.
-The URL preserves the proposal; switching proposals or reloading resets mock
-interactions so one option cannot contaminate another.
+- **Resume:** a titled collection, e.g. Backend engineer.
+- **Version:** a concrete document, e.g. Original or Python-focused.
+- **Job triage:** user-wide seen state, star, hidden state, pipeline stage, note
+  and labels. Filtering by resume never copies or resets this state.
+- **Match:** one version's assessments, evidence, questions and scores for a job.
 
-## Try the trade-off
+Resume views in the sidebar filter jobs. “Resume to compare” inside the job
+changes only the comparison and list score context, not list membership.
+“Best match” sorts by the highest combined match score across the selected
+resume's versions, highest first; missing/pending scores sort last. List metrics
+come from that same winning version, independently of the detail version.
+Scores are mock fixtures, not a proposed formula;
+the backend will define how the metrics combine.
 
-1. Open Fans API, which appears in both buckets. Mark it Applied.
-2. Switch from Backend engineer to Full-stack engineer:
-   - A: all jobs remain; Applied is shared.
-   - B: Northstar disappears, Pixelworks appears; Fans API is still Inbox here.
-     Return to Backend engineer to see its independent Applied status.
-   - C: the view filters the shared list; Fans API remains Applied in either view.
-3. In A or C, open Northstar and compare Full-stack engineer. The job stays
-   visible, but this bucket has no match results for it.
-4. Select Python-focused or TypeScript-focused to inspect their own evidence.
-   Latest edit has no match for Fans API and a pending match for Northstar.
+## Triage parity with `/dev-triage`
 
-The previously chosen comparison **table is retained in every option**. These
-are job-list ownership variants, not a return to scorecards or a resume rail.
-Posting quality is still job-level; missing matches never borrow another
-resume's scores or evidence.
+Reuses the existing controls and action/undo implementation:
 
-Everything is fictional and in memory. Applied/Inbox is a local demonstration,
-not a complete application pipeline. No backend calls, real mutations, storage,
-automatic matching, or changes to `/` and `/dev-triage`.
+- Inbox, Starred, All jobs and Hidden folders, with scoped counts.
+- Applied, Interviewing, Offer, Accepted, Rejected and Withdrawn stages.
+- Colored label filters and job labels; the label “+” is a disabled placeholder.
+- Job selection, check-all and bulk stage/label/star/hide/read actions.
+- Search, clear search, Newest / Best match sorting.
+- Seen/unseen state; opening marks read, marking unread closes the job.
+- Undo notifications for stage, label and hide changes; automatic advancement
+  when an action moves the open job out of its folder.
+- Job toolbar, previous/next navigation, close/back, keyboard shortcuts and help.
+- Posting metadata/link, labels, salary, full job text and last-fetched timestamp.
+- Notes saved on blur or Cmd/Ctrl+Enter; notes belong to the job, not the version.
+- Version table with separate CV relevance and seniority scores, selected
+  evidence and questions, and explicit missing/pending states.
+- Mobile resume/folder pickers and list/detail navigation.
 
-Job-list and triage ownership remains **undecided**. The demo does not select a
-winning resume automatically or make a persistence/schema decision.
+## Try it
 
-List scope and triage sharing are separate decisions: B deliberately tries
-independent status, but bucket-specific lists could also share status.
+1. Fans API appears in both resume views. Star it, label it, add a note, or move
+   it to Applied. Switch views and folders to see the same shared triage.
+2. Choose Python-focused and TypeScript-focused versions. Evidence and questions
+   follow the selected version; list scores and best-match sorting keep the
+   highest-scoring version of the selected resume. Notes remain shared.
+3. Compare Full-stack engineer against Northstar: the job stays in the shared
+   list, but no match is fabricated for an unevaluated version.
+4. Latest edit is not evaluated for Fans API and pending for Northstar.
+5. Check several jobs and change their stage or hide them; try Undo.
+
+Fixtures start with Fans API in Inbox, Northstar Applied/starred with a note,
+and Pixelworks Interviewing with a Referral label.
+
+## Deliberate limits
+
+Everything is fictional and in memory. Reload resets all state. No backend
+requests, actual applications, matching jobs, storage or database migrations.
+
+Prototype-owned types and identifiers use Resume / ResumeVersion. Existing
+`dev-triage` contracts still call the collection `ResumeBucket` and the document
+`Resume`; the private adapter maps them explicitly. A fixed legacy list-owner
+key adapts its reducer to one user-wide list. Production terminology, backend
+and schema are not renamed by this prototype.
+
+Reusable triage components have optional rendering slots; their defaults preserve
+`/dev-triage`. `/` remains unchanged. The historical prototype URL is retained.
 
 Throwaway source is captured on `prototype/bucket-matches`.

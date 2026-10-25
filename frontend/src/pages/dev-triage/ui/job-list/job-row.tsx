@@ -1,4 +1,5 @@
 import { Star, WifiOff } from "lucide-react"
+import type { ReactNode } from "react"
 import { cn } from "cn"
 import { Checkbox } from "#components/ui/checkbox"
 import { locationTypeLabels, stageLabels } from "../../model/display"
@@ -22,6 +23,7 @@ export function JobRow({
   onOpen,
   onCheckedChange,
   onToggleStar,
+  matchSummary,
 }: {
   entry: JobListEntry
   /** The triage's labels, in display order. */
@@ -34,6 +36,8 @@ export function JobRow({
   onOpen: () => void
   onCheckedChange: (checked: boolean) => void
   onToggleStar: () => void
+  /** Optional match summary when the caller distinguishes unevaluated versions. */
+  matchSummary?: ReactNode
 }) {
   const { job, triage } = entry
   const unseen = !triage.seenAt
@@ -109,7 +113,7 @@ export function JobRow({
           {job.title}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-          <MatchMeter summary={summarizeMatch(entry)} />
+          {matchSummary ?? <MatchMeter summary={summarizeMatch(entry)} />}
           {job.locationTypes.length > 0 && (
             <span>
               {job.locationTypes

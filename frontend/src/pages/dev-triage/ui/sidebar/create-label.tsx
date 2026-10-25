@@ -16,11 +16,18 @@ import type { LabelColor } from "../../model/types"
 export function CreateLabel({
   onCreate,
 }: {
-  onCreate: (name: string, color: LabelColor) => void
+  onCreate?: (name: string, color: LabelColor) => void
 }) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState("")
   const [color, setColor] = useState<LabelColor>("sky")
+
+  if (!onCreate)
+    return (
+      <Button variant="ghost" size="icon-xs" aria-label="Create label" disabled>
+        <Plus aria-hidden="true" />
+      </Button>
+    )
 
   return (
     <Popover

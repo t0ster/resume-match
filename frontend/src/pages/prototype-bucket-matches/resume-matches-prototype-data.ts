@@ -1,7 +1,12 @@
-import type { Assessment, Job, Match, Resume } from "../dev-triage/model/types"
+import type {
+  Assessment,
+  Job,
+  Match,
+  Resume as LegacyResumeVersion,
+} from "../dev-triage/model/types"
 
-/** Fictional resume content and scores, only for comparing bucket match layouts. */
-const prototypeResumes = [
+/** Fictional versions; the legacy renderer's Resume type represents one document version. */
+const prototypeResumeVersions = [
   {
     id: "original",
     title: "Original",
@@ -72,15 +77,19 @@ const prototypeResumes = [
     status: "ready",
     structured: { lines: [] },
   },
-] satisfies Array<Resume & { title: string; description: string }>
+] satisfies Array<LegacyResumeVersion & { title: string; description: string }>
 
-/** Mock resume buckets include an original and derived documents for the same job seeker. */
-export const prototypeBuckets = [
-  { id: "backend", title: "Backend engineer", resumes: prototypeResumes },
+/** Each resume groups an original version and tailored versions for one job seeker. */
+export const prototypeResumes = [
+  {
+    id: "backend",
+    title: "Backend engineer",
+    versions: prototypeResumeVersions,
+  },
   {
     id: "fullstack",
     title: "Full-stack engineer",
-    resumes: prototypeResumes
+    versions: prototypeResumeVersions
       .filter(
         (resume) => resume.id === "original" || resume.id === "typescript"
       )
@@ -88,36 +97,11 @@ export const prototypeBuckets = [
   },
 ] as const
 
-/** A prototype bucket, derived from the fixtures rather than the persistence model. */
-export type PrototypeBucket = (typeof prototypeBuckets)[number]
-
-/** A prototype resume with the content needed by the existing evidence renderer. */
+/** A titled resume containing its document versions. */
 export type PrototypeResume = (typeof prototypeResumes)[number]
 
-/** Three list ownership proposals; the chosen match table remains the same in each. */
-export const prototypeListOptions = [
-  {
-    key: "user",
-    label: "A · One user-wide list",
-    description:
-      "One inbox for all your jobs. Choose the comparison bucket inside a job; changing it never changes the list. Application status is shared.",
-  },
-  {
-    key: "bucket",
-    label: "B · Separate bucket lists",
-    description:
-      "Choose a bucket first. Its jobs, resume matches and application status form an independent workspace.",
-  },
-  {
-    key: "views",
-    label: "C · Shared list, bucket views",
-    description:
-      "One job library and shared application status. Bucket views narrow the list without creating separate copies of a job.",
-  },
-] as const
-
-/** A display proposal, not a persisted ownership decision. */
-export type PrototypeListVariant = (typeof prototypeListOptions)[number]["key"]
+/** One concrete document version whose evidence can be matched against a job. */
+export type PrototypeResumeVersion = (typeof prototypeResumeVersions)[number]
 
 const criterions = [
   {
@@ -142,11 +126,11 @@ const criterions = [
   },
 ] satisfies NonNullable<Job["structured"]>["criterions"]
 
-/** Fans API overlaps both buckets; the other postings make bucket filtering observable. */
+/** Fans API appears in both resume views; triage always belongs to the shared job. */
 export const prototypeJobs: Array<
   Job & {
     professionalism: number
-    bucketIds: ReadonlyArray<PrototypeBucket["id"]>
+    resumeIds: ReadonlyArray<PrototypeResume["id"]>
   }
 > = [
   {
@@ -157,14 +141,15 @@ export const prototypeJobs: Array<
     datePosted: "2026-10-24T17:58:00Z",
     lastFetchedAt: "2026-10-25T08:00:00Z",
     offline: false,
-    markdown: "",
+    markdown:
+      "# Senior Full-Stack Engineer\n\nBuild a creator analytics product with Python, FastAPI, TypeScript and React. Own features from API design to production delivery.\n\n## Requirements\n\n- 3+ years shipping Python / FastAPI services\n- Comfortable owning production TypeScript applications\n- REST API design and PostgreSQL schema experience\n- Mentoring and technical discussions are a plus\n\nRemote worldwide. Full-time. Published compensation is in the source's highest salary band.",
     salary: { level: 4, maxLevel: 4 },
     employmentType: "full_time",
     locationTypes: ["telecommute"],
     candidateCountries: ["WORLDWIDE"],
     structured: { criterions },
     professionalism: 86,
-    bucketIds: ["backend", "fullstack"],
+    resumeIds: ["backend", "fullstack"],
   },
   {
     id: "northstar",
@@ -174,7 +159,8 @@ export const prototypeJobs: Array<
     datePosted: "2026-10-23T09:00:00Z",
     lastFetchedAt: "2026-10-25T08:00:00Z",
     offline: false,
-    markdown: "",
+    markdown:
+      "# Senior Backend Engineer\n\nHelp Northstar develop reliable Python services and data APIs. Work with product engineers on PostgreSQL schemas, performance and production reliability.\n\n## Requirements\n\n- 3+ years shipping Python / FastAPI services\n- REST API design and PostgreSQL schema experience\n- TypeScript experience is preferred\n- Mentoring and technical discussion experience is a plus\n\nRemote in Europe. Contract. $5,000–$6,500 per month.",
     salary: { min: 5000, max: 6500, currency: "USD", period: "month" },
     employmentType: "contractor",
     locationTypes: ["telecommute"],
@@ -187,7 +173,7 @@ export const prototypeJobs: Array<
       ),
     },
     professionalism: 91,
-    bucketIds: ["backend"],
+    resumeIds: ["backend"],
   },
   {
     id: "pixelworks",
@@ -197,20 +183,27 @@ export const prototypeJobs: Array<
     datePosted: "2026-10-22T09:00:00Z",
     lastFetchedAt: "2026-10-25T08:00:00Z",
     offline: false,
-    markdown: "",
+    markdown:
+      "# Full-Stack Product Engineer\n\nBuild product features across our Python API and TypeScript application. Collaborate with designers and engineers from idea through deployment.\n\n## Requirements\n\n- 3+ years shipping Python / FastAPI services\n- Production TypeScript application ownership\n- REST APIs and PostgreSQL\n- Mentoring and design discussions are a plus\n\nRemote worldwide. Full-time. $4,500–$6,000 per month.",
     salary: { min: 4500, max: 6000, currency: "USD", period: "month" },
     employmentType: "full_time",
     locationTypes: ["telecommute"],
     candidateCountries: ["WORLDWIDE"],
     structured: { criterions },
     professionalism: 88,
-    bucketIds: ["fullstack"],
+    resumeIds: ["fullstack"],
   },
 ]
 
-type PrototypeEvaluation =
+type PrototypeVersionEvaluation =
   | { status: "not_evaluated" | "processing" }
-  | { status: "ready"; match: Match; cv: number; seniority: number }
+  | {
+      status: "ready"
+      match: Match
+      cv: number
+      seniority: number
+      matchScore: number
+    }
 
 const assessmentExamples: Partial<
   Record<
@@ -293,33 +286,52 @@ const assessmentExamples: Partial<
   ],
 }
 
-/** Explicit missing states never borrow another resume's scores or evidence. */
-export function prototypeEvaluation(
+/** Highest ready score across one resume's versions; pending only when none are ready. */
+export function prototypeBestVersionEvaluation(
   jobId: string,
-  resumeId: string
-): PrototypeEvaluation {
-  const fullstackResume =
-    resumeId === "fullstack-original" || resumeId === "fullstack-typescript"
+  resume: PrototypeResume
+): PrototypeVersionEvaluation {
+  let best: PrototypeVersionEvaluation = { status: "not_evaluated" }
+  for (const version of resume.versions) {
+    const evaluation = prototypeVersionEvaluation(jobId, version.id)
+    if (
+      evaluation.status === "ready"
+        ? best.status !== "ready" || evaluation.matchScore > best.matchScore
+        : evaluation.status === "processing" && best.status !== "ready"
+    )
+      best = evaluation
+  }
+  return best
+}
+
+/** Explicit missing states never borrow another version's scores or evidence. */
+export function prototypeVersionEvaluation(
+  jobId: string,
+  versionId: string
+): PrototypeVersionEvaluation {
+  const fullstackVersion =
+    versionId === "fullstack-original" || versionId === "fullstack-typescript"
   if (
-    (fullstackResume && jobId === "northstar") ||
-    (!fullstackResume && jobId === "pixelworks")
+    (fullstackVersion && jobId === "northstar") ||
+    (!fullstackVersion && jobId === "pixelworks")
   )
     return { status: "not_evaluated" }
-  if (resumeId === "latest")
+  if (versionId === "latest")
     return { status: jobId === "northstar" ? "processing" : "not_evaluated" }
   const assessmentId =
-    resumeId === "fullstack-original"
+    versionId === "fullstack-original"
       ? "original"
-      : resumeId === "fullstack-typescript"
+      : versionId === "fullstack-typescript"
         ? "typescript"
-        : resumeId
+        : versionId
   const examples = assessmentExamples[assessmentId]
   if (!examples) return { status: "not_evaluated" }
+  // Mock combined scores only; the backend formula is deliberately not defined here.
   const scores =
     jobId === "northstar"
-      ? { original: [62, 78], python: [94, 96], typescript: [70, 89] }
-      : { original: [58, 76], python: [83, 92], typescript: [89, 94] }
-  const [cv, seniority] =
+      ? { original: [62, 78, 55], python: [94, 96, 91], typescript: [70, 89, 76] }
+      : { original: [58, 76, 51], python: [83, 92, 82], typescript: [89, 94, 87] }
+  const [cv, seniority, matchScore] =
     assessmentId === "python"
       ? scores.python
       : assessmentId === "typescript"
@@ -329,6 +341,7 @@ export function prototypeEvaluation(
     status: "ready",
     cv,
     seniority,
+    matchScore,
     match: {
       status: "ready",
       asOf: "2026-10",

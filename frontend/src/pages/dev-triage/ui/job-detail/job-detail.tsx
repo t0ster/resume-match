@@ -1,4 +1,5 @@
 import { cn } from "cn"
+import type { ReactNode } from "react"
 import { longDate } from "../../model/format"
 import type { JobListEntry, Label, ResumeBucket } from "../../model/types"
 import type { TriageActions } from "../../model/triage-controls"
@@ -22,6 +23,7 @@ export function JobDetail({
   onNext,
   onClose,
   className,
+  matchContent,
 }: {
   entry: JobListEntry
   bucket: ResumeBucket
@@ -34,6 +36,8 @@ export function JobDetail({
   onNext: (() => void) | undefined
   onClose: () => void
   className?: string
+  /** Optional version comparison in place of the default single-resume assessment. */
+  matchContent?: ReactNode
 }) {
   const { job, triage } = entry
   const labelById = new Map(labels.map((label) => [label.id, label]))
@@ -59,7 +63,7 @@ export function JobDetail({
             labels={triage.labelIds.flatMap((id) => labelById.get(id) ?? [])}
             titleId={titleId}
           />
-          <CriteriaSection entry={entry} bucket={bucket} />
+          {matchContent ?? <CriteriaSection entry={entry} bucket={bucket} />}
           {/* Remounts per job so a draft never carries over to another job. */}
           <NoteEditor
             key={`${entry.resumeId}|${job.id}`}

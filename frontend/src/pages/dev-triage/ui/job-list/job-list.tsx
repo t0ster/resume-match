@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react"
+import type { ReactNode } from "react"
 import { SearchX } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -29,6 +30,7 @@ export function JobList({
   emptyMessage,
   showStage,
   className,
+  renderMatchSummary,
 }: {
   title: string
   entries: Array<JobListEntry>
@@ -45,6 +47,8 @@ export function JobList({
   /** Show each job's stage; off in folders that imply it. */
   showStage: boolean
   className?: string
+  /** Optional per-entry rendering for a version-aware list summary. */
+  renderMatchSummary?: (entry: JobListEntry) => ReactNode
 }) {
   const now = new Date()
   const labelById = new Map(labels.map((label) => [label.id, label]))
@@ -113,6 +117,7 @@ export function JobList({
               onOpen={() => onOpen(entry.job.id)}
               onCheckedChange={(on) => setChecked(entry.job.id, on)}
               onToggleStar={() => onToggleStar(entry.job.id)}
+              matchSummary={renderMatchSummary?.(entry)}
             />
           ))}
         </ul>

@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react"
+import type { ReactNode } from "react"
 import {
   Archive,
   BriefcaseBusiness,
@@ -35,6 +36,7 @@ const stageIcons: Record<Stage, LucideIcon> = {
 
 /** Resume picker, folders, pipeline stages and labels. */
 export function TriageSidebar({
+  resumeNavigation,
   buckets,
   bucketId,
   onBucketChange,
@@ -44,7 +46,10 @@ export function TriageSidebar({
   countOf,
   onCreateLabel,
   className,
+  allJobsInPipeline = false,
 }: {
+  /** Optional resume navigation in place of the original bucket picker. */
+  resumeNavigation?: ReactNode
   buckets: Array<ResumeBucket>
   bucketId: string
   onBucketChange: (bucketId: string) => void
@@ -52,14 +57,22 @@ export function TriageSidebar({
   folder: Folder
   onFolderChange: (folder: Folder) => void
   countOf: (folder: Folder) => FolderCount
-  onCreateLabel: (name: string, color: LabelColor) => void
+  onCreateLabel?: (name: string, color: LabelColor) => void
   className?: string
+  allJobsInPipeline?: boolean
 }) {
   const link = (target: Folder) => ({
     count: countOf(target),
     active: sameFolder(folder, target),
     onSelect: () => onFolderChange(target),
   })
+  const allJobsLink = (
+    <FolderLink
+      icon={<Layers aria-hidden="true" />}
+      name="All jobs"
+      {...link({ kind: "all" })}
+    />
+  )
 
   return (
     <nav
@@ -69,16 +82,18 @@ export function TriageSidebar({
         className
       )}
     >
-      <div className="px-5 pt-1">
-        <p className="mb-1 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
-          Resume
-        </p>
-        <ResumeBucketPicker
-          buckets={buckets}
-          bucketId={bucketId}
-          onChange={onBucketChange}
-        />
-      </div>
+      {resumeNavigation ?? (
+        <div className="px-5 pt-1">
+          <p className="mb-1 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
+            Resume
+          </p>
+          <ResumeBucketPicker
+            buckets={buckets}
+            bucketId={bucketId}
+            onChange={onBucketChange}
+          />
+        </div>
+      )}
 
       <ul className="space-y-0.5 pr-3">
         <FolderLink
@@ -92,11 +107,7 @@ export function TriageSidebar({
           name="Starred"
           {...link({ kind: "starred" })}
         />
-        <FolderLink
-          icon={<Layers aria-hidden="true" />}
-          name="All jobs"
-          {...link({ kind: "all" })}
-        />
+        {!allJobsInPipeline && allJobsLink}
         <FolderLink
           icon={<EyeOff aria-hidden="true" />}
           name="Hidden"
@@ -113,6 +124,7 @@ export function TriageSidebar({
           Pipeline
         </h2>
         <ul className="space-y-0.5 pr-3">
+          {allJobsInPipeline && allJobsLink}
           {stages.map((stage) => {
             const Icon = stageIcons[stage]
             return (
