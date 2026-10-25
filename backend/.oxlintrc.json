@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": ["src/packages/api/**/*.ts"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "serviceClient",
+            "message": "HTTP request/reply calls must use the typed service's ingressClient."
+          },
+          {
+            "property": "objectClient",
+            "message": "HTTP request/reply calls must use the typed object's ingressClient."
+          }
+        ]
+      }
+    }
+  ]
+}

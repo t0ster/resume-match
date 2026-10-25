@@ -22,7 +22,7 @@ import { profileService, resumeProcessing } from "#packages/profile";
 
 await restate.serve({
   services: [
-    profileService,
+    profileService.definition,
     resumeProcessing,
     jobImports.definition,
     jobImportBatch.definition,

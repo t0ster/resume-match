@@ -9,7 +9,8 @@
  * {@link raceRestate}, which Restate journals so replays settle them in the same order.
  */
 import * as restate from "@restatedev/restate-sdk";
-import { Cause, Effect, Exit, Result, Schema } from "effect";
+import * as ingressSdk from "@restatedev/restate-sdk-clients";
+import { Cause, Data, Effect, Exit, Redacted, Result, Schema } from "effect";
 import type { z } from "zod";
 
 /** Metadata key of a TerminalError's encoded Effect error. */
@@ -274,7 +275,10 @@ function effectHandlerBody<C extends restate.Context, I, A, E extends Error>(
  */
 export function typedHandler<I, A, E extends Error>(
   { input, failure }: { input: z.ZodType<I>; failure: FailureSchema<E> },
-  body: (ctx: restate.Context, input: I) => Effect.Effect<A, E> | Effect.fn.Return<A, E>,
+  body: (
+    ctx: restate.Context,
+    input: NoInfer<I>,
+  ) => Effect.Effect<A, NoInfer<E>> | Effect.fn.Return<A, NoInfer<E>>,
 ): TypedHandler<I, A, E> {
   return {
     handler: restate.handlers.handler(
@@ -375,10 +379,92 @@ function typedClient<H extends Record<string, AnyTypedHandler<never>>>(
   ) as TypedRestateClient<H>;
 }
 
+/** An ambiguous ingress HTTP failure; its private evidence must not reach responses or logs. */
+export class RestateIngressError extends Data.TaggedError("RestateIngressError")<{
+  readonly service: string;
+  readonly handler: string;
+  readonly status: number;
+  readonly cause: Redacted.Redacted<unknown>;
+}> {
+  override get message() {
+    return "Restate ingress request failed";
+  }
+}
+
+/**
+ * Lazy request/reply Effects retaining SDK inputs and options. Only declared and HTTP failures
+ * enter the typed error channel; other SDK rejections remain defects.
+ */
+export type TypedIngressClient<H extends Record<string, AnyTypedHandler<never>>> = {
+  [K in keyof H]: H[K] extends TypedHandler<infer I, infer A, infer E, infer _C>
+    ? (
+        ...args: [I] extends [void]
+          ? [opts?: ingressSdk.Opts<unknown, A>]
+          : [input: I, opts?: ingressSdk.Opts<I, A>]
+      ) => Effect.Effect<A, E | RestateIngressError>
+    : never;
+};
+
+/** Only the declared failure metadata is interpreted; the SDK does not retain provenance. */
+const ingressErrorBodySchema = Schema.fromJsonString(
+  Schema.Struct({
+    metadata: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  }),
+);
+
+/** Keeps ordinary ingress requests separate from journaled Restate calls. */
+function typedIngressClient<H extends Record<string, AnyTypedHandler<never>>>(
+  name: string,
+  handlers: H,
+  client: unknown,
+): TypedIngressClient<H> {
+  // SAFETY: the SDK proxy was constructed from this exact handler map.
+  const calls = client as Record<string, (...args: unknown[]) => PromiseLike<unknown>>;
+  // SAFETY: every method forwards its original SDK arguments and uses its own failure schema.
+  return Object.fromEntries(
+    Object.entries(handlers).map(([key, { failure }]) => [
+      key,
+      (...args: unknown[]) =>
+        Effect.callback<unknown, H[typeof key]["failure"]["Type"] | RestateIngressError>(
+          (resume) => {
+            const call = calls[key];
+            if (!call) return resume(Effect.die(new Error("Restate ingress handler missing")));
+            call(...args).then(
+              (value) => resume(Effect.succeed(value)),
+              (error: unknown) => {
+                resume(
+                  Effect.suspend(() => {
+                    // Keep other SDK errors as defects: this client only adds typed handling for declared failures and HTTP errors.
+                    if (!(error instanceof ingressSdk.HttpCallError)) return Effect.die(error);
+                    const body = Schema.decodeUnknownResult(ingressErrorBodySchema)(
+                      error.responseText,
+                    );
+                    const declared = Result.isSuccess(body)
+                      ? decodeTerminalErrorMetadata(body.success.metadata, failure)
+                      : undefined;
+                    return Effect.fail(
+                      declared ??
+                        new RestateIngressError({
+                          service: name,
+                          handler: key,
+                          status: error.status,
+                          cause: Redacted.make(error),
+                        }),
+                    );
+                  }),
+                );
+              },
+            );
+          },
+        ),
+    ]),
+  ) as unknown as TypedIngressClient<H>;
+}
+
 /**
  * A Restate service whose handlers declare their expected failures. `definition` is registered
  * with the endpoint; `client(ctx)` calls it from another handler, each call a {@link RestateCall};
- * `failures` serves other callers, such as HTTP ingress.
+ * `ingressClient(ingress)` makes lazy external request/reply Effects using the same declarations.
  */
 export function typedService<const Name extends string, H extends Record<string, AnyTypedHandler>>(
   name: Name,
@@ -392,7 +478,10 @@ export function typedService<const Name extends string, H extends Record<string,
       Object.entries(handlers).map(([key, { handler }]) => [key, handler]),
     ) as never,
     ...(options && { options }),
-  }) as unknown as restate.ServiceDefinition<Name, { [K in keyof H]: H[K]["handler"] }>;
+  }) as unknown as restate.ServiceDefinition<
+    Name,
+    { [K in keyof H]: restate.RemoveVoidArgument<H[K]["handler"]> }
+  >;
   // SAFETY: every key retains the failure schema of the corresponding handler.
   const failures = Object.fromEntries(
     Object.entries(handlers).map(([key, { failure }]) => [key, failure]),
@@ -400,6 +489,10 @@ export function typedService<const Name extends string, H extends Record<string,
   return {
     definition,
     failures,
+    ingressClient(ingress: ingressSdk.Ingress): TypedIngressClient<H> {
+      // SAFETY: definition contains exactly these service handlers.
+      return typedIngressClient(name, handlers, ingress.serviceClient(definition as never));
+    },
     client(ctx: restate.Context): TypedRestateClient<H> {
       // SAFETY: definition contains exactly the handlers supplied above.
       return typedClient(handlers, ctx.serviceClient(definition as never));
@@ -412,8 +505,8 @@ type AnyTypedObjectHandler = TypedObjectHandler<any, any, any, restate.ObjectCon
 
 /**
  * A keyed Restate virtual object retaining exclusive/shared handler access. Register `definition`;
- * call `client(ctx, key)` for typed Effect failures, or use native SDK send/ingress clients with
- * `definition`. `failures` exposes the handler schemas to ingress adapters.
+ * call `client(ctx, key)` for journaled calls or `ingressClient(ingress, key)` for lazy external
+ * Effects. Native asynchronous sends still use `definition` and do not expose eventual failures.
  */
 export function typedObject<
   const Name extends string,
@@ -437,6 +530,10 @@ export function typedObject<
   return {
     definition,
     failures,
+    ingressClient(ingress: ingressSdk.Ingress, key: string): TypedIngressClient<H> {
+      // SAFETY: definition contains exactly these object handlers.
+      return typedIngressClient(name, handlers, ingress.objectClient(definition as never, key));
+    },
     client(ctx: restate.Context, key: string): TypedRestateClient<H> {
       // SAFETY: definition contains exactly the object handlers supplied above.
       return typedClient(handlers, ctx.objectClient(definition as never, key));

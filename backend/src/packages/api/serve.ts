@@ -11,7 +11,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
-import { type FailureSchema, decodeTerminalErrorMetadata } from "#lib/restate-effect";
+import { type RestateIngressError } from "#lib/restate-effect";
 import { settings } from "#lib/settings";
 import {
   getJob,
@@ -55,7 +55,8 @@ import {
 
 const ingress = restate.connect({ url: settings.restateIngressUrl.href });
 
-const profile = ingress.serviceClient(profileService);
+const profile = profileService.ingressClient(ingress);
+const matching = userJobMatching.ingressClient(ingress);
 
 /**
  * Body of an idempotent operation: its input and the caller's request ID, reused across retries of
@@ -66,22 +67,23 @@ const idempotentRequestSchema = z.object({
   input: z.unknown(),
 });
 
-/** The body of a Restate ingress error response; `metadata` carries a typed Effect error. */
-const ingressErrorBodySchema = z.object({
-  metadata: z.record(z.string(), z.string()).optional(),
-});
-
-/** The declared Effect error of a failed Restate call; undefined for any other failure. */
-function restateCallFailure<E>(error: unknown, failure: FailureSchema<E>): E | undefined {
-  if (!(error instanceof restate.HttpCallError)) return undefined;
-  let body: unknown;
-  try {
-    body = JSON.parse(error.responseText);
-  } catch {
-    return undefined;
+/** Existing ingress HTTP policy, also used for asynchronous send submission failures. */
+function restateFailureResponse(status: number): Response {
+  if (status === 400) {
+    return Response.json({ error: "Invalid operation input" }, { status: 400 });
   }
-  const parsed = ingressErrorBodySchema.safeParse(body);
-  return parsed.success ? decodeTerminalErrorMetadata(parsed.data.metadata, failure) : undefined;
+  if (status === 404) {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
+  if (status === 409) {
+    return Response.json({ error: "Resume already exists" }, { status: 409 });
+  }
+  return Response.json({ error: "Restate request failed" }, { status: 502 });
+}
+
+/** Translates expected ingress failures before the Promise-only HTTP edge. */
+function ingressFailureResponse(error: RestateIngressError) {
+  return Effect.sync(() => restateFailureResponse(error.status));
 }
 
 /** Passes a request body to a service function or Restate handler, which validates its own input. */
@@ -125,11 +127,20 @@ Bun.serve({
     "/profile/createResume": {
       POST: async (req) => {
         const { requestId, input } = parseInput(idempotentRequestSchema, await req.json());
-        const created = await profile.createResume(
-          serviceInput(input),
-          restate.rpc.opts({ idempotencyKey: requestId }),
+        return Effect.runPromise(
+          profile
+            .createResume(serviceInput(input), restate.rpc.opts({ idempotencyKey: requestId }))
+            .pipe(
+              Effect.map((created) => Response.json(created, { status: 202 })),
+              Effect.catchTags({
+                ResumeAlreadyExists: () =>
+                  Effect.sync(() =>
+                    Response.json({ error: "Resume already exists" }, { status: 409 }),
+                  ),
+                RestateIngressError: ingressFailureResponse,
+              }),
+            ),
         );
-        return Response.json(created, { status: 202 });
       },
     },
     "/job-processing/listLatestJobs": {
@@ -138,35 +149,52 @@ Bun.serve({
     "/job-processing/importUrls": {
       POST: async (req) => {
         const { userId, ...input } = parseInput(importUrlsInputSchema, await req.json());
-        const imports = ingress.objectClient(jobImports.definition, userId);
-        return Response.json(await imports.importUrls(input), { status: 202 });
+        const imports = jobImports.ingressClient(ingress, userId);
+        return Effect.runPromise(
+          imports.importUrls(input).pipe(
+            Effect.map((receipt) => Response.json(receipt, { status: 202 })),
+            Effect.catchTag("RestateIngressError", ingressFailureResponse),
+          ),
+        );
       },
     },
     "/job-processing/listImports": {
       POST: async (req) => {
         const { userId } = parseInput(listImportsInputSchema, await req.json());
-        return Response.json(
-          await ingress.objectClient(jobImports.definition, userId).listImports(),
+        return Effect.runPromise(
+          jobImports
+            .ingressClient(ingress, userId)
+            .listImports()
+            .pipe(
+              Effect.map((batches) => Response.json(batches)),
+              Effect.catchTag("RestateIngressError", ingressFailureResponse),
+            ),
         );
       },
     },
     "/job-processing/matchJob": {
       POST: async (req) => {
         const input = parseInput(matchJobInputSchema, await req.json());
-        try {
-          await ingress.serviceClient(userJobMatching.definition).start(input);
-        } catch (error) {
-          switch (restateCallFailure(error, userJobMatching.failures.start)?._tag) {
-            case "MatchingResumeNotFound":
-              return Response.json({ error: "Resume not found" }, { status: 404 });
-            case "MatchingResumeNotReady":
-              return Response.json({ error: "Resume is not ready for matching" }, { status: 412 });
-            case "JobNotPrepared":
-              return Response.json({ error: "Job is not prepared for matching" }, { status: 412 });
-          }
-          throw error;
-        }
-        return Response.json({} satisfies MatchJobOutput, { status: 202 });
+        return Effect.runPromise(
+          matching.start(input).pipe(
+            Effect.map(() => Response.json({} satisfies MatchJobOutput, { status: 202 })),
+            Effect.catchTags({
+              MatchingResumeNotFound: () =>
+                Effect.sync(() => Response.json({ error: "Resume not found" }, { status: 404 })),
+              MatchingResumeNotReady: () =>
+                Effect.sync(() =>
+                  Response.json({ error: "Resume is not ready for matching" }, { status: 412 }),
+                ),
+              JobNotPrepared: () =>
+                Effect.sync(() =>
+                  Response.json({ error: "Job is not prepared for matching" }, { status: 412 }),
+                ),
+              JobStoreFailed: () => Effect.sync(() => restateFailureResponse(500)),
+              JobStoreUnavailable: () => Effect.sync(() => restateFailureResponse(500)),
+              RestateIngressError: ingressFailureResponse,
+            }),
+          ),
+        );
       },
     },
     "/job-processing/prepareJob": {
@@ -327,16 +355,7 @@ Bun.serve({
       return Response.json({ error: "Invalid operation input" }, { status: 400 });
     }
     if (error instanceof restate.HttpCallError) {
-      if (error.status === 400) {
-        return Response.json({ error: "Invalid operation input" }, { status: 400 });
-      }
-      if (error.status === 404) {
-        return Response.json({ error: "Not found" }, { status: 404 });
-      }
-      if (error.status === 409) {
-        return Response.json({ error: "Resume already exists" }, { status: 409 });
-      }
-      return Response.json({ error: "Restate request failed" }, { status: 502 });
+      return restateFailureResponse(error.status);
     }
     // Do not log request bodies or upstream errors: they may contain resumes or user metadata.
     console.error("Backend API request failed", { errorType: error.name });

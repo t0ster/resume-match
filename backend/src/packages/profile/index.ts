@@ -6,8 +6,10 @@
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
+import { Schema } from "effect";
 
 import { parseInput } from "#lib/errors";
+import { awaitRestate, typedHandler, typedService } from "#lib/restate-effect";
 import { pdfToMarkdown } from "#packages/pdf-to-markdown";
 import { extractStructuredResume } from "#packages/structured-resume";
 
@@ -106,33 +108,45 @@ export const resumeProcessing = restate.workflow({
   options: { journalRetention, ingressPrivate: true },
 });
 
+/** A resume ID is already taken; does not reveal its owner's identity. */
+export class ResumeAlreadyExists extends Schema.TaggedError<ResumeAlreadyExists>()(
+  "ResumeAlreadyExists",
+  { resumeId: Schema.String },
+) {
+  override get message() {
+    return `Resume already exists: ${this.resumeId}`;
+  }
+}
+
 /** Resume creation; call with the caller's creation request ID as the idempotency key. */
-export const profileService = restate.service({
-  name: "Profile",
-  handlers: {
+export const profileService = typedService(
+  "Profile",
+  {
     /**
      * Creates a resume with a processing original version for the user, and the user's
      * profile with the first one, then starts {@link resumeProcessing} and returns without
-     * waiting. Rejects a taken resume ID with 409.
+     * waiting. A taken resume ID fails with {@link ResumeAlreadyExists}.
      */
-    createResume: restate.handlers.handler(
-      { input: restate.serde.schema(createResumeInputSchema) },
-      async (ctx: restate.Context, input): Promise<CreateResumeOutput> => {
+    createResume: typedHandler(
+      { input: createResumeInputSchema, failure: ResumeAlreadyExists },
+      function* (ctx, input) {
         const { userId, source, ...resume } = input;
         const { resumeId } = resume;
-        const created = await ctx.run("insert-processing-resume", async () =>
-          insertProcessingResume(await ensureProfile(userId), resume),
+        const created = yield* awaitRestate(
+          ctx.run("insert-processing-resume", async () =>
+            insertProcessingResume(await ensureProfile(userId), resume),
+          ),
         );
         if (!created) {
-          throw new restate.TerminalError(`Resume ${resumeId} already exists`, { errorCode: 409 });
+          return yield* new ResumeAlreadyExists({ resumeId });
         }
         ctx.workflowSendClient(resumeProcessing, resumeId).run({ source });
-        return { resumeId };
+        return { resumeId } satisfies CreateResumeOutput;
       },
     ),
   },
-  options: { journalRetention },
-});
+  { journalRetention },
+);
 
 /**
  * One of the user's resumes; undefined when absent, deleted or
