@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DevProfileRouteImport } from './routes/dev-profile'
 import { Route as DevTriageRouteImport } from './routes/dev-triage'
 import { Route as DevUiRouteImport } from './routes/dev-ui'
+import { Route as PrototypeBucketMatchesRouteImport } from './routes/prototype-bucket-matches'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +35,25 @@ const DevUiRoute = DevUiRouteImport.update({
   path: '/dev-ui',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrototypeBucketMatchesRoute = PrototypeBucketMatchesRouteImport.update({
+  id: '/prototype-bucket-matches',
+  path: '/prototype-bucket-matches',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dev-profile': typeof DevProfileRoute
   '/dev-triage': typeof DevTriageRoute
   '/dev-ui': typeof DevUiRoute
+  '/prototype-bucket-matches': typeof PrototypeBucketMatchesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dev-profile': typeof DevProfileRoute
   '/dev-triage': typeof DevTriageRoute
   '/dev-ui': typeof DevUiRoute
+  '/prototype-bucket-matches': typeof PrototypeBucketMatchesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,30 @@ export interface FileRoutesById {
   '/dev-profile': typeof DevProfileRoute
   '/dev-triage': typeof DevTriageRoute
   '/dev-ui': typeof DevUiRoute
+  '/prototype-bucket-matches': typeof PrototypeBucketMatchesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dev-profile' | '/dev-triage' | '/dev-ui'
+  fullPaths:
+    | '/'
+    | '/dev-profile'
+    | '/dev-triage'
+    | '/dev-ui'
+    | '/prototype-bucket-matches'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dev-profile' | '/dev-triage' | '/dev-ui'
-  id: '__root__' | '/' | '/dev-profile' | '/dev-triage' | '/dev-ui'
+  to:
+    | '/'
+    | '/dev-profile'
+    | '/dev-triage'
+    | '/dev-ui'
+    | '/prototype-bucket-matches'
+  id:
+    | '__root__'
+    | '/'
+    | '/dev-profile'
+    | '/dev-triage'
+    | '/dev-ui'
+    | '/prototype-bucket-matches'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +92,7 @@ export interface RootRouteChildren {
   DevProfileRoute: typeof DevProfileRoute
   DevTriageRoute: typeof DevTriageRoute
   DevUiRoute: typeof DevUiRoute
+  PrototypeBucketMatchesRoute: typeof PrototypeBucketMatchesRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +125,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevUiRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/prototype-bucket-matches': {
+      id: '/prototype-bucket-matches'
+      path: '/prototype-bucket-matches'
+      fullPath: '/prototype-bucket-matches'
+      preLoaderRoute: typeof PrototypeBucketMatchesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +140,7 @@ const rootRouteChildren: RootRouteChildren = {
   DevProfileRoute: DevProfileRoute,
   DevTriageRoute: DevTriageRoute,
   DevUiRoute: DevUiRoute,
+  PrototypeBucketMatchesRoute: PrototypeBucketMatchesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
