@@ -5,10 +5,11 @@ import { db } from "#packages/db";
 import {
   jobs,
   labels,
+  profileJobLabels,
+  profileJobs,
   profiles,
-  resumeBuckets,
-  resumeJobLabels,
-  resumeJobs,
+  resumeVersionJobs,
+  resumeVersions,
   resumes,
 } from "#packages/db/schema";
 import { criterionAssessmentSchema } from "#packages/matching-core/schema";
@@ -33,35 +34,24 @@ import {
   getJobOutputSchema,
   type GetJobOutput,
   type JobListEntry,
+  type JobListMatch,
   type Match,
 } from "../schema";
 
-/** Full job and resume-specific facts; inaccessible entries are indistinguishable from missing ones. */
-export async function findJob(
-  userId: string,
-  resumeId: string,
-  jobId: string,
-): Promise<GetJobOutput | undefined> {
+/** Joins a resume version to its resume when it is the resume's original, its only version. */
+const originalVersionOfResume = and(
+  eq(resumes.id, resumeVersions.resumeId),
+  isNull(resumeVersions.parentId),
+);
+
+/** Full job and the user's note; jobs outside the user's job list are indistinguishable from missing ones. */
+export async function findJob(userId: string, jobId: string): Promise<GetJobOutput | undefined> {
   const [row] = await db
-    .select({
-      job: jobs,
-      note: resumeJobs.note,
-      classifiers: resumeJobs.classifierResults,
-    })
-    .from(resumeJobs)
-    .innerJoin(resumes, eq(resumes.id, resumeJobs.resumeId))
-    .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
-    .innerJoin(profiles, eq(profiles.id, resumeBuckets.profileId))
-    .innerJoin(jobs, eq(jobs.id, resumeJobs.jobId))
-    .where(
-      and(
-        eq(resumeJobs.resumeId, resumeId),
-        eq(resumeJobs.jobId, jobId),
-        eq(profiles.userId, userId),
-        isNull(resumes.deletedAt),
-        isNull(resumeBuckets.deletedAt),
-      ),
-    );
+    .select({ job: jobs, note: profileJobs.note })
+    .from(profileJobs)
+    .innerJoin(profiles, eq(profiles.id, profileJobs.profileId))
+    .innerJoin(jobs, eq(jobs.id, profileJobs.jobId))
+    .where(and(eq(profileJobs.jobId, jobId), eq(profiles.userId, userId)));
   if (!row) return undefined;
   // Stored JSON is a boundary: corrupt jobs/classifiers are defects, not partial responses.
   return getJobOutputSchema.parse({
@@ -69,26 +59,27 @@ export async function findJob(
     datePosted: row.job.datePosted.toISOString(),
     lastFetchedAt: row.job.lastFetchedAt.toISOString(),
     note: row.note,
-    classifiers: { ...row.job.classifierResults, ...row.classifiers },
+    jobClassifiers: row.job.classifierResults ?? {},
   });
 }
 
 /**
- * The job list of the user's resume, newest posting first, then by job ID. Undefined unless the
- * resume and its bucket exist, are not deleted and belong to the user. Labels are limited to the
- * owning profile's labels, oldest added first.
+ * The user's job list, newest posting first, then by job ID; empty for unknown users. Each entry
+ * holds the matches of the user's resumes that are not deleted, oldest resume first. Labels are
+ * limited to the profile's labels, oldest added first.
  */
-export async function findJobEntries(
-  userId: string,
-  resumeId: string,
-): Promise<JobListEntry[] | undefined> {
-  // Repeatable read: entries and labels come from one snapshot.
+export async function findJobEntries(userId: string): Promise<JobListEntry[]> {
+  // Repeatable read: entries, matches and labels come from one snapshot.
   const snapshot = await db.transaction(
     async (tx) => {
+      const [profile] = await tx
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(eq(profiles.userId, userId));
+      if (!profile) return undefined;
+
       const rows = await tx
         .select({
-          profileId: profiles.id,
-          structuredJob: jobs.structured,
           job: {
             id: jobs.id,
             title: jobs.title,
@@ -103,81 +94,78 @@ export async function findJobEntries(
             candidateCountries: jobs.candidateCountries,
             classifierResults: jobs.classifierResults,
           },
-          entry: {
-            matchStatus: resumeJobs.matchStatus,
-            matchedAsOf: resumeJobs.matchedAsOf,
-            criterionAssessments: resumeJobs.criterionAssessments,
-            classifierResults: resumeJobs.classifierResults,
-            seenAt: resumeJobs.seenAt,
-            stage: resumeJobs.stage,
-            stageChangedAt: resumeJobs.stageChangedAt,
-            hiddenAt: resumeJobs.hiddenAt,
-            starredAt: resumeJobs.starredAt,
-            appliedAt: resumeJobs.appliedAt,
-            note: resumeJobs.note,
+          triage: {
+            seenAt: profileJobs.seenAt,
+            stage: profileJobs.stage,
+            stageChangedAt: profileJobs.stageChangedAt,
+            hiddenAt: profileJobs.hiddenAt,
+            starredAt: profileJobs.starredAt,
+            appliedAt: profileJobs.appliedAt,
+            note: profileJobs.note,
           },
         })
-        .from(resumes)
-        .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
-        .innerJoin(profiles, eq(profiles.id, resumeBuckets.profileId))
-        .leftJoin(resumeJobs, eq(resumeJobs.resumeId, resumes.id))
-        .leftJoin(jobs, eq(jobs.id, resumeJobs.jobId))
-        .where(
-          and(
-            eq(resumes.id, resumeId),
-            eq(profiles.userId, userId),
-            isNull(resumes.deletedAt),
-            isNull(resumeBuckets.deletedAt),
-          ),
-        )
+        .from(profileJobs)
+        .innerJoin(jobs, eq(jobs.id, profileJobs.jobId))
+        .where(eq(profileJobs.profileId, profile.id))
         .orderBy(desc(jobs.datePosted), asc(jobs.id));
-      const [first] = rows;
-      if (!first) return undefined;
+
+      const matchRows = await tx
+        .select({
+          jobId: resumeVersionJobs.jobId,
+          resumeId: resumes.id,
+          status: resumeVersionJobs.matchStatus,
+          asOf: resumeVersionJobs.matchedAsOf,
+          criterionAssessments: resumeVersionJobs.criterionAssessments,
+          classifiers: resumeVersionJobs.classifierResults,
+          structuredJob: jobs.structured,
+        })
+        .from(resumeVersionJobs)
+        .innerJoin(resumeVersions, eq(resumeVersions.id, resumeVersionJobs.resumeVersionId))
+        .innerJoin(resumes, originalVersionOfResume)
+        .innerJoin(jobs, eq(jobs.id, resumeVersionJobs.jobId))
+        .where(and(eq(resumes.profileId, profile.id), isNull(resumes.deletedAt)))
+        .orderBy(asc(resumes.createdAt), asc(resumes.id));
 
       const labelRows = await tx
-        .select({ jobId: resumeJobLabels.jobId, labelId: resumeJobLabels.labelId })
-        .from(resumeJobLabels)
-        .innerJoin(labels, eq(labels.id, resumeJobLabels.labelId))
-        .where(and(eq(resumeJobLabels.resumeId, resumeId), eq(labels.profileId, first.profileId)))
-        .orderBy(asc(resumeJobLabels.addedAt), asc(resumeJobLabels.labelId));
-      return { rows, labelRows };
+        .select({ jobId: profileJobLabels.jobId, labelId: profileJobLabels.labelId })
+        .from(profileJobLabels)
+        .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
+        .where(and(eq(profileJobLabels.profileId, profile.id), eq(labels.profileId, profile.id)))
+        .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
+      return { rows, matchRows, labelRows };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
-  if (!snapshot) return undefined;
-  const { rows, labelRows } = snapshot;
+  if (!snapshot) return [];
+  const { rows, matchRows, labelRows } = snapshot;
   const labelIdsByJob = Map.groupBy(labelRows, (row) => row.jobId);
+  const matchesByJob = Map.groupBy(matchRows, (row) => row.jobId);
 
-  return rows.flatMap(({ job, entry, structuredJob }) => {
-    // The left join yields one row without a job for an empty job list.
-    if (!job || !entry) return [];
-    const { classifierResults: jobClassifierResults, ...jobFacts } = job;
-    const jobListEntry: JobListEntry = {
-      resumeId,
+  return rows.map(({ job, triage }): JobListEntry => {
+    const { classifierResults, ...jobFacts } = job;
+    return {
       job: {
         ...jobFacts,
         datePosted: jobFacts.datePosted.toISOString(),
         lastFetchedAt: jobFacts.lastFetchedAt.toISOString(),
       },
-      classifiers: {
-        ...jobClassifierResults,
-        ...entry.classifierResults,
-      },
-      match: {
-        status: entry.matchStatus,
-        asOf: entry.matchedAsOf,
-        summary: summarizeJobMatch(entry.criterionAssessments, structuredJob),
-      },
-      seenAt: entry.seenAt?.toISOString() ?? null,
-      stage: entry.stage,
-      stageChangedAt: entry.stageChangedAt?.toISOString() ?? null,
-      hiddenAt: entry.hiddenAt?.toISOString() ?? null,
-      starredAt: entry.starredAt?.toISOString() ?? null,
-      appliedAt: entry.appliedAt?.toISOString() ?? null,
-      note: entry.note,
+      jobClassifiers: classifierResults ?? {},
+      seenAt: triage.seenAt?.toISOString() ?? null,
+      stage: triage.stage,
+      stageChangedAt: triage.stageChangedAt?.toISOString() ?? null,
+      hiddenAt: triage.hiddenAt?.toISOString() ?? null,
+      starredAt: triage.starredAt?.toISOString() ?? null,
+      appliedAt: triage.appliedAt?.toISOString() ?? null,
+      note: triage.note,
       labelIds: labelIdsByJob.get(job.id)?.map(({ labelId }) => labelId) ?? [],
+      matches: (matchesByJob.get(job.id) ?? []).map((match): JobListMatch => ({
+        resumeId: match.resumeId,
+        status: match.status,
+        asOf: match.asOf,
+        summary: summarizeJobMatch(match.criterionAssessments, match.structuredJob),
+        classifiers: match.classifiers ?? {},
+      })),
     };
-    return [jobListEntry];
   });
 }
 
@@ -185,7 +173,7 @@ export async function findJobEntries(
 function summarizeJobMatch(
   storedAssessments: unknown,
   storedStructuredJob: unknown,
-): JobListEntry["match"]["summary"] {
+): JobListMatch["summary"] {
   if (storedAssessments === null) return null;
   const assessments = criterionAssessmentSchema.array().safeParse(storedAssessments);
   const structuredJob = structuredJobSchema.safeParse(storedStructuredJob);
@@ -220,7 +208,7 @@ function summarizeJobMatch(
   return summary;
 }
 
-/** A match of the user's resume; undefined unless the resume and its bucket are not deleted. */
+/** A match of the user's resume; undefined unless the resume is not deleted. */
 export async function findMatch(
   userId: string,
   resumeId: string,
@@ -228,24 +216,23 @@ export async function findMatch(
 ): Promise<Match | undefined> {
   const [row] = await db
     .select({
-      status: resumeJobs.matchStatus,
-      asOf: resumeJobs.matchedAsOf,
-      criterionAssessments: resumeJobs.criterionAssessments,
+      status: resumeVersionJobs.matchStatus,
+      asOf: resumeVersionJobs.matchedAsOf,
+      criterionAssessments: resumeVersionJobs.criterionAssessments,
       structuredJob: jobs.structured,
-      structuredResume: resumes.structured,
+      structuredResume: resumeVersions.structured,
     })
-    .from(resumeJobs)
-    .innerJoin(resumes, eq(resumes.id, resumeJobs.resumeId))
-    .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
-    .innerJoin(profiles, eq(profiles.id, resumeBuckets.profileId))
-    .innerJoin(jobs, eq(jobs.id, resumeJobs.jobId))
+    .from(resumeVersionJobs)
+    .innerJoin(resumeVersions, eq(resumeVersions.id, resumeVersionJobs.resumeVersionId))
+    .innerJoin(resumes, originalVersionOfResume)
+    .innerJoin(profiles, eq(profiles.id, resumes.profileId))
+    .innerJoin(jobs, eq(jobs.id, resumeVersionJobs.jobId))
     .where(
       and(
-        eq(resumeJobs.resumeId, resumeId),
-        eq(resumeJobs.jobId, jobId),
+        eq(resumes.id, resumeId),
+        eq(resumeVersionJobs.jobId, jobId),
         eq(profiles.userId, userId),
         isNull(resumes.deletedAt),
-        isNull(resumeBuckets.deletedAt),
       ),
     );
   if (!row) return undefined;
@@ -273,50 +260,45 @@ export async function findMatch(
 type JobActionTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
- * Lock ownership and entries before writing. Stable lock order prevents overlapping bulk requests
- * from deadlocking; parent share locks keep deletion/ownership changes outside this transaction.
+ * Lock the user's job list entries before writing. Stable lock order prevents overlapping bulk
+ * requests from deadlocking.
  */
 async function withJobEntries<T>(
-  input: Pick<SetJobSeenInput, "userId" | "resumeId" | "jobIds">,
-  save: (tx: JobActionTransaction, jobIds: string[]) => Promise<T>,
+  input: Pick<SetJobSeenInput, "userId" | "jobIds">,
+  save: (tx: JobActionTransaction, entries: ReturnType<typeof entriesOf>) => Promise<T>,
 ): Promise<T> {
   const jobIds = [...new Set(input.jobIds)];
   return db.transaction(async (tx) => {
-    const [owned] = await tx
-      .select({ id: resumes.id })
-      .from(resumes)
-      .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
-      .innerJoin(profiles, eq(profiles.id, resumeBuckets.profileId))
-      .where(
-        and(
-          eq(resumes.id, input.resumeId),
-          eq(profiles.userId, input.userId),
-          isNull(resumes.deletedAt),
-          isNull(resumeBuckets.deletedAt),
-        ),
-      )
-      .for("share");
-    if (!owned) throw new NotFoundError("Job action resume not found");
-
-    const entries = await tx
-      .select({ jobId: resumeJobs.jobId })
-      .from(resumeJobs)
-      .where(and(eq(resumeJobs.resumeId, input.resumeId), inArray(resumeJobs.jobId, jobIds)))
-      .orderBy(asc(resumeJobs.jobId))
+    const [profile] = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.userId, input.userId));
+    if (!profile) throw new NotFoundError("Job action entries not found");
+    const entries = entriesOf(profile.id, jobIds);
+    const locked = await tx
+      .select({ jobId: profileJobs.jobId })
+      .from(profileJobs)
+      .where(entries)
+      .orderBy(asc(profileJobs.jobId))
       .for("update");
-    if (entries.length !== jobIds.length) throw new NotFoundError("Job action entries not found");
-    return save(tx, jobIds);
+    if (locked.length !== jobIds.length) throw new NotFoundError("Job action entries not found");
+    return save(tx, entries);
   });
 }
 
-/** Sets only seen state on locked, owned entries, preserving an existing seen time. */
+/** The profile's job list entries for these jobs. */
+function entriesOf(profileId: string, jobIds: string[]) {
+  return and(eq(profileJobs.profileId, profileId), inArray(profileJobs.jobId, jobIds));
+}
+
+/** Sets only seen state on locked entries, preserving an existing seen time. */
 export async function saveJobSeen(input: SetJobSeenInput): Promise<SetJobSeenOutput> {
-  return withJobEntries(input, async (tx, jobIds) => {
+  return withJobEntries(input, async (tx, entries) => {
     const rows = await tx
-      .update(resumeJobs)
-      .set({ seenAt: input.seen ? sql`coalesce(${resumeJobs.seenAt}, now())` : null })
-      .where(and(eq(resumeJobs.resumeId, input.resumeId), inArray(resumeJobs.jobId, jobIds)))
-      .returning({ jobId: resumeJobs.jobId, seenAt: resumeJobs.seenAt });
+      .update(profileJobs)
+      .set({ seenAt: input.seen ? sql`coalesce(${profileJobs.seenAt}, now())` : null })
+      .where(entries)
+      .returning({ jobId: profileJobs.jobId, seenAt: profileJobs.seenAt });
     return setJobSeenOutputSchema.parse(
       rows.map((row) => ({ jobId: row.jobId, seenAt: row.seenAt?.toISOString() ?? null })),
     );
@@ -325,26 +307,26 @@ export async function saveJobSeen(input: SetJobSeenInput): Promise<SetJobSeenOut
 
 /** A stage transition changes its time and seen state; setting the current stage changes nothing. */
 export async function saveJobStage(input: SetJobStageInput): Promise<SetJobStageOutput> {
-  return withJobEntries(input, async (tx, jobIds) => {
-    const changed = sql`${resumeJobs.stage} is distinct from ${input.stage}`;
+  return withJobEntries(input, async (tx, entries) => {
+    const changed = sql`${profileJobs.stage} is distinct from ${input.stage}`;
     const rows = await tx
-      .update(resumeJobs)
+      .update(profileJobs)
       .set({
         stage: input.stage,
-        stageChangedAt: sql`case when ${changed} then now() else ${resumeJobs.stageChangedAt} end`,
+        stageChangedAt: sql`case when ${changed} then now() else ${profileJobs.stageChangedAt} end`,
         appliedAt:
           input.stage === "applied"
-            ? sql`case when ${changed} then now() else ${resumeJobs.appliedAt} end`
-            : resumeJobs.appliedAt,
-        seenAt: sql`case when ${changed} then coalesce(${resumeJobs.seenAt}, now()) else ${resumeJobs.seenAt} end`,
+            ? sql`case when ${changed} then now() else ${profileJobs.appliedAt} end`
+            : profileJobs.appliedAt,
+        seenAt: sql`case when ${changed} then coalesce(${profileJobs.seenAt}, now()) else ${profileJobs.seenAt} end`,
       })
-      .where(and(eq(resumeJobs.resumeId, input.resumeId), inArray(resumeJobs.jobId, jobIds)))
+      .where(entries)
       .returning({
-        jobId: resumeJobs.jobId,
-        stage: resumeJobs.stage,
-        stageChangedAt: resumeJobs.stageChangedAt,
-        appliedAt: resumeJobs.appliedAt,
-        seenAt: resumeJobs.seenAt,
+        jobId: profileJobs.jobId,
+        stage: profileJobs.stage,
+        stageChangedAt: profileJobs.stageChangedAt,
+        appliedAt: profileJobs.appliedAt,
+        seenAt: profileJobs.seenAt,
       });
     return setJobStageOutputSchema.parse(
       rows.map((row) => ({
@@ -359,12 +341,12 @@ export async function saveJobStage(input: SetJobStageInput): Promise<SetJobStage
 
 /** Sets only star state, retaining the first time while the star remains set. */
 export async function saveJobStarred(input: SetJobStarredInput): Promise<SetJobStarredOutput> {
-  return withJobEntries(input, async (tx, jobIds) => {
+  return withJobEntries(input, async (tx, entries) => {
     const rows = await tx
-      .update(resumeJobs)
-      .set({ starredAt: input.starred ? sql`coalesce(${resumeJobs.starredAt}, now())` : null })
-      .where(and(eq(resumeJobs.resumeId, input.resumeId), inArray(resumeJobs.jobId, jobIds)))
-      .returning({ jobId: resumeJobs.jobId, starredAt: resumeJobs.starredAt });
+      .update(profileJobs)
+      .set({ starredAt: input.starred ? sql`coalesce(${profileJobs.starredAt}, now())` : null })
+      .where(entries)
+      .returning({ jobId: profileJobs.jobId, starredAt: profileJobs.starredAt });
     return setJobStarredOutputSchema.parse(
       rows.map((row) => ({ jobId: row.jobId, starredAt: row.starredAt?.toISOString() ?? null })),
     );
@@ -373,18 +355,18 @@ export async function saveJobStarred(input: SetJobStarredInput): Promise<SetJobS
 
 /** Hiding and restoring also mark seen, without replacing timestamps already present. */
 export async function saveJobHidden(input: SetJobHiddenInput): Promise<SetJobHiddenOutput> {
-  return withJobEntries(input, async (tx, jobIds) => {
+  return withJobEntries(input, async (tx, entries) => {
     const rows = await tx
-      .update(resumeJobs)
+      .update(profileJobs)
       .set({
-        hiddenAt: input.hidden ? sql`coalesce(${resumeJobs.hiddenAt}, now())` : null,
-        seenAt: sql`coalesce(${resumeJobs.seenAt}, now())`,
+        hiddenAt: input.hidden ? sql`coalesce(${profileJobs.hiddenAt}, now())` : null,
+        seenAt: sql`coalesce(${profileJobs.seenAt}, now())`,
       })
-      .where(and(eq(resumeJobs.resumeId, input.resumeId), inArray(resumeJobs.jobId, jobIds)))
+      .where(entries)
       .returning({
-        jobId: resumeJobs.jobId,
-        hiddenAt: resumeJobs.hiddenAt,
-        seenAt: resumeJobs.seenAt,
+        jobId: profileJobs.jobId,
+        hiddenAt: profileJobs.hiddenAt,
+        seenAt: profileJobs.seenAt,
       });
     return setJobHiddenOutputSchema.parse(
       rows.map((row) => ({
@@ -398,12 +380,12 @@ export async function saveJobHidden(input: SetJobHiddenInput): Promise<SetJobHid
 
 /** Stores one private note without modifying any timestamps or other fields. */
 export async function saveJobNote(input: SetJobNoteInput): Promise<SetJobNoteOutput> {
-  return withJobEntries({ ...input, jobIds: [input.jobId] }, async (tx) => {
+  return withJobEntries({ ...input, jobIds: [input.jobId] }, async (tx, entries) => {
     const [row] = await tx
-      .update(resumeJobs)
+      .update(profileJobs)
       .set({ note: input.note.trim() ? input.note : null })
-      .where(and(eq(resumeJobs.resumeId, input.resumeId), eq(resumeJobs.jobId, input.jobId)))
-      .returning({ jobId: resumeJobs.jobId, note: resumeJobs.note });
+      .where(entries)
+      .returning({ jobId: profileJobs.jobId, note: profileJobs.note });
     return setJobNoteOutputSchema.parse(row);
   });
 }

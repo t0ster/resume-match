@@ -16,10 +16,10 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 
 // ---------- enums (TS-only; stored as text, not enforced in DB) ----------
 
-/** Pipeline stage of a job for a resume. Never rename stored values. */
+/** Pipeline stage of a job for a user. Never rename stored values. */
 type Stage = "applied" | "interviewing" | "offer" | "accepted" | "rejected" | "withdrawn";
 
-/** schema.org JobPosting `employmentType`, snake_case; same values as jobs and resumes. */
+/** schema.org JobPosting `employmentType`, snake_case; same values as jobs and profiles. */
 type EmploymentType =
   | "full_time"
   | "part_time"
@@ -147,67 +147,53 @@ export const profiles = pgTable("profiles", {
   languages: jsonb("languages").$type<Record<string, LanguageLevel>>().notNull().default({}),
 });
 
-// ---------- resume buckets ----------
+// ---------- resumes ----------
 
-/** A user's resume bucket: a title and resumes. */
-export const resumeBuckets = pgTable("resume_buckets", {
-  /** Caller-supplied resume bucket ID, e.g. "local:alex-example". */
+/** A user's resume: a title and resume versions. */
+export const resumes = pgTable("resumes", {
+  /** Caller-supplied resume ID, e.g. "local:alex-example". */
   id: text("id").primaryKey(),
   profileId: uuid("profile_id")
     .notNull()
     .references(() => profiles.id, { onDelete: "cascade" }),
-  /** User-entered resume bucket title, e.g. "Backend engineer"; trimmed and nonblank. */
+  /** User-entered resume title, e.g. "Backend engineer"; trimmed and nonblank. */
   title: text("title").notNull(),
   createdAt: createdAt(),
-  /** Soft deletion: set when the user removes the bucket; deleted buckets are never read. */
+  /** Soft deletion: set when the user removes the resume; deleted resumes are never read. */
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
-// ---------- resumes ----------
+// ---------- resume versions ----------
 
 /**
- * One resume text with facts the text usually omits. The original resume has parent_id NULL, one
- * per bucket; other resumes were derived from their parent.
+ * One resume text. The original version has parent_id NULL, one per resume; other versions were
+ * derived from their parent.
  */
-export const resumes = pgTable(
-  "resumes",
+export const resumeVersions = pgTable(
+  "resume_versions",
   {
-    /** Caller-supplied resume ID, e.g. "local:alex-example"; an original resume may reuse its bucket's ID. */
+    /** Caller-supplied resume version ID; an original version reuses its resume's ID. */
     id: text("id").primaryKey(),
-    bucketId: text("bucket_id")
+    resumeId: text("resume_id")
       .notNull()
-      .references(() => resumeBuckets.id, { onDelete: "cascade" }),
-    /** Resume this one was derived from, of the same bucket; NULL for the original resume. */
+      .references(() => resumes.id, { onDelete: "cascade" }),
+    /** Version this one was derived from, of the same resume; NULL for the original version. */
     parentId: text("parent_id"),
     /** Processing until markdown and structured are stored, then ready. */
     status: text("status").$type<ProcessingStatus>().notNull(),
-    /** Country of residence: ISO 3166-1 alpha-2, e.g. "UA". */
-    country: text("country"),
-    /** Employment types accepted; empty when not stated. */
-    employmentTypes: text("employment_types")
-      .array()
-      .$type<EmploymentType[]>()
-      .notNull()
-      .default([]),
-    /** Work arrangements accepted; empty when not stated. */
-    locationTypes: text("location_types").array().$type<LocationType[]>().notNull().default([]),
-    /** Level per ISO 639-1 code, e.g. { uk: "native", en: "c1" }; empty when not stated. */
-    languages: jsonb("languages").$type<Record<string, LanguageLevel>>().notNull().default({}),
     /** Resume body, Markdown (no frontmatter); null until ready. */
     markdown: text("markdown"),
     /** resume-match `StructuredResume`: numbered lines and stated roles; independent of the date. Null until ready. */
     structured: jsonb("structured").$type<StructuredResumeColumn>(),
     createdAt: createdAt(),
-    /** Soft deletion: deleted resumes are never read. */
-    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
-    unique("resumes_bucket_id_id_unique").on(t.bucketId, t.id),
-    uniqueIndex("resumes_one_original_per_bucket").on(t.bucketId).where(isNull(t.parentId)),
+    unique("resume_versions_resume_id_id_unique").on(t.resumeId, t.id),
+    uniqueIndex("resume_versions_one_original_per_resume").on(t.resumeId).where(isNull(t.parentId)),
     foreignKey({
-      name: "resumes_parent_fk",
-      columns: [t.bucketId, t.parentId],
-      foreignColumns: [t.bucketId, t.id],
+      name: "resume_versions_parent_fk",
+      columns: [t.resumeId, t.parentId],
+      foreignColumns: [t.resumeId, t.id],
     }).onDelete("cascade"),
   ],
 );
@@ -245,32 +231,23 @@ export const jobs = pgTable("jobs", {
   createdAt: createdAt(),
 });
 
-// ---------- resume jobs (match + triage; stages are app-level, see Stage) ----------
+// ---------- profile jobs (triage; stages are app-level, see Stage) ----------
 
 /**
- * One job in a resume's job list: its resume-match match and the user's triage.
+ * One job in a user's job list: the user's triage, shared by all their resumes. Added when the
+ * job is first matched for the profile; deleting a resume keeps it.
  * stage NULL     => untriaged (inbox).
  * hidden_at set  => "don't show again"; never hard-delete, or the job resurfaces.
  */
-export const resumeJobs = pgTable(
-  "resume_jobs",
+export const profileJobs = pgTable(
+  "profile_jobs",
   {
+    profileId: uuid("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
     jobId: text("job_id")
       .notNull()
       .references(() => jobs.id, { onDelete: "cascade" }),
-    resumeId: text("resume_id")
-      .notNull()
-      .references(() => resumes.id, { onDelete: "cascade" }),
-    // match (resume-match)
-    /** See {@link MatchStatus}. */
-    matchStatus: text("match_status").$type<MatchStatus>().notNull(),
-    /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL until first matched. */
-    criterionAssessments: jsonb("criterion_assessments").$type<CriterionAssessment[]>(),
-    /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL until first matched. */
-    matchedAsOf: text("matched_as_of"),
-    /** resume-match resume–job classifier results by classifier id; shapes owned by `classify`. */
-    classifierResults: jsonb("classifier_results").$type<ResumeJobClassifierResultsColumn>(),
-    // triage
     seenAt: timestamp("seen_at", { withTimezone: true }),
     stage: text("stage").$type<Stage>(),
     stageChangedAt: timestamp("stage_changed_at", { withTimezone: true }),
@@ -280,7 +257,32 @@ export const resumeJobs = pgTable(
     note: text("note"),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.resumeId, t.jobId] })],
+  (t) => [primaryKey({ columns: [t.profileId, t.jobId] })],
+);
+
+// ---------- resume version jobs (matches) ----------
+
+/** A resume version's resume-match match against one job, with resume–job classifier results. */
+export const resumeVersionJobs = pgTable(
+  "resume_version_jobs",
+  {
+    resumeVersionId: text("resume_version_id")
+      .notNull()
+      .references(() => resumeVersions.id, { onDelete: "cascade" }),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    /** See {@link MatchStatus}. */
+    matchStatus: text("match_status").$type<MatchStatus>().notNull(),
+    /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL until first matched. */
+    criterionAssessments: jsonb("criterion_assessments").$type<CriterionAssessment[]>(),
+    /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL until first matched. */
+    matchedAsOf: text("matched_as_of"),
+    /** resume-match resume–job classifier results by classifier id; shapes owned by `classify`. */
+    classifierResults: jsonb("classifier_results").$type<ResumeJobClassifierResultsColumn>(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.resumeVersionId, t.jobId] })],
 );
 
 // ---------- labels (user tags) ----------
@@ -296,23 +298,23 @@ export const labels = pgTable("labels", {
   createdAt: createdAt(),
 });
 
-/** Labels on a resume job. */
-export const resumeJobLabels = pgTable(
-  "resume_job_labels",
+/** Labels on a profile job. */
+export const profileJobLabels = pgTable(
+  "profile_job_labels",
   {
+    profileId: uuid("profile_id").notNull(),
     jobId: text("job_id").notNull(),
-    resumeId: text("resume_id").notNull(),
     labelId: uuid("label_id")
       .notNull()
       .references(() => labels.id, { onDelete: "cascade" }),
     addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    primaryKey({ columns: [t.resumeId, t.jobId, t.labelId] }),
+    primaryKey({ columns: [t.profileId, t.jobId, t.labelId] }),
     foreignKey({
-      name: "resume_job_labels_resume_job_fk",
-      columns: [t.resumeId, t.jobId],
-      foreignColumns: [resumeJobs.resumeId, resumeJobs.jobId],
+      name: "profile_job_labels_profile_job_fk",
+      columns: [t.profileId, t.jobId],
+      foreignColumns: [profileJobs.profileId, profileJobs.jobId],
     }).onDelete("cascade"),
   ],
 );

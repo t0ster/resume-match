@@ -50,29 +50,18 @@ export const updateProfileInputSchema = profileSchema.extend({ userId: idSchema 
 /** Input of updateProfile. */
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
 
-/** Resume facts the text usually omits; null or empty when not stated, like job posting facts. */
-const resumeFactsShape = {
-  country: profileSchema.shape.country.default(null),
-  employmentTypes: profileSchema.shape.employmentTypes.default([]),
-  locationTypes: profileSchema.shape.locationTypes.default([]),
-  languages: profileSchema.shape.languages.default({}),
-};
-
-/**
- * Input of Profile/createResume: a titled resume made from `source`, with its facts.
- */
+/** Input of Profile/createResume: a titled resume whose original version is made from `source`. */
 export const createResumeInputSchema = z.object({
   userId: idSchema,
   resumeId: idSchema,
   title: titleSchema,
-  ...resumeFactsShape,
   source: z.union([
     z.object({ pdfBase64: z.base64().min(1) }),
     z.object({ markdown: z.string().regex(/\S/) }),
   ]),
 });
 
-/** Input of Profile/createResume; omitted facts are not stated. */
+/** Input of Profile/createResume. */
 export type CreateResumeInput = z.input<typeof createResumeInputSchema>;
 
 /** Acknowledges creation without waiting for resume processing. */
@@ -109,9 +98,10 @@ export type DeleteResumeOutput = z.infer<typeof deleteResumeOutputSchema>;
 const resumeSummarySchema = z.object({
   id: idSchema,
   title: titleSchema,
-  /** Processing until its Markdown and structured resume are stored. */
+  /** ISO 8601 UTC creation time. */
+  createdAt: z.iso.datetime(),
+  /** Its version's processing status: processing until its Markdown and structured resume are stored. */
   status: z.enum(["processing", "ready"]),
-  ...resumeFactsShape,
 });
 
 /** One resume; Markdown and structured resume exist only when ready. */
@@ -128,12 +118,7 @@ export const resumeSchema = z.discriminatedUnion("status", [
 export type Resume = z.infer<typeof resumeSchema>;
 
 /** The user's visible resumes, oldest first, without content. */
-export const listResumesOutputSchema = z.array(
-  resumeSummarySchema.extend({
-    /** ISO 8601 UTC creation time. */
-    createdAt: z.iso.datetime(),
-  }),
-);
+export const listResumesOutputSchema = z.array(resumeSummarySchema);
 
 /** One listed resume, without Markdown or structured content. */
-export type ResumeSummary = z.infer<typeof listResumesOutputSchema>[number];
+export type ResumeSummary = z.infer<typeof resumeSummarySchema>;

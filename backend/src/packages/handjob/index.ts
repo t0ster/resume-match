@@ -1,5 +1,6 @@
 /**
- * Handjob: job lists and matches of a user's resumes against jobs, with their evidence.
+ * Handjob: a user's job list with shared triage, and matches of the user's resumes against jobs,
+ * with their evidence.
  * @packageDocumentation
  */
 import { NotFoundError, parseInput } from "#lib/errors";
@@ -42,8 +43,8 @@ import {
 } from "./schema";
 
 /**
- * Marks jobs of an owned resume seen or unseen atomically; repeats retain existing seen times.
- * Invalid input rejects with InvalidInputError; inaccessible entries reject with NotFoundError.
+ * Marks jobs of the user's job list seen or unseen atomically; repeats retain existing seen times.
+ * Invalid input rejects with InvalidInputError; jobs outside the user's job list reject with NotFoundError.
  */
 export async function setJobSeen(input: SetJobSeenInput): Promise<SetJobSeenOutput> {
   return saveJobSeen(parseInput(setJobSeenInputSchema, input));
@@ -51,61 +52,58 @@ export async function setJobSeen(input: SetJobSeenInput): Promise<SetJobSeenOutp
 
 /**
  * Sets jobs' stage atomically, marking transitions seen and recording their time.
- * Invalid input rejects with InvalidInputError; inaccessible entries reject with NotFoundError.
+ * Invalid input rejects with InvalidInputError; jobs outside the user's job list reject with NotFoundError.
  */
 export async function setJobStage(input: SetJobStageInput): Promise<SetJobStageOutput> {
   return saveJobStage(parseInput(setJobStageInputSchema, input));
 }
 
 /**
- * Stars or unstars jobs of an owned resume atomically, without marking them seen.
- * Invalid input rejects with InvalidInputError; inaccessible entries reject with NotFoundError.
+ * Stars or unstars jobs of the user's job list atomically, without marking them seen.
+ * Invalid input rejects with InvalidInputError; jobs outside the user's job list reject with NotFoundError.
  */
 export async function setJobStarred(input: SetJobStarredInput): Promise<SetJobStarredOutput> {
   return saveJobStarred(parseInput(setJobStarredInputSchema, input));
 }
 
 /**
- * Hides or restores jobs of an owned resume atomically; both actions mark them seen.
- * Invalid input rejects with InvalidInputError; inaccessible entries reject with NotFoundError.
+ * Hides or restores jobs of the user's job list atomically; both actions mark them seen.
+ * Invalid input rejects with InvalidInputError; jobs outside the user's job list reject with NotFoundError.
  */
 export async function setJobHidden(input: SetJobHiddenInput): Promise<SetJobHiddenOutput> {
   return saveJobHidden(parseInput(setJobHiddenInputSchema, input));
 }
 
 /**
- * Saves one owned resume–job note without marking seen; blank text clears the note.
- * Invalid input rejects with InvalidInputError; an inaccessible entry rejects with NotFoundError.
+ * Saves the note on one job of the user's job list without marking seen; blank text clears the note.
+ * Invalid input rejects with InvalidInputError; a job outside the user's job list rejects with NotFoundError.
  */
 export async function setJobNote(input: SetJobNoteInput): Promise<SetJobNoteOutput> {
   return saveJobNote(parseInput(setJobNoteInputSchema, input));
 }
 
 /**
- * Reads the full job, resume–job note and available classifiers without triggering matching.
+ * Reads the full job, the user's note and job-only classifiers without triggering matching.
  * Parses input before querying; invalid input rejects with an InvalidInputError.
- * @throws {NotFoundError} When the entry is absent, or its resume/bucket is deleted or not owned.
+ * @throws {NotFoundError} When the job is not in the user's job list.
  */
 export async function getJob(input: GetJobInput): Promise<GetJobOutput> {
-  const { userId, resumeId, jobId } = parseInput(getJobInputSchema, input);
-  const job = await findJob(userId, resumeId, jobId);
+  const { userId, jobId } = parseInput(getJobInputSchema, input);
+  const job = await findJob(userId, jobId);
   if (job === undefined) throw new NotFoundError("Job not found");
   return job;
 }
 
 /**
- * Lists all entries for an owned, non-deleted resume in a non-deleted bucket, including
- * hidden/offline jobs and processing matches. Orders by posting date descending, then job ID
- * ascending; no pagination. Returns [] for an empty list. Does not trigger matching.
- * Parses input before querying; invalid input rejects with an InvalidInputError.
- *
- * @throws {NotFoundError} When the resume or its bucket is missing, deleted or not the user's.
+ * Lists the user's job list, including hidden/offline jobs, jobs without matches and processing
+ * matches; each entry holds the matches of the user's resumes that are not deleted. Orders by
+ * posting date descending, then job ID ascending; no pagination. Returns [] for an empty list or
+ * unknown user. Does not trigger matching. Parses input before querying; invalid input rejects
+ * with an InvalidInputError.
  */
 export async function listJobEntries(input: ListJobEntriesInput): Promise<ListJobEntriesOutput> {
-  const { userId, resumeId } = parseInput(listJobEntriesInputSchema, input);
-  const entries = await findJobEntries(userId, resumeId);
-  if (entries === undefined) throw new NotFoundError("Resume not found");
-  return entries;
+  const { userId } = parseInput(listJobEntriesInputSchema, input);
+  return findJobEntries(userId);
 }
 
 /**

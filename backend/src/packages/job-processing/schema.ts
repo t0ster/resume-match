@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { classifierResultsSchema } from "#packages/classify/schema";
+import { jobClassifierResultsSchema } from "#packages/classify/schema";
 import { jobSchema, structuredJobSchema } from "#packages/structured-job/schema";
 
 /** One stored job as a job picker lists it. */
@@ -95,7 +95,7 @@ export const matchJobInputSchema = z.object({
 /** Input of job matching, scoped to the owning user. */
 export type MatchJobInput = z.input<typeof matchJobInputSchema>;
 
-/** Job matching started; its outcome appears in the selected resume's job list. */
+/** Job matching started; its outcome appears in the job list entry's matches. */
 export const matchJobOutputSchema = z.object({});
 
 /** Output of job matching. */
@@ -135,12 +135,6 @@ export const prepareJobResultSchema = z.discriminatedUnion("status", [
 
 /** The result of a job preparation request. */
 export type PrepareJobResult = z.infer<typeof prepareJobResultSchema>;
-
-/** Job classifier results stored on a job; each is its own result and absent until computed. */
-export const jobClassifierResultsSchema = classifierResultsSchema.pick({
-  "job-professionalism": true,
-  "job-professionalism-extended": true,
-});
 
 /** Read a stored job's preparation. */
 export const getJobPreparationInputSchema = z.object({ jobId: z.string().regex(/\S/) });

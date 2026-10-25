@@ -4,21 +4,22 @@ Matching resumes to jobs: criterion by criterion with evidence, plus scored clas
 
 ## Language
 
-### Resumes
+### Profiles and resumes
 
-**Resume bucket**:
-A titled group of one user's resumes: the original resume and those derived from it. A user may keep several, e.g. one per kind of role, or for different people when testing.
-_Avoid_: Persona, track, resume group
-
-**Resume bucket title**:
-The user's own label for a resume bucket, e.g. "Backend engineer"; not used for matching.
+**Profile**:
+One job seeker: candidate facts the resume text usually omits (country, languages) and preferences (accepted employment types and work arrangements). Owns the user's resumes, job list and triage.
+_Avoid_: Account, candidate
 
 **Resume**:
-One text version in a resume bucket as Markdown, with facts the text usually omits (country, accepted employment types and work arrangements, languages), its structured resume once ready, and its job list. A resume may have a parent resume it was derived from, e.g. by auto-tuning or editing; the original resume has none.
-_Avoid_: Resume variant, revision, version, CV
+A titled collection of one user's resume versions, e.g. one per kind of role. Its title is the user's own label, e.g. "Backend engineer"; not used for matching. Today each resume has exactly one version, its original.
+_Avoid_: Resume bucket, persona, track, resume group
 
-**Original resume**:
-The resume a resume bucket was created with; it has no parent.
+**Resume version**:
+One concrete resume text in a resume, as Markdown, with its structured resume once ready. A version may have a parent version it was derived from, e.g. by auto-tuning or editing; the original version has none. Internal: never shown or exposed in the public API.
+_Avoid_: Resume variant, revision, CV
+
+**Original version**:
+The resume version a resume was created with; it has no parent.
 _Avoid_: Original variant, root resume
 
 **Structured resume**:
@@ -48,15 +49,15 @@ _Avoid_: Job description, description Markdown
 A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once and shared by every resume matched against the job.
 
 **Job list**:
-The jobs considered for one resume, each with its match, resume–job classifier results and triage.
+The jobs considered for one profile, each with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage.
 
 **Job list entry**:
-One job in a resume's job list: its match status, match, resume–job classifier results and triage. The match status is processing while matching runs or before any match, ready once a match is stored, failed when matching ended without one.
+One job in the job list: its triage and one match per resume that has one (none when the job's resumes were deleted). A match status is processing while matching runs or before any match, ready once a match is stored, failed when matching ended without one.
 
 ### Matching
 
 **Match**:
-A resume's criterion assessments against one job, as of a month; stored whole or absent.
+A resume version's criterion assessments against one job, as of a month, with its resume–job classifier results; stored whole or absent. Shown per resume.
 _Avoid_: Fit, screening result
 
 **Criterion assessment**:
@@ -64,5 +65,5 @@ One job criterion judged against a resume: met, not met or unknown, with the res
 _Avoid_: Criterion match
 
 **Triage**:
-The user's handling of one job for one resume: whether it was seen, its stage, star, hidden state, note and labels.
+The user's handling of one job, shared by all their resumes: whether it was seen, its stage, star, hidden state, note and labels.
 _Avoid_: Fit

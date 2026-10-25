@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { type RestateCall, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
+import { jobClassifierResultsSchema } from "#packages/classify/schema";
 import { db } from "#packages/db";
 import { jobs } from "#packages/db/schema";
 import { extractStructuredJob } from "#packages/structured-job";
@@ -20,7 +21,6 @@ import type { StructuredJob } from "#packages/structured-job/schema";
 
 import {
   type JobPreparation as StoredJobPreparation,
-  jobClassifierResultsSchema,
   jobPreparationSchema as storedJobPreparationSchema,
 } from "../schema";
 import {

@@ -25,6 +25,28 @@ CREATE TABLE "labels" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "profile_job_labels" (
+	"profile_id" uuid NOT NULL,
+	"job_id" text NOT NULL,
+	"label_id" uuid NOT NULL,
+	"added_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "profile_job_labels_profile_id_job_id_label_id_pk" PRIMARY KEY("profile_id","job_id","label_id")
+);
+--> statement-breakpoint
+CREATE TABLE "profile_jobs" (
+	"profile_id" uuid NOT NULL,
+	"job_id" text NOT NULL,
+	"seen_at" timestamp with time zone,
+	"stage" text,
+	"stage_changed_at" timestamp with time zone,
+	"hidden_at" timestamp with time zone,
+	"starred_at" timestamp with time zone,
+	"applied_at" timestamp with time zone,
+	"note" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "profile_jobs_profile_id_job_id_pk" PRIMARY KEY("profile_id","job_id")
+);
+--> statement-breakpoint
 CREATE TABLE "profiles" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"user_id" text NOT NULL,
@@ -35,7 +57,29 @@ CREATE TABLE "profiles" (
 	CONSTRAINT "profiles_user_id_unique" UNIQUE("user_id")
 );
 --> statement-breakpoint
-CREATE TABLE "resume_buckets" (
+CREATE TABLE "resume_version_jobs" (
+	"resume_version_id" text NOT NULL,
+	"job_id" text NOT NULL,
+	"match_status" text NOT NULL,
+	"criterion_assessments" jsonb,
+	"matched_as_of" text,
+	"classifier_results" jsonb,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "resume_version_jobs_resume_version_id_job_id_pk" PRIMARY KEY("resume_version_id","job_id")
+);
+--> statement-breakpoint
+CREATE TABLE "resume_versions" (
+	"id" text PRIMARY KEY NOT NULL,
+	"resume_id" text NOT NULL,
+	"parent_id" text,
+	"status" text NOT NULL,
+	"markdown" text,
+	"structured" jsonb,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "resume_versions_resume_id_id_unique" UNIQUE("resume_id","id")
+);
+--> statement-breakpoint
+CREATE TABLE "resumes" (
 	"id" text PRIMARY KEY NOT NULL,
 	"profile_id" uuid NOT NULL,
 	"title" text NOT NULL,
@@ -43,54 +87,14 @@ CREATE TABLE "resume_buckets" (
 	"deleted_at" timestamp with time zone
 );
 --> statement-breakpoint
-CREATE TABLE "resume_job_labels" (
-	"job_id" text NOT NULL,
-	"resume_id" text NOT NULL,
-	"label_id" uuid NOT NULL,
-	"added_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "resume_job_labels_resume_id_job_id_label_id_pk" PRIMARY KEY("resume_id","job_id","label_id")
-);
---> statement-breakpoint
-CREATE TABLE "resume_jobs" (
-	"job_id" text NOT NULL,
-	"resume_id" text NOT NULL,
-	"match_status" text NOT NULL,
-	"criterion_assessments" jsonb,
-	"matched_as_of" text,
-	"classifier_results" jsonb,
-	"seen_at" timestamp with time zone,
-	"stage" text,
-	"stage_changed_at" timestamp with time zone,
-	"hidden_at" timestamp with time zone,
-	"starred_at" timestamp with time zone,
-	"applied_at" timestamp with time zone,
-	"note" text,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "resume_jobs_resume_id_job_id_pk" PRIMARY KEY("resume_id","job_id")
-);
---> statement-breakpoint
-CREATE TABLE "resumes" (
-	"id" text PRIMARY KEY NOT NULL,
-	"bucket_id" text NOT NULL,
-	"parent_id" text,
-	"status" text NOT NULL,
-	"country" text,
-	"employment_types" text[] DEFAULT '{}' NOT NULL,
-	"location_types" text[] DEFAULT '{}' NOT NULL,
-	"languages" jsonb DEFAULT '{}'::jsonb NOT NULL,
-	"markdown" text,
-	"structured" jsonb,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"deleted_at" timestamp with time zone,
-	CONSTRAINT "resumes_bucket_id_id_unique" UNIQUE("bucket_id","id")
-);
---> statement-breakpoint
 ALTER TABLE "labels" ADD CONSTRAINT "labels_profile_id_profiles_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "resume_buckets" ADD CONSTRAINT "resume_buckets_profile_id_profiles_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "resume_job_labels" ADD CONSTRAINT "resume_job_labels_label_id_labels_id_fk" FOREIGN KEY ("label_id") REFERENCES "public"."labels"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "resume_job_labels" ADD CONSTRAINT "resume_job_labels_resume_job_fk" FOREIGN KEY ("resume_id","job_id") REFERENCES "public"."resume_jobs"("resume_id","job_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "resume_jobs" ADD CONSTRAINT "resume_jobs_job_id_jobs_id_fk" FOREIGN KEY ("job_id") REFERENCES "public"."jobs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "resume_jobs" ADD CONSTRAINT "resume_jobs_resume_id_resumes_id_fk" FOREIGN KEY ("resume_id") REFERENCES "public"."resumes"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "resumes" ADD CONSTRAINT "resumes_bucket_id_resume_buckets_id_fk" FOREIGN KEY ("bucket_id") REFERENCES "public"."resume_buckets"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "resumes" ADD CONSTRAINT "resumes_parent_fk" FOREIGN KEY ("bucket_id","parent_id") REFERENCES "public"."resumes"("bucket_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "resumes_one_original_per_bucket" ON "resumes" USING btree ("bucket_id") WHERE "resumes"."parent_id" is null;
+ALTER TABLE "profile_job_labels" ADD CONSTRAINT "profile_job_labels_label_id_labels_id_fk" FOREIGN KEY ("label_id") REFERENCES "public"."labels"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "profile_job_labels" ADD CONSTRAINT "profile_job_labels_profile_job_fk" FOREIGN KEY ("profile_id","job_id") REFERENCES "public"."profile_jobs"("profile_id","job_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "profile_jobs" ADD CONSTRAINT "profile_jobs_profile_id_profiles_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "profile_jobs" ADD CONSTRAINT "profile_jobs_job_id_jobs_id_fk" FOREIGN KEY ("job_id") REFERENCES "public"."jobs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "resume_version_jobs" ADD CONSTRAINT "resume_version_jobs_resume_version_id_resume_versions_id_fk" FOREIGN KEY ("resume_version_id") REFERENCES "public"."resume_versions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "resume_version_jobs" ADD CONSTRAINT "resume_version_jobs_job_id_jobs_id_fk" FOREIGN KEY ("job_id") REFERENCES "public"."jobs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "resume_versions" ADD CONSTRAINT "resume_versions_resume_id_resumes_id_fk" FOREIGN KEY ("resume_id") REFERENCES "public"."resumes"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "resume_versions" ADD CONSTRAINT "resume_versions_parent_fk" FOREIGN KEY ("resume_id","parent_id") REFERENCES "public"."resume_versions"("resume_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "resumes" ADD CONSTRAINT "resumes_profile_id_profiles_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."profiles"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "resume_versions_one_original_per_resume" ON "resume_versions" USING btree ("resume_id") WHERE "resume_versions"."parent_id" is null;

@@ -26,7 +26,19 @@ export const classifierResultsSchema = z.object({
   "seniority-fit": classifierScoreSchema.optional(),
 });
 
-/** Job-only and resume–job classifier results available for a job list entry. */
+/** Job-only classifier results: they read only the Job Markdown and are stored on the job. */
+export const jobClassifierResultsSchema = classifierResultsSchema.pick({
+  "job-professionalism": true,
+  "job-professionalism-extended": true,
+});
+
+/** Resume–job classifier results: they read both Markdowns and are stored with a match. */
+export const resumeJobClassifierResultsSchema = classifierResultsSchema.pick({
+  "cv-relevance": true,
+  "seniority-fit": true,
+});
+
+/** Job-only and resume–job classifier results. */
 export type ClassifierResults = z.infer<typeof classifierResultsSchema>;
 
 /** One holistic professionalism judgment, 0–1. */

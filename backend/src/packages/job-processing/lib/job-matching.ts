@@ -1,7 +1,7 @@
 /**
- * Computing a resume's results for a job: the match and each match classifier result, stored on
- * its job list entry, which owns the match status. Callers ask for every absent result of some
- * resumes against a prepared job with {@link computeResumeJobResults}.
+ * Computing a resume version's results for a job: the match and each match classifier result,
+ * stored by `job-list-entry`, which owns the match status. Callers ask for every absent result of
+ * some resume versions against a prepared job with {@link computeResumeJobResults}.
  */
 import * as restate from "@restatedev/restate-sdk";
 import { Clock, Effect, Result } from "effect";
@@ -28,25 +28,25 @@ import {
 import { findJobPreparation } from "./job-preparation";
 
 /**
- * Computes every absent result of each resume against a job with its structured job: the match
+ * Computes every absent result of each resume version against a job with its structured job: the match
  * and each match classifier result, each its own `JobMatching` call with its own retries. With
  * `recompute` (default false), stored results are computed again and replaced, except for
- * resumes no longer ready. Settles once every call settled; fails with {@link MatchingIncomplete} when
+ * versions no longer ready. Settles once every call settled; fails with {@link MatchingIncomplete} when
  * any result could not be computed, keeping stored ones. A defect or cancellation of any call dies.
  */
 export function computeResumeJobResults(
   ctx: restate.Context,
   {
     jobId,
-    resumeIds,
+    resumeVersionIds,
     recompute = false,
-  }: { jobId: string; resumeIds: readonly string[]; recompute?: boolean },
+  }: { jobId: string; resumeVersionIds: readonly string[]; recompute?: boolean },
 ): RestateCall<void, MatchingIncomplete> {
   const matching = jobMatching.client(ctx);
-  const calls = resumeIds.flatMap((resumeId) => [
-    matching.matchResume({ resumeId, jobId, recompute }),
+  const calls = resumeVersionIds.flatMap((resumeVersionId) => [
+    matching.matchResume({ resumeVersionId, jobId, recompute }),
     ...matchClassifierIds.map((classifier) =>
-      matching.classifyResumeJob({ resumeId, jobId, classifier, recompute }),
+      matching.classifyResumeJob({ resumeVersionId, jobId, classifier, recompute }),
     ),
   ]);
   const settled = restate.RestatePromise.all(calls.map((call) => call.settled((result) => result)));
@@ -65,7 +65,7 @@ export function computeResumeJobResults(
 
 const idSchema = z.string().regex(/\S/);
 
-/** Computes a resume's absent results for a structured job; called by {@link computeResumeJobResults}. */
+/** Computes a resume version's absent results for a structured job; called by {@link computeResumeJobResults}. */
 export const jobMatching = typedService(
   "JobMatching",
   {
@@ -76,14 +76,14 @@ export const jobMatching = typedService(
      */
     matchResume: typedHandler(
       {
-        input: z.object({ resumeId: idSchema, jobId: idSchema, recompute: z.boolean() }),
+        input: z.object({ resumeVersionId: idSchema, jobId: idSchema, recompute: z.boolean() }),
         failure: computeResultErrorSchema,
       },
-      (ctx, { resumeId, jobId, recompute }) =>
+      (ctx, { resumeVersionId, jobId, recompute }) =>
         runImportStep(
           ctx,
           "match-resume",
-          matchResume(resumeId, jobId, recompute),
+          matchResume(resumeVersionId, jobId, recompute),
           computeResultErrorSchema,
         ).effect.pipe(
           // A declared failure, a defect or cancellation: the match did not complete.
@@ -93,7 +93,7 @@ export const jobMatching = typedService(
               : runImportStep(
                   ctx,
                   "mark-match-failed",
-                  markMatchFailed(resumeId, jobId),
+                  markMatchFailed(resumeVersionId, jobId),
                   jobStoreErrorSchema,
                 ).effect.pipe(Effect.andThen(Effect.failCause(cause))),
           ),
@@ -103,18 +103,18 @@ export const jobMatching = typedService(
     classifyResumeJob: typedHandler(
       {
         input: z.object({
-          resumeId: idSchema,
+          resumeVersionId: idSchema,
           jobId: idSchema,
           classifier: z.enum(matchClassifierIds),
           recompute: z.boolean(),
         }),
         failure: computeResultErrorSchema,
       },
-      (ctx, { resumeId, jobId, classifier, recompute }) =>
+      (ctx, { resumeVersionId, jobId, classifier, recompute }) =>
         runImportStep(
           ctx,
           `classify-${classifier}`,
-          classifyResumeJob(resumeId, jobId, classifier, recompute),
+          classifyResumeJob(resumeVersionId, jobId, classifier, recompute),
           computeResultErrorSchema,
         ).effect,
     ),
@@ -135,13 +135,13 @@ export const jobMatching = typedService(
  * ready, such as a deleted one; the job must have its structured job.
  */
 const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
-  resumeId: string,
+  resumeVersionId: string,
   jobId: string,
   recompute: boolean,
 ): Effect.fn.Return<void, ComputeResultError> {
   const { structured } = yield* findJobPreparation(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
-  yield* matchJobListEntry(resumeId, jobId, {
+  yield* matchJobListEntry(resumeVersionId, jobId, {
     structuredJob: structured,
     recompute,
     computeMatch: (resume) =>
@@ -155,15 +155,15 @@ const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
 
 /**
  * Computes and stores one match classifier result from the resume's and the job's stored
- * Markdown, unless stored; adds the job to the resume's job list. Skips a resume no longer ready.
+ * Markdown, unless stored; adds the job to the profile's job list. Skips a version no longer ready.
  */
 const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(function* (
-  resumeId: string,
+  resumeVersionId: string,
   jobId: string,
   classifier: MatchClassifierId,
   recompute: boolean,
 ): Effect.fn.Return<void, ComputeResultError> {
-  yield* classifyJobListEntry(resumeId, jobId, {
+  yield* classifyJobListEntry(resumeVersionId, jobId, {
     classifier,
     recompute,
     computeResult: (resumeMarkdown) =>

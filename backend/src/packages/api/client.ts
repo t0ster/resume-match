@@ -87,6 +87,7 @@ export type {
   GetJobOutput,
   JobListEntry,
   JobListJob,
+  JobListMatch,
   ListJobEntriesInput,
   Match,
   GetMatchInput,
@@ -175,14 +176,17 @@ export interface ApiClient {
     getResume(input: GetResumeInput): Promise<ApiResult<Resume>>;
     /** Lists input.userId's resumes that are not deleted, oldest first; empty for unknown users. */
     listResumes(input: ListResumesInput): Promise<ApiResult<ResumeSummary[]>>;
-    /** Soft-deletes a resume; repeats succeed, absent and not-owned both return not_found. */
+    /**
+     * Soft-deletes a resume; repeats succeed, absent and not-owned both return not_found. Its
+     * matches leave the job list; jobs, triage and labels remain.
+     */
     deleteResume(input: ResumeRef): Promise<ApiResult<DeleteResumeOutput>>;
   };
   jobProcessing: {
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
     listLatestJobs(): Promise<ApiResult<JobSummary[]>>;
     /**
-     * Starts importing URLs into input.userId's ready resumes and returns without waiting.
+     * Starts importing URLs into input.userId's job list, matching every ready resume, and returns without waiting.
      * Processing resumes require a later import. Retries reuse input.batchId; the first URLs win.
      */
     importUrls(input: ImportUrlsInput): Promise<ApiResult<ImportUrlsOutput>>;
@@ -192,7 +196,7 @@ export interface ApiClient {
      * Starts matching a prepared job (its structured job stored) against only input.resumeId,
      * owned by input.userId, and returns without waiting. Missing, deleted or not-owned resumes
      * return not_found; processing resumes and unprepared or unknown jobs return not_prepared.
-     * The match appears in the resume's job list as processing, then ready or failed. Stored
+     * The match appears in the job list entry's matches as processing, then ready or failed. Stored
      * matches and match classifier results are computed again; the last computation wins.
      */
     matchJob(input: MatchJobInput): Promise<ApiResult<MatchJobOutput>>;
@@ -214,7 +218,10 @@ export interface ApiClient {
     getJobPreparation(input: GetJobPreparationInput): Promise<ApiResult<JobPreparation>>;
   };
   handjob: {
-    /** Marks jobs of an owned resume seen/unseen atomically; repeats retain existing seen times. */
+    /**
+     * Marks jobs of input.userId's job list seen/unseen atomically; repeats retain existing seen
+     * times. Triage is shared by all the user's resumes; jobs outside the list return not_found.
+     */
     setJobSeen(input: SetJobSeenInput): Promise<ApiResult<SetJobSeenOutput>>;
     /** Sets jobs' stage atomically, marking transitions seen and recording their time. */
     setJobStage(input: SetJobStageInput): Promise<ApiResult<SetJobStageOutput>>;
@@ -222,15 +229,16 @@ export interface ApiClient {
     setJobStarred(input: SetJobStarredInput): Promise<ApiResult<SetJobStarredOutput>>;
     /** Hides or restores jobs atomically; both actions mark them seen. */
     setJobHidden(input: SetJobHiddenInput): Promise<ApiResult<SetJobHiddenOutput>>;
-    /** Saves one private resume–job note; blank input clears it without marking seen. */
+    /** Saves one private job note; blank input clears it without marking seen. */
     setJobNote(input: SetJobNoteInput): Promise<ApiResult<SetJobNoteOutput>>;
-    /** Reads the job, note and classifiers; absent entries and inaccessible resumes return not_found. */
+    /** Reads the job, the user's note and job-only classifiers; jobs outside the user's job list return not_found. */
     getJob(input: GetJobInput): Promise<ApiResult<GetJobOutput>>;
     /** Retrieves the match of input.userId's resume and a job; absent matches and not-owned resumes return not_found. */
     getMatch(input: GetMatchInput): Promise<ApiResult<Match>>;
     /**
-     * Lists every job of input.userId's resume, newest posting first, including hidden/offline jobs
-     * and processing matches; empty when none. Missing, deleted and not-owned resumes return not_found.
+     * Lists every job of input.userId's job list, newest posting first, including hidden/offline
+     * jobs and jobs without matches; each entry holds one match per resume that is not deleted
+     * and has one, oldest resume first. Empty when none, also for unknown users.
      */
     listJobEntries(input: ListJobEntriesInput): Promise<ApiResult<JobListEntry[]>>;
   };

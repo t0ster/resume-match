@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { db } from "#packages/db";
-import { profiles, resumeBuckets, resumes } from "#packages/db/schema";
+import { profiles, resumeVersions, resumes } from "#packages/db/schema";
 import type { StructuredResume } from "#packages/structured-resume";
 
 import {
@@ -50,65 +50,60 @@ export async function ensureProfile(userId: string): Promise<string> {
   return row.id;
 }
 
-/** A new resume bucket and its original resume, before the resume is processed. */
+/** A new resume and its original version, before the version is processed. */
 type ProcessingResume = Omit<z.infer<typeof createResumeInputSchema>, "userId" | "source">;
 
 /**
- * Inserts a resume bucket (title) with a processing original resume (facts) into the profile.
- * Returns false when either ID is taken, except by this profile's same bucket whose original
- * resume is still processing: a retried insert succeeds.
+ * Inserts a resume (title) with a processing original version into the profile; the version
+ * reuses the resume ID. Returns false when either ID is taken, except by this profile's same
+ * resume whose original version is still processing: a retried insert succeeds.
  */
 export async function insertProcessingResume(
   profileId: string,
-  { resumeId, title, ...facts }: ProcessingResume,
+  { resumeId, title }: ProcessingResume,
 ): Promise<boolean> {
-  const bucketId = resumeId;
   return db.transaction(async (tx) => {
     const [existing] = await tx
       .select({
-        bucketId: resumes.bucketId,
-        parentId: resumes.parentId,
-        status: resumes.status,
-        profileId: resumeBuckets.profileId,
+        resumeId: resumeVersions.resumeId,
+        parentId: resumeVersions.parentId,
+        status: resumeVersions.status,
+        profileId: resumes.profileId,
       })
-      .from(resumes)
-      .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
-      .where(eq(resumes.id, resumeId));
+      .from(resumeVersions)
+      .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
+      .where(eq(resumeVersions.id, resumeId));
     if (existing) {
       return (
-        existing.bucketId === bucketId &&
+        existing.resumeId === resumeId &&
         existing.profileId === profileId &&
         existing.parentId === null &&
         existing.status === "processing"
       );
     }
     const inserted = await tx
-      .insert(resumeBuckets)
-      .values({ id: bucketId, profileId, title })
-      .onConflictDoNothing({ target: resumeBuckets.id })
-      .returning({ id: resumeBuckets.id });
+      .insert(resumes)
+      .values({ id: resumeId, profileId, title })
+      .onConflictDoNothing({ target: resumes.id })
+      .returning({ id: resumes.id });
     if (!inserted.length) return false;
-    await tx.insert(resumes).values({
-      id: resumeId,
-      bucketId,
-      parentId: null,
-      status: "processing",
-      ...facts,
-    });
+    await tx
+      .insert(resumeVersions)
+      .values({ id: resumeId, resumeId, parentId: null, status: "processing" });
     return true;
   });
 }
 
-/** Stores a processing resume's Markdown and structured resume; marks it ready. */
-export async function completeResume(
-  resumeId: string,
+/** Stores a processing resume version's Markdown and structured resume; marks it ready. */
+export async function completeResumeVersion(
+  resumeVersionId: string,
   markdown: string,
   structured: StructuredResume,
 ): Promise<void> {
   await db
-    .update(resumes)
+    .update(resumeVersions)
     .set({ status: "ready", markdown, structured })
-    .where(and(eq(resumes.id, resumeId), eq(resumes.status, "processing")));
+    .where(and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")));
 }
 
 /** IDs of the user's profile; a subquery, so absent users match nothing. */
@@ -116,37 +111,38 @@ function profileIdsOf(userId: string) {
   return db.select({ id: profiles.id }).from(profiles).where(eq(profiles.userId, userId));
 }
 
-/** Resume columns without Markdown or structured resume. */
+/** Resume columns without Markdown or structured resume; the status is its original version's. */
 const resumeSummaryColumns = {
   id: resumes.id,
-  title: resumeBuckets.title,
-  status: resumes.status,
-  country: resumes.country,
-  employmentTypes: resumes.employmentTypes,
-  locationTypes: resumes.locationTypes,
-  languages: resumes.languages,
+  title: resumes.title,
+  createdAt: resumes.createdAt,
+  status: resumeVersions.status,
 };
 
-/** One owned resume; hidden when either the resume or its bucket is deleted. */
+/** Joins a resume to its original version. */
+const originalVersion = and(
+  eq(resumeVersions.resumeId, resumes.id),
+  isNull(resumeVersions.parentId),
+);
+
+/** The user's resumes that are not deleted. */
+const ownedBy = (userId: string) =>
+  and(inArray(resumes.profileId, profileIdsOf(userId)), isNull(resumes.deletedAt));
+
+/** One owned resume that is not deleted. */
 export async function findResume(userId: string, resumeId: string): Promise<Resume | undefined> {
   const [row] = await db
     .select({
       ...resumeSummaryColumns,
-      markdown: resumes.markdown,
-      structured: resumes.structured,
+      markdown: resumeVersions.markdown,
+      structured: resumeVersions.structured,
     })
     .from(resumes)
-    .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
-    .where(
-      and(
-        eq(resumes.id, resumeId),
-        inArray(resumeBuckets.profileId, profileIdsOf(userId)),
-        isNull(resumes.deletedAt),
-        isNull(resumeBuckets.deletedAt),
-      ),
-    );
+    .innerJoin(resumeVersions, originalVersion)
+    .where(and(eq(resumes.id, resumeId), ownedBy(userId)));
   if (!row) return undefined;
-  const { markdown, structured, ...summary } = row;
+  const { markdown, structured, createdAt, ...rest } = row;
+  const summary = { ...rest, createdAt: createdAt.toISOString() };
   if (summary.status === "processing") return { ...summary, status: "processing" };
   if (markdown === null || structured === null) {
     throw new Error(`Ready resume ${summary.id} has no Markdown or structured resume`);
@@ -157,32 +153,23 @@ export async function findResume(userId: string, resumeId: string): Promise<Resu
 /** Visible resumes owned by the user, oldest first, without content. */
 export async function listResumes(userId: string): Promise<ResumeSummary[]> {
   const rows = await db
-    .select({ ...resumeSummaryColumns, createdAt: resumes.createdAt })
+    .select(resumeSummaryColumns)
     .from(resumes)
-    .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
-    .where(
-      and(
-        inArray(resumeBuckets.profileId, profileIdsOf(userId)),
-        isNull(resumeBuckets.deletedAt),
-        isNull(resumes.deletedAt),
-      ),
-    )
+    .innerJoin(resumeVersions, originalVersion)
+    .where(ownedBy(userId))
     .orderBy(asc(resumes.createdAt), asc(resumes.id));
   return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
 }
 
-/** Soft-deletes one owned resume; repeated deletion succeeds without changing its timestamp. */
+/**
+ * Soft-deletes one owned resume; repeated deletion succeeds without changing its timestamp. Its
+ * matches stop being read; the user's job list and triage are kept.
+ */
 export async function softDeleteResume(userId: string, resumeId: string): Promise<boolean> {
-  const ownedBuckets = db
-    .select({ id: resumeBuckets.id })
-    .from(resumeBuckets)
-    .where(
-      and(inArray(resumeBuckets.profileId, profileIdsOf(userId)), isNull(resumeBuckets.deletedAt)),
-    );
   const deleted = await db
     .update(resumes)
     .set({ deletedAt: sql`coalesce(${resumes.deletedAt}, now())` })
-    .where(and(eq(resumes.id, resumeId), inArray(resumes.bucketId, ownedBuckets)))
+    .where(and(eq(resumes.id, resumeId), inArray(resumes.profileId, profileIdsOf(userId))))
     .returning({ id: resumes.id });
   return deleted.length > 0;
 }

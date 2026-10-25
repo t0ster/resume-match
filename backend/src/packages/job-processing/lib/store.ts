@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { z } from "zod";
 
 import { db } from "#packages/db";
-import { jobs, profiles, resumeBuckets, resumes } from "#packages/db/schema";
+import { jobs, profiles, resumeVersions, resumes } from "#packages/db/schema";
 import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
 
 import type { JobSummary, MatchJobInput } from "../schema";
@@ -95,82 +95,85 @@ export const listLatestJobs = Effect.fn("JobProcessing.listLatestJobs")(
   },
 );
 
-/** Snapshot of the user's ready, non-deleted resumes, oldest first; processing resumes are skipped. */
-export const listReadyResumeIds = Effect.fn("JobProcessing.listReadyResumeIds")(function* (
-  userId: string,
-): Effect.fn.Return<string[], JobStoreError> {
-  const rows = yield* jobStoreQuery("listReadyResumeIds", () =>
-    db
-      .select({ id: resumes.id })
-      .from(resumes)
-      .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
-      .innerJoin(profiles, eq(profiles.id, resumeBuckets.profileId))
-      .where(
-        and(
-          eq(profiles.userId, userId),
-          eq(resumes.status, "ready"),
-          isNull(resumes.deletedAt),
-          isNull(resumeBuckets.deletedAt),
-        ),
-      )
-      .orderBy(asc(resumes.createdAt), asc(resumes.id)),
-  );
-  return rows.map(({ id }) => id);
-});
+/** Joins a resume version to its resume when it is the resume's original version. */
+const originalVersionOfResume = and(
+  eq(resumes.id, resumeVersions.resumeId),
+  isNull(resumeVersions.parentId),
+);
+
+/**
+ * Snapshot of the versions of the user's ready, non-deleted resumes, oldest resume first;
+ * processing resumes are skipped.
+ */
+export const listReadyResumeVersionIds = Effect.fn("JobProcessing.listReadyResumeVersionIds")(
+  function* (userId: string): Effect.fn.Return<string[], JobStoreError> {
+    const rows = yield* jobStoreQuery("listReadyResumeVersionIds", () =>
+      db
+        .select({ id: resumeVersions.id })
+        .from(resumeVersions)
+        .innerJoin(resumes, originalVersionOfResume)
+        .innerJoin(profiles, eq(profiles.id, resumes.profileId))
+        .where(
+          and(
+            eq(profiles.userId, userId),
+            eq(resumeVersions.status, "ready"),
+            isNull(resumes.deletedAt),
+          ),
+        )
+        .orderBy(asc(resumes.createdAt), asc(resumes.id)),
+    );
+    return rows.map(({ id }) => id);
+  },
+);
 
 /** Stored resume lifecycle; persistence values are parsed before leaving this module. */
 const resumeStatusSchema = z.enum(["processing", "ready"]);
 
-/** One owned resume's status; absent, deleted and not-owned resumes all return undefined. */
-export const findOwnedResumeStatus = Effect.fn("JobProcessing.findOwnedResumeStatus")(function* ({
+/**
+ * One owned resume's version and its status; absent, deleted and not-owned resumes all return
+ * undefined.
+ */
+export const findOwnedResumeVersion = Effect.fn("JobProcessing.findOwnedResumeVersion")(function* ({
   userId,
   resumeId,
 }: Pick<MatchJobInput, "userId" | "resumeId">): Effect.fn.Return<
-  z.infer<typeof resumeStatusSchema> | undefined,
+  { resumeVersionId: string; status: z.infer<typeof resumeStatusSchema> } | undefined,
   JobStoreError
 > {
-  const [row] = yield* jobStoreQuery("findOwnedResumeStatus", () =>
+  const [row] = yield* jobStoreQuery("findOwnedResumeVersion", () =>
     db
-      .select({ status: resumes.status })
-      .from(resumes)
-      .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
-      .innerJoin(profiles, eq(profiles.id, resumeBuckets.profileId))
-      .where(
-        and(
-          eq(resumes.id, resumeId),
-          eq(profiles.userId, userId),
-          isNull(resumes.deletedAt),
-          isNull(resumeBuckets.deletedAt),
-        ),
-      ),
+      .select({ resumeVersionId: resumeVersions.id, status: resumeVersions.status })
+      .from(resumeVersions)
+      .innerJoin(resumes, originalVersionOfResume)
+      .innerJoin(profiles, eq(profiles.id, resumes.profileId))
+      .where(and(eq(resumes.id, resumeId), eq(profiles.userId, userId), isNull(resumes.deletedAt))),
   );
   if (!row) return undefined;
   const status = resumeStatusSchema.safeParse(row.status);
   if (!status.success) {
     return yield* new JobStoreFailed({
-      operation: "findOwnedResumeStatus",
+      operation: "findOwnedResumeVersion",
       code: "INVALID_RESUME_STATUS",
       cause: status.error,
     });
   }
-  return status.data;
+  return { resumeVersionId: row.resumeVersionId, status: status.data };
 });
 
-/** A ready resume's content; undefined unless ready and not deleted. */
-export const findReadyResume = Effect.fn("JobProcessing.findReadyResume")(function* (
-  resumeId: string,
+/** A ready resume version's content; undefined unless ready and its resume is not deleted. */
+export const findReadyResumeVersion = Effect.fn("JobProcessing.findReadyResumeVersion")(function* (
+  resumeVersionId: string,
 ): Effect.fn.Return<{ markdown: string; structured: StructuredResume } | undefined, JobStoreError> {
-  const [row] = yield* jobStoreQuery("findReadyResume", () =>
+  const [row] = yield* jobStoreQuery("findReadyResumeVersion", () =>
     db
-      .select({ markdown: resumes.markdown, structured: resumes.structured })
-      .from(resumes)
-      .innerJoin(resumeBuckets, eq(resumeBuckets.id, resumes.bucketId))
+      .select({ markdown: resumeVersions.markdown, structured: resumeVersions.structured })
+      .from(resumeVersions)
+      .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
       .where(
         and(
-          eq(resumes.id, resumeId),
-          eq(resumes.status, "ready"),
+          eq(resumeVersions.id, resumeVersionId),
+          eq(resumeVersions.status, "ready"),
           isNull(resumes.deletedAt),
-          isNull(resumeBuckets.deletedAt),
         ),
       ),
   );

@@ -56,8 +56,8 @@ import {
   jobPreparation,
 } from "./lib/job-preparation";
 import {
-  findOwnedResumeStatus,
-  listReadyResumeIds,
+  findOwnedResumeVersion,
+  listReadyResumeVersionIds,
   listLatestJobs as listStoredLatestJobs,
 } from "./lib/store";
 import {
@@ -136,10 +136,10 @@ const runPlan = Effect.fn("JobImportBatch.runPlan")(function* (
   userId: string,
   plan: ImportBatchPlan,
 ) {
-  const readyResumeIds = yield* runImportStep(
+  const readyResumeVersionIds = yield* runImportStep(
     ctx,
     "list-ready-resumes",
-    listReadyResumeIds(userId),
+    listReadyResumeVersionIds(userId),
     jobStoreErrorSchema,
   );
 
@@ -158,7 +158,7 @@ const runPlan = Effect.fn("JobImportBatch.runPlan")(function* (
       case "match-job":
         return computeResumeJobResults(ctx, {
           jobId: step.jobId,
-          resumeIds: readyResumeIds,
+          resumeVersionIds: readyResumeVersionIds,
         }).settled(() => ({ step }));
     }
   };
@@ -255,24 +255,28 @@ const startErrorSchema = Schema.Union([
 /** Expected failures of `UserJobMatching/matchJob`. */
 const matchJobErrorSchema = Schema.Union([...startErrorSchema.members, MatchingIncomplete]);
 
-/** Checks ownership and readiness before accepting or running a matching request. */
+/**
+ * Checks ownership and readiness before accepting or running a matching request; the resume's
+ * version to match.
+ */
 const ensureMatchReady = Effect.fn("UserJobMatching.ensureMatchReady")(function* (
   ctx: restate.Context,
   input: MatchJobInput,
 ) {
-  const status = yield* runImportStep(
+  const version = yield* runImportStep(
     ctx,
-    "find-owned-resume-status",
-    findOwnedResumeStatus(input),
+    "find-owned-resume-version",
+    findOwnedResumeVersion(input),
     jobStoreErrorSchema,
   );
-  if (status === undefined) {
+  if (version === undefined) {
     return yield* new MatchingResumeNotFound({ resumeId: input.resumeId });
   }
-  if (status !== "ready") {
+  if (version.status !== "ready") {
     return yield* new MatchingResumeNotReady({ resumeId: input.resumeId });
   }
   yield* ensureJobPrepared(ctx, input.jobId);
+  return version.resumeVersionId;
 });
 
 /**
@@ -301,10 +305,10 @@ export const userJobMatching = typedService("UserJobMatching", {
   matchJob: typedHandler(
     { input: matchJobInputSchema, failure: matchJobErrorSchema },
     function* (ctx, input) {
-      yield* ensureMatchReady(ctx, input);
+      const resumeVersionId = yield* ensureMatchReady(ctx, input);
       yield* computeResumeJobResults(ctx, {
         jobId: input.jobId,
-        resumeIds: [input.resumeId],
+        resumeVersionIds: [resumeVersionId],
         recompute: true,
       });
     },

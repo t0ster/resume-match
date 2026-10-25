@@ -1,8 +1,9 @@
 /**
- * A resume's job list entry as matching writes it: the match, each match classifier result, and
- * the match status. The status follows from the stored match, and only this module sets it:
+ * A resume version's results for a job as matching writes them: the match, each match classifier
+ * result, and the match status. Every write also adds the job to the profile's job list, keeping
+ * its triage. The status follows from the stored match, and only this module sets it:
  *
- * - processing: matching started, or the entry exists without a match yet;
+ * - processing: matching started, or results exist without a match yet;
  * - ready: a match is stored; it stays ready until a recompute starts;
  * - failed: matching ended without storing a match.
  *
@@ -16,9 +17,9 @@ import { Effect } from "effect";
 import { z } from "zod";
 
 import { yearMonthSchema } from "#lib/dates";
-import { classifierResultsSchema } from "#packages/classify/schema";
+import { resumeJobClassifierResultsSchema } from "#packages/classify/schema";
 import { db } from "#packages/db";
-import { resumeJobs } from "#packages/db/schema";
+import { profileJobs, resumeVersionJobs, resumeVersions, resumes } from "#packages/db/schema";
 import {
   type CriterionAssessment,
   criterionAssessmentSchema,
@@ -27,7 +28,7 @@ import type { StructuredJob } from "#packages/structured-job/schema";
 import type { StructuredResume } from "#packages/structured-resume/schema";
 
 import type { ComputeResultError, JobStoreError } from "./errors";
-import { findReadyResume, jobStoreQuery } from "./store";
+import { findReadyResumeVersion, jobStoreQuery } from "./store";
 
 /** A match: criterion assessments with the month they are as of; stored whole or absent. */
 const matchSchema = z.object({
@@ -39,19 +40,16 @@ const matchSchema = z.object({
 export type Match = z.infer<typeof matchSchema>;
 
 /** Match classifier results; each is its own result and absent until computed. */
-const matchClassifierResultsSchema = classifierResultsSchema.pick({
-  "cv-relevance": true,
-  "seniority-fit": true,
-});
+const matchClassifierResultsSchema = resumeJobClassifierResultsSchema;
 type MatchClassifierResults = z.infer<typeof matchClassifierResultsSchema>;
 
-/** Classifiers whose results are stored on a resume's job list entry: they read both Markdowns. */
+/** Classifiers whose results are stored with a version's match: they read both Markdowns. */
 export type MatchClassifierId = keyof MatchClassifierResults;
 
 /** Every match classifier. */
 export const matchClassifierIds = matchClassifierResultsSchema.keyof().options;
 
-/** A resume's stored results for one job: its match and match classifier results. */
+/** A resume version's stored results for one job: its match and match classifier results. */
 interface ResumeJobResults {
   match?: Match;
   classifierResults: MatchClassifierResults;
@@ -63,7 +61,7 @@ interface ResumeJobResults {
  * Marks processing only after loading the resume. The caller records failure after retries end.
  */
 export const matchJobListEntry = Effect.fn("JobListEntry.matchJobListEntry")(function* (
-  resumeId: string,
+  resumeVersionId: string,
   jobId: string,
   {
     structuredJob,
@@ -76,17 +74,17 @@ export const matchJobListEntry = Effect.fn("JobListEntry.matchJobListEntry")(fun
   },
 ): Effect.fn.Return<void, ComputeResultError> {
   if (!recompute) {
-    const stored = yield* findResumeJobResults(resumeId, jobId);
+    const stored = yield* findResumeJobResults(resumeVersionId, jobId);
     if (stored?.match) {
       assertMatchesStructure(stored.match.criterionAssessments, structuredJob.criterions, jobId);
       return;
     }
   }
-  const resume = yield* findReadyResume(resumeId);
+  const resume = yield* findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
-  yield* startMatch(resumeId, jobId, { recompute });
+  yield* startMatch(resumeVersionId, jobId, { recompute });
   const match = yield* computeMatch(resume.structured);
-  yield* storeMatch(resumeId, jobId, match);
+  yield* storeMatch(resumeVersionId, jobId, match);
 });
 
 /**
@@ -96,7 +94,7 @@ export const matchJobListEntry = Effect.fn("JobListEntry.matchJobListEntry")(fun
 export const classifyJobListEntry = Effect.fn("JobListEntry.classifyJobListEntry")(function* <
   K extends MatchClassifierId,
 >(
-  resumeId: string,
+  resumeVersionId: string,
   jobId: string,
   {
     classifier,
@@ -111,35 +109,35 @@ export const classifyJobListEntry = Effect.fn("JobListEntry.classifyJobListEntry
   },
 ): Effect.fn.Return<void, ComputeResultError> {
   if (!recompute) {
-    const stored = yield* findResumeJobResults(resumeId, jobId);
+    const stored = yield* findResumeJobResults(resumeVersionId, jobId);
     if (stored?.classifierResults[classifier]) return;
   }
-  const resume = yield* findReadyResume(resumeId);
+  const resume = yield* findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
   const result = yield* computeResult(resume.markdown);
-  yield* storeClassifierResult(resumeId, jobId, classifier, result, { replace: recompute });
+  yield* storeClassifierResult(resumeVersionId, jobId, classifier, result, { replace: recompute });
 });
 
-const entryKey = (resumeId: string, jobId: string) =>
-  and(eq(resumeJobs.resumeId, resumeId), eq(resumeJobs.jobId, jobId));
+const entryKey = (resumeVersionId: string, jobId: string) =>
+  and(eq(resumeVersionJobs.resumeVersionId, resumeVersionId), eq(resumeVersionJobs.jobId, jobId));
 
 /** No match is stored on the entry. */
-const unmatched = sql`${resumeJobs.criterionAssessments} is null`;
+const unmatched = sql`${resumeVersionJobs.criterionAssessments} is null`;
 
-/** The resume's stored results for the job; undefined when the job is not in its job list. */
+/** The version's stored results for the job; undefined when none are stored. */
 const findResumeJobResults = Effect.fn("JobListEntry.findResumeJobResults")(function* (
-  resumeId: string,
+  resumeVersionId: string,
   jobId: string,
 ): Effect.fn.Return<ResumeJobResults | undefined, JobStoreError> {
   const [row] = yield* jobStoreQuery("findResumeJobResults", () =>
     db
       .select({
-        asOf: resumeJobs.matchedAsOf,
-        criterionAssessments: resumeJobs.criterionAssessments,
-        classifierResults: resumeJobs.classifierResults,
+        asOf: resumeVersionJobs.matchedAsOf,
+        criterionAssessments: resumeVersionJobs.criterionAssessments,
+        classifierResults: resumeVersionJobs.classifierResults,
       })
-      .from(resumeJobs)
-      .where(entryKey(resumeId, jobId)),
+      .from(resumeVersionJobs)
+      .where(entryKey(resumeVersionId, jobId)),
   );
   if (!row) return undefined;
   const { asOf, criterionAssessments, classifierResults } = row;
@@ -151,17 +149,47 @@ const findResumeJobResults = Effect.fn("JobListEntry.findResumeJobResults")(func
   };
 });
 
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 /**
- * Marks matching as started: adds the job to the resume's job list as processing, or makes a
+ * Writes a version's results for a job in one transaction that also adds the job to the owning
+ * profile's job list; existing triage is kept.
+ */
+function writeResults(
+  operation: string,
+  resumeVersionId: string,
+  jobId: string,
+  write: (tx: Transaction) => PromiseLike<unknown>,
+) {
+  return jobStoreQuery(operation, () =>
+    db.transaction(async (tx) => {
+      const [owner] = await tx
+        .select({ profileId: resumes.profileId })
+        .from(resumeVersions)
+        .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
+        .where(eq(resumeVersions.id, resumeVersionId));
+      if (owner) {
+        await tx
+          .insert(profileJobs)
+          .values({ profileId: owner.profileId, jobId })
+          .onConflictDoNothing();
+      }
+      await write(tx);
+    }),
+  );
+}
+
+/**
+ * Marks matching as started: stores the version's results for the job as processing, or makes a
  * failed entry processing again. A stored match stays ready, unless `recompute`, which removes it.
  */
-function startMatch(resumeId: string, jobId: string, { recompute }: { recompute: boolean }) {
-  return jobStoreQuery("startMatch", () =>
-    db
-      .insert(resumeJobs)
-      .values({ resumeId, jobId, matchStatus: "processing" })
+function startMatch(resumeVersionId: string, jobId: string, { recompute }: { recompute: boolean }) {
+  return writeResults("startMatch", resumeVersionId, jobId, (tx) =>
+    tx
+      .insert(resumeVersionJobs)
+      .values({ resumeVersionId, jobId, matchStatus: "processing" })
       .onConflictDoUpdate({
-        target: [resumeJobs.resumeId, resumeJobs.jobId],
+        target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
         set: recompute
           ? { matchStatus: "processing", matchedAsOf: null, criterionAssessments: null }
           : { matchStatus: "processing" },
@@ -171,18 +199,18 @@ function startMatch(resumeId: string, jobId: string, { recompute }: { recompute:
 }
 
 /** Stores the match and makes the entry ready, unless a match is stored: the stored one wins. */
-function storeMatch(resumeId: string, jobId: string, match: Match) {
+function storeMatch(resumeVersionId: string, jobId: string, match: Match) {
   const stored = {
     matchStatus: "ready" as const,
     matchedAsOf: match.asOf,
     criterionAssessments: match.criterionAssessments,
   };
-  return jobStoreQuery("storeMatch", () =>
-    db
-      .insert(resumeJobs)
-      .values({ resumeId, jobId, ...stored })
+  return writeResults("storeMatch", resumeVersionId, jobId, (tx) =>
+    tx
+      .insert(resumeVersionJobs)
+      .values({ resumeVersionId, jobId, ...stored })
       .onConflictDoUpdate({
-        target: [resumeJobs.resumeId, resumeJobs.jobId],
+        target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
         set: stored,
         setWhere: unmatched,
       }),
@@ -190,13 +218,13 @@ function storeMatch(resumeId: string, jobId: string, match: Match) {
 }
 
 /** Marks matching as ended without a match: failed, unless a match is stored, which stays ready. */
-export function markMatchFailed(resumeId: string, jobId: string) {
-  return jobStoreQuery("markMatchFailed", () =>
-    db
-      .insert(resumeJobs)
-      .values({ resumeId, jobId, matchStatus: "failed" })
+export function markMatchFailed(resumeVersionId: string, jobId: string) {
+  return writeResults("markMatchFailed", resumeVersionId, jobId, (tx) =>
+    tx
+      .insert(resumeVersionJobs)
+      .values({ resumeVersionId, jobId, matchStatus: "failed" })
       .onConflictDoUpdate({
-        target: [resumeJobs.resumeId, resumeJobs.jobId],
+        target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
         set: { matchStatus: "failed" },
         setWhere: unmatched,
       }),
@@ -204,29 +232,28 @@ export function markMatchFailed(resumeId: string, jobId: string) {
 }
 
 /**
- * Stores one match classifier result, adding the job to the resume's job list as processing when
- * absent; the match status is otherwise kept. A stored result wins, unless `replace`.
+ * Stores one match classifier result, storing the version's results as processing when absent; the match status is otherwise kept. A stored result wins, unless `replace`.
  */
 function storeClassifierResult<K extends MatchClassifierId>(
-  resumeId: string,
+  resumeVersionId: string,
   jobId: string,
   classifier: K,
   result: NonNullable<MatchClassifierResults[K]>,
   { replace }: { replace: boolean },
 ) {
-  const stored = sql`coalesce(${resumeJobs.classifierResults}, '{}'::jsonb)`;
+  const stored = sql`coalesce(${resumeVersionJobs.classifierResults}, '{}'::jsonb)`;
   const computed = sql`excluded.classifier_results`;
-  return jobStoreQuery("storeClassifierResult", () =>
-    db
-      .insert(resumeJobs)
+  return writeResults("storeClassifierResult", resumeVersionId, jobId, (tx) =>
+    tx
+      .insert(resumeVersionJobs)
       .values({
-        resumeId,
+        resumeVersionId,
         jobId,
         matchStatus: "processing",
         classifierResults: { [classifier]: result },
       })
       .onConflictDoUpdate({
-        target: [resumeJobs.resumeId, resumeJobs.jobId],
+        target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
         // jsonb `||` keeps the right operand's keys.
         set: {
           classifierResults: replace

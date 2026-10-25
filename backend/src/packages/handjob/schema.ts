@@ -5,15 +5,15 @@
 import { z } from "zod";
 
 import { yearMonthSchema } from "#lib/dates";
-import { classifierResultsSchema } from "#packages/classify/schema";
+import {
+  jobClassifierResultsSchema,
+  resumeJobClassifierResultsSchema,
+} from "#packages/classify/schema";
 import { assessmentSchema, criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { jobCriterionSchema, jobSchema } from "#packages/structured-job/schema";
 
-/** Job list lookup scoped to one user's resume. */
-export const listJobEntriesInputSchema = z.object({
-  userId: z.string().regex(/\S/),
-  resumeId: z.string().regex(/\S/),
-});
+/** The user's job list. */
+export const listJobEntriesInputSchema = z.object({ userId: z.string().regex(/\S/) });
 
 /** Input of listJobEntries. */
 export type ListJobEntriesInput = z.infer<typeof listJobEntriesInputSchema>;
@@ -34,7 +34,7 @@ export const stageSchema = z.enum([
   "withdrawn",
 ]);
 
-/** Pipeline stage of a job for a resume. */
+/** Pipeline stage of a job for the user. */
 export type Stage = z.infer<typeof stageSchema>;
 
 /**
@@ -46,24 +46,31 @@ export const matchStatusSchema = z.enum(["processing", "ready", "failed"]);
 /** Status of a match. */
 export type MatchStatus = z.infer<typeof matchStatusSchema>;
 
-/** One job's posting facts, match summary and flat triage fields. */
-export const jobListEntrySchema = z.object({
+/** One resume's match against a job in the job list, with its resume–job classifier results. */
+export const jobListMatchSchema = z.object({
   resumeId: z.string().regex(/\S/),
+  status: matchStatusSchema,
+  /** Month of the retained assessments; null until first matched. */
+  asOf: yearMonthSchema.nullable(),
+  /** Criterion counts by importance and assessment; null until first matched. */
+  summary: z
+    .record(
+      jobCriterionSchema.shape.importance,
+      z.record(assessmentSchema, z.number().int().nonnegative()),
+    )
+    .nullable(),
+  /** Resume–job classifier results; empty until any are stored. */
+  classifiers: resumeJobClassifierResultsSchema,
+});
+
+/** One resume's match in a job list entry. */
+export type JobListMatch = z.infer<typeof jobListMatchSchema>;
+
+/** One job's posting facts, the user's triage and each active resume's match. */
+export const jobListEntrySchema = z.object({
   job: jobListJobSchema,
-  /** Job-only and resume–job results, keyed by classifier ID; empty until any are stored. */
-  classifiers: classifierResultsSchema,
-  match: z.object({
-    status: matchStatusSchema,
-    /** Month of the retained assessments; null until first matched. */
-    asOf: yearMonthSchema.nullable(),
-    /** Criterion counts by importance and assessment; null until first matched. */
-    summary: z
-      .record(
-        jobCriterionSchema.shape.importance,
-        z.record(assessmentSchema, z.number().int().nonnegative()),
-      )
-      .nullable(),
-  }),
+  /** Job-only classifier results; empty until any are stored. */
+  jobClassifiers: jobClassifierResultsSchema,
   seenAt: z.iso.datetime().nullable(),
   stage: stageSchema.nullable(),
   stageChangedAt: z.iso.datetime().nullable(),
@@ -72,15 +79,20 @@ export const jobListEntrySchema = z.object({
   appliedAt: z.iso.datetime().nullable(),
   note: z.string().nullable(),
   labelIds: z.array(z.string().regex(/\S/)),
+  /**
+   * One per resume that is not deleted and has a match, oldest resume first; empty when none,
+   * and the job is still listed.
+   */
+  matches: z.array(jobListMatchSchema),
 });
 
-/** One job in a resume's job list; timestamps are ISO UTC strings. */
+/** One job in the user's job list; timestamps are ISO UTC strings. */
 export type JobListEntry = z.infer<typeof jobListEntrySchema>;
 
 /** Successful response body: the complete job list, empty when no jobs exist. */
 export const listJobEntriesOutputSchema = z.array(jobListEntrySchema);
 
-/** Successful job list response; resume unavailability is a separate service outcome. */
+/** Successful job list response. */
 export type ListJobEntriesOutput = z.infer<typeof listJobEntriesOutputSchema>;
 
 /** Input of getMatch: one of the user's resumes and one job. */
@@ -93,13 +105,13 @@ export const getMatchInputSchema = z.object({
 /** Match lookup input scoped to one user's resume. */
 export type GetMatchInput = z.infer<typeof getMatchInputSchema>;
 
-/** Job lookup scoped to an entry in one user's resume's job list, like the match lookup. */
-export const getJobInputSchema = getMatchInputSchema;
+/** Job lookup scoped to an entry in the user's job list. */
+export const getJobInputSchema = getMatchInputSchema.omit({ resumeId: true });
 
-/** Input of getJob; the resume and its bucket must be accessible to the user. */
+/** Input of getJob; the job must be in the user's job list. */
 export type GetJobInput = z.infer<typeof getJobInputSchema>;
 
-/** Mark 1–500 jobs of an owned resume seen or unseen; duplicate IDs are ignored. */
+/** Mark 1–500 jobs of the user's job list seen or unseen; duplicate IDs are ignored. */
 export const setJobSeenInputSchema = listJobEntriesInputSchema.extend({
   jobIds: z.array(getJobInputSchema.shape.jobId).min(1).max(500),
   seen: z.boolean(),
@@ -116,7 +128,7 @@ export const setJobSeenOutputSchema = z.array(
 /** Output of setJobSeen; timestamp strings are ISO UTC. */
 export type SetJobSeenOutput = z.infer<typeof setJobSeenOutputSchema>;
 
-/** Set the stage of 1–500 jobs of an owned resume; null returns jobs to Inbox. */
+/** Set the stage of 1–500 jobs of the user's job list; null returns jobs to Inbox. */
 export const setJobStageInputSchema = setJobSeenInputSchema.omit({ seen: true }).extend({
   stage: stageSchema.nullable(),
 });
@@ -134,7 +146,7 @@ export const setJobStageOutputSchema = z.array(
 /** Output of setJobStage, including unchanged jobs. */
 export type SetJobStageOutput = z.infer<typeof setJobStageOutputSchema>;
 
-/** Star or unstar 1–500 jobs of an owned resume. */
+/** Star or unstar 1–500 jobs of the user's job list. */
 export const setJobStarredInputSchema = setJobSeenInputSchema.omit({ seen: true }).extend({
   starred: z.boolean(),
 });
@@ -150,7 +162,7 @@ export const setJobStarredOutputSchema = z.array(
 /** Output of setJobStarred, including unchanged jobs. */
 export type SetJobStarredOutput = z.infer<typeof setJobStarredOutputSchema>;
 
-/** Hide or restore 1–500 jobs of an owned resume; both actions mark jobs seen. */
+/** Hide or restore 1–500 jobs of the user's job list; both actions mark jobs seen. */
 export const setJobHiddenInputSchema = setJobSeenInputSchema.omit({ seen: true }).extend({
   hidden: z.boolean(),
 });
@@ -168,7 +180,7 @@ export const setJobHiddenOutputSchema = z.array(
 /** Output of setJobHidden, including unchanged jobs. */
 export type SetJobHiddenOutput = z.infer<typeof setJobHiddenOutputSchema>;
 
-/** Save one resume–job note; blank input clears it, nonblank text is preserved exactly. */
+/** Save one job note; blank input clears it, nonblank text is preserved exactly. */
 export const setJobNoteInputSchema = getJobInputSchema.extend({
   note: z.string().max(10_000),
 });
@@ -176,7 +188,7 @@ export const setJobNoteInputSchema = getJobInputSchema.extend({
 /** Input of setJobNote; notes never mark a job seen. */
 export type SetJobNoteInput = z.infer<typeof setJobNoteInputSchema>;
 
-/** One persisted resume–job note, null when cleared. */
+/** One persisted job note, null when cleared. */
 export const setJobNoteOutputSchema = jobListEntrySchema
   .pick({ note: true })
   .extend({ jobId: getJobInputSchema.shape.jobId });
@@ -184,13 +196,13 @@ export const setJobNoteOutputSchema = jobListEntrySchema
 /** Output of setJobNote, a single object rather than a bulk response. */
 export type SetJobNoteOutput = z.infer<typeof setJobNoteOutputSchema>;
 
-/** Full job with the requesting resume's note and available job-only and resume–job classifiers. */
+/** Full job with the user's note and job-only classifiers. */
 export const getJobOutputSchema = jobSchema.extend({
   note: jobListEntrySchema.shape.note,
-  classifiers: classifierResultsSchema,
+  jobClassifiers: jobListEntrySchema.shape.jobClassifiers,
 });
 
-/** A job in one user's resume's job list; the note is scoped to that resume, not the shared job. */
+/** A job in the user's job list; the note is the user's, not the shared job's. */
 export type GetJobOutput = z.infer<typeof getJobOutputSchema>;
 
 /** A match: its status, criterion assessments and the job's criterions they refer to. */
