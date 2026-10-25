@@ -11,6 +11,7 @@ import { buttonVariants } from "#components/ui/button"
 import { employmentTypeLabels, locationTypeLabels } from "../../model/display"
 import { countryLabel, longDate, salaryLabel } from "../../model/format"
 import type { JobDetail, JobListItem } from "../../model/types"
+import { JobLabelChips } from "../shared/label-chip"
 
 /** Row facts render immediately; detail facts and source link appear after the pane read. */
 export function JobHeader({
@@ -51,6 +52,11 @@ export function JobHeader({
         )}
       </div>
 
+      {item.labelIds.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          <JobLabelChips labelIds={item.labelIds} />
+        </div>
+      )}
       {item.offline && (
         <p className="flex items-center gap-2 bg-red-500/10 px-3 py-2 text-sm text-red-700">
           <WifiOff aria-hidden="true" className="size-4" />

@@ -6,6 +6,11 @@
 import { z } from "zod";
 
 import {
+  labelSchema,
+  listLabelsOutputSchema,
+  type Label,
+  type ListLabelsInput,
+  type CreateLabelInput,
   getJobOutputSchema,
   listJobEntriesOutputSchema,
   matchSchema,
@@ -73,6 +78,9 @@ import {
 } from "#packages/profile/schema";
 
 export {
+  createLabelInputSchema,
+  listLabelsInputSchema,
+  labelColorSchema,
   getJobInputSchema,
   getMatchInputSchema,
   listJobEntriesInputSchema,
@@ -83,6 +91,9 @@ export {
   setJobNoteInputSchema,
 } from "#packages/handjob/schema";
 export type {
+  Label,
+  ListLabelsInput,
+  CreateLabelInput,
   GetJobInput,
   GetJobOutput,
   JobListEntry,
@@ -218,6 +229,10 @@ export interface ApiClient {
     getJobPreparation(input: GetJobPreparationInput): Promise<ApiResult<JobPreparation>>;
   };
   handjob: {
+    /** Lists the profile's saved labels across every resume scope, oldest first. */
+    listLabels(input: ListLabelsInput): Promise<ApiResult<Label[]>>;
+    /** Creates one saved label; repeated calls create separate labels. */
+    createLabel(input: CreateLabelInput): Promise<ApiResult<Label>>;
     /**
      * Marks jobs of input.userId's job list seen/unseen atomically; repeats retain existing seen
      * times. Triage is shared by all the user's resumes; jobs outside the list return not_found.
@@ -317,6 +332,8 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         request("/job-processing/getJobPreparation", input, jobPreparationSchema),
     },
     handjob: {
+      listLabels: (input) => request("/handjob/listLabels", input, listLabelsOutputSchema),
+      createLabel: (input) => request("/handjob/createLabel", input, labelSchema),
       setJobSeen: (input) => request("/handjob/setJobSeen", input, setJobSeenOutputSchema),
       setJobStage: (input) => request("/handjob/setJobStage", input, setJobStageOutputSchema),
       setJobStarred: (input) => request("/handjob/setJobStarred", input, setJobStarredOutputSchema),

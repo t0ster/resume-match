@@ -7,6 +7,7 @@ import type { ResumeScope } from "../../model/resume-scope"
 import type { JobListItem, ResumePickerItem } from "../../model/types"
 import { IconAction } from "../shared/icon-action"
 import { RowMetrics } from "./row-metrics"
+import { JobLabelChips } from "../shared/label-chip"
 
 /**
  * One job in the list: check control and star state, then company, title, the scope's metrics
@@ -137,6 +138,11 @@ export function JobRow({
             </span>
           )}
         </div>
+        {item.labelIds.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1">
+            <JobLabelChips labelIds={item.labelIds} />
+          </div>
+        )}
         {showStage && item.stage && (
           <div className="mt-2 flex flex-wrap gap-1">
             <span className="inline-flex h-5 items-center border px-1.5 text-[0.6875rem] font-medium text-foreground/80">

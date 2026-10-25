@@ -16,6 +16,7 @@ import { Toaster } from "#components/ui/sonner"
 import {
   jobActionMutationKey,
   resumesQueryOptions,
+  labelsQueryOptions,
 } from "#pages/app/api/app.queries.ts"
 import { folderEmptyMessage, folderTitle, inFolder } from "./model/folders"
 import type { Folder } from "./model/folders"
@@ -38,6 +39,8 @@ import { FolderPicker } from "./ui/sidebar/folder-picker"
 import { ResumePicker } from "./ui/sidebar/resume-picker"
 import { RefreshFailure } from "./ui/refresh-failure"
 import { StatusMessage } from "./ui/status-message"
+import { LabelCatalog } from "./state/label-catalog"
+import { CreateLabel } from "./ui/sidebar/create-label"
 
 const route = getRouteApi("/")
 
@@ -137,6 +140,7 @@ function ResumeJobs({
   onSortChange: (sort: SortOrder) => void
 }) {
   const jobList = useJobList()
+  const labels = useQuery(labelsQueryOptions)
   const ready = jobList.kind === "ready" ? jobList : undefined
   const view = useJobListView({
     jobList: ready?.items ?? [],
@@ -261,136 +265,173 @@ function ResumeJobs({
   })
 
   return (
-    <TooltipProvider delay={400}>
-      <div className="flex h-dvh flex-col bg-sidebar text-foreground">
-        <AppHeader
-          query={view.query}
-          onQueryChange={view.setQuery}
-          searchRef={searchRef}
-          searchDisabled={!ready}
-          saving={actions.pending}
-          helpOpen={helpOpen}
-          onHelpOpenChange={setHelpOpen}
-        />
-
-        {/* Without the sidebar, resume and folder are chosen here. */}
-        <div className="flex gap-2 px-3 pb-2 lg:hidden">
-          <ResumePicker
-            resumes={resumes}
-            resumeId={resumeId}
-            unavailable={scope.kind === "unavailable"}
-            onChange={onScopeChange}
-            className="h-9 flex-1"
-          />
-          <FolderPicker folder={folder} onChange={selectFolder} />
-        </div>
-
-        {resumesRefreshFailure && (
-          <RefreshFailure
-            what="resume listing"
-            failure={resumesRefreshFailure}
-          />
-        )}
-        {ready?.refreshFailure && (
-          <RefreshFailure what="job list" failure={ready.refreshFailure} />
-        )}
-
-        <div className="flex min-h-0 flex-1">
-          <AppSidebar
-            className="hidden w-64 shrink-0 lg:flex"
-            resumes={resumes}
-            resumeId={resumeId}
-            onResumeChange={onScopeChange}
-            countOfResume={ready ? countOfResume : undefined}
-            folder={folder}
-            onFolderChange={selectFolder}
-            countOf={
-              ready && scope.kind !== "unavailable" ? view.countOf : undefined
-            }
+    <LabelCatalog value={labels.data}>
+      <TooltipProvider delay={400}>
+        <div className="flex h-dvh flex-col bg-sidebar text-foreground">
+          <AppHeader
+            query={view.query}
+            onQueryChange={view.setQuery}
+            searchRef={searchRef}
+            searchDisabled={!ready}
+            saving={actions.pending}
+            helpOpen={helpOpen}
+            onHelpOpenChange={setHelpOpen}
           />
 
-          <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:shadow-[0_0_0_1px_var(--border)]">
-            {!ready || view.scoped.length === 0 ? (
-              <JobListStatus
-                state={
-                  jobList.kind === "ready"
-                    ? { kind: "empty", scope, resumes }
-                    : jobList
-                }
-              />
-            ) : (
-              <>
-                {/* Below md, the list and the open job take turns. */}
-                <JobList
-                  className={cn(
-                    "w-full md:w-[22rem] md:shrink-0 md:border-r xl:w-[27rem]",
-                    openItem && "hidden md:flex"
-                  )}
-                  title={folderTitle(folder)}
-                  items={visible}
-                  scope={scope}
-                  resumes={resumes}
-                  openJobId={view.openJobId}
-                  onOpen={(id, inspect) => {
-                    if (!writing()) open(id, inspect)
-                  }}
-                  actions={controls}
-                  writing={actions.pending}
-                  onToggleStar={(item) =>
-                    controls.setStarred([item.id], !item.starred)
+          {/* Without the sidebar, resume and folder are chosen here. */}
+          <div className="flex gap-2 px-3 pb-2 lg:hidden">
+            <ResumePicker
+              resumes={resumes}
+              resumeId={resumeId}
+              unavailable={scope.kind === "unavailable"}
+              onChange={onScopeChange}
+              className="h-9 flex-1"
+            />
+            <FolderPicker folder={folder} onChange={selectFolder} />
+            <CreateLabel />
+          </div>
+
+          {labels.isPending && (
+            <p
+              role="status"
+              className="px-5 py-2 text-sm text-muted-foreground"
+            >
+              Loading labels…
+            </p>
+          )}
+          {labels.isError && !labels.data && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 px-5 py-2 text-sm text-destructive"
+            >
+              <span>Labels could not be loaded. {labels.error.message}</span>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => void labels.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+          {labels.isError && labels.data && (
+            <RefreshFailure
+              what="labels"
+              failure={{
+                message: labels.error.message,
+                retry: () => void labels.refetch(),
+              }}
+            />
+          )}
+          {resumesRefreshFailure && (
+            <RefreshFailure
+              what="resume listing"
+              failure={resumesRefreshFailure}
+            />
+          )}
+          {ready?.refreshFailure && (
+            <RefreshFailure what="job list" failure={ready.refreshFailure} />
+          )}
+
+          <div className="flex min-h-0 flex-1">
+            <AppSidebar
+              className="hidden w-64 shrink-0 lg:flex"
+              resumes={resumes}
+              resumeId={resumeId}
+              onResumeChange={onScopeChange}
+              countOfResume={ready ? countOfResume : undefined}
+              folder={folder}
+              onFolderChange={selectFolder}
+              countOf={
+                ready && scope.kind !== "unavailable" ? view.countOf : undefined
+              }
+            />
+
+            <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:shadow-[0_0_0_1px_var(--border)]">
+              {!ready || view.scoped.length === 0 ? (
+                <JobListStatus
+                  state={
+                    jobList.kind === "ready"
+                      ? { kind: "empty", scope, resumes }
+                      : jobList
                   }
-                  checked={view.checked}
-                  onCheckedChange={view.setChecked}
-                  sort={sort}
-                  onSortChange={onSortChange}
-                  emptyMessage={folderEmptyMessage(folder, view.query)}
-                  showStage={folder.kind !== "stage" && folder.kind !== "inbox"}
                 />
-                {openItem ? (
-                  <EntryDetail
+              ) : (
+                <>
+                  {/* Below md, the list and the open job take turns. */}
+                  <JobList
+                    className={cn(
+                      "w-full md:w-[22rem] md:shrink-0 md:border-r xl:w-[27rem]",
+                      openItem && "hidden md:flex"
+                    )}
+                    title={folderTitle(folder, labels.data)}
+                    items={visible}
+                    scope={scope}
                     resumes={resumes}
-                    inspectedResumeId={
-                      openItem.matches.some(
-                        (match) => match.resumeId === inspectedResumeId
-                      )
-                        ? inspectedResumeId
-                        : bestResumeId(openItem, scope)
-                    }
-                    onInspectedResumeChange={setInspectedResumeId}
-                    key={openItem.id}
-                    className="min-w-0 flex-1"
-                    item={openItem}
+                    openJobId={view.openJobId}
+                    onOpen={(id, inspect) => {
+                      if (!writing()) open(id, inspect)
+                    }}
                     actions={controls}
                     writing={actions.pending}
-                    onMarkUnseen={markOpenUnseen}
-                    position={
-                      openIndex === -1
-                        ? undefined
-                        : { index: openIndex, total: visible.length }
+                    onToggleStar={(item) =>
+                      controls.setStarred([item.id], !item.starred)
                     }
-                    onPrevious={
-                      !actions.pending && openIndex > 0
-                        ? () => step(-1)
-                        : undefined
+                    checked={view.checked}
+                    onCheckedChange={view.setChecked}
+                    sort={sort}
+                    onSortChange={onSortChange}
+                    emptyMessage={folderEmptyMessage(folder, view.query)}
+                    showStage={
+                      folder.kind !== "stage" && folder.kind !== "inbox"
                     }
-                    onNext={
-                      !actions.pending &&
-                      openIndex !== -1 &&
-                      openIndex < visible.length - 1
-                        ? () => step(1)
-                        : undefined
-                    }
-                    onClose={() => view.setOpenJobId(undefined)}
                   />
-                ) : (
-                  <NoJobOpen className="hidden md:flex" />
-                )}
-              </>
-            )}
-          </main>
+                  {openItem ? (
+                    <EntryDetail
+                      resumes={resumes}
+                      inspectedResumeId={
+                        openItem.matches.some(
+                          (match) => match.resumeId === inspectedResumeId
+                        )
+                          ? inspectedResumeId
+                          : bestResumeId(openItem, scope)
+                      }
+                      onInspectedResumeChange={setInspectedResumeId}
+                      key={openItem.id}
+                      className="min-w-0 flex-1"
+                      item={openItem}
+                      actions={controls}
+                      writing={actions.pending}
+                      onMarkUnseen={markOpenUnseen}
+                      position={
+                        openIndex === -1
+                          ? undefined
+                          : { index: openIndex, total: visible.length }
+                      }
+                      onPrevious={
+                        !actions.pending && openIndex > 0
+                          ? () => step(-1)
+                          : undefined
+                      }
+                      onNext={
+                        !actions.pending &&
+                        openIndex !== -1 &&
+                        openIndex < visible.length - 1
+                          ? () => step(1)
+                          : undefined
+                      }
+                      onClose={() => view.setOpenJobId(undefined)}
+                    />
+                  ) : (
+                    <NoJobOpen className="hidden md:flex" />
+                  )}
+                </>
+              )}
+            </main>
+          </div>
         </div>
-      </div>
-    </TooltipProvider>
+      </TooltipProvider>
+    </LabelCatalog>
   )
 }
 

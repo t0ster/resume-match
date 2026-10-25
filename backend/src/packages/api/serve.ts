@@ -22,6 +22,8 @@ import {
   setJobStarred,
   setJobHidden,
   setJobNote,
+  createLabel,
+  listLabels,
 } from "#packages/handjob";
 import {
   getJobPreparation,
@@ -195,6 +197,46 @@ Bun.serve({
           ? Response.json(preparation)
           : Response.json({ error: "Job not found" }, { status: 404 });
       },
+    },
+    "/handjob/listLabels": {
+      POST: async (req) =>
+        Effect.runPromise(
+          listLabels(serviceInput(await req.json())).pipe(
+            Effect.match({
+              onSuccess: (saved) => Response.json(saved),
+              onFailure: (error) =>
+                Response.json(
+                  {
+                    error:
+                      error instanceof InvalidInputError
+                        ? "Invalid operation input"
+                        : "Label storage unavailable",
+                  },
+                  { status: error instanceof InvalidInputError ? 400 : 503 },
+                ),
+            }),
+          ),
+        ),
+    },
+    "/handjob/createLabel": {
+      POST: async (req) =>
+        Effect.runPromise(
+          createLabel(serviceInput(await req.json())).pipe(
+            Effect.match({
+              onSuccess: (saved) => Response.json(saved, { status: 201 }),
+              onFailure: (error) =>
+                Response.json(
+                  {
+                    error:
+                      error instanceof InvalidInputError
+                        ? "Invalid operation input"
+                        : "Label storage unavailable",
+                  },
+                  { status: error instanceof InvalidInputError ? 400 : 503 },
+                ),
+            }),
+          ),
+        ),
     },
     "/handjob/getJob": {
       POST: async (req) => Response.json(await getJob(serviceInput(await req.json()))),

@@ -20,6 +20,9 @@ import type { Folder, FolderCount } from "../../model/folders"
 import type { ResumePickerItem } from "../../model/types"
 import { FolderLink } from "./folder-link"
 import { ResumeList } from "./resume-list"
+import { CreateLabel } from "./create-label"
+import { useLabelCatalog } from "../../state/label-catalog"
+import { LabelDot } from "../shared/label-chip"
 
 const stageIcons: Record<Stage, LucideIcon> = {
   applied: Send,
@@ -53,8 +56,9 @@ export function AppSidebar({
   countOf: ((folder: Folder) => FolderCount) | undefined
   className?: string
 }) {
+  const labels = useLabelCatalog()
   const link = (target: Folder) => ({
-    name: folderTitle(target),
+    name: folderTitle(target, labels),
     count: countOf?.(target),
     active: sameFolder(folder, target),
     onSelect: () => onFolderChange(target),
@@ -116,6 +120,26 @@ export function AppSidebar({
               />
             )
           })}
+        </ul>
+      </section>
+      <section aria-labelledby="labels-heading">
+        <div className="mb-1 flex items-center justify-between pr-4 pl-5">
+          <h2
+            id="labels-heading"
+            className="text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase"
+          >
+            Labels
+          </h2>
+          <CreateLabel />
+        </div>
+        <ul className="space-y-0.5 pr-3">
+          {labels.map((label) => (
+            <FolderLink
+              key={label.id}
+              icon={<LabelDot label={label} />}
+              {...link({ kind: "label", labelId: label.id })}
+            />
+          ))}
         </ul>
       </section>
     </nav>

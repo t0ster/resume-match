@@ -15,6 +15,7 @@ import {
   folders,
 } from "../../model/folders"
 import type { Folder } from "../../model/folders"
+import { useLabelCatalog } from "../../state/label-catalog"
 
 const items = folders.map((folder) => ({
   value: encodeFolder(folder),
@@ -35,12 +36,17 @@ export function FolderPicker({
   folder: Folder
   onChange: (folder: Folder) => void
 }) {
+  const labels = useLabelCatalog()
+  const labelItems = labels.map((label) => ({
+    value: `label:${label.id}`,
+    label: label.name,
+  }))
   return (
     <Select
-      items={items}
+      items={[...items, ...labelItems]}
       value={encodeFolder(folder)}
       onValueChange={(value) => {
-        const next = value ? decodeFolder(value) : undefined
+        const next = value ? decodeFolder(value, labels) : undefined
         if (next) onChange(next)
       }}
     >
@@ -57,6 +63,15 @@ export function FolderPicker({
         <SelectGroup>
           <SelectLabel>Pipeline</SelectLabel>
           {pipelineItems.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+        <SelectSeparator />
+        <SelectGroup>
+          <SelectLabel>Labels</SelectLabel>
+          {labelItems.map((item) => (
             <SelectItem key={item.value} value={item.value}>
               {item.label}
             </SelectItem>

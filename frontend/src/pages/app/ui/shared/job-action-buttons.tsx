@@ -23,6 +23,7 @@ import { stageLabels, stages } from "../../model/display"
 import type { JobListItem } from "../../model/types"
 import type { JobActions } from "../../state/use-job-actions"
 import { IconAction } from "./icon-action"
+import { LabelMenu } from "./label-menu"
 
 /** The same four job controls target either the open job or the visible checked jobs. */
 export function JobActionButtons(
@@ -95,6 +96,7 @@ export function JobActionButtons(
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
+      <LabelMenu items={items} />
       <IconAction
         label={allStarred ? "Unstar" : "Star"}
         disabled={blocked}

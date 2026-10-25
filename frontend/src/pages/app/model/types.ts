@@ -3,6 +3,7 @@
  * see backend shapes; field types are taken from the contracts that own them.
  */
 import type {
+  Label,
   JobListEntry,
   JobListMatch,
   GetJobOutput,
@@ -10,6 +11,9 @@ import type {
   ResumeSummary,
   Stage,
 } from "@repo/backend/api/client"
+
+/** Saved label shape used by the main app; no membership writes implied. */
+export type SavedLabel = Pick<Label, "id" | "name" | "color">
 
 type JobListEntryJob = JobListEntry["job"]
 

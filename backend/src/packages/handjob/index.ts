@@ -5,6 +5,8 @@
  */
 import { NotFoundError, parseInput } from "#lib/errors";
 
+export { createLabel, listLabels } from "./lib/labels";
+
 import {
   findJob,
   findJobEntries,

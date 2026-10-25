@@ -1,5 +1,8 @@
 import { createServerFn } from "@tanstack/react-start"
-import { getMatchInputSchema } from "@repo/backend/api/client"
+import {
+  createLabelInputSchema,
+  getMatchInputSchema,
+} from "@repo/backend/api/client"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
@@ -8,6 +11,22 @@ import {
 } from "#pages/app/api/app.mappers.ts"
 import { toJobDetail } from "#pages/app/api/job-detail.mappers.ts"
 import type { JobDetail } from "#pages/app/model/types.ts"
+
+/** Reads the server-selected profile's labels; browser input cannot choose an owner. */
+export const listLabels = createServerFn({ method: "GET" }).handler(async () =>
+  unwrap(await backendApi().handjob.listLabels({ userId: profileUserId }))
+)
+
+/** Creates a label for the server-selected profile, never a browser-supplied user. */
+export const createLabel = createServerFn({ method: "POST" })
+  .validator((data: unknown) =>
+    createLabelInputSchema.omit({ userId: true }).parse(data)
+  )
+  .handler(async ({ data }) =>
+    unwrap(
+      await backendApi().handjob.createLabel({ ...data, userId: profileUserId })
+    )
+  )
 
 /** The development user's resumes that are not deleted, oldest first. */
 export const listResumes = createServerFn({ method: "GET" }).handler(async () =>

@@ -3,6 +3,7 @@ import {
   getJobDetail,
   listJobItems,
   listResumes,
+  listLabels,
 } from "#pages/app/api/app.functions.ts"
 
 /** How often the resume listing is read again while any resume is processing. */
@@ -13,6 +14,13 @@ const matchProcessingPollMs = 3_000
 
 /** Root key of the app page's queries. */
 export const appQueryKey = ["app"] as const
+
+/** The profile's labels; independent of resume scope, including when no resumes exist. */
+export const labelsQueryOptions = queryOptions({
+  queryKey: [...appQueryKey, "labels"],
+  queryFn: () => listLabels(),
+  retry: false,
+})
 
 /** Pending job writes; triage is shared by all resumes, so one key covers the job list. */
 export const jobActionMutationKey: readonly string[] = [
