@@ -17,6 +17,9 @@ import { structuredJobSchema } from "#packages/structured-job/schema";
 
 import {
   setJobSeenOutputSchema,
+  setJobLabelOutputSchema,
+  type SetJobLabelInput,
+  type SetJobLabelOutput,
   setJobStageOutputSchema,
   setJobStarredOutputSchema,
   setJobHiddenOutputSchema,
@@ -265,7 +268,11 @@ type JobActionTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
  */
 async function withJobEntries<T>(
   input: Pick<SetJobSeenInput, "userId" | "jobIds">,
-  save: (tx: JobActionTransaction, entries: ReturnType<typeof entriesOf>) => Promise<T>,
+  save: (
+    tx: JobActionTransaction,
+    entries: ReturnType<typeof entriesOf>,
+    profileId: string,
+  ) => Promise<T>,
 ): Promise<T> {
   const jobIds = [...new Set(input.jobIds)];
   return db.transaction(async (tx) => {
@@ -282,13 +289,53 @@ async function withJobEntries<T>(
       .orderBy(asc(profileJobs.jobId))
       .for("update");
     if (locked.length !== jobIds.length) throw new NotFoundError("Job action entries not found");
-    return save(tx, entries);
+    return save(tx, entries, profile.id);
   });
 }
 
 /** The profile's job list entries for these jobs. */
 function entriesOf(profileId: string, jobIds: string[]) {
   return and(eq(profileJobs.profileId, profileId), inArray(profileJobs.jobId, jobIds));
+}
+
+/** Atomically edits one owned label on locked profile jobs; repeats retain membership timestamps. */
+export async function saveJobLabel(input: SetJobLabelInput): Promise<SetJobLabelOutput> {
+  return withJobEntries(input, async (tx, _entries, profileId) => {
+    const [label] = await tx
+      .select({ id: labels.id })
+      .from(labels)
+      .where(and(eq(labels.id, input.labelId), eq(labels.profileId, profileId)))
+      .for("share");
+    if (!label) throw new NotFoundError("Job label not found");
+    const jobIds = [...new Set(input.jobIds)];
+    const memberships = and(
+      eq(profileJobLabels.profileId, profileId),
+      inArray(profileJobLabels.jobId, jobIds),
+    );
+    if (input.present) {
+      await tx
+        .insert(profileJobLabels)
+        .values(jobIds.map((jobId) => ({ profileId, jobId, labelId: label.id })))
+        .onConflictDoNothing();
+    } else {
+      await tx
+        .delete(profileJobLabels)
+        .where(and(memberships, eq(profileJobLabels.labelId, label.id)));
+    }
+    const rows = await tx
+      .select({ jobId: profileJobLabels.jobId, labelId: profileJobLabels.labelId })
+      .from(profileJobLabels)
+      .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
+      .where(and(memberships, eq(labels.profileId, profileId)))
+      .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
+    const byJob = Map.groupBy(rows, (row) => row.jobId);
+    return setJobLabelOutputSchema.parse(
+      jobIds.map((jobId) => ({
+        jobId,
+        labelIds: byJob.get(jobId)?.map((row) => row.labelId) ?? [],
+      })),
+    );
+  });
 }
 
 /** Sets only seen state on locked entries, preserving an existing seen time. */

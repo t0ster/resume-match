@@ -7,6 +7,9 @@ import { z } from "zod";
 
 import {
   labelSchema,
+  setJobLabelOutputSchema,
+  type SetJobLabelInput,
+  type SetJobLabelOutput,
   listLabelsOutputSchema,
   type Label,
   type ListLabelsInput,
@@ -78,6 +81,7 @@ import {
 } from "#packages/profile/schema";
 
 export {
+  setJobLabelInputSchema,
   createLabelInputSchema,
   listLabelsInputSchema,
   labelColorSchema,
@@ -91,6 +95,8 @@ export {
   setJobNoteInputSchema,
 } from "#packages/handjob/schema";
 export type {
+  SetJobLabelInput,
+  SetJobLabelOutput,
   Label,
   ListLabelsInput,
   CreateLabelInput,
@@ -229,6 +235,8 @@ export interface ApiClient {
     getJobPreparation(input: GetJobPreparationInput): Promise<ApiResult<JobPreparation>>;
   };
   handjob: {
+    /** Sets one owned label on profile jobs atomically; repeats are no-ops, missing ownership returns not_found. */
+    setJobLabel(input: SetJobLabelInput): Promise<ApiResult<SetJobLabelOutput>>;
     /** Lists the profile's saved labels across every resume scope, oldest first. */
     listLabels(input: ListLabelsInput): Promise<ApiResult<Label[]>>;
     /** Creates one saved label; repeated calls create separate labels. */
@@ -332,6 +340,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         request("/job-processing/getJobPreparation", input, jobPreparationSchema),
     },
     handjob: {
+      setJobLabel: (input) => request("/handjob/setJobLabel", input, setJobLabelOutputSchema),
       listLabels: (input) => request("/handjob/listLabels", input, listLabelsOutputSchema),
       createLabel: (input) => request("/handjob/createLabel", input, labelSchema),
       setJobSeen: (input) => request("/handjob/setJobSeen", input, setJobSeenOutputSchema),

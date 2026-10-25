@@ -166,6 +166,23 @@ export const setJobSeenOutputSchema = z.array(
 /** Output of setJobSeen; timestamp strings are ISO UTC. */
 export type SetJobSeenOutput = z.infer<typeof setJobSeenOutputSchema>;
 
+/** Add or remove one profile-owned label on 1–500 profile jobs; duplicates are ignored. */
+export const setJobLabelInputSchema = setJobSeenInputSchema.omit({ seen: true }).extend({
+  labelId: labelSchema.shape.id,
+  present: z.boolean(),
+});
+
+/** Membership edits never require a resume or expose versions. */
+export type SetJobLabelInput = z.infer<typeof setJobLabelInputSchema>;
+
+/** Complete saved label membership for every unique requested job. */
+export const setJobLabelOutputSchema = z.array(
+  jobListEntrySchema.pick({ labelIds: true }).extend({ jobId: getJobInputSchema.shape.jobId }),
+);
+
+/** Membership setter output includes unchanged jobs. */
+export type SetJobLabelOutput = z.infer<typeof setJobLabelOutputSchema>;
+
 /** Set the stage of 1–500 jobs of the user's job list; null returns jobs to Inbox. */
 export const setJobStageInputSchema = setJobSeenInputSchema.omit({ seen: true }).extend({
   stage: stageSchema.nullable(),

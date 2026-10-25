@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import {
+  setJobLabelInputSchema,
+  type SetJobLabelInput,
   setJobSeenInputSchema,
   setJobStageInputSchema,
   setJobStarredInputSchema,
@@ -13,6 +15,17 @@ import {
 } from "@repo/backend/api/client"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
+
+/** Sets shared label membership using the server-owned development identity. */
+export const setJobLabel = createServerFn({ method: "POST" })
+  .validator((data: Omit<SetJobLabelInput, "userId">) =>
+    setJobLabelInputSchema.omit({ userId: true }).parse(data)
+  )
+  .handler(async ({ data }) =>
+    unwrap(
+      await backendApi().handjob.setJobLabel({ ...data, userId: profileUserId })
+    )
+  )
 
 /** Marks jobs of the development user's job list seen or unseen. */
 export const setJobSeen = createServerFn({ method: "POST" })

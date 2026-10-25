@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, getRouteApi } from "@tanstack/react-router"
 import {
@@ -155,6 +155,23 @@ function ResumeJobs({
   const { openItem, openIndex, visible } = view
   const resumeId = scopeResumeId(scope)
   const actions = useJobActions()
+  const labelNavigation = useRef<{
+    folder: Folder
+    checked: ReadonlySet<string>
+    openJobId: string | undefined
+    query: string
+  } | null>(null)
+  useEffect(() => {
+    labelNavigation.current = {
+      folder,
+      checked: view.checked,
+      openJobId: view.openJobId,
+      query: view.query,
+    }
+    return () => {
+      labelNavigation.current = null
+    }
+  })
   // Synchronous guard also catches two shortcut events before React rerenders disabled controls.
   const writing = () =>
     client.isMutating({ mutationKey: jobActionMutationKey }) > 0
@@ -209,6 +226,34 @@ function ResumeJobs({
     }
   }
   const controls: Omit<JobActions, "pending"> = {
+    setLabel: async (ids, labelId, present) => {
+      if (writing() || ids.length === 0 || ids.length > 500) return
+      try {
+        await actions.setLabel(ids, labelId, present)
+        const current = labelNavigation.current
+        if (
+          !current ||
+          current.folder !== folder ||
+          current.checked !== view.checked ||
+          current.openJobId !== view.openJobId ||
+          current.query !== view.query
+        )
+          return
+        // Keep checks and the open job on failure; advance only after persistence confirms.
+        act(
+          ids,
+          () => {},
+          (item) => ({
+            ...item,
+            labelIds: present
+              ? [...new Set([...item.labelIds, labelId])]
+              : item.labelIds.filter((id) => id !== labelId),
+          })
+        )
+      } catch {
+        // The shared mutation restores cached fields and reports/refetches uncertain saves.
+      }
+    },
     setSeen: (ids, seen) =>
       act(
         ids,

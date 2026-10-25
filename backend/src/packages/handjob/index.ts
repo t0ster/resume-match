@@ -3,11 +3,16 @@
  * with their evidence.
  * @packageDocumentation
  */
-import { NotFoundError, parseInput } from "#lib/errors";
+import { Effect } from "effect";
+
+import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
+
+import { LabelStoreFailed } from "./lib/labels";
 
 export { createLabel, listLabels } from "./lib/labels";
 
 import {
+  saveJobLabel,
   findJob,
   findJobEntries,
   findMatch,
@@ -18,6 +23,8 @@ import {
   saveJobNote,
 } from "./lib/store";
 import {
+  setJobLabelInputSchema,
+  type SetJobLabelInput,
   getJobInputSchema,
   getMatchInputSchema,
   listJobEntriesInputSchema,
@@ -43,6 +50,19 @@ import {
   type ListJobEntriesInput,
   type ListJobEntriesOutput,
 } from "./schema";
+
+/** Sets shared job label membership atomically; invalid input, missing ownership and storage failure are typed. */
+export const setJobLabel = Effect.fn("Handjob.setJobLabel")(function* (input: SetJobLabelInput) {
+  const parsed = setJobLabelInputSchema.safeParse(input);
+  if (!parsed.success) return yield* Effect.fail(new InvalidInputError({ cause: parsed.error }));
+  return yield* Effect.tryPromise({
+    try: () => saveJobLabel(parsed.data),
+    catch: (cause) =>
+      cause instanceof NotFoundError
+        ? cause
+        : new LabelStoreFailed({ operation: "setJobLabel", cause }),
+  });
+});
 
 /**
  * Marks jobs of the user's job list seen or unseen atomically; repeats retain existing seen times.

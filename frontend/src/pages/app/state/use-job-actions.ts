@@ -4,9 +4,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
-import type { SetJobSeenInput } from "@repo/backend/api/client"
+import type { SetJobSeenInput, Label } from "@repo/backend/api/client"
 import {
   setJobHidden,
+  setJobLabel,
   setJobSeen,
   setJobStage,
   setJobStarred,
@@ -14,10 +15,13 @@ import {
 import { jobActionMutationKey, jobListQueryOptions } from "../api/app.queries"
 import type { JobListItem } from "../model/types"
 
-type ActionFields = Pick<JobListItem, "stage" | "seen" | "starred" | "hidden">
+type ActionFields = Pick<
+  JobListItem,
+  "stage" | "seen" | "starred" | "hidden" | "labelIds"
+>
 type JobActionInput = Pick<SetJobSeenInput, "jobIds">
 
-// One cache lifecycle for the four setters; backend operations and responses remain separate.
+// One cache lifecycle for job setters; backend operations and responses remain separate.
 function useJobListMutation<TInput extends JobActionInput, TOutput>(
   save: (input: TInput) => Promise<TOutput>,
   optimistic: (item: JobListItem, input: TInput) => Partial<ActionFields>,
@@ -37,15 +41,19 @@ function useJobListMutation<TInput extends JobActionInput, TOutput>(
         client
           .getQueryData(queryKey)
           ?.filter((item) => targets.has(item.id))
-          .map((item) => [
-            item.id,
-            {
-              stage: item.stage,
-              seen: item.seen,
-              starred: item.starred,
-              hidden: item.hidden,
-            },
-          ])
+          .map((item) => {
+            const patch = optimistic(item, input)
+            return [
+              item.id,
+              {
+                ...("stage" in patch && { stage: item.stage }),
+                ...("seen" in patch && { seen: item.seen }),
+                ...("starred" in patch && { starred: item.starred }),
+                ...("hidden" in patch && { hidden: item.hidden }),
+                ...("labelIds" in patch && { labelIds: item.labelIds }),
+              },
+            ] as const
+          })
       )
       client.setQueryData(queryKey, (items) =>
         items?.map((item) =>
@@ -84,6 +92,11 @@ function useJobListMutation<TInput extends JobActionInput, TOutput>(
 
 /** UI commands over an explicit set of jobs; note editing is separate and single-job only. */
 export interface JobActions {
+  setLabel: (
+    jobIds: string[],
+    labelId: Label["id"],
+    present: boolean
+  ) => Promise<void>
   setStage: (jobIds: string[], stage: JobListItem["stage"]) => void
   setSeen: (jobIds: string[], seen: boolean) => void
   setStarred: (jobIds: string[], starred: boolean) => void
@@ -93,6 +106,16 @@ export interface JobActions {
 
 /** Optimistic job setters; controls prevent overlapping user writes while opening can mark a new job seen. */
 export function useJobActions(): JobActions {
+  const label = useJobListMutation(
+    (data: Parameters<typeof setJobLabel>[0]["data"]) => setJobLabel({ data }),
+    (item, input) => ({
+      labelIds: input.present
+        ? [...new Set([...item.labelIds, input.labelId])]
+        : item.labelIds.filter((id) => id !== input.labelId),
+    }),
+    (output) =>
+      output.map((item) => ({ id: item.jobId, labelIds: item.labelIds }))
+  )
   const seen = useJobListMutation(
     (data: Parameters<typeof setJobSeen>[0]["data"]) => setJobSeen({ data }),
     (_item, input) => ({ seen: input.seen }),
@@ -136,6 +159,9 @@ export function useJobActions(): JobActions {
   const pending = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
   return {
     pending,
+    setLabel: async (jobIds, labelId, present) => {
+      await label.mutateAsync({ jobIds, labelId, present })
+    },
     setSeen: (jobIds, value) => seen.mutate({ jobIds, seen: value }),
     setStage: (jobIds, value) => stage.mutate({ jobIds, stage: value }),
     setStarred: (jobIds, value) => starred.mutate({ jobIds, starred: value }),

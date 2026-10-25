@@ -9,17 +9,26 @@ import {
 } from "#components/ui/dropdown-menu"
 import { useLabelCatalog } from "../../state/label-catalog"
 import type { JobListItem } from "../../model/types"
+import type { JobActions } from "../../state/use-job-actions"
 import { LabelDot } from "./label-chip"
 import { IconAction } from "./icon-action"
 
-/** Read-only membership menu; ticket 05 connects single and bulk membership writes. */
-export function LabelMenu({ items }: { items: ReadonlyArray<JobListItem> }) {
+/** Mixed membership adds to all targets; checked membership removes from all targets. */
+export function LabelMenu({
+  items,
+  disabled,
+  setLabel,
+}: {
+  items: ReadonlyArray<JobListItem>
+  disabled: boolean
+  setLabel: JobActions["setLabel"]
+}) {
   const labels = useLabelCatalog()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <IconAction label="Labels" disabled={items.length === 0}>
+          <IconAction label="Labels" disabled={disabled || items.length === 0}>
             <Tag />
           </IconAction>
         }
@@ -27,9 +36,6 @@ export function LabelMenu({ items }: { items: ReadonlyArray<JobListItem> }) {
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Labels</DropdownMenuLabel>
-          <p className="px-3 py-2 text-xs text-muted-foreground">
-            Label assignment is not available yet.
-          </p>
           {labels.length === 0 && (
             <p className="px-3 py-2 text-sm text-muted-foreground">
               No labels available.
@@ -39,11 +45,22 @@ export function LabelMenu({ items }: { items: ReadonlyArray<JobListItem> }) {
             <DropdownMenuCheckboxItem
               key={label.id}
               checked={items.every((item) => item.labelIds.includes(label.id))}
-              disabled
+              disabled={disabled}
+              onCheckedChange={(present) => {
+                if (!disabled)
+                  void setLabel(
+                    items.map((item) => item.id),
+                    label.id,
+                    present
+                  )
+              }}
               className="text-sm font-normal tracking-normal normal-case"
             >
               <LabelDot label={label} />
               {label.name}
+              {items.some((item) => item.labelIds.includes(label.id)) &&
+                !items.every((item) => item.labelIds.includes(label.id)) &&
+                " (some)"}
             </DropdownMenuCheckboxItem>
           ))}
         </DropdownMenuGroup>

@@ -16,7 +16,7 @@ import {
 
 /** Label storage failed; the HTTP boundary returns no database or user details. */
 export class LabelStoreFailed extends Schema.TaggedError<LabelStoreFailed>()("LabelStoreFailed", {
-  operation: Schema.Literals(["listLabels", "createLabel"]),
+  operation: Schema.Literals(["listLabels", "createLabel", "setJobLabel"]),
   cause: Schema.Unknown,
 }) {
   override get message() {

@@ -96,7 +96,7 @@ export function JobActionButtons(
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <LabelMenu items={items} />
+      <LabelMenu items={items} disabled={blocked} setLabel={actions.setLabel} />
       <IconAction
         label={allStarred ? "Unstar" : "Star"}
         disabled={blocked}
