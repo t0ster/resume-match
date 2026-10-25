@@ -29,7 +29,7 @@ hardcoded user ID `dev-user`, and server-only
 `BACKEND_API_URL` (default `http://127.0.0.1:47382`; see `frontend/.env.example`).
 Both are thin wrappers over the corresponding client methods: callers provide the API input
 without `userId`, and receive the API result unchanged. Creation enforces a 10 MB decoded PDF
-limit in its server-function validator and accepts `{ resumeId, title, source }`;
+limit in its server-function validator and accepts `{ requestId, resumeId, title, source }`;
 preferences are read and replaced with `getProfile` / `updateProfile`. Upload adaptation belongs
 at the caller, not in these wrappers.
 
