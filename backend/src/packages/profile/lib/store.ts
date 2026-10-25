@@ -5,7 +5,38 @@ import { db } from "#packages/db";
 import { profiles, resumeBuckets, resumes } from "#packages/db/schema";
 import type { StructuredResume } from "#packages/structured-resume";
 
-import type { createResumeInputSchema, Resume, ResumeSummary } from "../schema";
+import {
+  type createResumeInputSchema,
+  type Profile,
+  profileSchema,
+  type Resume,
+  type ResumeSummary,
+} from "../schema";
+
+/** Stored profile columns returned by profile reads and writes. */
+const profileColumns = {
+  country: profiles.country,
+  employmentTypes: profiles.employmentTypes,
+  locationTypes: profiles.locationTypes,
+  languages: profiles.languages,
+};
+
+/** The user's stored profile; undefined before the user's first profile write or resume. */
+export async function findProfile(userId: string): Promise<Profile | undefined> {
+  const [row] = await db.select(profileColumns).from(profiles).where(eq(profiles.userId, userId));
+  return row && profileSchema.parse(row);
+}
+
+/** Replaces the user's profile, inserting it on first use. */
+export async function saveProfile(userId: string, profile: Profile): Promise<Profile> {
+  const [row] = await db
+    .insert(profiles)
+    .values({ userId, ...profile })
+    .onConflictDoUpdate({ target: profiles.userId, set: profile })
+    .returning(profileColumns);
+  if (!row) throw new Error(`Profile for user ${userId} was not returned`);
+  return profileSchema.parse(row);
+}
 
 /** The user's profile ID, inserting the profile on first use. */
 export async function ensureProfile(userId: string): Promise<string> {

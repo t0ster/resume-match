@@ -133,9 +133,18 @@ interface CriterionAssessment {
 
 // ---------- profiles ----------
 
+/** One job seeker: candidate facts and preferences a resume text usually omits. */
 export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: text("user_id").notNull().unique(), // external user id; no FK; one profile per user
+  /** Country of residence: ISO 3166-1 alpha-2, e.g. "UA". */
+  country: text("country"),
+  /** Employment types accepted; empty when not stated. */
+  employmentTypes: text("employment_types").array().$type<EmploymentType[]>().notNull().default([]),
+  /** Work arrangements accepted; empty when not stated. */
+  locationTypes: text("location_types").array().$type<LocationType[]>().notNull().default([]),
+  /** Level per ISO 639-1 code, e.g. { uk: "native", en: "c1" }; empty when not stated. */
+  languages: jsonb("languages").$type<Record<string, LanguageLevel>>().notNull().default({}),
 });
 
 // ---------- resume buckets ----------

@@ -54,6 +54,7 @@ import {
   type PrepareJobResult,
 } from "#packages/job-processing/schema";
 import {
+  profileSchema,
   resumeSchema,
   createResumeOutputSchema,
   deleteResumeOutputSchema,
@@ -65,7 +66,10 @@ import {
   type CreateResumeInput,
   type CreateResumeOutput,
   type DeleteResumeOutput,
+  type GetProfileInput,
   type ListResumesInput,
+  type Profile,
+  type UpdateProfileInput,
 } from "#packages/profile/schema";
 
 export {
@@ -120,10 +124,12 @@ export type {
   PrepareJobResult,
 } from "#packages/job-processing/schema";
 export {
+  getProfileInputSchema,
   getResumeInputSchema,
   createResumeInputSchema,
   listResumesInputSchema,
   resumeRefSchema,
+  updateProfileInputSchema,
 } from "#packages/profile/schema";
 export type {
   GetResumeInput,
@@ -132,8 +138,11 @@ export type {
   CreateResumeInput,
   CreateResumeOutput,
   DeleteResumeOutput,
+  GetProfileInput,
   ListResumesInput,
+  Profile,
   Resume,
+  UpdateProfileInput,
 } from "#packages/profile/schema";
 
 /** Expected HTTP client failure; messages never include response bodies or submitted resumes. */
@@ -150,6 +159,10 @@ export type ApiResult<T> =
 /** Backend operations grouped by their owning service, not by HTTP resources. */
 export interface ApiClient {
   profile: {
+    /** The user's candidate facts and preferences; an empty profile for unknown users. */
+    getProfile(input: GetProfileInput): Promise<ApiResult<Profile>>;
+    /** Replaces the user's candidate facts and preferences; returns the stored profile. */
+    updateProfile(input: UpdateProfileInput): Promise<ApiResult<Profile>>;
     /**
      * Creates a resume; resume processing continues asynchronously. Retries of one creation
      * reuse requestId and receive the first attempt's result.
@@ -273,6 +286,8 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
 
   return {
     profile: {
+      getProfile: (input) => request("/profile/getProfile", input, profileSchema),
+      updateProfile: (input) => request("/profile/updateProfile", input, profileSchema),
       createResume: (input, { requestId }) =>
         request("/profile/createResume", { requestId, input }, createResumeOutputSchema),
       getResume: (input) => request("/profile/getResume", input, resumeSchema),

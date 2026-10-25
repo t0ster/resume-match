@@ -41,7 +41,14 @@ import {
   type PrepareJobOutput,
   type PrepareJobResult,
 } from "#packages/job-processing/schema";
-import { deleteResume, getResume, listResumes, profileService } from "#packages/profile";
+import {
+  deleteResume,
+  getProfile,
+  getResume,
+  listResumes,
+  profileService,
+  updateProfile,
+} from "#packages/profile";
 
 const ingress = restate.connect({ url: settings.restateIngressUrl.href });
 
@@ -217,6 +224,12 @@ Bun.serve({
       POST: async (req) => {
         return Response.json(await listJobEntries(serviceInput(await req.json())));
       },
+    },
+    "/profile/getProfile": {
+      POST: async (req) => Response.json(await getProfile(serviceInput(await req.json()))),
+    },
+    "/profile/updateProfile": {
+      POST: async (req) => Response.json(await updateProfile(serviceInput(await req.json()))),
     },
     "/profile/getResume": {
       POST: async (req) => {

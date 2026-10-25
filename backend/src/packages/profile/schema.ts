@@ -17,18 +17,45 @@ const idSchema = z.string().regex(/\S/);
 /** User-entered resume title; surrounding whitespace is trimmed. */
 const titleSchema = z.string().trim().min(1).max(200);
 
+/**
+ * Candidate facts and preferences a resume text usually omits; null or empty when not stated,
+ * like job posting facts.
+ */
+export const profileSchema = z.object({
+  /** Country of residence. */
+  country: countryCodeSchema.nullable(),
+  /** Accepted employment types. */
+  employmentTypes: z.array(employmentTypeSchema),
+  /** Accepted work arrangements. */
+  locationTypes: z.array(locationTypeSchema),
+  /** CEFR level or native speaker per ISO 639-1 code, e.g. { uk: "native", en: "c1" }. */
+  languages: z.record(
+    z.string().regex(/^[a-z]{2}$/),
+    z.enum(["a1", "a2", "b1", "b2", "c1", "c2", "native"]),
+  ),
+});
+
+/** A job seeker's candidate facts and preferences. */
+export type Profile = z.infer<typeof profileSchema>;
+
+/** Input of getProfile. */
+export const getProfileInputSchema = z.object({ userId: idSchema });
+
+/** Input of getProfile. */
+export type GetProfileInput = z.infer<typeof getProfileInputSchema>;
+
+/** Input of updateProfile: every field, replacing the stored profile. */
+export const updateProfileInputSchema = profileSchema.extend({ userId: idSchema });
+
+/** Input of updateProfile. */
+export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
+
 /** Resume facts the text usually omits; null or empty when not stated, like job posting facts. */
 const resumeFactsShape = {
-  /** Country of residence. */
-  country: countryCodeSchema.nullable().default(null),
-  /** Accepted employment types. */
-  employmentTypes: z.array(employmentTypeSchema).default([]),
-  /** Accepted work arrangements. */
-  locationTypes: z.array(locationTypeSchema).default([]),
-  /** CEFR level or native speaker per ISO 639-1 code, e.g. { uk: "native", en: "c1" }. */
-  languages: z
-    .record(z.string().regex(/^[a-z]{2}$/), z.enum(["a1", "a2", "b1", "b2", "c1", "c2", "native"]))
-    .default({}),
+  country: profileSchema.shape.country.default(null),
+  employmentTypes: profileSchema.shape.employmentTypes.default([]),
+  locationTypes: profileSchema.shape.locationTypes.default([]),
+  languages: profileSchema.shape.languages.default({}),
 };
 
 /**

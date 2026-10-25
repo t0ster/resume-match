@@ -1,7 +1,8 @@
 /**
- * User-owned resumes with titles, preferences, Markdown and structured content.
+ * User profiles (candidate facts and preferences) and their resumes with titles, Markdown and
+ * structured content.
  * Creation returns while processing continues in Restate. Resumes are soft-deleted.
- * Functions take the external user ID; the profile is created with the first resume.
+ * Functions take the external user ID; the profile is created with its first write or resume.
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
@@ -13,24 +14,31 @@ import { extractStructuredResume } from "#packages/structured-resume";
 import {
   completeResume,
   ensureProfile,
+  findProfile,
   findResume,
   insertProcessingResume,
   listResumes as listStoredResumes,
+  saveProfile,
   softDeleteResume,
 } from "./lib/store";
 import {
   createResumeInputSchema,
+  getProfileInputSchema,
   getResumeInputSchema,
   listResumesInputSchema,
   resumeRefSchema,
+  updateProfileInputSchema,
   type CreateResumeInput,
   type CreateResumeOutput,
   type DeleteResumeOutput,
+  type GetProfileInput,
   type ListResumesInput,
+  type Profile,
   type Resume,
   type GetResumeInput,
   type ResumeRef,
   type ResumeSummary,
+  type UpdateProfileInput,
 } from "./schema";
 
 /** Input of `ResumeProcessing/run`; sent only by `Profile/createResume`. */
@@ -38,6 +46,32 @@ type ResumeProcessingInput = Pick<CreateResumeInput, "source">;
 
 /** Restate keeps no journal after completion: inputs and step results hold resumes. */
 const journalRetention = { seconds: 0 };
+
+/** Profile of a user who has stated nothing yet. */
+const emptyProfile: Profile = {
+  country: null,
+  employmentTypes: [],
+  locationTypes: [],
+  languages: {},
+};
+
+/**
+ * The user's candidate facts and preferences; an empty profile for unknown users. Invalid input
+ * rejects with an InvalidInputError.
+ */
+export async function getProfile(input: GetProfileInput): Promise<Profile> {
+  const { userId } = parseInput(getProfileInputSchema, input);
+  return (await findProfile(userId)) ?? emptyProfile;
+}
+
+/**
+ * Replaces the user's candidate facts and preferences, creating the profile on first use.
+ * Invalid input rejects with an InvalidInputError.
+ */
+export async function updateProfile(input: UpdateProfileInput): Promise<Profile> {
+  const { userId, ...profile } = parseInput(updateProfileInputSchema, input);
+  return saveProfile(userId, profile);
+}
 
 /**
  * Background processing of one resume, keyed by resume ID: source → Markdown → structured
