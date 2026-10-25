@@ -1,8 +1,9 @@
 import { useState } from "react"
-import { BriefcaseBusiness, Check, FileText, Inbox, Search } from "lucide-react"
+import { BriefcaseBusiness, Check, FileText, Search } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "#components/ui/button"
 import { Input } from "#components/ui/input"
+import { PrototypeSwitcher } from "#components/ui/prototype-switcher"
 import {
   Table,
   TableBody,
@@ -18,34 +19,80 @@ import { summarizeMatch } from "../dev-triage/model/match-summary"
 import type { Job, JobListEntry, Match } from "../dev-triage/model/types"
 import {
   prototypeEvaluation,
+  prototypeBuckets,
   prototypeJobs,
-  prototypeResumes,
+  prototypeListOptions,
 } from "./bucket-matches-prototype-data"
+import type {
+  PrototypeBucket,
+  PrototypeListVariant,
+  PrototypeResume,
+} from "./bucket-matches-prototype-data"
+import { PrototypeScopeNavigation } from "./prototype-scope-navigation"
 
-type PrototypeResume = (typeof prototypeResumes)[number]
 type ComparisonProps = {
   job: Job
+  bucket: PrototypeBucket
   selected: PrototypeResume
   onSelect: (resume: PrototypeResume) => void
 }
 
-/** In-memory bucket comparison; job-list and triage ownership remain intentionally undecided. */
-export function BucketMatchesPrototypePage() {
-  const [job, setJob] = useState(prototypeJobs[0])
-  const [resume, setResume] = useState(prototypeResumes[0])
+// Three list ownership proposals; all keep the previously chosen resume comparison table.
+/** Mock-only exploration of user-wide jobs, bucket workspaces, and shared bucket views. */
+export function BucketMatchesPrototypePage({
+  variant,
+  onVariantChange,
+}: {
+  variant: PrototypeListVariant
+  onVariantChange: (variant: PrototypeListVariant) => void
+}) {
+  const [bucket, setBucket] = useState<PrototypeBucket>(prototypeBuckets[0])
+  const [viewBucket, setViewBucket] = useState<PrototypeBucket | null>(null)
+  const [jobId, setJobId] = useState(prototypeJobs[0].id)
+  const [resumeId, setResumeId] = useState(bucket.resumes[0].id)
   const [query, setQuery] = useState("")
-  const visibleJobs = prototypeJobs.filter((item) =>
-    `${item.company} ${item.title}`.toLowerCase().includes(query.toLowerCase())
+  const [applied, setApplied] = useState<ReadonlySet<string>>(() => new Set())
+  const scopeBucket = variant === "bucket" ? bucket : viewBucket
+  const visibleJobs = prototypeJobs.filter(
+    (item) =>
+      (!scopeBucket || item.bucketIds.includes(scopeBucket.id)) &&
+      `${item.company} ${item.title}`
+        .toLowerCase()
+        .includes(query.toLowerCase())
   )
-  const comparison = { job, selected: resume, onSelect: setResume }
+  const job = visibleJobs.find((item) => item.id === jobId) ?? visibleJobs.at(0)
+  const resume =
+    bucket.resumes.find((item) => item.id === resumeId) ?? bucket.resumes[0]
+  const option = prototypeListOptions.find((item) => item.key === variant)
+  const listTitle = scopeBucket?.title ?? "All your jobs"
+  const stageKey = (id: string) =>
+    variant === "bucket" ? `${bucket.id}:${id}` : id
+
+  function changeBucket(next: PrototypeBucket) {
+    setBucket(next)
+    setResumeId(next.resumes[0].id)
+  }
+  function changeView(next: PrototypeBucket | null) {
+    setViewBucket(next)
+    if (next) changeBucket(next)
+  }
+  function toggleApplied(id: string) {
+    const key = stageKey(id)
+    setApplied((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
 
   return (
     <div className="min-h-dvh bg-sidebar text-foreground [--muted-foreground:var(--color-zinc-600)] dark:[--muted-foreground:var(--color-zinc-400)]">
       <header className="flex flex-wrap items-center gap-4 border-b px-5 py-4">
-        <div className="flex items-center gap-2 text-sm font-semibold">
+        <h1 className="flex items-center gap-2 text-sm font-semibold">
           <BriefcaseBusiness aria-hidden="true" className="size-5" />
           Job triage
-        </div>
+        </h1>
         <div className="relative w-full max-w-sm sm:ml-12">
           <Search
             aria-hidden="true"
@@ -64,41 +111,36 @@ export function BucketMatchesPrototypePage() {
         </p>
       </header>
 
-      <div className="flex">
-        <aside className="hidden w-52 shrink-0 space-y-6 p-5 lg:block">
-          <div>
-            <p className="text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
-              Resume bucket
-            </p>
-            <p className="mt-2 text-sm font-semibold">Backend engineer</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              1 original · 3 derived resumes
-            </p>
-          </div>
-          <div className="flex items-center gap-2 border-y py-3 text-sm">
-            <Inbox aria-hidden="true" className="size-4" />
-            Sample jobs
-            <span className="ml-auto text-muted-foreground">
-              {prototypeJobs.length}
-            </span>
-          </div>
-          <div className="space-y-2 text-xs leading-5 text-muted-foreground">
-            <p className="font-medium text-foreground">What we’re trying</p>
-            <p>Compare every resume in this bucket against the same job.</p>
-            <p>Select a resume to read its own evidence and questions.</p>
-            <p className="border-t pt-3">
-              User-wide vs bucket-owned job lists is still an open question.
-            </p>
-          </div>
-        </aside>
+      <section
+        aria-label="Current proposal"
+        className="border-b bg-background px-5 py-3 text-xs"
+      >
+        <h2 className="font-semibold">{option?.label}</h2>
+        <p className="mt-1 leading-5 text-muted-foreground">
+          {option?.description}
+        </p>
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          Mock interactions only · switching options resets the demo · list
+          ownership is not decided
+        </p>
+      </section>
+
+      <div className="flex flex-col lg:flex-row">
+        <PrototypeScopeNavigation
+          variant={variant}
+          bucket={bucket}
+          viewBucket={viewBucket}
+          onBucketChange={changeBucket}
+          onViewChange={changeView}
+        />
 
         <main className="flex min-w-0 flex-1 flex-col border-x bg-background md:flex-row lg:mt-4 lg:mr-4">
           <section
-            aria-label="Sample jobs"
+            aria-label="Job list"
             className="shrink-0 border-b md:w-64 md:border-r md:border-b-0 xl:w-72"
           >
             <div className="flex items-center justify-between border-b px-4 py-3 text-xs text-muted-foreground">
-              <span className="font-semibold text-foreground">Sample jobs</span>
+              <span className="font-semibold text-foreground">{listTitle}</span>
               {visibleJobs.length} jobs
             </div>
             <div className="flex overflow-x-auto md:block">
@@ -106,11 +148,11 @@ export function BucketMatchesPrototypePage() {
                 <Button
                   key={item.id}
                   variant="ghost"
-                  aria-pressed={job.id === item.id}
-                  onClick={() => setJob(item)}
+                  aria-pressed={job?.id === item.id}
+                  onClick={() => setJobId(item.id)}
                   className={cn(
                     "h-auto w-64 shrink-0 flex-col items-start gap-1 border-b px-4 py-4 text-left tracking-normal whitespace-normal normal-case md:w-full",
-                    job.id === item.id &&
+                    job?.id === item.id &&
                       "bg-sky-50 ring-sky-200 ring-inset dark:bg-sky-950"
                   )}
                 >
@@ -121,20 +163,22 @@ export function BucketMatchesPrototypePage() {
                     {item.title}
                   </span>
                   <span className="mt-2 text-[11px] font-normal text-muted-foreground">
-                    3 evaluated · 1{" "}
-                    {item.id === "northstar" ? "processing" : "not evaluated"}
+                    {applied.has(stageKey(item.id)) ? "Applied" : "Inbox"} ·
+                    Remote
                   </span>
                   <span className="text-[11px] font-normal text-muted-foreground">
-                    Remote ·{" "}
-                    {item.employmentType === "contractor"
-                      ? "Contract"
-                      : "Full-time"}
+                    {variant === "bucket"
+                      ? `${bucket.resumes.length} resumes in this bucket`
+                      : prototypeBuckets
+                          .filter((group) => item.bucketIds.includes(group.id))
+                          .map((group) => group.title)
+                          .join(" · ")}
                   </span>
                 </Button>
               ))}
             </div>
             {visibleJobs.length === 0 && (
-              <p className="p-4 text-sm text-muted-foreground">
+              <p role="status" className="p-4 text-sm text-muted-foreground">
                 No sample jobs match your search.
               </p>
             )}
@@ -142,43 +186,128 @@ export function BucketMatchesPrototypePage() {
 
           <article
             aria-label="Job and bucket matches"
-            className="min-w-0 flex-1 px-5 pt-6 pb-8 xl:px-8"
+            className="min-w-0 flex-1 px-5 pt-6 pb-28 xl:px-8"
           >
-            <JobHeader job={job} labels={[]} titleId="prototype-job-title" />
-            <p className="mt-3 text-xs text-muted-foreground">
-              Posting quality {job.professionalism}% · job-level score, shared
-              by all resumes
-            </p>
-            <div className="mt-8 mb-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold">
-                  Match · Backend engineer
-                </h2>
-                <span className="text-xs text-muted-foreground">
-                  All 4 resumes · ready matches as of October 2026
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Select a resume’s scores to inspect that match.
-              </p>
-            </div>
+            {job ? (
+              <>
+                <JobHeader
+                  job={job}
+                  labels={[]}
+                  titleId="prototype-job-title"
+                />
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Posting quality {job.professionalism}% · job-level score,
+                  shared by all resumes
+                </p>
+                <section
+                  aria-label="Application status"
+                  className="mt-4 flex flex-wrap items-center justify-between gap-3 border-y py-3"
+                >
+                  <div aria-live="polite">
+                    <p className="text-sm font-medium">
+                      {applied.has(stageKey(job.id)) ? "Applied" : "Inbox"}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {variant === "bucket"
+                        ? `Only in ${bucket.title}`
+                        : "Shared across all buckets"}
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => toggleApplied(job.id)}
+                  >
+                    {applied.has(stageKey(job.id))
+                      ? "Move to inbox"
+                      : "Mark applied"}
+                  </Button>
+                </section>
+                <div className="mt-8 mb-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="text-sm font-semibold">
+                      Match · {bucket.title}
+                    </h2>
+                    <span className="text-xs text-muted-foreground">
+                      All {bucket.resumes.length} resumes · October 2026
+                    </span>
+                  </div>
+                  {variant !== "bucket" && (
+                    <div
+                      role="group"
+                      aria-label="Compare resume bucket"
+                      className="mt-3 mb-2 flex flex-wrap gap-2"
+                    >
+                      {prototypeBuckets.map((item) => (
+                        <Button
+                          key={item.id}
+                          size="sm"
+                          variant={
+                            bucket.id === item.id ? "secondary" : "outline"
+                          }
+                          aria-pressed={bucket.id === item.id}
+                          aria-label={`Compare ${item.title}`}
+                          onClick={() => changeBucket(item)}
+                        >
+                          {item.title}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Select a resume’s scores to inspect that match.
+                  </p>
+                </div>
 
-            <ResumeComparisonTable {...comparison} />
-            <div className="mt-7">
-              <ResumeMatchDetails job={job} resume={resume} />
-            </div>
+                {!job.bucketIds.includes(bucket.id) && (
+                  <p className="mb-4 border border-dashed p-3 text-xs text-muted-foreground">
+                    No matches for this bucket yet. The job stays in your shared
+                    library; try comparing the other bucket.
+                  </p>
+                )}
+                <ResumeComparisonTable
+                  job={job}
+                  bucket={bucket}
+                  selected={resume}
+                  onSelect={(next) => setResumeId(next.id)}
+                />
+                <div className="mt-7">
+                  <ResumeMatchDetails
+                    job={job}
+                    resume={resume}
+                    bucketId={bucket.id}
+                  />
+                </div>
+              </>
+            ) : (
+              <p className="py-12 text-sm text-muted-foreground">
+                No jobs in this view. Clear the search or choose another scope.
+              </p>
+            )}
           </article>
         </main>
       </div>
-      <output className="block border-t px-5 py-3 font-mono text-[10px] text-muted-foreground">
-        Mock state · bucket: backend · job: {job.id} · resume: {resume.id} ·
+      <output className="block border-t px-5 pt-3 pb-24 font-mono text-[10px] text-muted-foreground">
+        Mock state · option: {variant} · list: {scopeBucket?.id ?? "user"} ·
+        comparison bucket: {bucket.id} · job: {job?.id ?? "none"} · resume:{" "}
+        {resume.id} · applied keys: {[...applied].join(", ") || "none"} ·
         persistence: none
       </output>
+      <PrototypeSwitcher
+        variants={prototypeListOptions}
+        current={variant}
+        onChange={onVariantChange}
+      />
     </div>
   )
 }
 
-function ResumeComparisonTable({ job, selected, onSelect }: ComparisonProps) {
+function ResumeComparisonTable({
+  job,
+  bucket,
+  selected,
+  onSelect,
+}: ComparisonProps) {
   return (
     <div className="border">
       <Table>
@@ -191,7 +320,7 @@ function ResumeComparisonTable({ job, selected, onSelect }: ComparisonProps) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {prototypeResumes.map((resume) => {
+          {bucket.resumes.map((resume) => {
             const evaluation = prototypeEvaluation(job.id, resume.id)
             const selectedRow = selected.id === resume.id
             const selectButton =
@@ -277,9 +406,11 @@ function ResumeComparisonTable({ job, selected, onSelect }: ComparisonProps) {
 function ResumeMatchDetails({
   job,
   resume,
+  bucketId,
 }: {
   job: Job
   resume: PrototypeResume
+  bucketId: string
 }) {
   const evaluation = prototypeEvaluation(job.id, resume.id)
   return (
@@ -297,7 +428,7 @@ function ResumeMatchDetails({
       {evaluation.status === "ready" ? (
         <CriteriaSection
           entry={prototypeMatchEntry(job, resume, evaluation.match)}
-          bucket={{ id: "backend", title: resume.title, original: resume }}
+          bucket={{ id: bucketId, title: resume.title, original: resume }}
         />
       ) : (
         <div className="border border-dashed p-8 text-center">

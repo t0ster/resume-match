@@ -1,7 +1,7 @@
 import type { Assessment, Job, Match, Resume } from "../dev-triage/model/types"
 
 /** Fictional resume content and scores, only for comparing bucket match layouts. */
-export const prototypeResumes = [
+const prototypeResumes = [
   {
     id: "original",
     title: "Original",
@@ -74,6 +74,51 @@ export const prototypeResumes = [
   },
 ] satisfies Array<Resume & { title: string; description: string }>
 
+/** Mock resume buckets include an original and derived documents for the same job seeker. */
+export const prototypeBuckets = [
+  { id: "backend", title: "Backend engineer", resumes: prototypeResumes },
+  {
+    id: "fullstack",
+    title: "Full-stack engineer",
+    resumes: prototypeResumes
+      .filter(
+        (resume) => resume.id === "original" || resume.id === "typescript"
+      )
+      .map((resume) => ({ ...resume, id: `fullstack-${resume.id}` })),
+  },
+] as const
+
+/** A prototype bucket, derived from the fixtures rather than the persistence model. */
+export type PrototypeBucket = (typeof prototypeBuckets)[number]
+
+/** A prototype resume with the content needed by the existing evidence renderer. */
+export type PrototypeResume = (typeof prototypeResumes)[number]
+
+/** Three list ownership proposals; the chosen match table remains the same in each. */
+export const prototypeListOptions = [
+  {
+    key: "user",
+    label: "A · One user-wide list",
+    description:
+      "One inbox for all your jobs. Choose the comparison bucket inside a job; changing it never changes the list. Application status is shared.",
+  },
+  {
+    key: "bucket",
+    label: "B · Separate bucket lists",
+    description:
+      "Choose a bucket first. Its jobs, resume matches and application status form an independent workspace.",
+  },
+  {
+    key: "views",
+    label: "C · Shared list, bucket views",
+    description:
+      "One job library and shared application status. Bucket views narrow the list without creating separate copies of a job.",
+  },
+] as const
+
+/** A display proposal, not a persisted ownership decision. */
+export type PrototypeListVariant = (typeof prototypeListOptions)[number]["key"]
+
 const criterions = [
   {
     id: "C1",
@@ -97,8 +142,13 @@ const criterions = [
   },
 ] satisfies NonNullable<Job["structured"]>["criterions"]
 
-/** Two postings keep job selection distinct from resume selection in the prototype. */
-export const prototypeJobs: Array<Job & { professionalism: number }> = [
+/** Fans API overlaps both buckets; the other postings make bucket filtering observable. */
+export const prototypeJobs: Array<
+  Job & {
+    professionalism: number
+    bucketIds: ReadonlyArray<PrototypeBucket["id"]>
+  }
+> = [
   {
     id: "fans-api",
     title: "Senior Full-Stack Engineer (Python + TypeScript)",
@@ -114,6 +164,7 @@ export const prototypeJobs: Array<Job & { professionalism: number }> = [
     candidateCountries: ["WORLDWIDE"],
     structured: { criterions },
     professionalism: 86,
+    bucketIds: ["backend", "fullstack"],
   },
   {
     id: "northstar",
@@ -136,6 +187,24 @@ export const prototypeJobs: Array<Job & { professionalism: number }> = [
       ),
     },
     professionalism: 91,
+    bucketIds: ["backend"],
+  },
+  {
+    id: "pixelworks",
+    title: "Full-Stack Product Engineer",
+    company: "Pixelworks",
+    url: "https://example.com",
+    datePosted: "2026-10-22T09:00:00Z",
+    lastFetchedAt: "2026-10-25T08:00:00Z",
+    offline: false,
+    markdown: "",
+    salary: { min: 4500, max: 6000, currency: "USD", period: "month" },
+    employmentType: "full_time",
+    locationTypes: ["telecommute"],
+    candidateCountries: ["WORLDWIDE"],
+    structured: { criterions },
+    professionalism: 88,
+    bucketIds: ["fullstack"],
   },
 ]
 
@@ -229,18 +298,31 @@ export function prototypeEvaluation(
   jobId: string,
   resumeId: string
 ): PrototypeEvaluation {
+  const fullstackResume =
+    resumeId === "fullstack-original" || resumeId === "fullstack-typescript"
+  if (
+    (fullstackResume && jobId === "northstar") ||
+    (!fullstackResume && jobId === "pixelworks")
+  )
+    return { status: "not_evaluated" }
   if (resumeId === "latest")
     return { status: jobId === "northstar" ? "processing" : "not_evaluated" }
-  const examples = assessmentExamples[resumeId]
+  const assessmentId =
+    resumeId === "fullstack-original"
+      ? "original"
+      : resumeId === "fullstack-typescript"
+        ? "typescript"
+        : resumeId
+  const examples = assessmentExamples[assessmentId]
   if (!examples) return { status: "not_evaluated" }
   const scores =
     jobId === "northstar"
       ? { original: [62, 78], python: [94, 96], typescript: [70, 89] }
       : { original: [58, 76], python: [83, 92], typescript: [89, 94] }
   const [cv, seniority] =
-    resumeId === "python"
+    assessmentId === "python"
       ? scores.python
-      : resumeId === "typescript"
+      : assessmentId === "typescript"
         ? scores.typescript
         : scores.original
   return {
