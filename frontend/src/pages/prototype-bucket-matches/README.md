@@ -21,12 +21,23 @@ and version. The attribution variant switcher has been removed.
 - **Match:** one version's assessments, evidence, questions and scores for a job.
 
 Resume views in the sidebar filter jobs. “Resume to compare” inside the job
-changes only the comparison and list score context, not list membership.
-“Best match” sorts by the highest combined match score across the selected
-resume's versions, highest first; missing/pending scores sort last. List metrics
-come from that same winning version, independently of the detail version.
+changes only the detail comparison, never list membership, scores or sorting.
+“Best match” sorts by the highest combined score within the sidebar scope,
+highest first; missing/pending scores sort last. List metrics come from the
+same winning version, independently of the detail comparison.
 Scores are mock fixtures, not a proposed formula;
 the backend will define how the metrics combine.
+
+## Chosen resume scope UI: B · Score chips
+
+All resumes shows each resume's score on one line, without trophy icons.
+Hover/focus gives its full metric breakdown and best version; click inspects
+that resume. Selecting a sidebar resume shows its full metrics row with the
+best-version tooltip at the end.
+
+Opening a job initially inspects the highest-scoring version within the sidebar
+scope. Changing the detail comparison never changes list scores or sorting.
+The alternative layouts, URL variant selector and floating switcher are removed.
 
 ## Triage parity with `/dev-triage`
 
@@ -54,7 +65,7 @@ Reuses the existing controls and action/undo implementation:
    it to Applied. Switch views and folders to see the same shared triage.
 2. Choose Python-focused and TypeScript-focused versions. Evidence and questions
    follow the selected version; list scores and best-match sorting keep the
-   highest-scoring version of the selected resume. Notes remain shared.
+   highest-scoring version within the sidebar scope. Notes remain shared.
 3. Compare Full-stack engineer against Northstar: the job stays in the shared
    list, but no match is fabricated for an unevaluated version.
 4. Latest edit is not evaluated for Fans API and pending for Northstar.

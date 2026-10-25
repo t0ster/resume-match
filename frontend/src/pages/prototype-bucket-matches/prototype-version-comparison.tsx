@@ -164,7 +164,8 @@ export function PrototypeVersionComparison({
           </Select>
         </div>
         <p className="text-xs text-muted-foreground">
-          Changing the comparison doesn’t change your job list or triage.
+          Inspecting this job only. Changing this comparison never changes list
+          scores, sorting or triage.
         </p>
         <p className="text-xs text-muted-foreground">
           Score combines the metrics into one ranking. Scores are mocked; the

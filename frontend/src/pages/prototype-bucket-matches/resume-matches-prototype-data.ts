@@ -84,11 +84,13 @@ export const prototypeResumes = [
   {
     id: "backend",
     title: "Backend engineer",
+    shortTitle: "Backend",
     versions: prototypeResumeVersions,
   },
   {
     id: "fullstack",
     title: "Full-stack engineer",
+    shortTitle: "Full-stack",
     versions: [
       {
         id: "fullstack-original",
@@ -458,6 +460,30 @@ export function prototypeBestVersionEvaluation(
     )
       best =
         evaluation.status === "ready" ? { ...evaluation, version } : evaluation
+  }
+  return best
+}
+
+/** Highest ready evaluation in the list's resume scope, retaining its source resume/version. */
+export function prototypeBestResumeEvaluation(
+  jobId: string,
+  resumes: ReadonlyArray<PrototypeResume>
+) {
+  let best:
+    | Exclude<PrototypeVersionEvaluation, { status: "ready" }>
+    | (Extract<PrototypeVersionEvaluation, { status: "ready" }> & {
+        version: PrototypeResumeVersion
+        resume: PrototypeResume
+      }) = { status: "not_evaluated" }
+  for (const resume of resumes) {
+    const evaluation = prototypeBestVersionEvaluation(jobId, resume)
+    if (
+      evaluation.status === "ready"
+        ? best.status !== "ready" || evaluation.matchScore > best.matchScore
+        : evaluation.status === "processing" && best.status !== "ready"
+    )
+      best =
+        evaluation.status === "ready" ? { ...evaluation, resume } : evaluation
   }
   return best
 }

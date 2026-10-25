@@ -11,7 +11,7 @@ import type { TriageView } from "../dev-triage/state/use-triage-view"
 import {
   prototypeJobs,
   prototypeResumes,
-  prototypeBestVersionEvaluation,
+  prototypeBestResumeEvaluation,
 } from "./resume-matches-prototype-data"
 import type {
   PrototypeResume,
@@ -62,6 +62,7 @@ interface PrototypeTriage {
   resume: PrototypeResume
   version: PrototypeResumeVersion
   viewResumeId: ResumeId | null
+  scoreResumes: ReadonlyArray<PrototypeResume>
   selectResume: (resume: PrototypeResume) => void
   selectVersion: (version: PrototypeResumeVersion) => void
   selectView: (resumeId: ResumeId | null) => void
@@ -70,9 +71,23 @@ interface PrototypeTriage {
 
 /** Shared job triage with independent resume views and version comparison; no persistence. */
 export function usePrototypeTriage(): PrototypeTriage {
-  const [resume, setResume] = useState<PrototypeResume>(prototypeResumes[0])
-  const [versionId, setVersionId] = useState(resume.versions[0].id)
+  const initialBest = prototypeBestResumeEvaluation(
+    "fans-api",
+    prototypeResumes
+  )
+  const [resume, setResume] = useState<PrototypeResume>(
+    initialBest.status === "ready" ? initialBest.resume : prototypeResumes[0]
+  )
+  const [versionId, setVersionId] = useState(
+    initialBest.status === "ready"
+      ? initialBest.version.id
+      : resume.versions[0].id
+  )
   const [viewResumeId, setViewResumeId] = useState<ResumeId | null>(null)
+  const scoreResumes =
+    viewResumeId === null
+      ? prototypeResumes
+      : prototypeResumes.filter((item) => item.id === viewResumeId)
   const [folder, setFolder] = useState<Folder>({ kind: "all" })
   const [query, setQueryState] = useState("")
   const [sort, setSort] = useState<SortOrder>("newest")
@@ -97,7 +112,7 @@ export function usePrototypeTriage(): PrototypeTriage {
       ),
   }
   const allEntries = store.jobListOf(sharedListId).map((entry) => {
-    const evaluation = prototypeBestVersionEvaluation(entry.job.id, resume)
+    const evaluation = prototypeBestResumeEvaluation(entry.job.id, scoreResumes)
     return {
       ...entry,
       match: evaluation.status === "ready" ? evaluation.match : emptyMatch,
@@ -136,6 +151,16 @@ export function usePrototypeTriage(): PrototypeTriage {
     setChecked(new Set())
     const nextResume = prototypeResumes.find((item) => item.id === id)
     if (nextResume) selectResume(nextResume)
+    const best =
+      openJobId &&
+      prototypeBestResumeEvaluation(
+        openJobId,
+        nextResume ? [nextResume] : prototypeResumes
+      )
+    if (best && best.status === "ready") {
+      setResume(best.resume)
+      setVersionId(best.version.id)
+    }
     if (openEntry && !inResumeView(openEntry, id)) setOpenJobId(undefined)
   }
 
@@ -169,7 +194,15 @@ export function usePrototypeTriage(): PrototypeTriage {
     },
     setSort,
     setChecked,
-    setOpenJobId,
+    setOpenJobId: (id) => {
+      const nextId = typeof id === "function" ? id(openJobId) : id
+      setOpenJobId(nextId)
+      const best = nextId && prototypeBestResumeEvaluation(nextId, scoreResumes)
+      if (best && best.status === "ready") {
+        setResume(best.resume)
+        setVersionId(best.version.id)
+      }
+    },
   }
   const actions = useTriageActions(store, view)
   return {
@@ -179,6 +212,7 @@ export function usePrototypeTriage(): PrototypeTriage {
     resume,
     version,
     viewResumeId,
+    scoreResumes,
     selectResume,
     selectVersion: (next) => setVersionId(next.id),
     selectView,

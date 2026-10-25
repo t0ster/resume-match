@@ -19,12 +19,13 @@ import { TriageSidebar } from "../dev-triage/ui/sidebar/triage-sidebar"
 import { CreateLabel } from "../dev-triage/ui/sidebar/create-label"
 import { TriageHeader } from "../dev-triage/ui/triage-header"
 import { useShortcuts } from "../dev-triage/ui/shortcuts/use-shortcuts"
-import { prototypeResumes } from "./resume-matches-prototype-data"
 import {
-  PrototypeVersionComparison,
-  PrototypeResumeSummary,
-} from "./prototype-version-comparison"
+  prototypeResumes,
+  prototypeBestVersionEvaluation,
+} from "./resume-matches-prototype-data"
+import { PrototypeVersionComparison } from "./prototype-version-comparison"
 import { usePrototypeTriage } from "./use-prototype-triage"
+import { PrototypeScopeSummary } from "./prototype-resume-scope"
 
 /** Chosen C prototype: shared triage, resume views, version matches and full triage interactions. */
 export function ResumeMatchesPrototypePage() {
@@ -39,13 +40,11 @@ export function ResumeMatchesPrototypePage() {
     selectVersion,
     selectView,
     countForResume,
+    scoreResumes,
   } = usePrototypeTriage()
   const [helpOpen, setHelpOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const { openEntry, openIndex, visible } = view
-  const viewTitle =
-    prototypeResumes.find((item) => item.id === viewResumeId)?.title ??
-    "All resumes"
 
   useShortcuts({
     j: () => actions.step(1),
@@ -176,11 +175,6 @@ export function ResumeMatchesPrototypePage() {
                 openEntry && "hidden md:flex"
               )}
             >
-              <p className="shrink-0 border-b px-4 py-2 text-[11px] text-muted-foreground">
-                View: {viewTitle}
-                <br />
-                Scores: {resume.title} / best version
-              </p>
               <JobList
                 className="min-h-0 flex-1"
                 title={folderTitle(view.folder, store.labels)}
@@ -199,7 +193,19 @@ export function ResumeMatchesPrototypePage() {
                   view.folder.kind !== "stage" && view.folder.kind !== "inbox"
                 }
                 renderMatchSummary={(entry) => (
-                  <PrototypeResumeSummary entry={entry} resume={resume} />
+                  <PrototypeScopeSummary
+                    entry={entry}
+                    resumes={scoreResumes}
+                    onInspect={(next) => {
+                      actions.open(entry.job.id)
+                      selectResume(next)
+                      const best = prototypeBestVersionEvaluation(
+                        entry.job.id,
+                        next
+                      )
+                      if (best.status === "ready") selectVersion(best.version)
+                    }}
+                  />
                 )}
               />
             </div>
