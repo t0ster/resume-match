@@ -35,41 +35,66 @@ import {
   FieldSet,
   FieldTitle,
 } from "#components/ui/field"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "#components/ui/select"
 import { updateProfile } from "#pages/dev-profile/api/profile.functions.ts"
 import { profileQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   countryOptions,
+  employmentTypeOptions,
+  languageOptions,
+  languageLevelOptions,
   workArrangementOptions,
 } from "#pages/dev-profile/profile-options.ts"
 
 type CountryOption = (typeof countryOptions)[number]
 
-/**
- * Profile preferences panel: country of residence and accepted work arrangements, shared by all
- * resumes. Saving replaces the profile; employment types and languages are kept as loaded.
- */
+/** Shared candidate facts and work preferences; saving replaces the full profile. */
 export function ProfilePreferences() {
   const { data: profile } = useSuspenseQuery(profileQueryOptions)
   const queryClient = useQueryClient()
   const hydrated = useHydrated()
   const save = useServerFn(updateProfile)
-  const [country, setCountry] = useState<CountryOption | null>(
-    countryOptions.find((option) => option.code === profile.country) ?? null
-  )
-  const [locationTypes, setLocationTypes] = useState<
-    ReadonlyArray<Profile["locationTypes"][number]>
-  >(profile.locationTypes)
+  const [draft, setDraft] = useState<Profile>()
+  const current = draft ?? profile
+  const country =
+    countryOptions.find((option) => option.code === current.country) ?? null
+  const { locationTypes, employmentTypes, languages } = current
   const mutation = useMutation({
     mutationFn: (data: Profile) => save({ data }),
-    onSuccess: (saved) =>
-      queryClient.setQueryData(profileQueryOptions.queryKey, saved),
+    onSuccess: async (saved) => {
+      await queryClient.cancelQueries({
+        queryKey: profileQueryOptions.queryKey,
+      })
+      queryClient.setQueryData(profileQueryOptions.queryKey, saved)
+      setDraft(undefined)
+    },
   })
   const dirty =
-    (country?.code ?? null) !== profile.country ||
+    current.country !== profile.country ||
+    employmentTypeOptions.some(
+      ({ value }) =>
+        employmentTypes.includes(value) !==
+        profile.employmentTypes.includes(value)
+    ) ||
     workArrangementOptions.some(
       ({ value }) =>
         locationTypes.includes(value) !== profile.locationTypes.includes(value)
+    ) ||
+    Object.keys(languages).length !== Object.keys(profile.languages).length ||
+    Object.entries(languages).some(
+      ([code, level]) => profile.languages[code] !== level
     )
+  const edit = (changes: Partial<Profile>) => {
+    setDraft({ ...current, ...changes })
+    mutation.reset()
+  }
+  const nextLanguage = languageOptions.find(({ code }) => !(code in languages))
   const inactive = !hydrated || mutation.isPending
 
   return (
@@ -78,13 +103,7 @@ export function ProfilePreferences() {
       aria-busy={mutation.isPending}
       onSubmit={(event) => {
         event.preventDefault()
-        mutation.mutate({
-          ...profile,
-          country: country?.code ?? null,
-          locationTypes: workArrangementOptions
-            .filter(({ value }) => locationTypes.includes(value))
-            .map(({ value }) => value),
-        })
+        if (!inactive && dirty) mutation.mutate(current)
       }}
     >
       <Card>
@@ -107,8 +126,7 @@ export function ProfilePreferences() {
                 items={countryOptions}
                 value={country}
                 onValueChange={(value) => {
-                  setCountry(value)
-                  mutation.reset()
+                  edit({ country: value?.code ?? null })
                 }}
                 itemToStringLabel={(item) => item.name}
                 itemToStringValue={(item) => item.code}
@@ -164,14 +182,13 @@ export function ProfilePreferences() {
                         checked={locationTypes.includes(arrangement.value)}
                         disabled={inactive}
                         onCheckedChange={(checked) => {
-                          setLocationTypes((current) =>
-                            checked
-                              ? [...current, arrangement.value]
-                              : current.filter(
+                          edit({
+                            locationTypes: checked
+                              ? [...locationTypes, arrangement.value]
+                              : locationTypes.filter(
                                   (value) => value !== arrangement.value
-                                )
-                          )
-                          mutation.reset()
+                                ),
+                          })
                         }}
                       />
                       <FieldContent>
@@ -191,6 +208,161 @@ export function ProfilePreferences() {
                   </FieldLabel>
                 ))}
               </FieldGroup>
+            </FieldSet>
+            <FieldSet aria-describedby="profile-employment-hint">
+              <FieldLegend>Employment types</FieldLegend>
+              <FieldDescription id="profile-employment-hint">
+                Select all employment types you would consider.
+              </FieldDescription>
+              <FieldGroup className="grid gap-3 sm:grid-cols-3">
+                {employmentTypeOptions.map(({ value, label }) => (
+                  <Field key={value} orientation="horizontal">
+                    <Checkbox
+                      id={`profile-employment-${value}`}
+                      aria-labelledby={`profile-employment-${value}-label`}
+                      aria-describedby="profile-employment-hint"
+                      disabled={inactive}
+                      checked={employmentTypes.includes(value)}
+                      onCheckedChange={(checked) =>
+                        edit({
+                          employmentTypes: checked
+                            ? [...employmentTypes, value]
+                            : employmentTypes.filter((type) => type !== value),
+                        })
+                      }
+                    />
+                    <FieldLabel
+                      id={`profile-employment-${value}-label`}
+                      htmlFor={`profile-employment-${value}`}
+                    >
+                      {label}
+                    </FieldLabel>
+                  </Field>
+                ))}
+              </FieldGroup>
+            </FieldSet>
+            <FieldSet aria-describedby="profile-languages-hint">
+              <FieldLegend>Languages</FieldLegend>
+              <FieldDescription id="profile-languages-hint">
+                Add each language once and select your proficiency (CEFR or
+                native).
+              </FieldDescription>
+              {Object.entries(languages).map(([code, level]) => (
+                <div key={code} className="flex flex-wrap items-end gap-3">
+                  <Field className="min-w-48 flex-1">
+                    <FieldLabel htmlFor={`profile-language-${code}`}>
+                      Language
+                    </FieldLabel>
+                    <Combobox
+                      modal={false}
+                      items={languageOptions.filter(
+                        (option) =>
+                          option.code === code || !(option.code in languages)
+                      )}
+                      value={
+                        languageOptions.find(
+                          (option) => option.code === code
+                        ) ?? { code, name: code }
+                      }
+                      itemToStringLabel={(item) => item.name}
+                      itemToStringValue={(item) => item.code}
+                      disabled={inactive}
+                      onValueChange={(value) => {
+                        if (
+                          !value ||
+                          value.code === code ||
+                          value.code in languages
+                        )
+                          return
+                        const updated = { ...languages }
+                        delete updated[code]
+                        updated[value.code] = level
+                        edit({ languages: updated })
+                      }}
+                    >
+                      <ComboboxInput
+                        id={`profile-language-${code}`}
+                        aria-describedby="profile-languages-hint"
+                        placeholder="Search languages…"
+                      />
+                      <ComboboxContent
+                        role="region"
+                        aria-label="Language search results"
+                      >
+                        <ComboboxEmpty>No languages found.</ComboboxEmpty>
+                        <ComboboxList aria-label="Languages">
+                          {(item: (typeof languageOptions)[number]) => (
+                            <ComboboxItem key={item.code} value={item}>
+                              {item.name}
+                            </ComboboxItem>
+                          )}
+                        </ComboboxList>
+                      </ComboboxContent>
+                    </Combobox>
+                  </Field>
+                  <Field className="w-auto">
+                    <FieldLabel htmlFor={`profile-level-${code}`}>
+                      Level
+                    </FieldLabel>
+                    <Select<Profile["languages"][string]>
+                      items={languageLevelOptions.map((value) => ({
+                        value,
+                        label:
+                          value === "native" ? "Native" : value.toUpperCase(),
+                      }))}
+                      value={level}
+                      disabled={inactive}
+                      onValueChange={(value) => {
+                        if (value)
+                          edit({ languages: { ...languages, [code]: value } })
+                      }}
+                    >
+                      <SelectTrigger
+                        id={`profile-level-${code}`}
+                        aria-describedby="profile-languages-hint"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {languageLevelOptions.map((value) => (
+                          <SelectItem key={value} value={value}>
+                            {value === "native"
+                              ? "Native"
+                              : value.toUpperCase()}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={inactive}
+                    aria-label={`Remove ${languageOptions.find((option) => option.code === code)?.name ?? code}`}
+                    onClick={() => {
+                      const updated = { ...languages }
+                      delete updated[code]
+                      edit({ languages: updated })
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                className="w-fit"
+                disabled={inactive || !nextLanguage}
+                onClick={() => {
+                  if (nextLanguage)
+                    edit({
+                      languages: { ...languages, [nextLanguage.code]: "a1" },
+                    })
+                }}
+              >
+                Add language
+              </Button>
             </FieldSet>
             {mutation.isError && (
               <FieldError className="text-red-700 dark:text-red-300">
