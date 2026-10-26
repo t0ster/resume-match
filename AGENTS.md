@@ -27,6 +27,10 @@ Use the five default triage labels. See `docs/agents/triage-labels.md`.
 
 Single-context: root `GLOSSARY.md` and `docs/adr/`. Before exploring, read `docs/agents/domain.md`.
 
+### Review and triage
+
+Read `.out-of-scope/` for rejected concepts and reasons before raising findings.
+
 ## Database schema
 
 Schema exports tables only; persistence types stay private.
