@@ -9,7 +9,7 @@ export type Folder =
   | { kind: "all" }
   | { kind: "hidden" }
   | { kind: "stage"; stage: Stage }
-  | { kind: "label"; labelId: string }
+  | { kind: "label"; labelId: SavedLabel["id"] }
 
 export function sameFolder(a: Folder, b: Folder): boolean {
   if (a.kind === "stage" && b.kind === "stage") return a.stage === b.stage
