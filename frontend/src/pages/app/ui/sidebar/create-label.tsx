@@ -4,7 +4,9 @@ import { labelColorSchema } from "@repo/backend/api/client"
 import { Plus } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "#components/ui/button"
+import { FieldLegend, FieldSet } from "#components/ui/field"
 import { Input } from "#components/ui/input"
+import { RadioGroup, RadioGroupItem } from "#components/ui/radio-group"
 import {
   Popover,
   PopoverContent,
@@ -83,33 +85,31 @@ export function CreateLabel() {
             disabled={mutation.isPending}
             onChange={(event) => setName(event.target.value)}
           />
-          <fieldset disabled={mutation.isPending}>
-            <legend className="mb-2 text-xs text-muted-foreground">
+          <FieldSet disabled={mutation.isPending}>
+            <FieldLegend className="mb-2 font-normal text-muted-foreground normal-case">
               Color
-            </legend>
-            <div className="flex gap-2">
+            </FieldLegend>
+            <RadioGroup
+              aria-label="Color"
+              name="label-color"
+              value={color}
+              onValueChange={setColor}
+              disabled={mutation.isPending}
+              className="flex gap-2"
+            >
               {labelColorSchema.options.map((option) => (
-                <label key={option} className="cursor-pointer">
-                  <input
-                    type="radio"
-                    name="label-color"
-                    value={option}
-                    checked={color === option}
-                    onChange={() => setColor(option)}
-                    className="peer sr-only"
-                  />
-                  <span className="sr-only">{option}</span>
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "block size-5 ring-offset-2 ring-offset-popover peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
-                      labelColorClasses[option].dot
-                    )}
-                  />
-                </label>
+                <RadioGroupItem
+                  key={option}
+                  value={option}
+                  aria-label={option}
+                  className={cn(
+                    "size-5 cursor-pointer rounded-none border-0 ring-offset-2 ring-offset-popover after:inset-0 data-checked:ring-2 data-checked:ring-foreground [&_[data-slot=radio-group-indicator]]:hidden",
+                    labelColorClasses[option].dot
+                  )}
+                />
               ))}
-            </div>
-          </fieldset>
+            </RadioGroup>
+          </FieldSet>
           {mutation.isError && (
             <p role="alert" className="text-sm text-destructive">
               {mutation.error.message}
