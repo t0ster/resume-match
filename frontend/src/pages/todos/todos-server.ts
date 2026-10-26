@@ -8,7 +8,7 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization"
 import * as RpcServer from "effect/rpc/RpcServer"
 import { TodosRpc } from "./todos-contract"
 import { TodoStore, todoStoreLayer } from "./todo-store"
-import type { TodosMethods } from "./todos-client"
+import type { TodosClient } from "./todos-client"
 
 // One store serves both SSR and HTTP; an SSR registry must never own this layer.
 const todosRuntime = ManagedRuntime.make(todoStoreLayer)
@@ -24,7 +24,7 @@ export const todosServerService = Effect.map(
       setTodoCompleted: ({ input, options }) =>
         store.setCompleted(input, options),
       deleteTodo: ({ input, options }) => store.delete(input, options),
-    } satisfies TodosMethods
+    } satisfies TodosClient["Service"]
   }
 )
 

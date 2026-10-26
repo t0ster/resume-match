@@ -11,20 +11,20 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization"
 import { TodosRpc } from "./todos-contract"
 import { todosServerService } from "./todos-server"
 
-/** Both transports implement the same schema-derived RPC methods. */
-export type TodosMethods = {
-  readonly [Operation in RpcGroup.Rpcs<typeof TodosRpc> as Operation["_tag"]]: (
-    input: Rpc.Payload<Operation>
-  ) => Effect.Effect<
-    Rpc.Success<Operation>,
-    Rpc.Error<Operation> | RpcClientError
-  >
-}
-
 /** Generated RPC methods are Effects; SSR substitutes the local service. */
-export class TodosClient extends Context.Service<TodosClient, TodosMethods>()(
-  "todos/TodosClient"
-) {}
+export class TodosClient extends Context.Service<
+  TodosClient,
+  {
+    readonly [
+      Operation in RpcGroup.Rpcs<typeof TodosRpc> as Operation["_tag"]
+    ]: (
+      input: Rpc.Payload<Operation>
+    ) => Effect.Effect<
+      Rpc.Success<Operation>,
+      Rpc.Error<Operation> | RpcClientError
+    >
+  }
+>()("todos/TodosClient") {}
 
 /** Selects the transport at build time, keeping the store out of browser bundles. */
 export const makeTodosClientLayer = createIsomorphicFn()

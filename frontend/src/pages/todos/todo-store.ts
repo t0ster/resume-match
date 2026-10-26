@@ -15,22 +15,6 @@ interface MutationOptions {
   readonly idempotencyKey: IdempotencyKey
 }
 
-interface TodoStoreOperations {
-  readonly list: () => Effect.Effect<ReadonlyArray<Todo>>
-  readonly create: (
-    input: { readonly id: TodoId; readonly title: typeof TodoTitle.Type },
-    options: MutationOptions
-  ) => Effect.Effect<Todo, TodoAlreadyExists | IdempotencyConflict>
-  readonly setCompleted: (
-    input: { readonly id: TodoId; readonly completed: boolean },
-    options: MutationOptions
-  ) => Effect.Effect<Todo, TodoNotFound | IdempotencyConflict>
-  readonly delete: (
-    input: { readonly id: TodoId },
-    options: MutationOptions
-  ) => Effect.Effect<void, IdempotencyConflict>
-}
-
 interface StoredTodo {
   readonly todo: Todo
   readonly deleted: boolean
@@ -54,7 +38,21 @@ interface StoreState {
  */
 export class TodoStore extends Context.Service<
   TodoStore,
-  TodoStoreOperations
+  {
+    readonly list: () => Effect.Effect<ReadonlyArray<Todo>>
+    readonly create: (
+      input: { readonly id: TodoId; readonly title: typeof TodoTitle.Type },
+      options: MutationOptions
+    ) => Effect.Effect<Todo, TodoAlreadyExists | IdempotencyConflict>
+    readonly setCompleted: (
+      input: { readonly id: TodoId; readonly completed: boolean },
+      options: MutationOptions
+    ) => Effect.Effect<Todo, TodoNotFound | IdempotencyConflict>
+    readonly delete: (
+      input: { readonly id: TodoId },
+      options: MutationOptions
+    ) => Effect.Effect<void, IdempotencyConflict>
+  }
 >()("todos/TodoStore") {}
 
 /** Demo rows, soft deletes, and mutation receipts live until this layer is disposed. */
