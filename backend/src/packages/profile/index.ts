@@ -18,7 +18,7 @@ import {
   ensureProfile,
   findProfile,
   findResume,
-  insertProcessingResume,
+  beginResumeCreation,
   listResumes as listStoredResumes,
   saveProfile,
   softDeleteResume,
@@ -132,16 +132,22 @@ export const profileService = typedService(
       function* (ctx, input) {
         const { userId, source, ...resume } = input;
         const { resumeId } = resume;
-        const created = yield* awaitRestate(
+        const result = yield* awaitRestate(
           ctx.run("insert-processing-resume", async () =>
-            insertProcessingResume(await ensureProfile(userId), resume, ctx.request().id),
+            beginResumeCreation(await ensureProfile(userId), resume, ctx.request().id),
           ),
         );
-        if (!created) {
-          // Resume IDs are globally unique; only the original creation can recover an existing insert.
-          return yield* new ResumeAlreadyExists({ resumeId });
+        switch (result.kind) {
+          case "conflict":
+            // Resume IDs are globally unique; only the original creation can recover an existing insert.
+            return yield* new ResumeAlreadyExists({ resumeId });
+          case "processing-required":
+            ctx.workflowSendClient(resumeProcessing, resumeId).run({ source });
+            break;
+          case "already-ready":
+            // Restate may have forgotten the completed workflow; return its receipt without repeating paid processing.
+            break;
         }
-        ctx.workflowSendClient(resumeProcessing, resumeId).run({ source });
         return { resumeId } satisfies CreateResumeOutput;
       },
     ),

@@ -53,18 +53,22 @@ export async function ensureProfile(userId: string): Promise<string> {
 /** A new resume and its original version, before the version is processed. */
 type ProcessingResume = Omit<z.infer<typeof createResumeInputSchema>, "userId" | "source">;
 
+type ResumeCreationResult =
+  | { kind: "processing-required" }
+  | { kind: "already-ready" }
+  | { kind: "conflict" };
+
 /**
- * Inserts a resume (title) with a processing original version into the profile; the version
- * reuses the resume ID. Only the original creation invocation can recover an existing insert
- * whose durable step result was not recorded. Other attempts at either taken ID return false.
+ * Creates a resume and its original version, or recovers the same creation invocation.
+ * Distinguishes unfinished processing from an already-ready receipt; other creations conflict.
  */
-export async function insertProcessingResume(
+export async function beginResumeCreation(
   profileId: string,
   { resumeId, title }: ProcessingResume,
   creationInvocationId: string,
-): Promise<boolean> {
+): Promise<ResumeCreationResult> {
   try {
-    return await db.transaction(async (tx) => {
+    return await db.transaction<ResumeCreationResult>(async (tx) => {
       const inserted = await tx
         .insert(resumes)
         .values({ id: resumeId, profileId, title, creationInvocationId })
@@ -73,7 +77,7 @@ export async function insertProcessingResume(
       if (!inserted.length) {
         // Read after any concurrent insert commits, so its owner is visible.
         const [existing] = await tx
-          .select({ id: resumes.id })
+          .select({ status: resumeVersions.status })
           .from(resumes)
           .innerJoin(resumeVersions, eq(resumes.id, resumeVersions.resumeId))
           .where(
@@ -85,7 +89,10 @@ export async function insertProcessingResume(
               isNull(resumeVersions.parentId),
             ),
           );
-        return existing !== undefined;
+        if (!existing) return { kind: "conflict" };
+        return {
+          kind: existing.status === "ready" ? "already-ready" : "processing-required",
+        };
       }
       const versions = await tx
         .insert(resumeVersions)
@@ -93,10 +100,10 @@ export async function insertProcessingResume(
         .onConflictDoNothing()
         .returning({ id: resumeVersions.id });
       if (!versions.length) tx.rollback();
-      return true;
+      return { kind: "processing-required" };
     });
   } catch (error) {
-    if (error instanceof TransactionRollbackError) return false;
+    if (error instanceof TransactionRollbackError) return { kind: "conflict" };
     throw error;
   }
 }
