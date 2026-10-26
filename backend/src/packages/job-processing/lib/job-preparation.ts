@@ -230,9 +230,9 @@ const saveJobPreparation = Effect.fn("JobPreparation.saveJobPreparation")(functi
       .update(jobs)
       .set({
         ...(structured && {
-          structured: sql`coalesce(${jobs.structured}, ${JSON.stringify(structured)}::jsonb)`,
+          structured: sql`coalesce(${jobs.structured}, ${structured}::jsonb)`,
         }),
-        classifierResults: sql`${JSON.stringify(classifierResults)}::jsonb || coalesce(${jobs.classifierResults}, '{}'::jsonb)`,
+        classifierResults: sql`${classifierResults}::jsonb || coalesce(${jobs.classifierResults}, '{}'::jsonb)`,
       })
       .where(eq(jobs.id, jobId)),
   );
