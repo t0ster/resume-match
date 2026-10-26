@@ -9,4 +9,4 @@
 | wontfix | wontfix | Will not be actioned |
 
 Use these mappings whenever a skill mentions a triage role.
-For local markdown, record the tracker label in the issue's `Status:` line.
+Apply tracker labels to GitHub issues.

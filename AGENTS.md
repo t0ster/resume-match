@@ -17,7 +17,7 @@ Dev servers (`frontend:dev`, `api:serve`, `restate:serve`) run in Herdr tab `run
 
 ### Issue tracker
 
-Issues live in local markdown under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+Issues and specs live in GitHub Issues at `t0ster/resume-match`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
