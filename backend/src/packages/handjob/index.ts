@@ -7,11 +7,10 @@ import { Effect } from "effect";
 
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
 
-import { LabelStoreFailed } from "./lib/labels";
-
-export { createLabel, listLabels } from "./lib/labels";
+export { createLabel, listLabels } from "./lib/store";
 
 import {
+  LabelStoreFailed,
   saveJobLabel,
   findJob,
   findJobEntries,
