@@ -6,26 +6,31 @@ import * as Atom from "effect/reactivity/Atom"
 import * as RpcClientError from "effect/rpc/RpcClientError"
 import * as Schema from "effect/Schema"
 import { TodosClient, makeTodosClientLayer } from "./todos-client"
-import { Todo, TodoId, TodoNotFound } from "./todos-contract"
-import type { TodoRequestId, TodoTitle } from "./todos-contract"
+import {
+  IdempotencyConflict,
+  Todo,
+  TodoAlreadyExists,
+  TodoNotFound,
+} from "./todos-contract"
+import type { IdempotencyKey, TodoId, TodoTitle } from "./todos-contract"
 
-/** Each optimistic operation owns its rollback and creation retry identity. */
+/** Each optimistic operation retains its own idempotency key for every retry. */
 export type TodoChange =
   | {
       readonly _tag: "Add"
-      readonly requestId: typeof TodoRequestId.Type
+      readonly idempotencyKey: IdempotencyKey
+      readonly id: TodoId
       readonly title: typeof TodoTitle.Type
-      readonly retrying: boolean
     }
   | {
       readonly _tag: "SetCompleted"
-      readonly requestId: typeof TodoRequestId.Type
+      readonly idempotencyKey: IdempotencyKey
       readonly id: TodoId
       readonly completed: boolean
     }
   | {
       readonly _tag: "Delete"
-      readonly requestId: typeof TodoRequestId.Type
+      readonly idempotencyKey: IdempotencyKey
       readonly id: TodoId
     }
 
@@ -62,20 +67,6 @@ export const todoFailuresAtom = Atom.make<
   ReadonlyArray<{ readonly change: TodoChange; readonly message: string }>
 >([]).pipe(Atom.keepAlive)
 
-/** Provisional IDs only exist until the server confirms an add operation. */
-export function todoChangeId(change: TodoChange): TodoId {
-  return change._tag === "Add" ? TodoId.make(change.requestId) : change.id
-}
-
-/** A retried add may alias an existing server row whose ID is not known yet. */
-export function todoChangesConflict(left: TodoChange, right: TodoChange) {
-  return (
-    todoChangeId(left) === todoChangeId(right) ||
-    (left._tag === "Add" && left.retrying && right._tag !== "Add") ||
-    (right._tag === "Add" && right.retrying && left._tag !== "Add")
-  )
-}
-
 /** Overlay pending changes on confirmed data instead of snapshot-based rollback. */
 export const visibleTodosAtom = Atom.make((get) => {
   const pending = get(pendingTodosAtom)
@@ -83,10 +74,12 @@ export const visibleTodosAtom = Atom.make((get) => {
     pending.reduce<ReadonlyArray<Todo>>((current, change) => {
       switch (change._tag) {
         case "Add":
-          return [
-            ...current,
-            { id: todoChangeId(change), title: change.title, completed: false },
-          ]
+          return current.some((todo) => todo.id === change.id)
+            ? current
+            : [
+                ...current,
+                { id: change.id, title: change.title, completed: false },
+              ]
         case "SetCompleted":
           return current.map((todo) =>
             todo.id === change.id
@@ -111,7 +104,7 @@ export const changeTodoAtom = runtime
       if (
         !AsyncResult.isSuccess(current) ||
         current.waiting ||
-        pending.some((item) => todoChangesConflict(item, change))
+        pending.some((item) => item.id === change.id)
       ) {
         return
       }
@@ -122,24 +115,34 @@ export const changeTodoAtom = runtime
           todoFailuresAtom,
           registry
             .get(todoFailuresAtom)
-            .filter(
-              (failure) => todoChangeId(failure.change) !== todoChangeId(change)
-            )
+            .filter((failure) => failure.change.id !== change.id)
         )
       })
 
       const client = yield* TodosClient
       const result = yield* Effect.exit(
         Effect.gen(function* () {
+          const options = { idempotencyKey: change.idempotencyKey }
           switch (change._tag) {
             case "Add":
-              return yield* client.addTodo(change)
+              yield* client.addTodo({
+                input: { id: change.id, title: change.title },
+                options,
+              })
+              break
             case "SetCompleted":
-              return yield* client.setTodoCompleted(change)
+              yield* client.setTodoCompleted({
+                input: { id: change.id, completed: change.completed },
+                options,
+              })
+              break
             case "Delete":
-              yield* client.deleteTodo(change)
-              return undefined
+              yield* client.deleteTodo({ input: { id: change.id }, options })
+              break
           }
+          // Replayed responses describe the first execution, not the current row.
+          const todos = yield* client.listTodos()
+          return todos.find((todo) => todo.id === change.id)
         }).pipe(Effect.timeout("10 seconds"))
       )
 
@@ -148,11 +151,10 @@ export const changeTodoAtom = runtime
           registry.set(
             confirmedTodosAtom,
             AsyncResult.map(registry.get(confirmedTodosAtom), (todos) => {
-              if (change._tag === "Delete") {
+              const saved = result.value
+              if (!saved) {
                 return todos.filter((todo) => todo.id !== change.id)
               }
-              const saved = result.value
-              if (!saved) return todos
               return todos.some((todo) => todo.id === saved.id)
                 ? todos.map((todo) => (todo.id === saved.id ? saved : todo))
                 : [...todos, saved]
@@ -165,9 +167,11 @@ export const changeTodoAtom = runtime
             {
               change,
               message:
-                error instanceof TodoNotFound
+                error instanceof TodoNotFound ||
+                error instanceof TodoAlreadyExists ||
+                error instanceof IdempotencyConflict
                   ? error.message
-                  : "Todo could not be saved. Retry or refresh to check the server.",
+                  : "Todo state could not be confirmed. Retry or refresh to check the server.",
             },
           ])
         }
@@ -175,7 +179,7 @@ export const changeTodoAtom = runtime
           pendingTodosAtom,
           registry
             .get(pendingTodosAtom)
-            .filter((item) => item.requestId !== change.requestId)
+            .filter((item) => item.idempotencyKey !== change.idempotencyKey)
         )
       })
     }),

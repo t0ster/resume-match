@@ -11,12 +11,10 @@ import {
   changeTodoAtom,
   confirmedTodosAtom,
   pendingTodosAtom,
-  todoChangeId,
-  todoChangesConflict,
   todoFailuresAtom,
   visibleTodosAtom,
 } from "./todos-atoms"
-import { TodoRequestId, TodoTitle } from "./todos-contract"
+import { IdempotencyKey, TodoId, TodoTitle } from "./todos-contract"
 
 /** Todos render from the loader's registry, including operation-local optimism. */
 export function TodosPage() {
@@ -28,9 +26,6 @@ export function TodosPage() {
   const refreshTodos = useAtomRefresh(confirmedTodosAtom)
   const [title, setTitle] = useState("")
   const ready = AsyncResult.isSuccess(todos) && !todos.waiting
-  const retryingAdd = pending.some(
-    (change) => change._tag === "Add" && change.retrying
-  )
 
   return (
     <main className="mx-auto max-w-xl space-y-6 px-4 py-12">
@@ -49,9 +44,9 @@ export function TodosPage() {
           if (!ready || !trimmed || trimmed.length > 200) return
           changeTodo({
             _tag: "Add",
-            requestId: TodoRequestId.make(crypto.randomUUID()),
+            id: TodoId.make(crypto.randomUUID()),
+            idempotencyKey: IdempotencyKey.make(crypto.randomUUID()),
             title: TodoTitle.make(trimmed),
-            retrying: false,
           })
           setTitle("")
         }}
@@ -89,46 +84,40 @@ export function TodosPage() {
         </Button>
       </div>
 
-      {failures.map(({ change, message }) => {
-        const retry =
-          change._tag === "Add" ? { ...change, retrying: true } : change
-        return (
-          <div
-            key={change.requestId}
-            role="alert"
-            className="space-y-2 rounded-lg border border-destructive p-3 text-sm"
-          >
-            <p>{message}</p>
-            {change._tag === "Add" && <p>{change.title}</p>}
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={
-                  !ready ||
-                  pending.some((item) => todoChangesConflict(item, retry))
-                }
-                onClick={() => changeTodo(retry)}
-              >
-                Retry
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  setFailures((current) =>
-                    current.filter(
-                      (item) => item.change.requestId !== change.requestId
-                    )
+      {failures.map(({ change, message }) => (
+        <div
+          key={change.idempotencyKey}
+          role="alert"
+          className="space-y-2 rounded-lg border border-destructive p-3 text-sm"
+        >
+          <p>{message}</p>
+          {change._tag === "Add" && <p>{change.title}</p>}
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!ready || pending.some((item) => item.id === change.id)}
+              onClick={() => changeTodo(change)}
+            >
+              Retry
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                setFailures((current) =>
+                  current.filter(
+                    (item) =>
+                      item.change.idempotencyKey !== change.idempotencyKey
                   )
-                }
-              >
-                Dismiss
-              </Button>
-            </div>
+                )
+              }
+            >
+              Dismiss
+            </Button>
           </div>
-        )
-      })}
+        </div>
+      ))}
 
       {AsyncResult.isFailure(todos) ? (
         <div role="alert" className="space-y-2">
@@ -145,9 +134,7 @@ export function TodosPage() {
         ) : (
           <ul className="divide-y rounded-lg border">
             {todos.value.map((todo) => {
-              const saving = pending.some(
-                (change) => todoChangeId(change) === todo.id
-              )
+              const saving = pending.some((change) => change.id === todo.id)
               return (
                 <li
                   key={todo.id}
@@ -157,11 +144,13 @@ export function TodosPage() {
                   <Checkbox
                     id={`todo-${todo.id}`}
                     checked={todo.completed}
-                    disabled={saving || retryingAdd || !ready}
+                    disabled={saving || !ready}
                     onCheckedChange={(completed) =>
                       changeTodo({
                         _tag: "SetCompleted",
-                        requestId: TodoRequestId.make(crypto.randomUUID()),
+                        idempotencyKey: IdempotencyKey.make(
+                          crypto.randomUUID()
+                        ),
                         id: todo.id,
                         completed: completed === true,
                       })
@@ -183,11 +172,13 @@ export function TodosPage() {
                     variant="ghost"
                     size="icon"
                     aria-label={`Delete ${todo.title}`}
-                    disabled={saving || retryingAdd || !ready}
+                    disabled={saving || !ready}
                     onClick={() =>
                       changeTodo({
                         _tag: "Delete",
-                        requestId: TodoRequestId.make(crypto.randomUUID()),
+                        idempotencyKey: IdempotencyKey.make(
+                          crypto.randomUUID()
+                        ),
                         id: todo.id,
                       })
                     }

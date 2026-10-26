@@ -11,7 +11,8 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization"
 import { TodosRpc } from "./todos-contract"
 import { todosServerService } from "./todos-server"
 
-type TodosMethods = {
+/** Both transports implement the same schema-derived RPC methods. */
+export type TodosMethods = {
   readonly [Operation in RpcGroup.Rpcs<typeof TodosRpc> as Operation["_tag"]]: (
     input: Rpc.Payload<Operation>
   ) => Effect.Effect<
