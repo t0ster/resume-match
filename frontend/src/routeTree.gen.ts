@@ -14,6 +14,8 @@ import { Route as DevProfileRouteImport } from './routes/dev-profile'
 import { Route as DevTriageRouteImport } from './routes/dev-triage'
 import { Route as DevUiRouteImport } from './routes/dev-ui'
 import { Route as PrototypeBucketMatchesRouteImport } from './routes/prototype-bucket-matches'
+import { Route as TodosRouteImport } from './routes/todos'
+import { Route as ApiTodosRpcRouteImport } from './routes/api.todos.rpc'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,6 +42,16 @@ const PrototypeBucketMatchesRoute = PrototypeBucketMatchesRouteImport.update({
   path: '/prototype-bucket-matches',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TodosRoute = TodosRouteImport.update({
+  id: '/todos',
+  path: '/todos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTodosRpcRoute = ApiTodosRpcRouteImport.update({
+  id: '/api/todos/rpc',
+  path: '/api/todos/rpc',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,6 +59,8 @@ export interface FileRoutesByFullPath {
   '/dev-triage': typeof DevTriageRoute
   '/dev-ui': typeof DevUiRoute
   '/prototype-bucket-matches': typeof PrototypeBucketMatchesRoute
+  '/todos': typeof TodosRoute
+  '/api/todos/rpc': typeof ApiTodosRpcRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +68,8 @@ export interface FileRoutesByTo {
   '/dev-triage': typeof DevTriageRoute
   '/dev-ui': typeof DevUiRoute
   '/prototype-bucket-matches': typeof PrototypeBucketMatchesRoute
+  '/todos': typeof TodosRoute
+  '/api/todos/rpc': typeof ApiTodosRpcRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,6 +78,8 @@ export interface FileRoutesById {
   '/dev-triage': typeof DevTriageRoute
   '/dev-ui': typeof DevUiRoute
   '/prototype-bucket-matches': typeof PrototypeBucketMatchesRoute
+  '/todos': typeof TodosRoute
+  '/api/todos/rpc': typeof ApiTodosRpcRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -71,6 +89,8 @@ export interface FileRouteTypes {
     | '/dev-triage'
     | '/dev-ui'
     | '/prototype-bucket-matches'
+    | '/todos'
+    | '/api/todos/rpc'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -78,6 +98,8 @@ export interface FileRouteTypes {
     | '/dev-triage'
     | '/dev-ui'
     | '/prototype-bucket-matches'
+    | '/todos'
+    | '/api/todos/rpc'
   id:
     | '__root__'
     | '/'
@@ -85,6 +107,8 @@ export interface FileRouteTypes {
     | '/dev-triage'
     | '/dev-ui'
     | '/prototype-bucket-matches'
+    | '/todos'
+    | '/api/todos/rpc'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -93,6 +117,8 @@ export interface RootRouteChildren {
   DevTriageRoute: typeof DevTriageRoute
   DevUiRoute: typeof DevUiRoute
   PrototypeBucketMatchesRoute: typeof PrototypeBucketMatchesRoute
+  TodosRoute: typeof TodosRoute
+  ApiTodosRpcRoute: typeof ApiTodosRpcRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -132,6 +158,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrototypeBucketMatchesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/todos': {
+      id: '/todos'
+      path: '/todos'
+      fullPath: '/todos'
+      preLoaderRoute: typeof TodosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/todos/rpc': {
+      id: '/api/todos/rpc'
+      path: '/api/todos/rpc'
+      fullPath: '/api/todos/rpc'
+      preLoaderRoute: typeof ApiTodosRpcRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -141,6 +181,8 @@ const rootRouteChildren: RootRouteChildren = {
   DevTriageRoute: DevTriageRoute,
   DevUiRoute: DevUiRoute,
   PrototypeBucketMatchesRoute: PrototypeBucketMatchesRoute,
+  TodosRoute: TodosRoute,
+  ApiTodosRpcRoute: ApiTodosRpcRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

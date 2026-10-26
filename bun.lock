@@ -42,6 +42,7 @@
       "name": "frontend",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
+        "@effect/atom-react": "^4.0.6",
         "@fontsource-variable/inter": "^5.3.0",
         "@repo/backend": "workspace:*",
         "@tailwindcss/vite": "^4",
@@ -52,8 +53,10 @@
         "@tanstack/react-router-devtools": "latest",
         "@tanstack/react-router-ssr-query": "^1.167.3",
         "@tanstack/react-start": "latest",
+        "@tanstack/router-core": "1.171.38",
         "class-variance-authority": "^0.7.1",
         "cn": "^0.4.0",
+        "effect": "^4.0.6",
         "lucide-react": "^1.60.0",
         "next-themes": "^0.4.6",
         "react": "^19.3.0",
@@ -287,6 +290,8 @@
     "@dotenvx/primitives": ["@dotenvx/primitives@0.8.0", "", {}, "sha512-VYJy0uhFm9zTJ1TxBaW/pA8bjbOM/OttaNMwZ1RHG4JKyRG7DhSdiqD1ipQoAyoD22olUtxbP78W9xY3Wd11bg=="],
 
     "@drizzle-team/brocli": ["@drizzle-team/brocli@0.10.2", "", {}, "sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w=="],
+
+    "@effect/atom-react": ["@effect/atom-react@4.0.6", "", { "peerDependencies": { "effect": "^4.0.6", "react": ">=19.0.0 <20.0.0", "scheduler": ">=0.25.0 <0.29.0" } }, "sha512-DpbuEdaJl+2/GW4KkrKtRD8YVPT+I29bh/TFE7JCGkB4YNiHWNE5q69EagDeK/QXi4RlSb+iR+rNGkORJ9qB/A=="],
 
     "@emnapi/core": ["@emnapi/core@1.10.0", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.1", "tslib": "^2.4.0" } }, "sha512-yq6OkJ4p82CAfPl0u9mQebQHKPJkY7WrIuk205cTYnYe+k2Z8YBh11FrbRG/H6ihirqcacOgl2BIO8oyMQLeXw=="],
 

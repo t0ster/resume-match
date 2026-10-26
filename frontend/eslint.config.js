@@ -16,6 +16,15 @@ export default [
     },
   },
   {
+    // Keep upstream naming and cross-environment guards intact in vendored code.
+    files: ["src/vendor/effect-atom-tanstack-react-router/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-unnecessary-condition": "off",
+      "@typescript-eslint/naming-convention": "off",
+      "no-shadow": "off",
+    },
+  },
+  {
     ignores: ["eslint.config.js", ".prettierrc"],
   },
 ]
