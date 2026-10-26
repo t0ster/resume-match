@@ -35,7 +35,7 @@ Read `.out-of-scope/` for rejected concepts and reasons before raising findings.
 
 Schema exports tables only; persistence types stay private.
 
-Keep one migration: regenerate `0000_initial.sql` in place (keep journal `when`, snapshot `id`); `ALTER` the dev DB by hand and update the hash in `drizzle.__drizzle_migrations`.
+Keep one migration: regenerate `<timestamp>_initial/{migration.sql,snapshot.json}` in place, preserving the folder name and snapshot `id`. Apply dev DB changes with reviewed `ALTER`s, never recreation; back up schema and migration metadata first. Update `drizzle.__drizzle_migrations.hash` to the SQL SHA-256; preserve its `id`, `created_at`, `name` (the folder name), and `applied_at`. RC tracks applied migrations by `name`, not hash or timestamp; verify `db:migrate` is a no-op after reconciliation.
 
 ## Verification
 

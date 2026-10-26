@@ -140,9 +140,9 @@ export const profiles = pgTable("profiles", {
   /** Country of residence: ISO 3166-1 alpha-2, e.g. "UA". */
   country: text("country"),
   /** Employment types accepted; empty when not stated. */
-  employmentTypes: text("employment_types").array().$type<EmploymentType[]>().notNull().default([]),
+  employmentTypes: text("employment_types").$type<EmploymentType>().array().notNull().default([]),
   /** Work arrangements accepted; empty when not stated. */
-  locationTypes: text("location_types").array().$type<LocationType[]>().notNull().default([]),
+  locationTypes: text("location_types").$type<LocationType>().array().notNull().default([]),
   /** Level per ISO 639-1 code, e.g. { uk: "native", en: "c1" }; empty when not stated. */
   languages: jsonb("languages").$type<Record<string, LanguageLevel>>().notNull().default({}),
 });
@@ -221,7 +221,7 @@ export const jobs = pgTable("jobs", {
   /** schema.org JobPosting `employmentType`; NULL when not stated. */
   employmentType: text("employment_type").$type<EmploymentType>(),
   /** Work arrangements; empty when not stated. */
-  locationTypes: text("location_types").array().$type<LocationType[]>().notNull().default([]),
+  locationTypes: text("location_types").$type<LocationType>().array().notNull().default([]),
   /** Where candidates are considered: ISO 3166-1 alpha-2 codes, or "EUROPE", "EU", "WORLDWIDE"; empty when not stated. */
   candidateCountries: text("candidate_countries").array().notNull().default([]),
   /** The job source's own metadata, as crawled (e.g. Djinni frontmatter). */

@@ -13,6 +13,7 @@ import { z } from "zod";
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
 import { type RestateIngressError } from "#lib/restate-effect";
 import { settings } from "#lib/settings";
+import { EffectDatabase } from "#packages/db";
 import {
   getJob,
   getMatch,
@@ -121,244 +122,265 @@ async function readPrepareJobResult(requestId: string): Promise<PrepareJobResult
   };
 }
 
-Bun.serve({
-  port: settings.apiPort,
-  routes: {
-    "/profile/createResume": {
-      POST: async (req) => {
-        const { requestId, input } = parseInput(idempotentRequestSchema, await req.json());
-        return Effect.runPromise(
-          profile
-            .createResume(serviceInput(input), restate.rpc.opts({ idempotencyKey: requestId }))
-            .pipe(
-              Effect.map((created) => Response.json(created, { status: 202 })),
-              Effect.catchTags({
-                ResumeAlreadyExists: () =>
-                  Effect.sync(() =>
-                    Response.json({ error: "Resume already exists" }, { status: 409 }),
+/** Scoped HTTP listener; its request Effects share the process database capability. */
+export const apiServer = Effect.gen(function* () {
+  const runPromise = Effect.runPromiseWith(yield* Effect.context<EffectDatabase>());
+  yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      Bun.serve({
+        port: settings.apiPort,
+        routes: {
+          "/profile/createResume": {
+            POST: async (req) => {
+              const { requestId, input } = parseInput(idempotentRequestSchema, await req.json());
+              return runPromise(
+                profile
+                  .createResume(
+                    serviceInput(input),
+                    restate.rpc.opts({ idempotencyKey: requestId }),
+                  )
+                  .pipe(
+                    Effect.map((created) => Response.json(created, { status: 202 })),
+                    Effect.catchTags({
+                      ResumeAlreadyExists: () =>
+                        Effect.sync(() =>
+                          Response.json({ error: "Resume already exists" }, { status: 409 }),
+                        ),
+                      RestateIngressError: ingressFailureResponse,
+                    }),
                   ),
-                RestateIngressError: ingressFailureResponse,
-              }),
-            ),
-        );
-      },
-    },
-    "/job-processing/listLatestJobs": {
-      POST: async () => Response.json(await Effect.runPromise(listLatestJobs())),
-    },
-    "/job-processing/importUrls": {
-      POST: async (req) => {
-        const { userId, ...input } = parseInput(importUrlsInputSchema, await req.json());
-        const imports = jobImports.ingressClient(ingress, userId);
-        return Effect.runPromise(
-          imports.importUrls(input).pipe(
-            Effect.map((receipt) => Response.json(receipt, { status: 202 })),
-            Effect.catchTag("RestateIngressError", ingressFailureResponse),
-          ),
-        );
-      },
-    },
-    "/job-processing/listImports": {
-      POST: async (req) => {
-        const { userId } = parseInput(listImportsInputSchema, await req.json());
-        return Effect.runPromise(
-          jobImports
-            .ingressClient(ingress, userId)
-            .listImports()
-            .pipe(
-              Effect.map((batches) => Response.json(batches)),
-              Effect.catchTag("RestateIngressError", ingressFailureResponse),
-            ),
-        );
-      },
-    },
-    "/job-processing/matchJob": {
-      POST: async (req) => {
-        const input = parseInput(matchJobInputSchema, await req.json());
-        return Effect.runPromise(
-          matching.start(input).pipe(
-            Effect.map(() => Response.json({} satisfies MatchJobOutput, { status: 202 })),
-            Effect.catchTags({
-              MatchingResumeNotFound: () =>
-                Effect.sync(() => Response.json({ error: "Resume not found" }, { status: 404 })),
-              MatchingResumeNotReady: () =>
-                Effect.sync(() =>
-                  Response.json({ error: "Resume is not ready for matching" }, { status: 412 }),
+              );
+            },
+          },
+          "/job-processing/listLatestJobs": {
+            POST: async () => Response.json(await runPromise(listLatestJobs())),
+          },
+          "/job-processing/importUrls": {
+            POST: async (req) => {
+              const { userId, ...input } = parseInput(importUrlsInputSchema, await req.json());
+              const imports = jobImports.ingressClient(ingress, userId);
+              return runPromise(
+                imports.importUrls(input).pipe(
+                  Effect.map((receipt) => Response.json(receipt, { status: 202 })),
+                  Effect.catchTag("RestateIngressError", ingressFailureResponse),
                 ),
-              JobNotPrepared: () =>
-                Effect.sync(() =>
-                  Response.json({ error: "Job is not prepared for matching" }, { status: 412 }),
+              );
+            },
+          },
+          "/job-processing/listImports": {
+            POST: async (req) => {
+              const { userId } = parseInput(listImportsInputSchema, await req.json());
+              return runPromise(
+                jobImports
+                  .ingressClient(ingress, userId)
+                  .listImports()
+                  .pipe(
+                    Effect.map((batches) => Response.json(batches)),
+                    Effect.catchTag("RestateIngressError", ingressFailureResponse),
+                  ),
+              );
+            },
+          },
+          "/job-processing/matchJob": {
+            POST: async (req) => {
+              const input = parseInput(matchJobInputSchema, await req.json());
+              return runPromise(
+                matching.start(input).pipe(
+                  Effect.map(() => Response.json({} satisfies MatchJobOutput, { status: 202 })),
+                  Effect.catchTags({
+                    MatchingResumeNotFound: () =>
+                      Effect.sync(() =>
+                        Response.json({ error: "Resume not found" }, { status: 404 }),
+                      ),
+                    MatchingResumeNotReady: () =>
+                      Effect.sync(() =>
+                        Response.json(
+                          { error: "Resume is not ready for matching" },
+                          { status: 412 },
+                        ),
+                      ),
+                    JobNotPrepared: () =>
+                      Effect.sync(() =>
+                        Response.json(
+                          { error: "Job is not prepared for matching" },
+                          { status: 412 },
+                        ),
+                      ),
+                    JobStoreFailed: () => Effect.sync(() => restateFailureResponse(500)),
+                    JobStoreUnavailable: () => Effect.sync(() => restateFailureResponse(500)),
+                    RestateIngressError: ingressFailureResponse,
+                  }),
                 ),
-              JobStoreFailed: () => Effect.sync(() => restateFailureResponse(500)),
-              JobStoreUnavailable: () => Effect.sync(() => restateFailureResponse(500)),
-              RestateIngressError: ingressFailureResponse,
-            }),
-          ),
-        );
-      },
-    },
-    "/job-processing/prepareJob": {
-      POST: async (req) => {
-        const { requestId, input } = parseInput(idempotentRequestSchema, await req.json());
-        await ingress
-          .serviceSendClient(jobUrlPreparation.definition)
-          .prepareJob(
-            parseInput(prepareJobInputSchema, input),
-            restate.rpc.sendOpts({ idempotencyKey: requestId }),
-          );
-        return Response.json({} satisfies PrepareJobOutput, { status: 202 });
-      },
-    },
-    "/job-processing/getPrepareJobResult": {
-      POST: async (req) => {
-        const { requestId } = parseInput(getPrepareJobResultInputSchema, await req.json());
-        const result = await readPrepareJobResult(requestId);
-        return result
-          ? Response.json(result)
-          : Response.json({ error: "Preparation request not found" }, { status: 404 });
-      },
-    },
-    "/job-processing/getJobPreparation": {
-      POST: async (req) => {
-        const { jobId } = parseInput(getJobPreparationInputSchema, await req.json());
-        const preparation = await Effect.runPromise(getJobPreparation(jobId));
-        return preparation
-          ? Response.json(preparation)
-          : Response.json({ error: "Job not found" }, { status: 404 });
-      },
-    },
-    "/handjob/listLabels": {
-      POST: async (req) =>
-        Effect.runPromise(
-          listLabels(serviceInput(await req.json())).pipe(
-            Effect.match({
-              onSuccess: (saved) => Response.json(saved),
-              onFailure: (error) =>
-                Response.json(
-                  {
-                    error:
-                      error instanceof InvalidInputError
-                        ? "Invalid operation input"
-                        : "Label storage unavailable",
-                  },
-                  { status: error instanceof InvalidInputError ? 400 : 503 },
+              );
+            },
+          },
+          "/job-processing/prepareJob": {
+            POST: async (req) => {
+              const { requestId, input } = parseInput(idempotentRequestSchema, await req.json());
+              await ingress
+                .serviceSendClient(jobUrlPreparation.definition)
+                .prepareJob(
+                  parseInput(prepareJobInputSchema, input),
+                  restate.rpc.sendOpts({ idempotencyKey: requestId }),
+                );
+              return Response.json({} satisfies PrepareJobOutput, { status: 202 });
+            },
+          },
+          "/job-processing/getPrepareJobResult": {
+            POST: async (req) => {
+              const { requestId } = parseInput(getPrepareJobResultInputSchema, await req.json());
+              const result = await readPrepareJobResult(requestId);
+              return result
+                ? Response.json(result)
+                : Response.json({ error: "Preparation request not found" }, { status: 404 });
+            },
+          },
+          "/job-processing/getJobPreparation": {
+            POST: async (req) => {
+              const { jobId } = parseInput(getJobPreparationInputSchema, await req.json());
+              const preparation = await runPromise(getJobPreparation(jobId));
+              return preparation
+                ? Response.json(preparation)
+                : Response.json({ error: "Job not found" }, { status: 404 });
+            },
+          },
+          "/handjob/listLabels": {
+            POST: async (req) =>
+              runPromise(
+                listLabels(serviceInput(await req.json())).pipe(
+                  Effect.match({
+                    onSuccess: (saved) => Response.json(saved),
+                    onFailure: (error) =>
+                      Response.json(
+                        {
+                          error:
+                            error instanceof InvalidInputError
+                              ? "Invalid operation input"
+                              : "Label storage unavailable",
+                        },
+                        { status: error instanceof InvalidInputError ? 400 : 503 },
+                      ),
+                  }),
                 ),
-            }),
-          ),
-        ),
-    },
-    "/handjob/createLabel": {
-      POST: async (req) =>
-        Effect.runPromise(
-          createLabel(serviceInput(await req.json())).pipe(
-            Effect.match({
-              onSuccess: (saved) => Response.json(saved, { status: 201 }),
-              onFailure: (error) =>
-                Response.json(
-                  {
-                    error:
-                      error instanceof InvalidInputError
-                        ? "Invalid operation input"
-                        : "Label storage unavailable",
-                  },
-                  { status: error instanceof InvalidInputError ? 400 : 503 },
+              ),
+          },
+          "/handjob/createLabel": {
+            POST: async (req) =>
+              runPromise(
+                createLabel(serviceInput(await req.json())).pipe(
+                  Effect.match({
+                    onSuccess: (saved) => Response.json(saved, { status: 201 }),
+                    onFailure: (error) =>
+                      Response.json(
+                        {
+                          error:
+                            error instanceof InvalidInputError
+                              ? "Invalid operation input"
+                              : "Label storage unavailable",
+                        },
+                        { status: error instanceof InvalidInputError ? 400 : 503 },
+                      ),
+                  }),
                 ),
-            }),
-          ),
-        ),
-    },
-    "/handjob/getJob": {
-      POST: async (req) => Response.json(await getJob(serviceInput(await req.json()))),
-    },
-    "/handjob/setJobLabel": {
-      POST: async (req) =>
-        Effect.runPromise(
-          setJobLabel(serviceInput(await req.json())).pipe(
-            Effect.match({
-              onSuccess: (saved) => Response.json(saved),
-              onFailure: (error) => {
-                if (error instanceof InvalidInputError)
-                  return Response.json({ error: "Invalid operation input" }, { status: 400 });
-                if (error instanceof NotFoundError)
-                  return Response.json({ error: "Not found" }, { status: 404 });
-                return Response.json({ error: "Label storage unavailable" }, { status: 503 });
-              },
-            }),
-          ),
-        ),
-    },
-    "/handjob/setJobSeen": {
-      POST: async (req) => Response.json(await setJobSeen(serviceInput(await req.json()))),
-    },
-    "/handjob/setJobStage": {
-      POST: async (req) => Response.json(await setJobStage(serviceInput(await req.json()))),
-    },
-    "/handjob/setJobStarred": {
-      POST: async (req) => Response.json(await setJobStarred(serviceInput(await req.json()))),
-    },
-    "/handjob/setJobHidden": {
-      POST: async (req) => Response.json(await setJobHidden(serviceInput(await req.json()))),
-    },
-    "/handjob/setJobNote": {
-      POST: async (req) => Response.json(await setJobNote(serviceInput(await req.json()))),
-    },
-    "/handjob/getMatch": {
-      POST: async (req) => {
-        const match = await getMatch(serviceInput(await req.json()));
-        return Response.json(match);
-      },
-    },
-    "/handjob/listJobEntries": {
-      POST: async (req) => {
-        return Response.json(await listJobEntries(serviceInput(await req.json())));
-      },
-    },
-    "/profile/getProfile": {
-      POST: async (req) => Response.json(await getProfile(serviceInput(await req.json()))),
-    },
-    "/profile/updateProfile": {
-      POST: async (req) => Response.json(await updateProfile(serviceInput(await req.json()))),
-    },
-    "/profile/getResume": {
-      POST: async (req) => {
-        const resume = await getResume(serviceInput(await req.json()));
-        return resume
-          ? Response.json(resume)
-          : Response.json({ error: "Resume not found" }, { status: 404 });
-      },
-    },
-    "/profile/listResumes": {
-      POST: async (req) => {
-        return Response.json(await listResumes(serviceInput(await req.json())));
-      },
-    },
-    "/profile/deleteResume": {
-      POST: async (req) => {
-        const deleted = await deleteResume(serviceInput(await req.json()));
-        return deleted
-          ? Response.json(deleted)
-          : Response.json({ error: "Resume not found" }, { status: 404 });
-      },
-    },
-  },
-  fetch() {
-    return Response.json({ error: "Not found" }, { status: 404 });
-  },
-  error(error) {
-    if (error instanceof NotFoundError) {
-      return Response.json({ error: error.message }, { status: 404 });
-    }
-    if (error instanceof SyntaxError) {
-      return Response.json({ error: "Invalid JSON" }, { status: 400 });
-    }
-    if (error instanceof InvalidInputError) {
-      return Response.json({ error: "Invalid operation input" }, { status: 400 });
-    }
-    if (error instanceof restate.HttpCallError) {
-      return restateFailureResponse(error.status);
-    }
-    // Do not log request bodies or upstream errors: they may contain resumes or user metadata.
-    console.error("Backend API request failed", { errorType: error.name });
-    return Response.json({ error: "Internal server error" }, { status: 500 });
-  },
+              ),
+          },
+          "/handjob/getJob": {
+            POST: async (req) => Response.json(await getJob(serviceInput(await req.json()))),
+          },
+          "/handjob/setJobLabel": {
+            POST: async (req) =>
+              runPromise(
+                setJobLabel(serviceInput(await req.json())).pipe(
+                  Effect.match({
+                    onSuccess: (saved) => Response.json(saved),
+                    onFailure: (error) => {
+                      if (error instanceof InvalidInputError)
+                        return Response.json({ error: "Invalid operation input" }, { status: 400 });
+                      if (error instanceof NotFoundError)
+                        return Response.json({ error: "Not found" }, { status: 404 });
+                      return Response.json({ error: "Label storage unavailable" }, { status: 503 });
+                    },
+                  }),
+                ),
+              ),
+          },
+          "/handjob/setJobSeen": {
+            POST: async (req) => Response.json(await setJobSeen(serviceInput(await req.json()))),
+          },
+          "/handjob/setJobStage": {
+            POST: async (req) => Response.json(await setJobStage(serviceInput(await req.json()))),
+          },
+          "/handjob/setJobStarred": {
+            POST: async (req) => Response.json(await setJobStarred(serviceInput(await req.json()))),
+          },
+          "/handjob/setJobHidden": {
+            POST: async (req) => Response.json(await setJobHidden(serviceInput(await req.json()))),
+          },
+          "/handjob/setJobNote": {
+            POST: async (req) => Response.json(await setJobNote(serviceInput(await req.json()))),
+          },
+          "/handjob/getMatch": {
+            POST: async (req) => {
+              const match = await getMatch(serviceInput(await req.json()));
+              return Response.json(match);
+            },
+          },
+          "/handjob/listJobEntries": {
+            POST: async (req) => {
+              return Response.json(await listJobEntries(serviceInput(await req.json())));
+            },
+          },
+          "/profile/getProfile": {
+            POST: async (req) => Response.json(await getProfile(serviceInput(await req.json()))),
+          },
+          "/profile/updateProfile": {
+            POST: async (req) => Response.json(await updateProfile(serviceInput(await req.json()))),
+          },
+          "/profile/getResume": {
+            POST: async (req) => {
+              const resume = await getResume(serviceInput(await req.json()));
+              return resume
+                ? Response.json(resume)
+                : Response.json({ error: "Resume not found" }, { status: 404 });
+            },
+          },
+          "/profile/listResumes": {
+            POST: async (req) => {
+              return Response.json(await listResumes(serviceInput(await req.json())));
+            },
+          },
+          "/profile/deleteResume": {
+            POST: async (req) => {
+              const deleted = await deleteResume(serviceInput(await req.json()));
+              return deleted
+                ? Response.json(deleted)
+                : Response.json({ error: "Resume not found" }, { status: 404 });
+            },
+          },
+        },
+        fetch() {
+          return Response.json({ error: "Not found" }, { status: 404 });
+        },
+        error(error) {
+          if (error instanceof NotFoundError) {
+            return Response.json({ error: error.message }, { status: 404 });
+          }
+          if (error instanceof SyntaxError) {
+            return Response.json({ error: "Invalid JSON" }, { status: 400 });
+          }
+          if (error instanceof InvalidInputError) {
+            return Response.json({ error: "Invalid operation input" }, { status: 400 });
+          }
+          if (error instanceof restate.HttpCallError) {
+            return restateFailureResponse(error.status);
+          }
+          // Do not log request bodies or upstream errors: they may contain resumes or user metadata.
+          console.error("Backend API request failed", { errorType: error.name });
+          return Response.json({ error: "Internal server error" }, { status: 500 });
+        },
+      }),
+    ),
+    (server) => Effect.promise(() => server.stop(true)),
+  );
+  return yield* Effect.never;
 });
