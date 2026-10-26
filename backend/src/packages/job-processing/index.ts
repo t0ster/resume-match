@@ -73,7 +73,7 @@ import {
 } from "./schema";
 
 export { type JobStoreError, JobStoreFailed, JobStoreUnavailable } from "./lib/errors";
-export { getJobPreparation } from "./lib/job-preparation";
+export { getJobPreparation } from "./lib/store";
 export { jobFetching, jobMatching, jobPreparation };
 export { JobNotPrepared, MatchingIncomplete, MatchingResumeNotFound, MatchingResumeNotReady };
 

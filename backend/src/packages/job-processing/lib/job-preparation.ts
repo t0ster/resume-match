@@ -7,25 +7,16 @@
  * {@link ensureJobPrepared}.
  */
 import * as restate from "@restatedev/restate-sdk";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { z } from "zod";
 
 import { type RestateCall, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
 import { jobClassifierResultsSchema } from "#packages/classify/schema";
-import { db } from "#packages/db";
-import { jobs } from "#packages/db/schema";
 import { extractStructuredJob } from "#packages/structured-job";
-import type { StructuredJob } from "#packages/structured-job/schema";
 
 import {
-  type JobPreparation as StoredJobPreparation,
-  jobPreparationSchema as storedJobPreparationSchema,
-} from "../schema";
-import {
   type ComputeResultError,
-  type JobStoreError,
   JobNotPrepared,
   type StructureJobError,
   computeResultErrorSchema,
@@ -33,20 +24,13 @@ import {
   structureJobErrorSchema,
 } from "./errors";
 import { runImportStep } from "./import-step";
-import { jobStoreQuery } from "./store";
+import { findJobPreparation, isJobStructured, saveJobPreparation } from "./store";
 
 /** Classifiers whose results are stored on a job: they read only its Job Markdown. */
 type JobClassifierId = keyof z.infer<typeof jobClassifierResultsSchema>;
 
 /** Every job classifier. */
 const jobClassifierIds = jobClassifierResultsSchema.keyof().options;
-
-/** A job's preparation results so far; each is complete or absent. */
-const jobPreparationSchema = storedJobPreparationSchema.pick({
-  structured: true,
-  classifierResults: true,
-});
-type JobPreparation = z.infer<typeof jobPreparationSchema>;
 
 /**
  * Extracts and stores the job's structured job, unless stored; settles once it is stored or
@@ -149,91 +133,4 @@ const classifyJob = Effect.fn("JobPreparation.classifyJob")(function* (
   if (classifierResults[classifier]) return;
   const { classifier: _, ...result } = yield* classify({ classifier, jobMarkdown: markdown });
   yield* saveJobPreparation(jobId, { classifierResults: { [classifier]: result } });
-});
-
-/* Persistence of the job's preparation. */
-
-/** A stored job's Job Markdown and its preparation results so far; throws when the job is absent. */
-export const findJobPreparation = Effect.fn("JobPreparation.findJobPreparation")(function* (
-  jobId: string,
-): Effect.fn.Return<JobPreparation & { markdown: string }, JobStoreError> {
-  const [row] = yield* jobStoreQuery("findJobPreparation", () =>
-    db
-      .select({
-        markdown: jobs.markdown,
-        structured: jobs.structured,
-        classifierResults: jobs.classifierResults,
-      })
-      .from(jobs)
-      .where(eq(jobs.id, jobId)),
-  );
-  if (!row) throw new Error(`Job ${jobId} is not stored`);
-  const preparation = jobPreparationSchema.parse({
-    structured: row.structured,
-    classifierResults: row.classifierResults ?? {},
-  });
-  return { markdown: row.markdown, ...preparation };
-});
-
-/** A stored job with its preparation so far; undefined when the job is not stored. */
-export const getJobPreparation = Effect.fn("JobPreparation.getJobPreparation")(function* (
-  jobId: string,
-): Effect.fn.Return<StoredJobPreparation | undefined, JobStoreError> {
-  const [row] = yield* jobStoreQuery("getJobPreparation", () =>
-    db
-      .select({
-        id: jobs.id,
-        title: jobs.title,
-        company: jobs.company,
-        url: jobs.url,
-        datePosted: jobs.datePosted,
-        structured: jobs.structured,
-        classifierResults: jobs.classifierResults,
-      })
-      .from(jobs)
-      .where(eq(jobs.id, jobId)),
-  );
-  if (!row) return undefined;
-  return storedJobPreparationSchema.parse({
-    ...row,
-    datePosted: row.datePosted.toISOString(),
-    classifierResults: row.classifierResults ?? {},
-  });
-});
-
-/** Whether the job is stored with its structured job: prepared for matching. */
-const isJobStructured = Effect.fn("JobPreparation.isJobStructured")(function* (
-  jobId: string,
-): Effect.fn.Return<boolean, JobStoreError> {
-  const rows = yield* jobStoreQuery("isJobStructured", () =>
-    db
-      .select({ id: jobs.id })
-      .from(jobs)
-      .where(and(eq(jobs.id, jobId), isNotNull(jobs.structured))),
-  );
-  return rows.length > 0;
-});
-
-/**
- * Stores preparation results that are still absent, atomically: a stored structured job and
- * stored classifier results win over these, so concurrent losers must read the stored winners.
- */
-const saveJobPreparation = Effect.fn("JobPreparation.saveJobPreparation")(function* (
-  jobId: string,
-  {
-    structured,
-    classifierResults,
-  }: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
-): Effect.fn.Return<void, JobStoreError> {
-  yield* jobStoreQuery("saveJobPreparation", () =>
-    db
-      .update(jobs)
-      .set({
-        ...(structured && {
-          structured: sql`coalesce(${jobs.structured}, ${structured}::jsonb)`,
-        }),
-        classifierResults: sql`${classifierResults}::jsonb || coalesce(${jobs.classifierResults}, '{}'::jsonb)`,
-      })
-      .where(eq(jobs.id, jobId)),
-  );
 });

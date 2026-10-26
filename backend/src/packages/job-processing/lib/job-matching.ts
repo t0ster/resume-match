@@ -1,6 +1,6 @@
 /**
  * Computing a resume version's results for a job: the match and each match classifier result,
- * stored by `job-list-entry`, which owns the match status. Callers ask for every absent result of
+ * persisted by the store, which owns the match status. Callers ask for every absent result of
  * some resume versions against a prepared job with {@link computeResumeJobResults}.
  */
 import * as restate from "@restatedev/restate-sdk";
@@ -18,14 +18,13 @@ import {
   jobStoreErrorSchema,
 } from "./errors";
 import { runImportStep } from "./import-step";
+import { classifyJobListEntry, matchJobListEntry } from "./job-list-entry";
 import {
   type MatchClassifierId,
-  classifyJobListEntry,
+  findJobPreparation,
   markMatchFailed,
   matchClassifierIds,
-  matchJobListEntry,
-} from "./job-list-entry";
-import { findJobPreparation } from "./job-preparation";
+} from "./store";
 
 /**
  * Computes every absent result of each resume version against a job with its structured job: the match
