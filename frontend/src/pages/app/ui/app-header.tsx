@@ -1,4 +1,5 @@
 import type { RefObject } from "react"
+import { useIsFetching, useIsMutating } from "@tanstack/react-query"
 import { BriefcaseBusiness, LoaderCircle, Search, X } from "lucide-react"
 import {
   InputGroup,
@@ -9,13 +10,12 @@ import {
 import { Kbd } from "#components/ui/kbd"
 import { ShortcutsHelp } from "./shortcuts/shortcuts-help"
 
-/** App bar with a reserved save-status slot so pending writes never shift the layout. */
+/** App bar with one reserved status slot for all pending reads and writes. */
 export function AppHeader({
   query,
   onQueryChange,
   searchRef,
   searchDisabled,
-  saving,
   helpOpen,
   onHelpOpenChange,
 }: {
@@ -24,10 +24,11 @@ export function AppHeader({
   searchRef: RefObject<HTMLInputElement | null>
   /** No job list to search. */
   searchDisabled: boolean
-  saving: boolean
   helpOpen: boolean
   onHelpOpenChange: (open: boolean) => void
 }) {
+  const fetching = useIsFetching()
+  const mutating = useIsMutating()
   return (
     // The brand spans the sidebar so search lines up with the job list.
     <header className="flex h-14 shrink-0 items-center gap-3 px-4 lg:gap-0">
@@ -82,13 +83,15 @@ export function AppHeader({
           role="status"
           className="flex size-8 shrink-0 items-center justify-center text-muted-foreground"
         >
-          {saving && (
+          {(fetching > 0 || mutating > 0) && (
             <>
               <LoaderCircle
                 aria-hidden="true"
                 className="size-4 animate-spin motion-reduce:animate-none"
               />
-              <span className="sr-only">Saving changes</span>
+              <span className="sr-only">
+                {mutating > 0 ? "Saving changes" : "Loading"}
+              </span>
             </>
           )}
         </span>

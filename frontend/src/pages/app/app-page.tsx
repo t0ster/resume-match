@@ -318,7 +318,6 @@ function ResumeJobs({
             onQueryChange={view.setQuery}
             searchRef={searchRef}
             searchDisabled={!ready}
-            saving={actions.pending}
             helpOpen={helpOpen}
             onHelpOpenChange={setHelpOpen}
           />
@@ -336,14 +335,6 @@ function ResumeJobs({
             <CreateLabel />
           </div>
 
-          {labels.isPending && (
-            <p
-              role="status"
-              className="px-5 py-2 text-sm text-muted-foreground"
-            >
-              Loading labels…
-            </p>
-          )}
           {labels.isError && !labels.data && (
             <div
               role="alert"
