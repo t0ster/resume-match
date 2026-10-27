@@ -1,5 +1,5 @@
 import type * as restate from "@restatedev/restate-sdk";
-import type { Effect } from "effect";
+import { type Context, Effect } from "effect";
 
 import { type FailureSchema, type RestateCall, runStep } from "#lib/restate-effect";
 
@@ -18,14 +18,12 @@ const retryableJobProcessingFailures = {
   JobPageRequestRejected: false,
   JobPageUnreadable: false,
   JobConversionFailed: false,
-  JobStoreUnavailable: true,
-  JobStoreFailed: false,
   ModelUnavailable: true,
   ModelRequestRejected: false,
   ModelRefused: false,
   ModelOutputInvalid: true,
   StructuredJobEvidenceNotFound: true,
-} as const satisfies Record<ImportStepError["_tag"], boolean>;
+} as const satisfies Record<Exclude<ImportStepError["_tag"], "SqlError">, boolean>;
 
 /**
  * Runs one import step with {@link runStep}: three attempts in total, the first retry after two
@@ -33,15 +31,17 @@ const retryableJobProcessingFailures = {
  * attempt if retryable). Each step
  * handler runs only this, so its retries never end another step's attempt.
  */
-export function runImportStep<A, E extends ImportStepError>(
+export function runImportStep<A, E extends ImportStepError, R>(
   ctx: restate.Context,
   name: string,
-  operation: Effect.Effect<A, E>,
+  operation: Effect.Effect<A, E, R>,
   failure: FailureSchema<E>,
+  services: Context.Context<R>,
 ): RestateCall<A, E> {
-  return runStep(ctx, name, operation, {
+  return runStep(ctx, name, operation.pipe(Effect.provideContext(services)), {
     failure,
-    isRetryable: (error) => retryableJobProcessingFailures[error._tag],
+    isRetryable: (error) =>
+      error._tag === "SqlError" ? error.isRetryable : retryableJobProcessingFailures[error._tag],
     maxRetryAttempts: 3,
     initialRetryInterval: { seconds: 2 },
   });

@@ -1,10 +1,23 @@
-import { Cause, Effect, Exit, type Scope } from "effect";
+import { Cause, Effect, Exit, Layer, type Scope } from "effect";
 
-import { closeLegacyDatabase, EffectDatabase, effectDatabaseLayer } from "#packages/db";
+import { effectDatabaseLayer } from "#packages/db";
+import { HandjobStore, handjobStoreLayer } from "#packages/handjob";
+import { JobProcessingStore, jobProcessingStoreLayer } from "#packages/job-processing";
+import { ProfileStore, profileStoreLayer } from "#packages/profile";
 
-/** Own server scopes and both database pools through startup failure and SIGINT/SIGTERM. */
+const applicationStores = Layer.mergeAll(
+  handjobStoreLayer,
+  jobProcessingStoreLayer,
+  profileStoreLayer,
+).pipe(Layer.provide(effectDatabaseLayer));
+
+/** Own server scopes and the native database pool through startup failure and SIGINT/SIGTERM. */
 export async function runBackendServer(
-  server: Effect.Effect<unknown, unknown, Scope.Scope | EffectDatabase>,
+  server: Effect.Effect<
+    unknown,
+    unknown,
+    Scope.Scope | HandjobStore | JobProcessingStore | ProfileStore
+  >,
 ): Promise<void> {
   const controller = new AbortController();
   const stop = () => controller.abort();
@@ -12,10 +25,7 @@ export async function runBackendServer(
   process.once("SIGTERM", stop);
   try {
     const exit = await Effect.runPromiseExit(
-      Effect.scoped(server).pipe(
-        Effect.provide(effectDatabaseLayer),
-        Effect.ensuring(Effect.promise(closeLegacyDatabase)),
-      ),
+      Effect.scoped(server).pipe(Effect.provide(applicationStores)),
       { signal: controller.signal },
     );
     if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {

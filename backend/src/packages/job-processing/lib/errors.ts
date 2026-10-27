@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { SqlError } from "effect/sql/SqlError";
 
 import {
   type ModelError,
@@ -19,41 +20,11 @@ import {
 import { type FetchJobError, JobConversionFailed } from "#packages/job-sources";
 import { StructuredJobEvidenceNotFound } from "#packages/structured-job";
 
-const jobStoreErrorFields = {
-  operation: Schema.String,
-  /** PostgreSQL SQLSTATE or the connection error code. */
-  code: Schema.String,
-  cause: Schema.Defect(),
-};
-
-/** A temporary database failure; another attempt may recover. */
-export class JobStoreUnavailable extends Schema.TaggedError<JobStoreUnavailable>()(
-  "JobStoreUnavailable",
-  jobStoreErrorFields,
-) {
-  override get message() {
-    return `Job store unavailable during ${this.operation}`;
-  }
-}
-
-/** A database failure that retrying cannot resolve, such as missing permissions. */
-export class JobStoreFailed extends Schema.TaggedError<JobStoreFailed>()(
-  "JobStoreFailed",
-  jobStoreErrorFields,
-) {
-  override get message() {
-    return `Job store failed during ${this.operation}`;
-  }
-}
-
-/** Expected database failures, classified at the persistence boundary. */
-export type JobStoreError = JobStoreUnavailable | JobStoreFailed;
-
 /** Expected failures when finding or fetching a job by URL. */
-export type FindJobError = FetchJobError | JobStoreError;
+export type FindJobError = FetchJobError | SqlError;
 
 /** Expected failures when computing a classifier result or a match. */
-export type ComputeResultError = JobStoreError | ModelError;
+export type ComputeResultError = SqlError | ModelError;
 
 /** Expected failures when computing a structured job. */
 export type StructureJobError = ComputeResultError | StructuredJobEvidenceNotFound;
@@ -67,11 +38,6 @@ export type ImportStepError = FindJobError | StructureJobError;
  * time to match its type exactly.
  */
 
-/** Schema of {@link JobStoreError}. */
-export const jobStoreErrorSchema = failureSchemaFor<JobStoreError>()(
-  Schema.Union([JobStoreUnavailable, JobStoreFailed]),
-);
-
 /** Schema of {@link FindJobError}. */
 export const findJobErrorSchema = failureSchemaFor<FindJobError>()(
   Schema.Union([
@@ -82,14 +48,14 @@ export const findJobErrorSchema = failureSchemaFor<FindJobError>()(
     JobPageRequestRejected,
     JobPageUnreadable,
     JobConversionFailed,
-    ...jobStoreErrorSchema.members,
+    SqlError,
   ]),
 );
 
 /** Schema of {@link ComputeResultError}. */
 export const computeResultErrorSchema = failureSchemaFor<ComputeResultError>()(
   Schema.Union([
-    ...jobStoreErrorSchema.members,
+    SqlError,
     ModelUnavailable,
     ModelRequestRejected,
     ModelOutputInvalid,

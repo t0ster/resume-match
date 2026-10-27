@@ -11,14 +11,10 @@ import type { StructuredResume } from "#packages/structured-resume/schema";
 
 import type { ComputeResultError } from "./errors";
 import {
+  JobProcessingStore,
   type Match,
   type MatchClassifierId,
   type MatchClassifierResults,
-  findReadyResumeVersion,
-  findResumeJobResults,
-  startMatch,
-  storeMatch,
-  storeClassifierResult,
 } from "./store";
 
 /**
@@ -36,21 +32,23 @@ export const matchJobListEntry = Effect.fn("JobListEntry.matchJobListEntry")(fun
   }: {
     structuredJob: StructuredJob;
     recompute: boolean;
-    computeMatch: (resume: StructuredResume) => Effect.Effect<Match, ComputeResultError>;
+    computeMatch: (
+      resume: StructuredResume,
+    ) => Effect.Effect<Match, ComputeResultError, JobProcessingStore>;
   },
-): Effect.fn.Return<void, ComputeResultError> {
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore> {
   if (!recompute) {
-    const stored = yield* findResumeJobResults(resumeVersionId, jobId);
+    const stored = yield* (yield* JobProcessingStore).findResumeJobResults(resumeVersionId, jobId);
     if (stored?.match) {
       assertMatchesStructure(stored.match.criterionAssessments, structuredJob.criterions, jobId);
       return;
     }
   }
-  const resume = yield* findReadyResumeVersion(resumeVersionId);
+  const resume = yield* (yield* JobProcessingStore).findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
-  yield* startMatch(resumeVersionId, jobId, { recompute });
+  yield* (yield* JobProcessingStore).startMatch(resumeVersionId, jobId, { recompute });
   const match = yield* computeMatch(resume.structured);
-  yield* storeMatch(resumeVersionId, jobId, match);
+  yield* (yield* JobProcessingStore).storeMatch(resumeVersionId, jobId, match);
 });
 
 /**
@@ -71,17 +69,27 @@ export const classifyJobListEntry = Effect.fn("JobListEntry.classifyJobListEntry
     recompute: boolean;
     computeResult: (
       resumeMarkdown: string,
-    ) => Effect.Effect<NonNullable<MatchClassifierResults[K]>, ComputeResultError>;
+    ) => Effect.Effect<
+      NonNullable<MatchClassifierResults[K]>,
+      ComputeResultError,
+      JobProcessingStore
+    >;
   },
-): Effect.fn.Return<void, ComputeResultError> {
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore> {
   if (!recompute) {
-    const stored = yield* findResumeJobResults(resumeVersionId, jobId);
+    const stored = yield* (yield* JobProcessingStore).findResumeJobResults(resumeVersionId, jobId);
     if (stored?.classifierResults[classifier]) return;
   }
-  const resume = yield* findReadyResumeVersion(resumeVersionId);
+  const resume = yield* (yield* JobProcessingStore).findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
   const result = yield* computeResult(resume.markdown);
-  yield* storeClassifierResult(resumeVersionId, jobId, classifier, result, { replace: recompute });
+  yield* (yield* JobProcessingStore).storeClassifierResult(
+    resumeVersionId,
+    jobId,
+    classifier,
+    result,
+    { replace: recompute },
+  );
 });
 
 /** A stored match assesses exactly the structured job's criterions; otherwise a defect. */

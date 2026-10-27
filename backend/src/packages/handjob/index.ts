@@ -4,24 +4,17 @@
  * @packageDocumentation
  */
 import { Effect } from "effect";
+import type { SqlError } from "effect/sql/SqlError";
 
-import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
+import { InvalidInputError, NotFoundError, parseInputEffect } from "#lib/errors";
 
-export { createLabel, listLabels } from "./lib/store";
-
+export { HandjobStore, handjobStoreLayer } from "./lib/store";
+import { HandjobStore } from "./lib/store";
 import {
-  LabelStoreFailed,
-  saveJobLabel,
-  findJob,
-  findJobEntries,
-  findMatch,
-  saveJobSeen,
-  saveJobStage,
-  saveJobStarred,
-  saveJobHidden,
-  saveJobNote,
-} from "./lib/store";
-import {
+  type Label,
+  type ListLabelsInput,
+  type CreateLabelInput,
+  type SetJobLabelOutput,
   setJobLabelInputSchema,
   type SetJobLabelInput,
   getJobInputSchema,
@@ -50,91 +43,134 @@ import {
   type ListJobEntriesOutput,
 } from "./schema";
 
+/** Lists only the caller's labels; unknown profiles have an empty catalog. */
+export const listLabels = Effect.fn("Handjob.listLabels")(function* (
+  input: ListLabelsInput,
+): Effect.fn.Return<Label[], InvalidInputError | SqlError, HandjobStore> {
+  return yield* (yield* HandjobStore).listLabels(input);
+});
+
+/** Creates a profile-owned label and the profile on its first write. */
+export const createLabel = Effect.fn("Handjob.createLabel")(function* (
+  input: CreateLabelInput,
+): Effect.fn.Return<Label, InvalidInputError | SqlError, HandjobStore> {
+  return yield* (yield* HandjobStore).createLabel(input);
+});
+
 /** Sets shared job label membership atomically; invalid input, missing ownership and storage failure are typed. */
-export const setJobLabel = Effect.fn("Handjob.setJobLabel")(function* (input: SetJobLabelInput) {
-  const parsed = setJobLabelInputSchema.safeParse(input);
-  if (!parsed.success) return yield* Effect.fail(new InvalidInputError({ cause: parsed.error }));
-  return yield* Effect.tryPromise({
-    try: () => saveJobLabel(parsed.data),
-    catch: (cause) =>
-      cause instanceof NotFoundError
-        ? cause
-        : new LabelStoreFailed({ operation: "setJobLabel", cause }),
-  });
+export const setJobLabel = Effect.fn("Handjob.setJobLabel")(function* (
+  input: SetJobLabelInput,
+): Effect.fn.Return<SetJobLabelOutput, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+  const parsed = yield* parseInputEffect(setJobLabelInputSchema, input);
+  return yield* (yield* HandjobStore).saveJobLabel(parsed);
 });
 
 /**
  * Marks jobs of the user's job list seen or unseen atomically; repeats retain existing seen times.
- * Invalid input rejects with InvalidInputError; jobs outside the user's job list reject with NotFoundError.
+ * Invalid input fails with InvalidInputError; jobs outside the user's job list fail with NotFoundError.
  */
-export async function setJobSeen(input: SetJobSeenInput): Promise<SetJobSeenOutput> {
-  return saveJobSeen(parseInput(setJobSeenInputSchema, input));
-}
+export const setJobSeen = Effect.fn("Handjob.setJobSeen")(function* (
+  input: SetJobSeenInput,
+): Effect.fn.Return<SetJobSeenOutput, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+  return yield* (yield* HandjobStore).saveJobSeen(
+    yield* parseInputEffect(setJobSeenInputSchema, input),
+  );
+});
 
 /**
  * Sets jobs' stage atomically, marking transitions seen and recording their time.
- * Invalid input rejects with InvalidInputError; jobs outside the user's job list reject with NotFoundError.
+ * Invalid input fails with InvalidInputError; jobs outside the user's job list fail with NotFoundError.
  */
-export async function setJobStage(input: SetJobStageInput): Promise<SetJobStageOutput> {
-  return saveJobStage(parseInput(setJobStageInputSchema, input));
-}
+export const setJobStage = Effect.fn("Handjob.setJobStage")(function* (
+  input: SetJobStageInput,
+): Effect.fn.Return<SetJobStageOutput, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+  return yield* (yield* HandjobStore).saveJobStage(
+    yield* parseInputEffect(setJobStageInputSchema, input),
+  );
+});
 
 /**
  * Stars or unstars jobs of the user's job list atomically, without marking them seen.
- * Invalid input rejects with InvalidInputError; jobs outside the user's job list reject with NotFoundError.
+ * Invalid input fails with InvalidInputError; jobs outside the user's job list fail with NotFoundError.
  */
-export async function setJobStarred(input: SetJobStarredInput): Promise<SetJobStarredOutput> {
-  return saveJobStarred(parseInput(setJobStarredInputSchema, input));
-}
+export const setJobStarred = Effect.fn("Handjob.setJobStarred")(function* (
+  input: SetJobStarredInput,
+): Effect.fn.Return<
+  SetJobStarredOutput,
+  InvalidInputError | NotFoundError | SqlError,
+  HandjobStore
+> {
+  return yield* (yield* HandjobStore).saveJobStarred(
+    yield* parseInputEffect(setJobStarredInputSchema, input),
+  );
+});
 
 /**
  * Hides or restores jobs of the user's job list atomically; both actions mark them seen.
- * Invalid input rejects with InvalidInputError; jobs outside the user's job list reject with NotFoundError.
+ * Invalid input fails with InvalidInputError; jobs outside the user's job list fail with NotFoundError.
  */
-export async function setJobHidden(input: SetJobHiddenInput): Promise<SetJobHiddenOutput> {
-  return saveJobHidden(parseInput(setJobHiddenInputSchema, input));
-}
+export const setJobHidden = Effect.fn("Handjob.setJobHidden")(function* (
+  input: SetJobHiddenInput,
+): Effect.fn.Return<
+  SetJobHiddenOutput,
+  InvalidInputError | NotFoundError | SqlError,
+  HandjobStore
+> {
+  return yield* (yield* HandjobStore).saveJobHidden(
+    yield* parseInputEffect(setJobHiddenInputSchema, input),
+  );
+});
 
 /**
  * Saves the note on one job of the user's job list without marking seen; blank text clears the note.
- * Invalid input rejects with InvalidInputError; a job outside the user's job list rejects with NotFoundError.
+ * Invalid input fails with InvalidInputError; a job outside the user's job list fails with NotFoundError.
  */
-export async function setJobNote(input: SetJobNoteInput): Promise<SetJobNoteOutput> {
-  return saveJobNote(parseInput(setJobNoteInputSchema, input));
-}
+export const setJobNote = Effect.fn("Handjob.setJobNote")(function* (
+  input: SetJobNoteInput,
+): Effect.fn.Return<SetJobNoteOutput, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+  return yield* (yield* HandjobStore).saveJobNote(
+    yield* parseInputEffect(setJobNoteInputSchema, input),
+  );
+});
 
 /**
  * Reads the full job, the user's note and job-only classifiers without triggering matching.
- * Parses input before querying; invalid input rejects with an InvalidInputError.
- * @throws {NotFoundError} When the job is not in the user's job list.
+ * Parses input before querying; invalid input fails with InvalidInputError.
+ * Fails with NotFoundError when the job is not in the user's job list.
  */
-export async function getJob(input: GetJobInput): Promise<GetJobOutput> {
-  const { userId, jobId } = parseInput(getJobInputSchema, input);
-  const job = await findJob(userId, jobId);
-  if (job === undefined) throw new NotFoundError("Job not found");
+export const getJob = Effect.fn("Handjob.getJob")(function* (
+  input: GetJobInput,
+): Effect.fn.Return<GetJobOutput, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+  const { userId, jobId } = yield* parseInputEffect(getJobInputSchema, input);
+  const job = yield* (yield* HandjobStore).findJob(userId, jobId);
+  if (job === undefined) return yield* Effect.fail(new NotFoundError("Job not found"));
   return job;
-}
+});
 
 /**
  * Lists the user's job list, including hidden/offline jobs, jobs without matches and processing
  * matches; each entry holds the matches of the user's resumes that are not deleted. Orders by
  * posting date descending, then job ID ascending; no pagination. Returns [] for an empty list or
- * unknown user. Does not trigger matching. Parses input before querying; invalid input rejects
- * with an InvalidInputError.
+ * unknown user. Does not trigger matching. Parses input before querying; invalid input fails
+ * with InvalidInputError.
  */
-export async function listJobEntries(input: ListJobEntriesInput): Promise<ListJobEntriesOutput> {
-  const { userId } = parseInput(listJobEntriesInputSchema, input);
-  return findJobEntries(userId);
-}
+export const listJobEntries = Effect.fn("Handjob.listJobEntries")(function* (
+  input: ListJobEntriesInput,
+): Effect.fn.Return<ListJobEntriesOutput, InvalidInputError | SqlError, HandjobStore> {
+  const { userId } = yield* parseInputEffect(listJobEntriesInputSchema, input);
+  return yield* (yield* HandjobStore).findJobEntries(userId);
+});
 
 /**
  * The match of one of the user's resumes against a job. Parses input before querying;
- * invalid input rejects with an InvalidInputError.
- * @throws {NotFoundError} When the resume is unavailable to the user or the job was never matched.
+ * invalid input fails with InvalidInputError.
+ * Fails with NotFoundError when the resume is unavailable to the user or the job was never matched.
  */
-export async function getMatch(input: GetMatchInput): Promise<Match> {
-  const { userId, resumeId, jobId } = parseInput(getMatchInputSchema, input);
-  const match = await findMatch(userId, resumeId, jobId);
-  if (match === undefined) throw new NotFoundError("Match not found");
+export const getMatch = Effect.fn("Handjob.getMatch")(function* (
+  input: GetMatchInput,
+): Effect.fn.Return<Match, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+  const { userId, resumeId, jobId } = yield* parseInputEffect(getMatchInputSchema, input);
+  const match = yield* (yield* HandjobStore).findMatch(userId, resumeId, jobId);
+  if (match === undefined) return yield* Effect.fail(new NotFoundError("Match not found"));
   return match;
-}
+});

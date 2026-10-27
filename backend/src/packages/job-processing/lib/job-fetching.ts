@@ -12,7 +12,7 @@ import { fetchJob, identifyJob } from "#packages/job-sources";
 
 import { type FindJobError, findJobErrorSchema } from "./errors";
 import { runImportStep } from "./import-step";
-import { isJobStored, saveFetchedJob } from "./store";
+import { JobProcessingStore } from "./store";
 
 /** The ID of the job at the URL; fetches and stores the job only when it is not stored. */
 export function findOrFetchJob(
@@ -29,9 +29,16 @@ export const jobFetching = typedService(
     /** The ID of the job at the URL; fetches and stores the job only when it is not stored. */
     findOrFetchJob: typedHandler(
       { input: z.url({ protocol: /^https?$/ }), failure: findJobErrorSchema },
-      (ctx, url) =>
-        runImportStep(ctx, "find-or-fetch-job", findOrFetchStoredJob(url), findJobErrorSchema)
-          .effect,
+      function* (ctx, url) {
+        const services = yield* Effect.context<JobProcessingStore>();
+        return yield* runImportStep(
+          ctx,
+          "find-or-fetch-job",
+          findOrFetchStoredJob(url),
+          findJobErrorSchema,
+          services,
+        );
+      },
     ),
   },
   { ingressPrivate: true },
@@ -44,15 +51,15 @@ export const jobFetching = typedService(
  */
 const findOrFetchStoredJob = Effect.fn("JobFetching.findOrFetchStoredJob")(function* (
   url: string,
-): Effect.fn.Return<string, FindJobError> {
+): Effect.fn.Return<string, FindJobError, JobProcessingStore> {
   const pageUrl = new URL(url);
   const jobId = yield* identifyJob(pageUrl);
-  if (yield* isJobStored(jobId)) return jobId;
+  if (yield* (yield* JobProcessingStore).isJobStored(jobId)) return jobId;
   const fetched = yield* fetchJob(pageUrl);
   if (fetched.job.id !== jobId) {
     return yield* Effect.die(new Error(`Fetched job ${fetched.job.id} at ${url}, not ${jobId}`));
   }
   // A concurrently stored job wins; its Job Markdown is kept.
-  yield* saveFetchedJob(fetched);
+  yield* (yield* JobProcessingStore).saveFetchedJob(fetched);
   return jobId;
 });

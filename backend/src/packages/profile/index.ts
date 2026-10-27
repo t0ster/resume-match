@@ -6,23 +6,22 @@
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
-import { Schema } from "effect";
+import { type Context, Effect, Schema } from "effect";
+import { SqlError } from "effect/sql/SqlError";
 
-import { parseInput } from "#lib/errors";
-import { awaitRestate, typedHandler, typedService } from "#lib/restate-effect";
+import { InvalidInputError, parseInputEffect } from "#lib/errors";
+import {
+  awaitRestate,
+  runHandlerEffect,
+  runStep,
+  typedHandler,
+  typedService,
+} from "#lib/restate-effect";
 import { pdfToMarkdown } from "#packages/pdf-to-markdown";
 import { extractStructuredResume } from "#packages/structured-resume";
 
-import {
-  completeResumeVersion,
-  ensureProfile,
-  findProfile,
-  findResume,
-  beginResumeCreation,
-  listResumes as listStoredResumes,
-  saveProfile,
-  softDeleteResume,
-} from "./lib/store";
+import { ProfileStore } from "./lib/store";
+export { ProfileStore, profileStoreLayer } from "./lib/store";
 import {
   createResumeInputSchema,
   getProfileInputSchema,
@@ -59,54 +58,77 @@ const emptyProfile: Profile = {
 
 /**
  * The user's candidate facts and preferences; an empty profile for unknown users. Invalid input
- * rejects with an InvalidInputError.
+ * fails with InvalidInputError.
  */
-export async function getProfile(input: GetProfileInput): Promise<Profile> {
-  const { userId } = parseInput(getProfileInputSchema, input);
-  return (await findProfile(userId)) ?? emptyProfile;
-}
+export const getProfile = Effect.fn("Profile.getProfile")(function* (
+  input: GetProfileInput,
+): Effect.fn.Return<Profile, InvalidInputError | SqlError, ProfileStore> {
+  const { userId } = yield* parseInputEffect(getProfileInputSchema, input);
+  return (yield* (yield* ProfileStore).findProfile(userId)) ?? emptyProfile;
+});
 
 /**
  * Replaces the user's candidate facts and preferences, creating the profile on first use.
- * Invalid input rejects with an InvalidInputError.
+ * Invalid input fails with InvalidInputError.
  */
-export async function updateProfile(input: UpdateProfileInput): Promise<Profile> {
-  const { userId, ...profile } = parseInput(updateProfileInputSchema, input);
-  return saveProfile(userId, profile);
-}
+export const updateProfile = Effect.fn("Profile.updateProfile")(function* (
+  input: UpdateProfileInput,
+): Effect.fn.Return<Profile, InvalidInputError | SqlError, ProfileStore> {
+  const { userId, ...profile } = yield* parseInputEffect(updateProfileInputSchema, input);
+  return yield* (yield* ProfileStore).saveProfile(userId, profile);
+});
 
 /**
  * Background processing of one resume's original version, keyed by resume ID (the version reuses
  * it): source → Markdown → structured resume, then marks the version ready.
  */
-export const resumeProcessing = restate.workflow({
-  name: "ResumeProcessing",
-  handlers: {
-    run: async (ctx: restate.WorkflowContext, input: ResumeProcessingInput): Promise<void> => {
-      const resumeVersionId = ctx.key;
+export const resumeProcessing: restate.WorkflowDefinition<
+  "ResumeProcessing",
+  {
+    run: (ctx: restate.WorkflowContext, input: ResumeProcessingInput) => Promise<void>;
+  }
+> = { name: "ResumeProcessing" };
 
-      // 1. Source → Markdown (LLM call for PDFs).
-      const { source } = input;
-      const markdown =
-        "markdown" in source
-          ? source.markdown
-          : await ctx.run("pdf-to-markdown", () =>
-              pdfToMarkdown(Uint8Array.fromBase64(source.pdfBase64)),
+/** Bind background resume processing to the same startup store as profile creation. */
+export function bindResumeProcessing(
+  services: Context.Context<ProfileStore>,
+): typeof resumeProcessing {
+  return restate.workflow({
+    name: resumeProcessing.name,
+    handlers: {
+      run: (ctx: restate.WorkflowContext, { source }: ResumeProcessingInput): Promise<void> =>
+        runHandlerEffect(
+          ctx,
+          Effect.gen(function* () {
+            const markdown =
+              "markdown" in source
+                ? source.markdown
+                : yield* awaitRestate(
+                    ctx.run("pdf-to-markdown", () =>
+                      pdfToMarkdown(Uint8Array.fromBase64(source.pdfBase64)),
+                    ),
+                  );
+            const structured = yield* awaitRestate(
+              ctx.run("extract-structured-resume", () => extractStructuredResume(markdown)),
             );
-
-      // 2. Markdown → structured resume (LLM call).
-      const structured = await ctx.run("extract-structured-resume", () =>
-        extractStructuredResume(markdown),
-      );
-
-      // 3. Store both; the version (and so the resume) becomes ready.
-      await ctx.run("complete-resume", () =>
-        completeResumeVersion(resumeVersionId, markdown, structured),
-      );
+            const store = yield* ProfileStore;
+            yield* runStep(
+              ctx,
+              "complete-resume",
+              store.completeResumeVersion(ctx.key, markdown, structured),
+              {
+                failure: SqlError,
+                isRetryable: (error) => error.isRetryable,
+              },
+            );
+          }),
+          SqlError,
+          services,
+        ),
     },
-  },
-  options: { journalRetention, ingressPrivate: true },
-});
+    options: { journalRetention, ingressPrivate: true },
+  });
+}
 
 /** A resume ID is already taken; does not reveal its owner's identity. */
 export class ResumeAlreadyExists extends Schema.TaggedError<ResumeAlreadyExists>()(
@@ -128,14 +150,19 @@ export const profileService = typedService(
      * waiting. A different creation request for a taken ID fails with {@link ResumeAlreadyExists}.
      */
     createResume: typedHandler(
-      { input: createResumeInputSchema, failure: ResumeAlreadyExists },
+      { input: createResumeInputSchema, failure: Schema.Union([ResumeAlreadyExists, SqlError]) },
       function* (ctx, input) {
         const { userId, source, ...resume } = input;
         const { resumeId } = resume;
-        const result = yield* awaitRestate(
-          ctx.run("insert-processing-resume", async () =>
-            beginResumeCreation(await ensureProfile(userId), resume, ctx.request().id),
-          ),
+        const store = yield* ProfileStore;
+        const result = yield* runStep(
+          ctx,
+          "insert-processing-resume",
+          Effect.gen(function* () {
+            const profileId = yield* store.ensureProfile(userId);
+            return yield* store.beginResumeCreation(profileId, resume, ctx.request().id);
+          }),
+          { failure: SqlError, isRetryable: (error) => error.isRetryable },
         );
         switch (result.kind) {
           case "conflict":
@@ -157,28 +184,36 @@ export const profileService = typedService(
 
 /**
  * One of the user's resumes; undefined when absent, deleted or
- * not owned by the user. Invalid input rejects with an InvalidInputError.
+ * not owned by the user. Invalid input fails with InvalidInputError.
  */
-export async function getResume(input: GetResumeInput): Promise<Resume | undefined> {
-  const { userId, resumeId } = parseInput(getResumeInputSchema, input);
-  return findResume(userId, resumeId);
-}
+export const getResume = Effect.fn("Profile.getResume")(function* (
+  input: GetResumeInput,
+): Effect.fn.Return<Resume | undefined, InvalidInputError | SqlError, ProfileStore> {
+  const { userId, resumeId } = yield* parseInputEffect(getResumeInputSchema, input);
+  return yield* (yield* ProfileStore).findResume(userId, resumeId);
+});
 
 /**
  * The user's resumes that are not deleted, oldest first, without resume Markdown or
- * structured resumes. Invalid input rejects with an InvalidInputError.
+ * structured resumes. Invalid input fails with InvalidInputError.
  */
-export async function listResumes(input: ListResumesInput): Promise<ResumeSummary[]> {
-  const { userId } = parseInput(listResumesInputSchema, input);
-  return listStoredResumes(userId);
-}
+export const listResumes = Effect.fn("Profile.listResumes")(function* (
+  input: ListResumesInput,
+): Effect.fn.Return<ResumeSummary[], InvalidInputError | SqlError, ProfileStore> {
+  const { userId } = yield* parseInputEffect(listResumesInputSchema, input);
+  return yield* (yield* ProfileStore).listResumes(userId);
+});
 
 /**
  * Soft-deletes one of the user's resumes; undefined when absent or not owned by the user.
  * Deleting a deleted resume succeeds. Background processing still completes. Its matches leave
- * the job list; jobs and their triage remain. Invalid input rejects with an InvalidInputError.
+ * the job list; jobs and their triage remain. Invalid input fails with InvalidInputError.
  */
-export async function deleteResume(input: ResumeRef): Promise<DeleteResumeOutput | undefined> {
-  const { userId, resumeId } = parseInput(resumeRefSchema, input);
-  return (await softDeleteResume(userId, resumeId)) ? { resumeId } : undefined;
-}
+export const deleteResume = Effect.fn("Profile.deleteResume")(function* (
+  input: ResumeRef,
+): Effect.fn.Return<DeleteResumeOutput | undefined, InvalidInputError | SqlError, ProfileStore> {
+  const { userId, resumeId } = yield* parseInputEffect(resumeRefSchema, input);
+  return (yield* (yield* ProfileStore).softDeleteResume(userId, resumeId))
+    ? { resumeId }
+    : undefined;
+});

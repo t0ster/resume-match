@@ -9,7 +9,7 @@ export class EffectDatabase extends Context.Service<EffectDatabase, EffectPgData
   "resume-match/EffectDatabase",
 ) {}
 
-/** One scoped native pool per server process, alongside the temporary legacy pool. */
+/** One scoped native pool per server process, shared by all stores and listeners. */
 export const effectDatabaseLayer = Layer.effect(EffectDatabase, makeWithDefaults()).pipe(
   Layer.provide(PgClient.layer({ url: settings.databaseUrl })),
 );

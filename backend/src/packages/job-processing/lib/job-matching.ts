@@ -5,26 +5,17 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 import { Clock, Effect, Result } from "effect";
+import { SqlError } from "effect/sql/SqlError";
 import { z } from "zod";
 
 import { RestateCall, isAttemptEnd, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
 import { matchResumeToJob } from "#packages/matching-core";
 
-import {
-  type ComputeResultError,
-  MatchingIncomplete,
-  computeResultErrorSchema,
-  jobStoreErrorSchema,
-} from "./errors";
+import { type ComputeResultError, MatchingIncomplete, computeResultErrorSchema } from "./errors";
 import { runImportStep } from "./import-step";
 import { classifyJobListEntry, matchJobListEntry } from "./job-list-entry";
-import {
-  type MatchClassifierId,
-  findJobPreparation,
-  markMatchFailed,
-  matchClassifierIds,
-} from "./store";
+import { JobProcessingStore, type MatchClassifierId, matchClassifierIds } from "./store";
 
 /**
  * Computes every absent result of each resume version against a job with its structured job: the match
@@ -78,12 +69,15 @@ export const jobMatching = typedService(
         input: z.object({ resumeVersionId: idSchema, jobId: idSchema, recompute: z.boolean() }),
         failure: computeResultErrorSchema,
       },
-      (ctx, { resumeVersionId, jobId, recompute }) =>
-        runImportStep(
+      function* (ctx, { resumeVersionId, jobId, recompute }) {
+        const services = yield* Effect.context<JobProcessingStore>();
+        const store = yield* JobProcessingStore;
+        return yield* runImportStep(
           ctx,
           "match-resume",
           matchResume(resumeVersionId, jobId, recompute),
           computeResultErrorSchema,
+          services,
         ).effect.pipe(
           // A declared failure, a defect or cancellation: the match did not complete.
           Effect.catchCause((cause) =>
@@ -92,11 +86,13 @@ export const jobMatching = typedService(
               : runImportStep(
                   ctx,
                   "mark-match-failed",
-                  markMatchFailed(resumeVersionId, jobId),
-                  jobStoreErrorSchema,
+                  store.markMatchFailed(resumeVersionId, jobId),
+                  SqlError,
+                  services,
                 ).effect.pipe(Effect.andThen(Effect.failCause(cause))),
           ),
-        ),
+        );
+      },
     ),
     /** Computes and stores one match classifier result, unless stored or `recompute`. */
     classifyResumeJob: typedHandler(
@@ -109,13 +105,15 @@ export const jobMatching = typedService(
         }),
         failure: computeResultErrorSchema,
       },
-      (ctx, { resumeVersionId, jobId, classifier, recompute }) =>
-        runImportStep(
+      function* (ctx, { resumeVersionId, jobId, classifier, recompute }) {
+        return yield* runImportStep(
           ctx,
           `classify-${classifier}`,
           classifyResumeJob(resumeVersionId, jobId, classifier, recompute),
           computeResultErrorSchema,
-        ).effect,
+          yield* Effect.context<JobProcessingStore>(),
+        );
+      },
     ),
   },
   { ingressPrivate: true },
@@ -137,8 +135,8 @@ const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
   resumeVersionId: string,
   jobId: string,
   recompute: boolean,
-): Effect.fn.Return<void, ComputeResultError> {
-  const { structured } = yield* findJobPreparation(jobId);
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore> {
+  const { structured } = yield* (yield* JobProcessingStore).findJobPreparation(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
   yield* matchJobListEntry(resumeVersionId, jobId, {
     structuredJob: structured,
@@ -161,13 +159,13 @@ const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(function*
   jobId: string,
   classifier: MatchClassifierId,
   recompute: boolean,
-): Effect.fn.Return<void, ComputeResultError> {
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore> {
   yield* classifyJobListEntry(resumeVersionId, jobId, {
     classifier,
     recompute,
     computeResult: (resumeMarkdown) =>
       Effect.gen(function* () {
-        const { markdown } = yield* findJobPreparation(jobId);
+        const { markdown } = yield* (yield* JobProcessingStore).findJobPreparation(jobId);
         const { classifier: _, ...result } = yield* classify({
           classifier,
           jobMarkdown: markdown,

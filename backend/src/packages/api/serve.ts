@@ -7,14 +7,15 @@
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk-clients";
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
+import { isSqlError, SqlError } from "effect/sql/SqlError";
 import { z } from "zod";
 
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
-import { type RestateIngressError } from "#lib/restate-effect";
+import { decodeTerminalErrorMetadata, type RestateIngressError } from "#lib/restate-effect";
 import { settings } from "#lib/settings";
-import { EffectDatabase } from "#packages/db";
 import {
+  HandjobStore,
   getJob,
   getMatch,
   listJobEntries,
@@ -28,6 +29,7 @@ import {
   setJobLabel,
 } from "#packages/handjob";
 import {
+  JobProcessingStore,
   getJobPreparation,
   jobImports,
   jobUrlPreparation,
@@ -46,6 +48,7 @@ import {
   type PrepareJobResult,
 } from "#packages/job-processing/schema";
 import {
+  ProfileStore,
   deleteResume,
   getProfile,
   getResume,
@@ -79,6 +82,9 @@ function restateFailureResponse(status: number): Response {
   if (status === 409) {
     return Response.json({ error: "Resume already exists" }, { status: 409 });
   }
+  if (status === 500) {
+    return Response.json({ error: "Internal server error" }, { status: 500 });
+  }
   return Response.json({ error: "Restate request failed" }, { status: 502 });
 }
 
@@ -94,7 +100,10 @@ function serviceInput<T>(body: unknown): T {
 }
 
 /** Body of Restate's output of a completed invocation that failed. */
-const restateFailureBodySchema = z.object({ message: z.string().min(1) });
+const restateFailureBodySchema = z.object({
+  message: z.string().min(1),
+  metadata: z.record(z.string(), z.string()).optional(),
+});
 
 /** Output of `JobUrlPreparation/prepareJob`. */
 const prepareJobHandlerOutputSchema = z.object({ jobId: z.string() });
@@ -112,8 +121,11 @@ async function readPrepareJobResult(requestId: string): Promise<PrepareJobResult
   if (response.status === 404) return undefined;
   // 500: the invocation completed with a failure.
   if (response.status === 500) {
-    const { message } = restateFailureBodySchema.parse(await response.json());
-    return { status: "failed", error: message };
+    const { message, metadata } = restateFailureBodySchema.parse(await response.json());
+    return {
+      status: "failed",
+      error: decodeTerminalErrorMetadata(metadata, SqlError) ? "Job preparation failed" : message,
+    };
   }
   if (!response.ok) throw new Error(`Restate output request failed with ${response.status}`);
   return {
@@ -124,7 +136,40 @@ async function readPrepareJobResult(requestId: string): Promise<PrepareJobResult
 
 /** Scoped HTTP listener; its request Effects share the process database capability. */
 export const apiServer = Effect.gen(function* () {
-  const runPromise = Effect.runPromiseWith(yield* Effect.context<EffectDatabase>());
+  const services = yield* Effect.context<HandjobStore | JobProcessingStore | ProfileStore>();
+  const runExit = Effect.runPromiseExitWith(services);
+  // Bun owns the Promise boundary; preserve typed failures for its generic HTTP translation.
+  const runPromise = async <A, E>(
+    operation: Effect.Effect<A, E, HandjobStore | JobProcessingStore | ProfileStore>,
+  ): Promise<A> => {
+    const exit = await runExit(operation);
+    if (Exit.isSuccess(exit)) return exit.value;
+    const failed = exit.cause.reasons.find(Cause.isFailReason);
+    if (failed && !Cause.hasDies(exit.cause) && !Cause.hasInterrupts(exit.cause))
+      throw failed.error;
+    throw new Error("Backend API operation failed");
+  };
+  const runLabelRequest = <A>(
+    operation: Effect.Effect<A, InvalidInputError | NotFoundError | SqlError, HandjobStore>,
+    status = 200,
+  ) =>
+    runPromise(
+      operation.pipe(
+        Effect.match({
+          onSuccess: (saved) => Response.json(saved, { status }),
+          onFailure: (error) => {
+            if (error instanceof InvalidInputError)
+              return Response.json({ error: "Invalid operation input" }, { status: 400 });
+            if (error instanceof NotFoundError)
+              return Response.json({ error: "Not found" }, { status: 404 });
+            return Response.json(
+              { error: "Label storage unavailable" },
+              { status: error.isRetryable ? 503 : 500 },
+            );
+          },
+        }),
+      ),
+    );
   yield* Effect.acquireRelease(
     Effect.sync(() =>
       Bun.serve({
@@ -206,8 +251,6 @@ export const apiServer = Effect.gen(function* () {
                           { status: 412 },
                         ),
                       ),
-                    JobStoreFailed: () => Effect.sync(() => restateFailureResponse(500)),
-                    JobStoreUnavailable: () => Effect.sync(() => restateFailureResponse(500)),
                     RestateIngressError: ingressFailureResponse,
                   }),
                 ),
@@ -245,100 +288,62 @@ export const apiServer = Effect.gen(function* () {
             },
           },
           "/handjob/listLabels": {
-            POST: async (req) =>
-              runPromise(
-                listLabels(serviceInput(await req.json())).pipe(
-                  Effect.match({
-                    onSuccess: (saved) => Response.json(saved),
-                    onFailure: (error) =>
-                      Response.json(
-                        {
-                          error:
-                            error instanceof InvalidInputError
-                              ? "Invalid operation input"
-                              : "Label storage unavailable",
-                        },
-                        { status: error instanceof InvalidInputError ? 400 : 503 },
-                      ),
-                  }),
-                ),
-              ),
+            POST: async (req) => runLabelRequest(listLabels(serviceInput(await req.json()))),
           },
           "/handjob/createLabel": {
-            POST: async (req) =>
-              runPromise(
-                createLabel(serviceInput(await req.json())).pipe(
-                  Effect.match({
-                    onSuccess: (saved) => Response.json(saved, { status: 201 }),
-                    onFailure: (error) =>
-                      Response.json(
-                        {
-                          error:
-                            error instanceof InvalidInputError
-                              ? "Invalid operation input"
-                              : "Label storage unavailable",
-                        },
-                        { status: error instanceof InvalidInputError ? 400 : 503 },
-                      ),
-                  }),
-                ),
-              ),
+            POST: async (req) => runLabelRequest(createLabel(serviceInput(await req.json())), 201),
           },
           "/handjob/getJob": {
-            POST: async (req) => Response.json(await getJob(serviceInput(await req.json()))),
+            POST: async (req) =>
+              Response.json(await runPromise(getJob(serviceInput(await req.json())))),
           },
           "/handjob/setJobLabel": {
-            POST: async (req) =>
-              runPromise(
-                setJobLabel(serviceInput(await req.json())).pipe(
-                  Effect.match({
-                    onSuccess: (saved) => Response.json(saved),
-                    onFailure: (error) => {
-                      if (error instanceof InvalidInputError)
-                        return Response.json({ error: "Invalid operation input" }, { status: 400 });
-                      if (error instanceof NotFoundError)
-                        return Response.json({ error: "Not found" }, { status: 404 });
-                      return Response.json({ error: "Label storage unavailable" }, { status: 503 });
-                    },
-                  }),
-                ),
-              ),
+            POST: async (req) => runLabelRequest(setJobLabel(serviceInput(await req.json()))),
           },
           "/handjob/setJobSeen": {
-            POST: async (req) => Response.json(await setJobSeen(serviceInput(await req.json()))),
+            POST: async (req) =>
+              Response.json(await runPromise(setJobSeen(serviceInput(await req.json())))),
           },
           "/handjob/setJobStage": {
-            POST: async (req) => Response.json(await setJobStage(serviceInput(await req.json()))),
+            POST: async (req) =>
+              Response.json(await runPromise(setJobStage(serviceInput(await req.json())))),
           },
           "/handjob/setJobStarred": {
-            POST: async (req) => Response.json(await setJobStarred(serviceInput(await req.json()))),
+            POST: async (req) =>
+              Response.json(await runPromise(setJobStarred(serviceInput(await req.json())))),
           },
           "/handjob/setJobHidden": {
-            POST: async (req) => Response.json(await setJobHidden(serviceInput(await req.json()))),
+            POST: async (req) =>
+              Response.json(await runPromise(setJobHidden(serviceInput(await req.json())))),
           },
           "/handjob/setJobNote": {
-            POST: async (req) => Response.json(await setJobNote(serviceInput(await req.json()))),
+            POST: async (req) =>
+              Response.json(await runPromise(setJobNote(serviceInput(await req.json())))),
           },
           "/handjob/getMatch": {
             POST: async (req) => {
-              const match = await getMatch(serviceInput(await req.json()));
+              const match = await runPromise(getMatch(serviceInput(await req.json())));
               return Response.json(match);
             },
           },
           "/handjob/listJobEntries": {
             POST: async (req) => {
-              return Response.json(await listJobEntries(serviceInput(await req.json())));
+              return Response.json(
+                await runPromise(listJobEntries(serviceInput(await req.json()))),
+              );
             },
           },
           "/profile/getProfile": {
-            POST: async (req) => Response.json(await getProfile(serviceInput(await req.json()))),
+            POST: async (req) =>
+              Response.json(await runPromise(getProfile(serviceInput(await req.json())))),
           },
           "/profile/updateProfile": {
-            POST: async (req) => Response.json(await updateProfile(serviceInput(await req.json()))),
+            POST: async (req) =>
+              Response.json(await runPromise(updateProfile(serviceInput(await req.json())))),
           },
           "/profile/getResume": {
             POST: async (req) => {
-              const resume = await getResume(serviceInput(await req.json()));
+              const resume = await runPromise(getResume(serviceInput(await req.json())));
               return resume
                 ? Response.json(resume)
                 : Response.json({ error: "Resume not found" }, { status: 404 });
@@ -346,12 +351,12 @@ export const apiServer = Effect.gen(function* () {
           },
           "/profile/listResumes": {
             POST: async (req) => {
-              return Response.json(await listResumes(serviceInput(await req.json())));
+              return Response.json(await runPromise(listResumes(serviceInput(await req.json()))));
             },
           },
           "/profile/deleteResume": {
             POST: async (req) => {
-              const deleted = await deleteResume(serviceInput(await req.json()));
+              const deleted = await runPromise(deleteResume(serviceInput(await req.json())));
               return deleted
                 ? Response.json(deleted)
                 : Response.json({ error: "Resume not found" }, { status: 404 });
@@ -362,6 +367,12 @@ export const apiServer = Effect.gen(function* () {
           return Response.json({ error: "Not found" }, { status: 404 });
         },
         error(error) {
+          if (isSqlError(error)) {
+            return Response.json(
+              { error: "Internal server error" },
+              { status: error.isRetryable ? 503 : 500 },
+            );
+          }
           if (error instanceof NotFoundError) {
             return Response.json({ error: error.message }, { status: 404 });
           }

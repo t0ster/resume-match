@@ -8,6 +8,7 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 import { Effect } from "effect";
+import { SqlError } from "effect/sql/SqlError";
 import { z } from "zod";
 
 import { type RestateCall, typedHandler, typedService } from "#lib/restate-effect";
@@ -20,11 +21,10 @@ import {
   JobNotPrepared,
   type StructureJobError,
   computeResultErrorSchema,
-  jobStoreErrorSchema,
   structureJobErrorSchema,
 } from "./errors";
 import { runImportStep } from "./import-step";
-import { findJobPreparation, isJobStructured, saveJobPreparation } from "./store";
+import { JobProcessingStore } from "./store";
 
 /** Classifiers whose results are stored on a job: they read only its Job Markdown. */
 type JobClassifierId = keyof z.infer<typeof jobClassifierResultsSchema>;
@@ -70,8 +70,9 @@ export const ensureJobPrepared = Effect.fn("JobPreparation.ensureJobPrepared")(f
   const prepared = yield* runImportStep(
     ctx,
     "is-job-structured",
-    isJobStructured(jobId),
-    jobStoreErrorSchema,
+    (yield* JobProcessingStore).isJobStructured(jobId),
+    SqlError,
+    yield* Effect.context<JobProcessingStore>(),
   );
   if (!prepared) return yield* new JobNotPrepared({ jobId });
 });
@@ -85,8 +86,15 @@ export const jobPreparation = typedService(
     /** Extracts and stores the job's structured job, unless stored. */
     structureJob: typedHandler(
       { input: idSchema, failure: structureJobErrorSchema },
-      (ctx, jobId) =>
-        runImportStep(ctx, "structure-job", structureJob(jobId), structureJobErrorSchema).effect,
+      function* (ctx, jobId) {
+        return yield* runImportStep(
+          ctx,
+          "structure-job",
+          structureJob(jobId),
+          structureJobErrorSchema,
+          yield* Effect.context<JobProcessingStore>(),
+        );
+      },
     ),
     /** Computes and stores one job classifier result, unless stored. */
     classifyJob: typedHandler(
@@ -94,13 +102,15 @@ export const jobPreparation = typedService(
         input: z.object({ jobId: idSchema, classifier: z.enum(jobClassifierIds) }),
         failure: computeResultErrorSchema,
       },
-      (ctx, { jobId, classifier }) =>
-        runImportStep(
+      function* (ctx, { jobId, classifier }) {
+        return yield* runImportStep(
           ctx,
           `classify-${classifier}`,
           classifyJob(jobId, classifier),
           computeResultErrorSchema,
-        ).effect,
+          yield* Effect.context<JobProcessingStore>(),
+        );
+      },
     ),
   },
   { ingressPrivate: true },
@@ -115,10 +125,10 @@ export const jobPreparation = typedService(
 /** Extracts and stores the job's structured job from its stored Job Markdown, unless stored. */
 const structureJob = Effect.fn("JobPreparation.structureJob")(function* (
   jobId: string,
-): Effect.fn.Return<void, StructureJobError> {
-  const { markdown, structured } = yield* findJobPreparation(jobId);
+): Effect.fn.Return<void, StructureJobError, JobProcessingStore> {
+  const { markdown, structured } = yield* (yield* JobProcessingStore).findJobPreparation(jobId);
   if (structured) return;
-  yield* saveJobPreparation(jobId, {
+  yield* (yield* JobProcessingStore).saveJobPreparation(jobId, {
     structured: yield* extractStructuredJob(markdown),
     classifierResults: {},
   });
@@ -128,9 +138,13 @@ const structureJob = Effect.fn("JobPreparation.structureJob")(function* (
 const classifyJob = Effect.fn("JobPreparation.classifyJob")(function* (
   jobId: string,
   classifier: JobClassifierId,
-): Effect.fn.Return<void, ComputeResultError> {
-  const { markdown, classifierResults } = yield* findJobPreparation(jobId);
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore> {
+  const { markdown, classifierResults } = yield* (yield* JobProcessingStore).findJobPreparation(
+    jobId,
+  );
   if (classifierResults[classifier]) return;
   const { classifier: _, ...result } = yield* classify({ classifier, jobMarkdown: markdown });
-  yield* saveJobPreparation(jobId, { classifierResults: { [classifier]: result } });
+  yield* (yield* JobProcessingStore).saveJobPreparation(jobId, {
+    classifierResults: { [classifier]: result },
+  });
 });

@@ -19,6 +19,7 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 import { Effect, Result, Schema } from "effect";
+import { SqlError } from "effect/sql/SqlError";
 import { z } from "zod";
 
 import {
@@ -33,12 +34,10 @@ import {
 
 import {
   JobNotPrepared,
-  type JobStoreError,
   MatchingIncomplete,
   MatchingResumeNotFound,
   MatchingResumeNotReady,
   importStepErrorSchema,
-  jobStoreErrorSchema,
 } from "./lib/errors";
 import {
   ImportBatchPlan,
@@ -55,11 +54,7 @@ import {
   ensureJobPrepared,
   jobPreparation,
 } from "./lib/job-preparation";
-import {
-  findOwnedResumeVersion,
-  listReadyResumeVersionIds,
-  listLatestJobs as listStoredLatestJobs,
-} from "./lib/store";
+import { JobProcessingStore } from "./lib/store";
 import {
   importBatchIdSchema,
   importBatchSchema,
@@ -72,8 +67,13 @@ import {
   type MatchJobInput,
 } from "./schema";
 
-export { type JobStoreError, JobStoreFailed, JobStoreUnavailable } from "./lib/errors";
-export { getJobPreparation } from "./lib/store";
+export { JobProcessingStore, jobProcessingStoreLayer } from "./lib/store";
+/** Reads a stored job preparation without triggering computation. */
+export const getJobPreparation = Effect.fn("JobProcessing.getJobPreparation")(function* (
+  jobId: string,
+) {
+  return yield* (yield* JobProcessingStore).getJobPreparation(jobId);
+});
 export { jobFetching, jobMatching, jobPreparation };
 export { JobNotPrepared, MatchingIncomplete, MatchingResumeNotFound, MatchingResumeNotReady };
 
@@ -100,7 +100,7 @@ export const jobImportBatch = typedService(
   {
     /** Imports the batch's URLs and matches the resumes that are ready. */
     run: typedHandler(
-      { input: jobImportBatchInputSchema, failure: jobStoreErrorSchema },
+      { input: jobImportBatchInputSchema, failure: SqlError },
       (ctx, { userId, batch }) => runBatch(ctx, userId, batch),
     ),
   },
@@ -139,8 +139,9 @@ const runPlan = Effect.fn("JobImportBatch.runPlan")(function* (
   const readyResumeVersionIds = yield* runImportStep(
     ctx,
     "list-ready-resumes",
-    listReadyResumeVersionIds(userId),
-    jobStoreErrorSchema,
+    (yield* JobProcessingStore).listReadyResumeVersionIds(userId),
+    SqlError,
+    yield* Effect.context<JobProcessingStore>(),
   );
 
   /** Starts a step; a defect or cancellation rejects its outcome and stops the batch. */
@@ -249,7 +250,7 @@ const startErrorSchema = Schema.Union([
   JobNotPrepared,
   MatchingResumeNotFound,
   MatchingResumeNotReady,
-  ...jobStoreErrorSchema.members,
+  SqlError,
 ]);
 
 /** Expected failures of `UserJobMatching/matchJob`. */
@@ -266,8 +267,9 @@ const ensureMatchReady = Effect.fn("UserJobMatching.ensureMatchReady")(function*
   const version = yield* runImportStep(
     ctx,
     "find-owned-resume-version",
-    findOwnedResumeVersion(input),
-    jobStoreErrorSchema,
+    (yield* JobProcessingStore).findOwnedResumeVersion(input),
+    SqlError,
+    yield* Effect.context<JobProcessingStore>(),
   );
   if (version === undefined) {
     return yield* new MatchingResumeNotFound({ resumeId: input.resumeId });
@@ -346,7 +348,7 @@ export const jobUrlPreparation = typedService("JobUrlPreparation", {
  * posting first.
  */
 export const listLatestJobs = Effect.fn("JobProcessing.listLatestJobs")(
-  function* (): Effect.fn.Return<JobSummary[], JobStoreError> {
-    return yield* listStoredLatestJobs();
+  function* (): Effect.fn.Return<JobSummary[], SqlError, JobProcessingStore> {
+    return yield* (yield* JobProcessingStore).listLatestJobs();
   },
 );
