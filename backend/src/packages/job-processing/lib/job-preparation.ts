@@ -72,7 +72,6 @@ export const ensureJobPrepared = Effect.fn("JobPreparation.ensureJobPrepared")(f
     "is-job-structured",
     (yield* JobProcessingStore).isJobStructured(jobId),
     drizzleQueryErrorSchema,
-    yield* Effect.context<JobProcessingStore>(),
   );
   if (!prepared) return yield* new JobNotPrepared({ jobId });
 });
@@ -86,17 +85,8 @@ export const jobPreparation = typedService(
     /** Extracts and stores the job's structured job, unless stored. */
     structureJob: typedHandler(
       { input: idSchema, failure: structureJobErrorSchema },
-      Effect.gen(function* () {
-        const services = yield* Effect.context<JobProcessingStore>();
-        return (ctx, jobId) =>
-          runImportStep(
-            ctx,
-            "structure-job",
-            structureJob(jobId),
-            structureJobErrorSchema,
-            services,
-          ).effect;
-      }),
+      (ctx, jobId) =>
+        runImportStep(ctx, "structure-job", structureJob(jobId), structureJobErrorSchema),
     ),
     /** Computes and stores one job classifier result, unless stored. */
     classifyJob: typedHandler(
@@ -104,17 +94,13 @@ export const jobPreparation = typedService(
         input: z.object({ jobId: idSchema, classifier: z.enum(jobClassifierIds) }),
         failure: computeResultErrorSchema,
       },
-      Effect.gen(function* () {
-        const services = yield* Effect.context<JobProcessingStore>();
-        return (ctx, { jobId, classifier }) =>
-          runImportStep(
-            ctx,
-            `classify-${classifier}`,
-            classifyJob(jobId, classifier),
-            computeResultErrorSchema,
-            services,
-          ).effect;
-      }),
+      (ctx, { jobId, classifier }) =>
+        runImportStep(
+          ctx,
+          `classify-${classifier}`,
+          classifyJob(jobId, classifier),
+          computeResultErrorSchema,
+        ),
     ),
   },
   { ingressPrivate: true },

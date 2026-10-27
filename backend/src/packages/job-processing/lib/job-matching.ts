@@ -69,33 +69,28 @@ export const jobMatching = typedService(
         input: z.object({ resumeVersionId: idSchema, jobId: idSchema, recompute: z.boolean() }),
         failure: computeResultErrorSchema,
       },
-      Effect.gen(function* () {
-        const services = yield* Effect.context<JobProcessingStore>();
-        return (ctx, { resumeVersionId, jobId, recompute }) =>
-          Effect.gen(function* () {
-            const store = yield* JobProcessingStore;
-            return yield* runImportStep(
-              ctx,
-              "match-resume",
-              matchResume(resumeVersionId, jobId, recompute),
-              computeResultErrorSchema,
-              services,
-            ).effect.pipe(
-              // A declared failure, a defect or cancellation: the match did not complete.
-              Effect.catchCause((cause) =>
-                isAttemptEnd(cause)
-                  ? Effect.failCause(cause)
-                  : runImportStep(
-                      ctx,
-                      "mark-match-failed",
-                      store.markMatchFailed(resumeVersionId, jobId),
-                      databaseFailureSchema,
-                      services,
-                    ).effect.pipe(Effect.andThen(Effect.failCause(cause))),
-              ),
-            );
-          }).pipe(Effect.provideContext(services));
-      }),
+      (ctx, { resumeVersionId, jobId, recompute }) =>
+        Effect.gen(function* () {
+          const store = yield* JobProcessingStore;
+          return yield* runImportStep(
+            ctx,
+            "match-resume",
+            matchResume(resumeVersionId, jobId, recompute),
+            computeResultErrorSchema,
+          ).pipe(
+            // A declared failure, a defect or cancellation: the match did not complete.
+            Effect.catchCause((cause) =>
+              isAttemptEnd(cause)
+                ? Effect.failCause(cause)
+                : runImportStep(
+                    ctx,
+                    "mark-match-failed",
+                    store.markMatchFailed(resumeVersionId, jobId),
+                    databaseFailureSchema,
+                  ).pipe(Effect.andThen(Effect.failCause(cause))),
+            ),
+          );
+        }),
     ),
     /** Computes and stores one match classifier result, unless stored or `recompute`. */
     classifyResumeJob: typedHandler(
@@ -108,17 +103,13 @@ export const jobMatching = typedService(
         }),
         failure: computeResultErrorSchema,
       },
-      Effect.gen(function* () {
-        const services = yield* Effect.context<JobProcessingStore>();
-        return (ctx, { resumeVersionId, jobId, classifier, recompute }) =>
-          runImportStep(
-            ctx,
-            `classify-${classifier}`,
-            classifyResumeJob(resumeVersionId, jobId, classifier, recompute),
-            computeResultErrorSchema,
-            services,
-          ).effect;
-      }),
+      (ctx, { resumeVersionId, jobId, classifier, recompute }) =>
+        runImportStep(
+          ctx,
+          `classify-${classifier}`,
+          classifyResumeJob(resumeVersionId, jobId, classifier, recompute),
+          computeResultErrorSchema,
+        ),
     ),
   },
   { ingressPrivate: true },

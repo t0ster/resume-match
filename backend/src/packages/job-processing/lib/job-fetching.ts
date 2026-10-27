@@ -29,17 +29,8 @@ export const jobFetching = typedService(
     /** The ID of the job at the URL; fetches and stores the job only when it is not stored. */
     findOrFetchJob: typedHandler(
       { input: z.url({ protocol: /^https?$/ }), failure: findJobErrorSchema },
-      Effect.gen(function* () {
-        const services = yield* Effect.context<JobProcessingStore>();
-        return (ctx, url) =>
-          runImportStep(
-            ctx,
-            "find-or-fetch-job",
-            findOrFetchStoredJob(url),
-            findJobErrorSchema,
-            services,
-          ).effect;
-      }),
+      (ctx, url) =>
+        runImportStep(ctx, "find-or-fetch-job", findOrFetchStoredJob(url), findJobErrorSchema),
     ),
   },
   { ingressPrivate: true },

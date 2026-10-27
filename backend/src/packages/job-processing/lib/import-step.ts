@@ -1,7 +1,7 @@
 import type * as restate from "@restatedev/restate-sdk";
-import { type Context, Effect } from "effect";
+import { Effect } from "effect";
 
-import { type FailureSchema, type RestateCall, runStep } from "#lib/restate-effect";
+import { type FailureSchema, runStep } from "#lib/restate-effect";
 import { isRetryableDatabaseError } from "#packages/db/effect-database";
 
 import type { ImportStepError } from "./errors";
@@ -32,17 +32,17 @@ const retryableJobProcessingFailures = {
 /**
  * Runs one import step with {@link runStep}: three attempts in total, the first retry after two
  * seconds, for retryable failures. `yield*` it for its value or declared failure (after the last
- * attempt if retryable). Each step
- * handler runs only this, so its retries never end another step's attempt.
+ * attempt if retryable). Starts the command and captures its required services when this Effect
+ * runs. Each step handler runs only this, so its retries never end another step's attempt.
  */
-export function runImportStep<A, E extends ImportStepError, R>(
+export const runImportStep = Effect.fnUntraced(function* <A, E extends ImportStepError, R>(
   ctx: restate.Context,
   name: string,
   operation: Effect.Effect<A, E, R>,
   failure: FailureSchema<E>,
-  services: Context.Context<R>,
-): RestateCall<A, E> {
-  return runStep(ctx, name, operation.pipe(Effect.provideContext(services)), {
+): Effect.fn.Return<A, E, R> {
+  const services = yield* Effect.context<R>();
+  return yield* runStep(ctx, name, operation.pipe(Effect.provideContext(services)), {
     failure,
     isRetryable: (error) =>
       error._tag === "SqlError" || error._tag === "EffectDrizzleQueryError"
@@ -51,4 +51,4 @@ export function runImportStep<A, E extends ImportStepError, R>(
     maxRetryAttempts: 3,
     initialRetryInterval: { seconds: 2 },
   });
-}
+});

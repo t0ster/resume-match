@@ -218,10 +218,10 @@ export function isAttemptEnd(cause: Cause.Cause<unknown>): boolean {
  * TerminalErrors; existing TerminalErrors and suspensions pass through unchanged. Other defects
  * become untyped TerminalErrors. The end of the attempt interrupts the body.
  */
-function effectHandlerBody<C extends restate.Context, I, A, E extends Error>(
-  body: (ctx: C, input: I) => Effect.Effect<A, E>,
+function effectHandlerBody<C extends restate.Context, I, A, E extends Error, R>(
+  body: (ctx: C, input: I) => Effect.Effect<A, E, R>,
   failure: FailureSchema<E>,
-  services: Context.Context<never>,
+  services: Context.Context<R>,
 ): (ctx: C, input: I) => Promise<A> {
   return async (ctx, input) => {
     const { service, handler } = ctx.request().target;
@@ -261,21 +261,16 @@ export interface TypedHandler<I, A, E, C extends restate.Context = restate.Conte
 }
 
 /**
- * A service handler constructed in Effect, with input and expected failures declared up front.
+ * A service handler whose Effect dependencies are captured at startup binding.
  * Adds a span named after the service and handler. Declared failures become typed TerminalErrors.
  */
 export function typedHandler<I, A, E extends Error, R = never>(
   { input, failure }: { input: z.ZodType<I>; failure: FailureSchema<E> },
-  makeBody: Effect.Effect<
-    (ctx: restate.Context, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>>,
-    never,
-    R
-  >,
+  body: (ctx: restate.Context, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
 ): TypedHandler<I, A, E, restate.Context, R> {
   return {
     bind: Effect.gen(function* () {
-      const services = yield* Effect.context<never>();
-      const body = yield* makeBody;
+      const services = yield* Effect.context<R>();
       return restate.handlers.handler(
         { input: restate.serde.schema(input) },
         effectHandlerBody(body, failure, services),
@@ -285,19 +280,14 @@ export function typedHandler<I, A, E extends Error, R = never>(
   };
 }
 
-/** A workflow's run handler with its keyed workflow context and declared Effect failures. */
+/** A workflow's run handler; Effect dependencies are captured at startup binding. */
 export function typedWorkflowHandler<I, A, E extends Error, R = never>(
   { input, failure }: { input: z.ZodType<I>; failure: FailureSchema<E> },
-  makeBody: Effect.Effect<
-    (ctx: restate.WorkflowContext, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>>,
-    never,
-    R
-  >,
+  body: (ctx: restate.WorkflowContext, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
 ): TypedHandler<I, A, E, restate.WorkflowContext, R> {
   return {
     bind: Effect.gen(function* () {
-      const services = yield* Effect.context<never>();
-      const body = yield* makeBody;
+      const services = yield* Effect.context<R>();
       return restate.handlers.workflow.workflow(
         { input: restate.serde.schema(input) },
         effectHandlerBody(body, failure, services),
@@ -350,12 +340,11 @@ function objectHandlerFor<C extends restate.ObjectSharedContext>(
       failure,
       ...options
     }: { input: z.ZodType<I>; failure: FailureSchema<E>; ingressPrivate?: boolean },
-    makeBody: Effect.Effect<(ctx: C, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>>, never, R>,
+    body: (ctx: C, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
   ): TypedHandler<I, A, E, C, R> {
     return {
       bind: Effect.gen(function* () {
-        const services = yield* Effect.context<never>();
-        const body = yield* makeBody;
+        const services = yield* Effect.context<R>();
         return wrap(
           { ...options, input: restate.serde.schema(input) },
           effectHandlerBody(body, failure, services),
@@ -368,8 +357,8 @@ function objectHandlerFor<C extends restate.ObjectSharedContext>(
 }
 
 /**
- * Effect-constructed virtual object handlers. Exclusive handlers can write state; shared handlers
- * can only read. Use z.void() for no input and Schema.Never for no failures.
+ * Virtual object handlers capture Effect dependencies at startup binding. Exclusive handlers can
+ * write state; shared handlers can only read. Use z.void() for no input and Schema.Never for no failures.
  */
 export const typedObjectHandler = {
   exclusive: objectHandlerFor<restate.ObjectContext>(restate.handlers.object.exclusive),

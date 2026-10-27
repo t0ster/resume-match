@@ -88,34 +88,30 @@ export const resumeProcessing = typedWorkflow(
   {
     run: typedWorkflowHandler(
       { input: createResumeInputSchema.pick({ source: true }), failure: drizzleQueryErrorSchema },
-      Effect.gen(function* () {
-        const services = yield* Effect.context<ProfileStore>();
-
-        return (ctx, { source }) =>
-          Effect.gen(function* () {
-            const markdown =
-              "markdown" in source
-                ? source.markdown
-                : yield* awaitRestate(
-                    ctx.run("pdf-to-markdown", () =>
-                      pdfToMarkdown(Uint8Array.fromBase64(source.pdfBase64)),
-                    ),
-                  );
-            const structured = yield* awaitRestate(
-              ctx.run("extract-structured-resume", () => extractStructuredResume(markdown)),
-            );
-            const store = yield* ProfileStore;
-            yield* runStep(
-              ctx,
-              "complete-resume",
-              store.completeResumeVersion(ctx.key, markdown, structured),
-              {
-                failure: drizzleQueryErrorSchema,
-                isRetryable: isRetryableDatabaseError,
-              },
-            );
-          }).pipe(Effect.provideContext(services));
-      }),
+      (ctx, { source }) =>
+        Effect.gen(function* () {
+          const markdown =
+            "markdown" in source
+              ? source.markdown
+              : yield* awaitRestate(
+                  ctx.run("pdf-to-markdown", () =>
+                    pdfToMarkdown(Uint8Array.fromBase64(source.pdfBase64)),
+                  ),
+                );
+          const structured = yield* awaitRestate(
+            ctx.run("extract-structured-resume", () => extractStructuredResume(markdown)),
+          );
+          const store = yield* ProfileStore;
+          yield* runStep(
+            ctx,
+            "complete-resume",
+            store.completeResumeVersion(ctx.key, markdown, structured),
+            {
+              failure: drizzleQueryErrorSchema,
+              isRetryable: isRetryableDatabaseError,
+            },
+          );
+        }),
     ),
   },
   { journalRetention, ingressPrivate: true },
@@ -145,37 +141,33 @@ export const profileService = typedService(
         input: createResumeInputSchema,
         failure: Schema.Union([ResumeAlreadyExists, ...databaseFailureSchema.members]),
       },
-      Effect.gen(function* () {
-        const services = yield* Effect.context<ProfileStore>();
-
-        return (ctx, input) =>
-          Effect.gen(function* () {
-            const { userId, source, ...resume } = input;
-            const { resumeId } = resume;
-            const store = yield* ProfileStore;
-            const result = yield* runStep(
-              ctx,
-              "insert-processing-resume",
-              Effect.gen(function* () {
-                const profileId = yield* store.ensureProfile(userId);
-                return yield* store.beginResumeCreation(profileId, resume, ctx.request().id);
-              }),
-              { failure: databaseFailureSchema, isRetryable: isRetryableDatabaseError },
-            );
-            switch (result.kind) {
-              case "conflict":
-                // Resume IDs are globally unique; only the original creation can recover an existing insert.
-                return yield* new ResumeAlreadyExists({ resumeId });
-              case "processing-required":
-                ctx.workflowSendClient(resumeProcessing.definition, resumeId).run({ source });
-                break;
-              case "already-ready":
-                // Restate may have forgotten the completed workflow; return its receipt without repeating paid processing.
-                break;
-            }
-            return { resumeId } satisfies CreateResumeOutput;
-          }).pipe(Effect.provideContext(services));
-      }),
+      (ctx, input) =>
+        Effect.gen(function* () {
+          const { userId, source, ...resume } = input;
+          const { resumeId } = resume;
+          const store = yield* ProfileStore;
+          const result = yield* runStep(
+            ctx,
+            "insert-processing-resume",
+            Effect.gen(function* () {
+              const profileId = yield* store.ensureProfile(userId);
+              return yield* store.beginResumeCreation(profileId, resume, ctx.request().id);
+            }),
+            { failure: databaseFailureSchema, isRetryable: isRetryableDatabaseError },
+          );
+          switch (result.kind) {
+            case "conflict":
+              // Resume IDs are globally unique; only the original creation can recover an existing insert.
+              return yield* new ResumeAlreadyExists({ resumeId });
+            case "processing-required":
+              ctx.workflowSendClient(resumeProcessing.definition, resumeId).run({ source });
+              break;
+            case "already-ready":
+              // Restate may have forgotten the completed workflow; return its receipt without repeating paid processing.
+              break;
+          }
+          return { resumeId } satisfies CreateResumeOutput;
+        }),
     ),
   },
   { journalRetention },
