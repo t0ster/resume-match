@@ -14,6 +14,8 @@ import {
   type Label,
   type ListLabelsInput,
   type CreateLabelInput,
+  listLabelsInputSchema,
+  createLabelInputSchema,
   type SetJobLabelOutput,
   setJobLabelInputSchema,
   type SetJobLabelInput,
@@ -43,18 +45,20 @@ import {
   type ListJobEntriesOutput,
 } from "./schema";
 
-/** Lists only the caller's labels; unknown profiles have an empty catalog. */
+/** Lists only the caller's labels; unknown profiles have an empty catalog. Invalid input fails with InvalidInputError. */
 export const listLabels = Effect.fn("Handjob.listLabels")(function* (
   input: ListLabelsInput,
 ): Effect.fn.Return<Label[], InvalidInputError | SqlError, HandjobStore> {
-  return yield* (yield* HandjobStore).listLabels(input);
+  const parsed = yield* parseInputEffect(listLabelsInputSchema, input);
+  return yield* (yield* HandjobStore).listLabels(parsed);
 });
 
-/** Creates a profile-owned label and the profile on its first write. */
+/** Creates a profile-owned label and the profile on its first write. Invalid input fails with InvalidInputError. */
 export const createLabel = Effect.fn("Handjob.createLabel")(function* (
   input: CreateLabelInput,
 ): Effect.fn.Return<Label, InvalidInputError | SqlError, HandjobStore> {
-  return yield* (yield* HandjobStore).createLabel(input);
+  const parsed = yield* parseInputEffect(createLabelInputSchema, input);
+  return yield* (yield* HandjobStore).createLabel(parsed);
 });
 
 /** Sets shared job label membership atomically; invalid input, missing ownership and storage failure are typed. */

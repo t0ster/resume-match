@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import type { SqlError } from "effect/sql/SqlError";
 
-import { InvalidInputError, NotFoundError } from "#lib/errors";
+import { NotFoundError } from "#lib/errors";
 import { EffectDatabase, normalizeDatabaseError } from "#packages/db";
 import {
   jobs,
@@ -19,9 +19,7 @@ import { structuredJobSchema } from "#packages/structured-job/schema";
 
 import {
   type Label,
-  createLabelInputSchema,
   labelSchema,
-  listLabelsInputSchema,
   listLabelsOutputSchema,
   type CreateLabelInput,
   type ListLabelsInput,
@@ -54,12 +52,8 @@ import {
 export class HandjobStore extends Context.Service<
   HandjobStore,
   {
-    readonly listLabels: (
-      input: ListLabelsInput,
-    ) => Effect.Effect<Label[], InvalidInputError | SqlError>;
-    readonly createLabel: (
-      input: CreateLabelInput,
-    ) => Effect.Effect<Label, InvalidInputError | SqlError>;
+    readonly listLabels: (input: ListLabelsInput) => Effect.Effect<Label[], SqlError>;
+    readonly createLabel: (input: CreateLabelInput) => Effect.Effect<Label, SqlError>;
     readonly findJob: (
       userId: string,
       jobId: string,
@@ -100,15 +94,12 @@ export const handjobStoreLayer = Layer.effect(
     const labelColumns = { id: labels.id, name: labels.name, color: labels.color };
 
     /** Lists only this user's labels, oldest first; legacy colorless labels display as zinc. */
-    const listLabels = Effect.fn("Handjob.listLabels")(function* (input: ListLabelsInput) {
-      const parsed = listLabelsInputSchema.safeParse(input);
-      if (!parsed.success)
-        return yield* Effect.fail(new InvalidInputError({ cause: parsed.error }));
+    const listLabels = Effect.fn("listLabels")(function* ({ userId }: ListLabelsInput) {
       const rows = yield* db
         .select(labelColumns)
         .from(labels)
         .innerJoin(profiles, eq(profiles.id, labels.profileId))
-        .where(eq(profiles.userId, parsed.data.userId))
+        .where(eq(profiles.userId, userId))
         .orderBy(asc(labels.createdAt), asc(labels.id));
       return listLabelsOutputSchema.parse(
         rows.map((row) => ({ ...row, color: row.color ?? "zinc" })),
@@ -116,11 +107,11 @@ export const handjobStoreLayer = Layer.effect(
     }, normalizeDatabaseError);
 
     /** Creates a label under the caller's profile, creating that profile on first use atomically. */
-    const createLabel = Effect.fn("Handjob.createLabel")(function* (input: CreateLabelInput) {
-      const parsed = createLabelInputSchema.safeParse(input);
-      if (!parsed.success)
-        return yield* Effect.fail(new InvalidInputError({ cause: parsed.error }));
-      const { userId, name, color } = parsed.data;
+    const createLabel = Effect.fn("createLabel")(function* ({
+      userId,
+      name,
+      color,
+    }: CreateLabelInput) {
       const row = yield* db.transaction((tx) =>
         Effect.gen(function* () {
           const [profile] = yield* tx
