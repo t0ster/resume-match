@@ -218,10 +218,10 @@ export function isAttemptEnd(cause: Cause.Cause<unknown>): boolean {
  * TerminalErrors; existing TerminalErrors and suspensions pass through unchanged. Other defects
  * become untyped TerminalErrors. The end of the attempt interrupts the body.
  */
-function effectHandlerBody<C extends restate.Context, I, A, E extends Error, R>(
-  body: (ctx: C, input: I) => Effect.Effect<A, E, R> | Effect.fn.Return<A, E, R>,
+function effectHandlerBody<C extends restate.Context, I, A, E extends Error>(
+  body: (ctx: C, input: I) => Effect.Effect<A, E>,
   failure: FailureSchema<E>,
-  services: Context.Context<R>,
+  services: Context.Context<never>,
 ): (ctx: C, input: I) => Promise<A> {
   return async (ctx, input) => {
     const { service, handler } = ctx.request().target;
@@ -254,73 +254,55 @@ function effectHandlerBody<C extends restate.Context, I, A, E extends Error, R>(
 
 /** A Restate handler with its declared Effect failures and context capabilities. */
 export interface TypedHandler<I, A, E, C extends restate.Context = restate.Context, R = never> {
-  /** Bind the process startup capabilities before endpoint registration. */
-  readonly bind: (services: Context.Context<R>) => (ctx: C, input: I) => Promise<A>;
+  /** Construct the SDK callback in the startup context before endpoint registration. */
+  readonly bind: Effect.Effect<(ctx: C, input: I) => Promise<A>, never, R>;
   /** The expected failures it throws as typed TerminalErrors. */
   readonly failure: FailureSchema<E>;
 }
 
 /**
- * A service handler whose body is an Effect or generator, with context and input inferred.
+ * A service handler constructed in Effect, with input and expected failures declared up front.
  * Adds a span named after the service and handler. Declared failures become typed TerminalErrors.
  */
-export function typedHandler<
-  I,
-  A,
-  E extends Error,
-  Y extends Effect.Effect<unknown, NoInfer<E>, unknown>,
->(
-  options: { input: z.ZodType<I>; failure: FailureSchema<E> },
-  body: (ctx: restate.Context, input: NoInfer<I>) => Generator<Y, A, unknown>,
-): TypedHandler<I, A, E, restate.Context, Effect.Services<Y>>;
-export function typedHandler<I, A, E extends Error, R = never>(
-  options: { input: z.ZodType<I>; failure: FailureSchema<E> },
-  body: (ctx: restate.Context, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
-): TypedHandler<I, A, E, restate.Context, R>;
 export function typedHandler<I, A, E extends Error, R = never>(
   { input, failure }: { input: z.ZodType<I>; failure: FailureSchema<E> },
-  body: (
-    ctx: restate.Context,
-    input: NoInfer<I>,
-  ) => Effect.Effect<A, NoInfer<E>, R> | Effect.fn.Return<A, NoInfer<E>, R>,
+  makeBody: Effect.Effect<
+    (ctx: restate.Context, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>>,
+    never,
+    R
+  >,
 ): TypedHandler<I, A, E, restate.Context, R> {
   return {
-    bind: (services) =>
-      restate.handlers.handler(
+    bind: Effect.gen(function* () {
+      const services = yield* Effect.context<never>();
+      const body = yield* makeBody;
+      return restate.handlers.handler(
         { input: restate.serde.schema(input) },
         effectHandlerBody(body, failure, services),
-      ),
+      );
+    }),
     failure,
   };
 }
 
 /** A workflow's run handler with its keyed workflow context and declared Effect failures. */
-export function typedWorkflowHandler<
-  I,
-  A,
-  E extends Error,
-  Y extends Effect.Effect<unknown, NoInfer<E>, unknown>,
->(
-  options: { input: z.ZodType<I>; failure: FailureSchema<E> },
-  body: (ctx: restate.WorkflowContext, input: NoInfer<I>) => Generator<Y, A, unknown>,
-): TypedHandler<I, A, E, restate.WorkflowContext, Effect.Services<Y>>;
-export function typedWorkflowHandler<I, A, E extends Error, R = never>(
-  options: { input: z.ZodType<I>; failure: FailureSchema<E> },
-  body: (ctx: restate.WorkflowContext, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
-): TypedHandler<I, A, E, restate.WorkflowContext, R>;
 export function typedWorkflowHandler<I, A, E extends Error, R = never>(
   { input, failure }: { input: z.ZodType<I>; failure: FailureSchema<E> },
-  body: (
-    ctx: restate.WorkflowContext,
-    input: NoInfer<I>,
-  ) => Effect.Effect<A, NoInfer<E>, R> | Effect.fn.Return<A, NoInfer<E>, R>,
+  makeBody: Effect.Effect<
+    (ctx: restate.WorkflowContext, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>>,
+    never,
+    R
+  >,
 ): TypedHandler<I, A, E, restate.WorkflowContext, R> {
   return {
-    bind: (services) =>
-      restate.handlers.workflow.workflow(
+    bind: Effect.gen(function* () {
+      const services = yield* Effect.context<never>();
+      const body = yield* makeBody;
+      return restate.handlers.workflow.workflow(
         { input: restate.serde.schema(input) },
         effectHandlerBody(body, failure, services),
-      ),
+      );
+    }),
     failure,
   };
 }
@@ -332,10 +314,10 @@ export interface TypedWorkflow<Name extends string, I, A, R> {
     { run: restate.RemoveVoidArgument<(ctx: restate.WorkflowContext, input: I) => Promise<A>> }
   >;
   /** Bind startup capabilities before registering the workflow with the endpoint. */
-  readonly bind: (services: Context.Context<R>) => TypedWorkflow<Name, I, A, R>["definition"];
+  readonly bind: Effect.Effect<TypedWorkflow<Name, I, A, R>["definition"], never, R>;
 }
 
-/** A keyed workflow; register bind(services), and use definition for native workflow clients. */
+/** A keyed workflow; yield bind at startup, and use definition for native workflow clients. */
 export function typedWorkflow<const Name extends string, I, A, E, R>(
   name: Name,
   handlers: { run: TypedHandler<I, A, E, restate.WorkflowContext, R> },
@@ -345,13 +327,13 @@ export function typedWorkflow<const Name extends string, I, A, E, R>(
   return {
     definition,
     /** Register the workflow using the process-owned startup capabilities. */
-    bind(services: Context.Context<R>): typeof definition {
-      return restate.workflow({
+    bind: Effect.map(handlers.run.bind, (run): typeof definition =>
+      restate.workflow({
         name,
-        handlers: { run: handlers.run.bind(services) },
+        handlers: { run },
         ...(options && { options }),
-      });
-    },
+      }),
+    ),
   };
 }
 
@@ -362,39 +344,23 @@ function objectHandlerFor<C extends restate.ObjectSharedContext>(
     body: (ctx: C, input: I) => Promise<A>,
   ) => (ctx: C, input: I) => Promise<A>,
 ) {
-  function create<A, E extends Error, Y extends Effect.Effect<unknown, NoInfer<E>, unknown>>(
-    options: { input?: never; failure: FailureSchema<E>; ingressPrivate?: boolean },
-    body: (ctx: C, input: void) => Generator<Y, A, unknown>,
-  ): TypedHandler<void, A, E, C, Effect.Services<Y>>;
-  function create<I, A, E extends Error, Y extends Effect.Effect<unknown, NoInfer<E>, unknown>>(
-    options: { input: z.ZodType<I>; failure: FailureSchema<E>; ingressPrivate?: boolean },
-    body: (ctx: C, input: NoInfer<I>) => Generator<Y, A, unknown>,
-  ): TypedHandler<I, A, E, C, Effect.Services<Y>>;
-  function create<A, E extends Error, R = never>(
-    options: { input?: never; failure: FailureSchema<E>; ingressPrivate?: boolean },
-    body: (ctx: C, input: void) => Effect.Effect<A, NoInfer<E>, R>,
-  ): TypedHandler<void, A, E, C, R>;
-  function create<I, A, E extends Error, R = never>(
-    options: { input: z.ZodType<I>; failure: FailureSchema<E>; ingressPrivate?: boolean },
-    body: (ctx: C, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
-  ): TypedHandler<I, A, E, C, R>;
   function create<I, A, E extends Error, R = never>(
     {
       input,
       failure,
       ...options
-    }: { input?: z.ZodType<I>; failure: FailureSchema<E>; ingressPrivate?: boolean },
-    body: (
-      ctx: C,
-      input: NoInfer<I>,
-    ) => Effect.Effect<A, NoInfer<E>, R> | Effect.fn.Return<A, NoInfer<E>, R>,
+    }: { input: z.ZodType<I>; failure: FailureSchema<E>; ingressPrivate?: boolean },
+    makeBody: Effect.Effect<(ctx: C, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>>, never, R>,
   ): TypedHandler<I, A, E, C, R> {
     return {
-      bind: (services) =>
-        wrap(
-          { ...options, ...(input && { input: restate.serde.schema(input) }) },
+      bind: Effect.gen(function* () {
+        const services = yield* Effect.context<never>();
+        const body = yield* makeBody;
+        return wrap(
+          { ...options, input: restate.serde.schema(input) },
           effectHandlerBody(body, failure, services),
-        ),
+        );
+      }),
       failure,
     };
   }
@@ -402,8 +368,8 @@ function objectHandlerFor<C extends restate.ObjectSharedContext>(
 }
 
 /**
- * Effect or generator bodies for virtual objects. Exclusive handlers can write state; shared
- * handlers can only read. Omit `input` for a no-argument handler; use `Schema.Never` for no failures.
+ * Effect-constructed virtual object handlers. Exclusive handlers can write state; shared handlers
+ * can only read. Use z.void() for no input and Schema.Never for no failures.
  */
 export const typedObjectHandler = {
   exclusive: objectHandlerFor<restate.ObjectContext>(restate.handlers.object.exclusive),
@@ -419,11 +385,14 @@ type AnyTypedHandler<C extends restate.Context = restate.Context> = TypedHandler
   any
 >;
 
-type HandlerServices<H> = {
-  [K in keyof H]: H[K] extends TypedHandler<infer _I, infer _A, infer _E, infer _C, infer R>
-    ? R
-    : never;
-}[keyof H];
+/** Preserve handler keys and inferred construction requirements when sequencing SDK callbacks. */
+function bindHandlers<H extends Record<string, AnyTypedHandler<never>>>(handlers: H) {
+  // SAFETY: each key maps to that exact handler's construction Effect.
+  const bindings = Object.fromEntries(
+    Object.entries(handlers).map(([key, handler]) => [key, handler.bind]),
+  ) as Record<string, Effect.Effect<unknown, never, Effect.Services<H[keyof H]["bind"]>>>;
+  return Effect.all(bindings);
+}
 
 /** A typed service or keyed virtual object's calls from another handler. */
 export type TypedRestateClient<H extends Record<string, AnyTypedHandler<never>>> = {
@@ -531,8 +500,9 @@ function typedIngressClient<H extends Record<string, AnyTypedHandler<never>>>(
 }
 
 /**
- * A Restate service whose handlers declare their expected failures. `bind(services)` is registered
- * with the endpoint; `definition` is only the client identity; `client(ctx)` calls it from another handler, each call a {@link RestateCall};
+ * A Restate service whose handlers declare their expected failures. Yield `bind` at startup to
+ * register it with the endpoint; `definition` is only the client identity. `client(ctx)` calls it
+ * from another handler, each call a {@link RestateCall};
  * `ingressClient(ingress)` makes lazy external request/reply Effects using the same declarations.
  */
 export function typedService<const Name extends string, H extends Record<string, AnyTypedHandler>>(
@@ -542,7 +512,7 @@ export function typedService<const Name extends string, H extends Record<string,
 ) {
   const definition: restate.ServiceDefinition<
     Name,
-    { [K in keyof H]: restate.RemoveVoidArgument<ReturnType<H[K]["bind"]>> }
+    { [K in keyof H]: restate.RemoveVoidArgument<Effect.Success<H[K]["bind"]>> }
   > = { name };
   // SAFETY: every key retains the failure schema of the corresponding handler.
   const failures = Object.fromEntries(
@@ -552,16 +522,14 @@ export function typedService<const Name extends string, H extends Record<string,
     definition,
     failures,
     /** Register handlers using the process-owned startup capabilities. */
-    bind(services: Context.Context<HandlerServices<H>>): typeof definition {
+    bind: Effect.map(bindHandlers(handlers), (bound): typeof definition => {
       // SAFETY: the map preserves every handler's SDK wrapper and its input/result types.
       return restate.service({
         name,
-        handlers: Object.fromEntries(
-          Object.entries(handlers).map(([key, handler]) => [key, handler.bind(services)]),
-        ) as never,
+        handlers: bound as never,
         ...(options && { options }),
       }) as unknown as typeof definition;
-    },
+    }),
     ingressClient(ingress: ingressSdk.Ingress): TypedIngressClient<H> {
       // SAFETY: definition contains exactly these service handlers.
       return typedIngressClient(name, handlers, ingress.serviceClient(definition as never));
@@ -574,7 +542,7 @@ export function typedService<const Name extends string, H extends Record<string,
 }
 
 /**
- * A keyed Restate virtual object retaining exclusive/shared handler access. Register `bind(services)`;
+ * A keyed Restate virtual object retaining exclusive/shared handler access. Yield `bind` at startup;
  * call `client(ctx, key)` for journaled calls or `ingressClient(ingress, key)` for lazy external
  * Effects. Native asynchronous sends still use `definition` and do not expose eventual failures.
  */
@@ -584,7 +552,7 @@ export function typedObject<
 >(name: Name, handlers: H, options?: restate.ObjectOptions) {
   const definition: restate.VirtualObjectDefinition<
     Name,
-    { [K in keyof H]: restate.RemoveVoidArgument<ReturnType<H[K]["bind"]>> }
+    { [K in keyof H]: restate.RemoveVoidArgument<Effect.Success<H[K]["bind"]>> }
   > = { name };
   // SAFETY: every key retains the failure schema of the corresponding object handler.
   const failures = Object.fromEntries(
@@ -594,16 +562,14 @@ export function typedObject<
     definition,
     failures,
     /** Register handlers using the process-owned startup capabilities. */
-    bind(services: Context.Context<HandlerServices<H>>): typeof definition {
+    bind: Effect.map(bindHandlers(handlers), (bound): typeof definition => {
       // SAFETY: the map preserves every handler's SDK wrapper and its input/result types.
       return restate.object({
         name,
-        handlers: Object.fromEntries(
-          Object.entries(handlers).map(([key, handler]) => [key, handler.bind(services)]),
-        ) as never,
+        handlers: bound as never,
         ...(options && { options }),
       }) as unknown as typeof definition;
-    },
+    }),
     ingressClient(ingress: ingressSdk.Ingress, key: string): TypedIngressClient<H> {
       // SAFETY: definition contains exactly these object handlers.
       return typedIngressClient(name, handlers, ingress.objectClient(definition as never, key));

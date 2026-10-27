@@ -101,7 +101,11 @@ export const jobImportBatch = typedService(
     /** Imports the batch's URLs and matches the resumes that are ready. */
     run: typedHandler(
       { input: jobImportBatchInputSchema, failure: SqlError },
-      (ctx, { userId, batch }) => runBatch(ctx, userId, batch),
+      Effect.gen(function* () {
+        const services = yield* Effect.context<JobProcessingStore>();
+        return (ctx, { userId, batch }) =>
+          runBatch(ctx, userId, batch).pipe(Effect.provideContext(services));
+      }),
     ),
   },
   { ingressPrivate: true },
@@ -185,63 +189,74 @@ export const jobImports = typedObject("JobImports", {
    */
   importUrls: typedObjectHandler.exclusive(
     { input: importUrlsInputSchema.omit({ userId: true }), failure: Schema.Never },
-    function* (ctx, { batchId, urls }) {
-      const batches = listImportsOutputSchema.parse(
-        (yield* awaitRestate(ctx.get("batches"))) ?? [],
-      );
-      if (batches.some((batch) => batch.id === batchId)) return { batchId };
-      const batch: ImportBatch = {
-        id: batchId,
-        submittedAt: new Date(yield* awaitRestate(ctx.date.now())).toISOString(),
-        status: "running",
-        items: [...new Set(urls)].map((url) => ({
-          url,
-          job: { status: "pending" },
-        })),
-      };
-      ctx.set("batches", [batch, ...batches]);
-      ctx.serviceSendClient(jobImportBatch.definition).run({ userId: ctx.key, batch });
-      return { batchId };
-    },
+    Effect.succeed((ctx, { batchId, urls }) =>
+      Effect.gen(function* () {
+        const batches = listImportsOutputSchema.parse(
+          (yield* awaitRestate(ctx.get("batches"))) ?? [],
+        );
+        if (batches.some((batch) => batch.id === batchId)) return { batchId };
+        const batch: ImportBatch = {
+          id: batchId,
+          submittedAt: new Date(yield* awaitRestate(ctx.date.now())).toISOString(),
+          status: "running",
+          items: [...new Set(urls)].map((url) => ({
+            url,
+            job: { status: "pending" },
+          })),
+        };
+        ctx.set("batches", [batch, ...batches]);
+        ctx.serviceSendClient(jobImportBatch.definition).run({ userId: ctx.key, batch });
+        return { batchId };
+      }),
+    ),
   ),
   /** The user's batches, newest submission first, running and recently completed or failed. */
-  listImports: typedObjectHandler.shared({ failure: Schema.Never }, function* (ctx) {
-    return listImportsOutputSchema.parse((yield* awaitRestate(ctx.get("batches"))) ?? []);
-  }),
+  listImports: typedObjectHandler.shared(
+    { input: z.void(), failure: Schema.Never },
+    Effect.succeed((ctx) =>
+      Effect.gen(function* () {
+        return listImportsOutputSchema.parse((yield* awaitRestate(ctx.get("batches"))) ?? []);
+      }),
+    ),
+  ),
   /**
    * Replaces running progress; terminal batches cannot regress. A completed or failed batch
    * is removed after {@link finishedBatchRetention}.
    */
   saveProgress: typedObjectHandler.exclusive(
     { input: importBatchSchema, failure: Schema.Never, ingressPrivate: true },
-    function* (ctx, progress) {
-      const batches = listImportsOutputSchema.parse(
-        (yield* awaitRestate(ctx.get("batches"))) ?? [],
-      );
-      if (batches.find((batch) => batch.id === progress.id)?.status !== "running") return;
-      ctx.set(
-        "batches",
-        batches.map((batch) => (batch.id === progress.id ? progress : batch)),
-      );
-      if (progress.status !== "running") {
-        ctx
-          .objectSendClient(jobImports.definition, ctx.key)
-          .removeBatch(progress.id, restate.rpc.sendOpts({ delay: finishedBatchRetention }));
-      }
-    },
+    Effect.succeed((ctx, progress) =>
+      Effect.gen(function* () {
+        const batches = listImportsOutputSchema.parse(
+          (yield* awaitRestate(ctx.get("batches"))) ?? [],
+        );
+        if (batches.find((batch) => batch.id === progress.id)?.status !== "running") return;
+        ctx.set(
+          "batches",
+          batches.map((batch) => (batch.id === progress.id ? progress : batch)),
+        );
+        if (progress.status !== "running") {
+          ctx
+            .objectSendClient(jobImports.definition, ctx.key)
+            .removeBatch(progress.id, restate.rpc.sendOpts({ delay: finishedBatchRetention }));
+        }
+      }),
+    ),
   ),
   /** Removes a batch from the user's list; sent only by `saveProgress`, delayed. */
   removeBatch: typedObjectHandler.exclusive(
     { input: importBatchIdSchema, failure: Schema.Never, ingressPrivate: true },
-    function* (ctx, batchId) {
-      const batches = listImportsOutputSchema.parse(
-        (yield* awaitRestate(ctx.get("batches"))) ?? [],
-      );
-      ctx.set(
-        "batches",
-        batches.filter((batch) => batch.id !== batchId),
-      );
-    },
+    Effect.succeed((ctx, batchId) =>
+      Effect.gen(function* () {
+        const batches = listImportsOutputSchema.parse(
+          (yield* awaitRestate(ctx.get("batches"))) ?? [],
+        );
+        ctx.set(
+          "batches",
+          batches.filter((batch) => batch.id !== batchId),
+        );
+      }),
+    ),
   ),
 });
 
@@ -293,10 +308,14 @@ export const userJobMatching = typedService("UserJobMatching", {
    */
   start: typedHandler(
     { input: matchJobInputSchema, failure: startErrorSchema },
-    function* (ctx, input) {
-      yield* ensureMatchReady(ctx, input);
-      ctx.serviceSendClient(userJobMatching.definition).matchJob(input);
-    },
+    Effect.gen(function* () {
+      const services = yield* Effect.context<JobProcessingStore>();
+      return (ctx, input) =>
+        Effect.gen(function* () {
+          yield* ensureMatchReady(ctx, input);
+          ctx.serviceSendClient(userJobMatching.definition).matchJob(input);
+        }).pipe(Effect.provideContext(services));
+    }),
   ),
   /**
    * Matches only the requested resume, rechecking ownership and readiness before recomputing
@@ -306,14 +325,18 @@ export const userJobMatching = typedService("UserJobMatching", {
    */
   matchJob: typedHandler(
     { input: matchJobInputSchema, failure: matchJobErrorSchema },
-    function* (ctx, input) {
-      const resumeVersionId = yield* ensureMatchReady(ctx, input);
-      yield* computeResumeJobResults(ctx, {
-        jobId: input.jobId,
-        resumeVersionIds: [resumeVersionId],
-        recompute: true,
-      });
-    },
+    Effect.gen(function* () {
+      const services = yield* Effect.context<JobProcessingStore>();
+      return (ctx, input) =>
+        Effect.gen(function* () {
+          const resumeVersionId = yield* ensureMatchReady(ctx, input);
+          yield* computeResumeJobResults(ctx, {
+            jobId: input.jobId,
+            resumeVersionIds: [resumeVersionId],
+            recompute: true,
+          });
+        }).pipe(Effect.provideContext(services));
+    }),
   ),
 });
 
@@ -329,17 +352,19 @@ export const jobUrlPreparation = typedService("JobUrlPreparation", {
    */
   prepareJob: typedHandler(
     { input: prepareJobInputSchema, failure: importStepErrorSchema },
-    function* (ctx, { url }) {
-      const jobId = yield* findOrFetchJob(ctx, url);
-      const [structured] = yield* awaitRestate(
-        restate.RestatePromise.all([
-          computeStructuredJob(ctx, jobId).settled((result) => result),
-          computeJobClassifierResults(ctx, jobId),
-        ]),
-      );
-      if (Result.isFailure(structured)) return yield* Effect.fail(structured.failure);
-      return { jobId };
-    },
+    Effect.succeed((ctx, { url }) =>
+      Effect.gen(function* () {
+        const jobId = yield* findOrFetchJob(ctx, url);
+        const [structured] = yield* awaitRestate(
+          restate.RestatePromise.all([
+            computeStructuredJob(ctx, jobId).settled((result) => result),
+            computeJobClassifierResults(ctx, jobId),
+          ]),
+        );
+        if (Result.isFailure(structured)) return yield* Effect.fail(structured.failure);
+        return { jobId };
+      }),
+    ),
   ),
 });
 

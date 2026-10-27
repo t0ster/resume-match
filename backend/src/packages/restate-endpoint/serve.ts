@@ -13,7 +13,6 @@ import { Effect } from "effect";
 
 import { settings } from "#lib/settings";
 import {
-  JobProcessingStore,
   jobFetching,
   jobImportBatch,
   jobImports,
@@ -22,26 +21,26 @@ import {
   jobUrlPreparation,
   userJobMatching,
 } from "#packages/job-processing";
-import { ProfileStore, resumeProcessing, profileService } from "#packages/profile";
+import { resumeProcessing, profileService } from "#packages/profile";
 
 /** Scoped HTTP/2 endpoint; closing sessions ends attempts before database pools close. */
 export const restateServer = Effect.gen(function* () {
-  const services = yield* Effect.context<ProfileStore | JobProcessingStore>();
+  const services = yield* Effect.all([
+    profileService.bind,
+    resumeProcessing.bind,
+    jobImports.bind,
+    jobImportBatch.bind,
+    jobFetching.bind,
+    jobPreparation.bind,
+    jobUrlPreparation.bind,
+    jobMatching.bind,
+    userJobMatching.bind,
+  ]);
   const server = yield* Effect.acquireRelease(
     Effect.sync(() => {
       const server = createServer(
         restate.createEndpointHandler({
-          services: [
-            profileService.bind(services),
-            resumeProcessing.bind(services),
-            jobImports.bind(services),
-            jobImportBatch.bind(services),
-            jobFetching.bind(services),
-            jobPreparation.bind(services),
-            jobUrlPreparation.bind(services),
-            jobMatching.bind(services),
-            userJobMatching.bind(services),
-          ],
+          services,
         }),
       );
       const sessions = new Set<import("node:http2").ServerHttp2Session>();
