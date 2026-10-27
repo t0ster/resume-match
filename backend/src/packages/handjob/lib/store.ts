@@ -3,7 +3,8 @@ import { Context, Effect, Layer } from "effect";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { NotFoundError } from "#lib/errors";
-import { EffectDatabase, normalizeDatabaseError } from "#packages/db";
+import { EffectDatabase } from "#packages/db/effect-database";
+import { normalizeDatabaseError } from "#packages/db/query-error";
 import {
   jobs,
   labels,

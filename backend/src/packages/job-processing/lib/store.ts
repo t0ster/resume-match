@@ -6,7 +6,8 @@ import { z } from "zod";
 
 import { yearMonthSchema } from "#lib/dates";
 import { resumeJobClassifierResultsSchema } from "#packages/classify/schema";
-import { EffectDatabase, normalizeDatabaseError } from "#packages/db";
+import { EffectDatabase } from "#packages/db/effect-database";
+import { normalizeDatabaseError } from "#packages/db/query-error";
 import {
   jobs,
   profiles,

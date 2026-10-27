@@ -7,7 +7,8 @@ import { Context, Effect, Layer } from "effect";
 import type { SqlError } from "effect/sql/SqlError";
 import type { z } from "zod";
 
-import { EffectDatabase, normalizeDatabaseError } from "#packages/db";
+import { EffectDatabase } from "#packages/db/effect-database";
+import { normalizeDatabaseError } from "#packages/db/query-error";
 import { profiles, resumeVersions, resumes } from "#packages/db/schema";
 import type { StructuredResume } from "#packages/structured-resume";
 

@@ -1,6 +1,6 @@
 import { Cause, Effect, Exit, Layer, type Scope } from "effect";
 
-import { effectDatabaseLayer } from "#packages/db";
+import { effectDatabaseLayer } from "#packages/db/effect-database";
 import { HandjobStore, handjobStoreLayer } from "#packages/handjob";
 import { JobProcessingStore, jobProcessingStoreLayer } from "#packages/job-processing";
 import { ProfileStore, profileStoreLayer } from "#packages/profile";
