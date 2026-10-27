@@ -22,7 +22,7 @@ import {
   jobUrlPreparation,
   userJobMatching,
 } from "#packages/job-processing";
-import { ProfileStore, bindResumeProcessing, profileService } from "#packages/profile";
+import { ProfileStore, resumeProcessing, profileService } from "#packages/profile";
 
 /** Scoped HTTP/2 endpoint; closing sessions ends attempts before database pools close. */
 export const restateServer = Effect.gen(function* () {
@@ -33,7 +33,7 @@ export const restateServer = Effect.gen(function* () {
         restate.createEndpointHandler({
           services: [
             profileService.bind(services),
-            bindResumeProcessing(services),
+            resumeProcessing.bind(services),
             jobImports.bind(services),
             jobImportBatch.bind(services),
             jobFetching.bind(services),

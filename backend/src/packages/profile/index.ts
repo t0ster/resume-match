@@ -5,17 +5,17 @@
  * Functions take the external user ID; the profile is created with its first write or resume.
  * @packageDocumentation
  */
-import * as restate from "@restatedev/restate-sdk";
-import { type Context, Effect, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { SqlError } from "effect/sql/SqlError";
 
 import { InvalidInputError, parseInputEffect } from "#lib/errors";
 import {
   awaitRestate,
-  runHandlerEffect,
   runStep,
   typedHandler,
   typedService,
+  typedWorkflow,
+  typedWorkflowHandler,
 } from "#lib/restate-effect";
 import { pdfToMarkdown } from "#packages/pdf-to-markdown";
 import { extractStructuredResume } from "#packages/structured-resume";
@@ -29,7 +29,6 @@ import {
   listResumesInputSchema,
   resumeRefSchema,
   updateProfileInputSchema,
-  type CreateResumeInput,
   type CreateResumeOutput,
   type DeleteResumeOutput,
   type GetProfileInput,
@@ -41,9 +40,6 @@ import {
   type ResumeSummary,
   type UpdateProfileInput,
 } from "./schema";
-
-/** Input of `ResumeProcessing/run`; sent only by `Profile/createResume`. */
-type ResumeProcessingInput = Pick<CreateResumeInput, "source">;
 
 /** Restate keeps no journal after completion: inputs and step results hold resumes. */
 const journalRetention = { seconds: 0 };
@@ -82,53 +78,38 @@ export const updateProfile = Effect.fn("Profile.updateProfile")(function* (
  * Background processing of one resume's original version, keyed by resume ID (the version reuses
  * it): source → Markdown → structured resume, then marks the version ready.
  */
-export const resumeProcessing: restate.WorkflowDefinition<
+export const resumeProcessing = typedWorkflow(
   "ResumeProcessing",
   {
-    run: (ctx: restate.WorkflowContext, input: ResumeProcessingInput) => Promise<void>;
-  }
-> = { name: "ResumeProcessing" };
-
-/** Bind background resume processing to the same startup store as profile creation. */
-export function bindResumeProcessing(
-  services: Context.Context<ProfileStore>,
-): typeof resumeProcessing {
-  return restate.workflow({
-    name: resumeProcessing.name,
-    handlers: {
-      run: (ctx: restate.WorkflowContext, { source }: ResumeProcessingInput): Promise<void> =>
-        runHandlerEffect(
+    run: typedWorkflowHandler(
+      { input: createResumeInputSchema.pick({ source: true }), failure: SqlError },
+      function* (ctx, { source }) {
+        const markdown =
+          "markdown" in source
+            ? source.markdown
+            : yield* awaitRestate(
+                ctx.run("pdf-to-markdown", () =>
+                  pdfToMarkdown(Uint8Array.fromBase64(source.pdfBase64)),
+                ),
+              );
+        const structured = yield* awaitRestate(
+          ctx.run("extract-structured-resume", () => extractStructuredResume(markdown)),
+        );
+        const store = yield* ProfileStore;
+        yield* runStep(
           ctx,
-          Effect.gen(function* () {
-            const markdown =
-              "markdown" in source
-                ? source.markdown
-                : yield* awaitRestate(
-                    ctx.run("pdf-to-markdown", () =>
-                      pdfToMarkdown(Uint8Array.fromBase64(source.pdfBase64)),
-                    ),
-                  );
-            const structured = yield* awaitRestate(
-              ctx.run("extract-structured-resume", () => extractStructuredResume(markdown)),
-            );
-            const store = yield* ProfileStore;
-            yield* runStep(
-              ctx,
-              "complete-resume",
-              store.completeResumeVersion(ctx.key, markdown, structured),
-              {
-                failure: SqlError,
-                isRetryable: (error) => error.isRetryable,
-              },
-            );
-          }),
-          SqlError,
-          services,
-        ),
-    },
-    options: { journalRetention, ingressPrivate: true },
-  });
-}
+          "complete-resume",
+          store.completeResumeVersion(ctx.key, markdown, structured),
+          {
+            failure: SqlError,
+            isRetryable: (error) => error.isRetryable,
+          },
+        );
+      },
+    ),
+  },
+  { journalRetention, ingressPrivate: true },
+);
 
 /** A resume ID is already taken; does not reveal its owner's identity. */
 export class ResumeAlreadyExists extends Schema.TaggedError<ResumeAlreadyExists>()(
@@ -169,7 +150,7 @@ export const profileService = typedService(
             // Resume IDs are globally unique; only the original creation can recover an existing insert.
             return yield* new ResumeAlreadyExists({ resumeId });
           case "processing-required":
-            ctx.workflowSendClient(resumeProcessing, resumeId).run({ source });
+            ctx.workflowSendClient(resumeProcessing.definition, resumeId).run({ source });
             break;
           case "already-ready":
             // Restate may have forgotten the completed workflow; return its receipt without repeating paid processing.

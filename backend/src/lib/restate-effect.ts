@@ -214,48 +214,10 @@ export function isAttemptEnd(cause: Cause.Cause<unknown>): boolean {
 }
 
 /**
- * Runs a handler body. A declared failure throws a typed TerminalError; a defect that is a
- * TerminalError (a callee's defect or a cancellation) or a suspension is rethrown unchanged; other
- * defects throw an untyped TerminalError. The end of the attempt interrupts the body.
+ * Runs a named handler body, including synchronous defects. Declared failures become typed
+ * TerminalErrors; existing TerminalErrors and suspensions pass through unchanged. Other defects
+ * become untyped TerminalErrors. The end of the attempt interrupts the body.
  */
-export async function runHandlerEffect<A, E extends Error, R>(
-  ctx: restate.Context,
-  body: Effect.Effect<A, E, R>,
-  failure: FailureSchema<E>,
-  services: Context.Context<R>,
-): Promise<A> {
-  const signal = ctx.request().attemptCompletedSignal;
-  const exit = await Effect.runPromiseExitWith(services)(body, { signal });
-  if (Exit.isSuccess(exit)) return exit.value;
-  const { reasons } = exit.cause;
-  const passThrough = reasons.find(
-    (reason) =>
-      Cause.isDieReason(reason) &&
-      (reason.defect instanceof restate.TerminalError ||
-        restate.internal.isSuspendedError(reason.defect)),
-  );
-  if (passThrough && Cause.isDieReason(passThrough)) throw passThrough.defect;
-  if (signal.aborted) throw new Error("Restate attempt ended during handler execution");
-  const failed = reasons.find(Cause.isFailReason);
-  if (failed && !reasons.some(Cause.isDieReason) && !reasons.some(Cause.isInterruptReason)) {
-    throw typedTerminalError(failed.error, failure);
-  }
-  ctx.console.error("Restate handler stopped", {
-    invocationId: ctx.request().id,
-    reasons: reasons.map((reason) => reason._tag),
-  });
-  throw new restate.TerminalError("Handler stopped because of an internal error.");
-}
-
-/** A Restate handler with its declared Effect failures and context capabilities. */
-export interface TypedHandler<I, A, E, C extends restate.Context = restate.Context, R = never> {
-  /** Bind the process startup capabilities before endpoint registration. */
-  readonly bind: (services: Context.Context<R>) => (ctx: C, input: I) => Promise<A>;
-  /** The expected failures it throws as typed TerminalErrors. */
-  readonly failure: FailureSchema<E>;
-}
-
-/** Runs a typed handler body inside its named Effect boundary, including synchronous defects. */
 function effectHandlerBody<C extends restate.Context, I, A, E extends Error, R>(
   body: (ctx: C, input: I) => Effect.Effect<A, E, R> | Effect.fn.Return<A, E, R>,
   failure: FailureSchema<E>,
@@ -266,14 +228,41 @@ function effectHandlerBody<C extends restate.Context, I, A, E extends Error, R>(
     const operation = Effect.fn(`${service}.${handler}`)(function* () {
       return yield* body(ctx, input);
     })();
-    return runHandlerEffect(ctx, operation, failure, services);
+    const signal = ctx.request().attemptCompletedSignal;
+    const exit = await Effect.runPromiseExitWith(services)(operation, { signal });
+    if (Exit.isSuccess(exit)) return exit.value;
+    const { reasons } = exit.cause;
+    const passThrough = reasons.find(
+      (reason) =>
+        Cause.isDieReason(reason) &&
+        (reason.defect instanceof restate.TerminalError ||
+          restate.internal.isSuspendedError(reason.defect)),
+    );
+    if (passThrough && Cause.isDieReason(passThrough)) throw passThrough.defect;
+    if (signal.aborted) throw new Error("Restate attempt ended during handler execution");
+    const failed = reasons.find(Cause.isFailReason);
+    if (failed && !reasons.some(Cause.isDieReason) && !reasons.some(Cause.isInterruptReason)) {
+      throw typedTerminalError(failed.error, failure);
+    }
+    ctx.console.error("Restate handler stopped", {
+      invocationId: ctx.request().id,
+      reasons: reasons.map((reason) => reason._tag),
+    });
+    throw new restate.TerminalError("Handler stopped because of an internal error.");
   };
+}
+
+/** A Restate handler with its declared Effect failures and context capabilities. */
+export interface TypedHandler<I, A, E, C extends restate.Context = restate.Context, R = never> {
+  /** Bind the process startup capabilities before endpoint registration. */
+  readonly bind: (services: Context.Context<R>) => (ctx: C, input: I) => Promise<A>;
+  /** The expected failures it throws as typed TerminalErrors. */
+  readonly failure: FailureSchema<E>;
 }
 
 /**
  * A service handler whose body is an Effect or generator, with context and input inferred.
- * Adds a span named after the service and handler. Declared failures become typed TerminalErrors;
- * see {@link runHandlerEffect}.
+ * Adds a span named after the service and handler. Declared failures become typed TerminalErrors.
  */
 export function typedHandler<
   I,
@@ -305,20 +294,69 @@ export function typedHandler<I, A, E extends Error, R = never>(
   };
 }
 
-/** A virtual object handler retaining its exclusive/shared access and context capabilities. */
-export interface TypedObjectHandler<
+/** A workflow's run handler with its keyed workflow context and declared Effect failures. */
+export function typedWorkflowHandler<
   I,
   A,
-  E,
-  C extends restate.ObjectSharedContext,
-  R = never,
-> extends TypedHandler<I, A, E, C, R> {
-  readonly access: "exclusive" | "shared";
+  E extends Error,
+  Y extends Effect.Effect<unknown, NoInfer<E>, unknown>,
+>(
+  options: { input: z.ZodType<I>; failure: FailureSchema<E> },
+  body: (ctx: restate.WorkflowContext, input: NoInfer<I>) => Generator<Y, A, unknown>,
+): TypedHandler<I, A, E, restate.WorkflowContext, Effect.Services<Y>>;
+export function typedWorkflowHandler<I, A, E extends Error, R = never>(
+  options: { input: z.ZodType<I>; failure: FailureSchema<E> },
+  body: (ctx: restate.WorkflowContext, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
+): TypedHandler<I, A, E, restate.WorkflowContext, R>;
+export function typedWorkflowHandler<I, A, E extends Error, R = never>(
+  { input, failure }: { input: z.ZodType<I>; failure: FailureSchema<E> },
+  body: (
+    ctx: restate.WorkflowContext,
+    input: NoInfer<I>,
+  ) => Effect.Effect<A, NoInfer<E>, R> | Effect.fn.Return<A, NoInfer<E>, R>,
+): TypedHandler<I, A, E, restate.WorkflowContext, R> {
+  return {
+    bind: (services) =>
+      restate.handlers.workflow.workflow(
+        { input: restate.serde.schema(input) },
+        effectHandlerBody(body, failure, services),
+      ),
+    failure,
+  };
+}
+
+/** A keyed workflow with its native client identity and startup dependency binding. */
+export interface TypedWorkflow<Name extends string, I, A, R> {
+  readonly definition: restate.WorkflowDefinition<
+    Name,
+    { run: restate.RemoveVoidArgument<(ctx: restate.WorkflowContext, input: I) => Promise<A>> }
+  >;
+  /** Bind startup capabilities before registering the workflow with the endpoint. */
+  readonly bind: (services: Context.Context<R>) => TypedWorkflow<Name, I, A, R>["definition"];
+}
+
+/** A keyed workflow; register bind(services), and use definition for native workflow clients. */
+export function typedWorkflow<const Name extends string, I, A, E, R>(
+  name: Name,
+  handlers: { run: TypedHandler<I, A, E, restate.WorkflowContext, R> },
+  options?: restate.WorkflowOptions,
+): TypedWorkflow<Name, I, A, R> {
+  const definition: TypedWorkflow<Name, I, A, R>["definition"] = { name };
+  return {
+    definition,
+    /** Register the workflow using the process-owned startup capabilities. */
+    bind(services: Context.Context<R>): typeof definition {
+      return restate.workflow({
+        name,
+        handlers: { run: handlers.run.bind(services) },
+        ...(options && { options }),
+      });
+    },
+  };
 }
 
 /** Builds one object handler mode without widening the context available to its body. */
 function objectHandlerFor<C extends restate.ObjectSharedContext>(
-  access: "exclusive" | "shared",
   wrap: <A, I>(
     options: restate.ObjectHandlerOpts<I, A>,
     body: (ctx: C, input: I) => Promise<A>,
@@ -327,19 +365,19 @@ function objectHandlerFor<C extends restate.ObjectSharedContext>(
   function create<A, E extends Error, Y extends Effect.Effect<unknown, NoInfer<E>, unknown>>(
     options: { input?: never; failure: FailureSchema<E>; ingressPrivate?: boolean },
     body: (ctx: C, input: void) => Generator<Y, A, unknown>,
-  ): TypedObjectHandler<void, A, E, C, Effect.Services<Y>>;
+  ): TypedHandler<void, A, E, C, Effect.Services<Y>>;
   function create<I, A, E extends Error, Y extends Effect.Effect<unknown, NoInfer<E>, unknown>>(
     options: { input: z.ZodType<I>; failure: FailureSchema<E>; ingressPrivate?: boolean },
     body: (ctx: C, input: NoInfer<I>) => Generator<Y, A, unknown>,
-  ): TypedObjectHandler<I, A, E, C, Effect.Services<Y>>;
+  ): TypedHandler<I, A, E, C, Effect.Services<Y>>;
   function create<A, E extends Error, R = never>(
     options: { input?: never; failure: FailureSchema<E>; ingressPrivate?: boolean },
     body: (ctx: C, input: void) => Effect.Effect<A, NoInfer<E>, R>,
-  ): TypedObjectHandler<void, A, E, C, R>;
+  ): TypedHandler<void, A, E, C, R>;
   function create<I, A, E extends Error, R = never>(
     options: { input: z.ZodType<I>; failure: FailureSchema<E>; ingressPrivate?: boolean },
     body: (ctx: C, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
-  ): TypedObjectHandler<I, A, E, C, R>;
+  ): TypedHandler<I, A, E, C, R>;
   function create<I, A, E extends Error, R = never>(
     {
       input,
@@ -350,9 +388,8 @@ function objectHandlerFor<C extends restate.ObjectSharedContext>(
       ctx: C,
       input: NoInfer<I>,
     ) => Effect.Effect<A, NoInfer<E>, R> | Effect.fn.Return<A, NoInfer<E>, R>,
-  ): TypedObjectHandler<I, A, E, C, R> {
+  ): TypedHandler<I, A, E, C, R> {
     return {
-      access,
       bind: (services) =>
         wrap(
           { ...options, ...(input && { input: restate.serde.schema(input) }) },
@@ -369,11 +406,8 @@ function objectHandlerFor<C extends restate.ObjectSharedContext>(
  * handlers can only read. Omit `input` for a no-argument handler; use `Schema.Never` for no failures.
  */
 export const typedObjectHandler = {
-  exclusive: objectHandlerFor<restate.ObjectContext>(
-    "exclusive",
-    restate.handlers.object.exclusive,
-  ),
-  shared: objectHandlerFor<restate.ObjectSharedContext>("shared", restate.handlers.object.shared),
+  exclusive: objectHandlerFor<restate.ObjectContext>(restate.handlers.object.exclusive),
+  shared: objectHandlerFor<restate.ObjectSharedContext>(restate.handlers.object.shared),
 };
 
 // oxlint-disable-next-line typescript/no-explicit-any -- handler input types vary per handler.
@@ -539,9 +573,6 @@ export function typedService<const Name extends string, H extends Record<string,
   };
 }
 
-// oxlint-disable-next-line typescript/no-explicit-any -- input/result/error types vary per handler.
-type AnyTypedObjectHandler = TypedObjectHandler<any, any, any, restate.ObjectContext, any>;
-
 /**
  * A keyed Restate virtual object retaining exclusive/shared handler access. Register `bind(services)`;
  * call `client(ctx, key)` for journaled calls or `ingressClient(ingress, key)` for lazy external
@@ -549,7 +580,7 @@ type AnyTypedObjectHandler = TypedObjectHandler<any, any, any, restate.ObjectCon
  */
 export function typedObject<
   const Name extends string,
-  H extends Record<string, AnyTypedObjectHandler>,
+  H extends Record<string, AnyTypedHandler<restate.ObjectContext>>,
 >(name: Name, handlers: H, options?: restate.ObjectOptions) {
   const definition: restate.VirtualObjectDefinition<
     Name,
