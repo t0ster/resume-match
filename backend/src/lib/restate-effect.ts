@@ -503,13 +503,8 @@ export function typedService<const Name extends string, H extends Record<string,
     Name,
     { [K in keyof H]: restate.RemoveVoidArgument<Effect.Success<H[K]["bind"]>> }
   > = { name };
-  // SAFETY: every key retains the failure schema of the corresponding handler.
-  const failures = Object.fromEntries(
-    Object.entries(handlers).map(([key, { failure }]) => [key, failure]),
-  ) as { [K in keyof H]: H[K]["failure"] };
   return {
     definition,
-    failures,
     /** Register handlers using the process-owned startup capabilities. */
     bind: Effect.map(bindHandlers(handlers), (bound): typeof definition => {
       // SAFETY: the map preserves every handler's SDK wrapper and its input/result types.
@@ -543,13 +538,8 @@ export function typedObject<
     Name,
     { [K in keyof H]: restate.RemoveVoidArgument<Effect.Success<H[K]["bind"]>> }
   > = { name };
-  // SAFETY: every key retains the failure schema of the corresponding object handler.
-  const failures = Object.fromEntries(
-    Object.entries(handlers).map(([key, { failure }]) => [key, failure]),
-  ) as { [K in keyof H]: H[K]["failure"] };
   return {
     definition,
-    failures,
     /** Register handlers using the process-owned startup capabilities. */
     bind: Effect.map(bindHandlers(handlers), (bound): typeof definition => {
       // SAFETY: the map preserves every handler's SDK wrapper and its input/result types.
