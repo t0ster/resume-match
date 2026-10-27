@@ -29,12 +29,6 @@ For `dependencies`:
 
 - Use dependency checkouts as read-only reference material when working with related libraries
 - Prefer examples and patterns from the local source code over generated guesses or web search results
-- Do not edit files in dependency checkouts unless explicitly asked
-- Do not import from dependency checkouts - application code should continue importing from normal package dependencies
-
-When writing Effect code, inspect the Effect dependency checkout for examples of idiomatic usage, tests, module structure, and API design. Treat it as the source of truth for Effect patterns.
-
-Always read `LLMS.md` in the Effect dependency checkout before writing any Effect code.
 
 ## Workspace
 

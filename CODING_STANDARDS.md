@@ -2,6 +2,12 @@
 
 The rules a human or an agent holds in their head while writing and reviewing code here.
 
+## Effect
+
+When writing Effect code, inspect the Effect dependency checkout (listed in `.external.json`) for examples of idiomatic usage, tests, module structure, and API design. Treat it as the source of truth for Effect patterns.
+
+Always read `LLMS.md` in the Effect dependency checkout before writing any Effect code.
+
 ## Package entry points
 
 Before changing package exports, read `backend/src/packages/README.md`. Import public root files directly; prefer focused entry points over barrel re-exports in `index.ts`.
