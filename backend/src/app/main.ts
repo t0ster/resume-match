@@ -5,10 +5,10 @@
 import { Effect } from "effect";
 
 import { settings } from "#lib/settings";
-import { apiServer } from "#packages/api/serve";
-import { restateServer } from "#packages/restate-endpoint/serve";
+import { apiServer } from "#packages/endpoints/api/serve";
+import { restateServer } from "#packages/endpoints/restate/serve";
 
-import { runBackendServer } from "./server-runtime";
+import { runBackendServer } from "./lib/server-runtime";
 
 if (settings.serveRestate && settings.apiPort === settings.restateEndpointPort) {
   throw new Error("API_PORT and RESTATE_ENDPOINT_PORT must differ when SERVE_RESTATE=true");

@@ -2,7 +2,7 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "overrides": [
     {
-      "files": ["src/packages/api/**/*.ts"],
+      "files": ["src/packages/endpoints/api/**/*.ts"],
       "rules": {
         "no-restricted-properties": [
           "error",

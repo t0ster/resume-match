@@ -2,7 +2,10 @@
 
 Paths and commands below are relative to `backend/`.
 
-Each folder under `src/packages/` is a deep module: a small interface over hidden implementation.
+Each package under `src/packages/` is a deep module: a small interface over hidden implementation.
+The network-facing packages are grouped as `endpoints/api` and `endpoints/restate`; each is a
+separate package with the same entry-point rules. Process entrypoints live in `src/app/`,
+with shared startup and shutdown code in `src/app/lib/server-runtime.ts`.
 
 ```
 src/packages/<name>/
@@ -25,7 +28,7 @@ src/packages/<name>/
 
 `src/<app>/` (app) → `src/packages/*` → `src/lib/` (infra). Dependencies point down only: `src/lib` imports no packages or app code; packages import no app code.
 
-Packages are also assigned to numbered dependency layers in `.dependency-cruiser.cjs` (`LAYER_*_PACKAGES`), the only list of them.
+Packages are also assigned to numbered dependency layers in `.dependency-cruiser.cjs` (`PACKAGE_LAYERS`), the only list of them.
 
 Package imports point down only, with layer skipping allowed and no peer imports.
 Package tests are exempt from layer restrictions.

@@ -119,15 +119,19 @@ async function packageDependencies(): Promise<Map<string, Map<string, boolean>>>
     .parse(JSON.parse(stdout));
 
   const dependencies = new Map<string, Map<string, boolean>>();
-  const packagePath = (source: string) => relative(packagesDir, resolve(root, source)).split(sep);
+  const packagePath = (source: string) =>
+    relative(packagesDir, resolve(root, source)).split(sep).join("/");
+  const packageOwner = (path: string) =>
+    assignedPackages.find((name) => path.startsWith(`${name}/`));
   for (const module of graph.modules) {
-    const [owner, ...parts] = packagePath(module.source);
-    if (!owner || owner === ".." || parts.includes("tests") || parts.includes("evals")) continue;
+    const path = packagePath(module.source);
+    const owner = packageOwner(path);
+    if (!owner || path.split("/").some((part) => part === "tests" || part === "evals")) continue;
     const imports = dependencies.get(owner) ?? new Map<string, boolean>();
     dependencies.set(owner, imports);
     for (const dependency of module.dependencies) {
-      const [target] = packagePath(dependency.resolved);
-      if (!target || target === ".." || target === owner) continue;
+      const target = packageOwner(packagePath(dependency.resolved));
+      if (!target || target === owner) continue;
       // A package dependency is type-only only when every import of it is type-only.
       const typeOnly = dependency.dependencyTypes.includes("type-only");
       imports.set(target, (imports.get(target) ?? true) && typeOnly);
@@ -329,11 +333,8 @@ const packages: Array<{
   dependencies: Array<{ name: string; typeOnly: boolean }>;
   overviews: Array<{ entryPoint: string; description: string }>;
 }> = [];
-for (const folder of (await readdir(packagesDir, { withFileTypes: true })).sort((a, b) =>
-  a.name.localeCompare(b.name),
-)) {
-  if (!folder.isDirectory()) continue;
-  const directory = join(packagesDir, folder.name);
+for (const name of [...assignedPackages].sort((a, b) => a.localeCompare(b))) {
+  const directory = join(packagesDir, name);
   const symbols: ApiSymbol[] = [];
   const overviews: Array<{ entryPoint: string; description: string }> = [];
   for (const file of (await readdir(directory)).sort()) {
@@ -344,11 +345,11 @@ for (const folder of (await readdir(packagesDir, { withFileTypes: true })).sort(
     if (description) overviews.push({ entryPoint: file, description });
   }
   packages.push({
-    name: folder.name,
+    name,
     symbols,
     overviews,
-    layer: packageLayer(folder.name),
-    dependencies: [...(dependenciesByPackage.get(folder.name) ?? [])]
+    layer: packageLayer(name),
+    dependencies: [...(dependenciesByPackage.get(name) ?? [])]
       .map(([name, typeOnly]) => ({ name, typeOnly }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   });

@@ -20,7 +20,7 @@
     "#lib/*": "./src/lib/*.ts"
   },
   "exports": {
-    "./api/client": "./src/packages/api/client.ts",
+    "./api/client": "./src/packages/endpoints/api/client.ts",
     "./handjob/schema": "./src/packages/handjob/schema.ts",
     "./job-processing/schema": "./src/packages/job-processing/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
@@ -33,10 +33,10 @@
     "lint": "oxlint src",
     "lint:boundaries": "depcruise src",
     "check": "bun run typecheck && bun run lint && bun run lint:boundaries",
-    "serve": "bun --watch src/serve.ts",
+    "serve": "bun --watch src/app/main.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "restate:serve": "bun --watch src/restate-serve.ts",
+    "restate:serve": "bun --watch src/app/restate-main.ts",
     "eval:structured-resume-v0": "promptfoo eval --env-file .env -c src/packages/structured-resume-v0/evals/promptfooconfig.yaml",
     "eval:structured-job": "promptfoo eval --env-file .env -c src/packages/structured-job/evals/promptfooconfig.yaml",
     "eval:matching-core": "promptfoo eval --env-file .env -c src/packages/matching-core/evals/promptfooconfig.yaml",

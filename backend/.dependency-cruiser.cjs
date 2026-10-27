@@ -1,7 +1,7 @@
 // @ts-check
 // Deep-module enforcement for dependency-cruiser.
 //
-// Each package under the packages root is a DEEP MODULE: a lot of behaviour
+// Each package under the packages root (including endpoints/*) is a DEEP MODULE: a lot of behaviour
 // behind a small interface. A package's PUBLIC SURFACE is its ENTRY POINTS:
 // the files at the package root. Implementation lives in SUBFOLDERS and is
 // private (by convention `lib/` for implementation and `tests/` for tests,
@@ -11,7 +11,7 @@
 //
 // Configure PACKAGES_ROOT and PACKAGE_LAYERS below.
 
-/** Where packages live. One immediate child dir per package (flat, no nesting). */
+/** Where packages live; endpoints/ groups the API and Restate packages. */
 const PACKAGES_ROOT = "src/packages";
 
 /**
@@ -19,7 +19,7 @@ const PACKAGES_ROOT = "src/packages";
  * A package may always import itself; cross-package imports use public entry points.
  */
 const PACKAGE_LAYERS = [
-  ["api", "restate-endpoint"],
+  ["endpoints/api", "endpoints/restate"],
   ["profile", "job-processing", "handjob"],
   ["matching-core", "job-sources"],
   [
@@ -38,7 +38,13 @@ const { readdirSync } = require("node:fs");
 const { resolve } = require("node:path");
 const packageDirectories = readdirSync(resolve(__dirname, PACKAGES_ROOT), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name);
+  .flatMap((entry) =>
+    entry.name === "endpoints"
+      ? readdirSync(resolve(__dirname, PACKAGES_ROOT, entry.name), { withFileTypes: true })
+          .filter((child) => child.isDirectory())
+          .map((child) => `${entry.name}/${child.name}`)
+      : [entry.name],
+  );
 const assignedPackages = PACKAGE_LAYERS.flat();
 const duplicatePackages = assignedPackages.filter(
   (name, index) => assignedPackages.indexOf(name) !== index,
@@ -58,11 +64,12 @@ const R = PACKAGES_ROOT;
  * The package's root files are its entry points and are NOT matched here:
  * they stay importable from outside.
  */
-const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
-const PACKAGE_TESTS = `^${R}/[^/]+/tests/`;
 // Escape literal directory names; the first capture remains the importing package ($1).
 /** @param {string} value */
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const PACKAGE_PATH = `^${R}/(${assignedPackages.map(escapeRegex).join("|")})`;
+const PACKAGE_INTERNALS = `${PACKAGE_PATH}/[^/]+/`;
+const PACKAGE_TESTS = `${PACKAGE_PATH}/tests/`;
 const layerPatterns = PACKAGE_LAYERS.map(
   (packages) => `^${escapeRegex(R)}/(${packages.map(escapeRegex).join("|")})/`,
 );
@@ -93,7 +100,7 @@ module.exports = {
         "A package's own files import each other freely, but may reach OTHER packages only through their entry points, never their internals.",
       severity: "error",
       // importer is inside a package ($1), but is not a test file
-      from: { path: `^${R}/([^/]+)/`, pathNot: `^${R}/[^/]+/tests/` },
+      from: { path: `${PACKAGE_PATH}/`, pathNot: PACKAGE_TESTS },
       to: {
         path: PACKAGE_INTERNALS,
         pathNot: `^${R}/$1/`, // same package → intra-package freedom
@@ -104,7 +111,7 @@ module.exports = {
       comment:
         "A package's tests exercise it through its entry points like everyone else: they may import any package's entry points and their own tests/ fixtures, but never any package's internals, not even their own.",
       severity: "error",
-      from: { path: `^${R}/([^/]+)/tests/` }, // a test file, in package $1
+      from: { path: PACKAGE_TESTS }, // a test file, in package $1
       to: {
         path: PACKAGE_INTERNALS,
         pathNot: `^${R}/$1/tests/`, // own tests/ fixtures → allowed
@@ -115,8 +122,8 @@ module.exports = {
       comment:
         "A package's tests/ folder is reachable only from tests: nothing else may import fixtures.",
       severity: "error",
-      from: { pathNot: `^${R}/[^/]+/tests/` }, // importer is not itself a test
-      to: { path: `^${R}/[^/]+/tests/` },
+      from: { pathNot: PACKAGE_TESTS }, // importer is not itself a test
+      to: { path: PACKAGE_TESTS },
     },
     {
       name: "no-circular",

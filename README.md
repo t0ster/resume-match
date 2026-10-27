@@ -58,7 +58,7 @@ separate metadata.
 
 ### Restate backend
 
-`backend/src/packages/restate-endpoint/` serves the Restate services exported by the domain packages.
+`backend/src/packages/endpoints/restate/` serves the Restate services exported by the domain packages.
 Start the shared Restate server via `devenv up restate` in
 `~/Documents/Workspace/dev-infra`, then from this repository:
 
@@ -94,7 +94,7 @@ POST JSON to service-owned operation paths:
 Services own input validation. HTTP maps invalid input to `400`, taken resume IDs to `409`,
 and unexpected failures to `500` (Restate HTTP failures to `502`).
 
-The side-effect-free client entrypoint is `backend/src/packages/api/client.ts`, exported as
+The side-effect-free client entrypoint is `backend/src/packages/endpoints/api/client.ts`, exported as
 `@repo/backend/api/client`. It owns request paths, HTTP transport, response validation, and typed errors:
 
 ```ts
