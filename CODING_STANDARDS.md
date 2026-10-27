@@ -20,16 +20,16 @@ Exception: deliberately decoupled boundaries (database persistence types, extern
 
 ```ts
 // The owners
-const orderStatusSchema = z.enum(["pending", "in_transit", "delivered"]);
-const orderSchema = z.object({ id: z.string(), status: orderStatusSchema, total: z.number() });
+const orderStatusSchema = Schema.Literals(["pending", "in_transit", "delivered"]);
+const orderSchema = Schema.Struct({ id: Schema.String, status: orderStatusSchema, total: Schema.Number });
 
 // Bad: restated
-const countsSchema = z.object({ pending: z.number(), inTransit: z.number(), delivered: z.number() });
-const orderSummarySchema = z.object({ id: z.string(), status: z.string() });
+const countsSchema = Schema.Struct({ pending: Schema.Number, inTransit: Schema.Number, delivered: Schema.Number });
+const orderSummarySchema = Schema.Struct({ id: Schema.String, status: Schema.String });
 interface Order { id: string; status: string; total: number }
 
 // Good: derived
-const countsSchema = z.record(orderStatusSchema, z.number());
-const orderSummarySchema = orderSchema.pick({ id: true, status: true });
-type Order = z.infer<typeof orderSchema>;
+const countsSchema = Schema.Record(orderStatusSchema, Schema.Number);
+const orderSummarySchema = orderSchema.mapFields(Struct.pick(["id", "status"]));
+type Order = typeof orderSchema.Type;
 ```

@@ -42,6 +42,15 @@ function gatewaySettings(modelId: string, reasoningEffort: "low" | "medium") {
   };
 }
 
+/**
+ * The schema of a model's structured output, for `Output.object`: the JSON Schema the model is
+ * asked for and the validation of its answer both use the JSON form. OpenAI strict mode requires
+ * every field: use `Schema.NullOr`, not optional keys. Extra keys in the answer are dropped.
+ */
+export function modelOutputSchema<S extends Schema.Codec<unknown, unknown>>(schema: S) {
+  return Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(Schema.toCodecJson(schema)));
+}
+
 /** A model call could not complete: network error, timeout or a transient error status. */
 export class ModelUnavailable extends Schema.TaggedError<ModelUnavailable>()("ModelUnavailable", {
   /** The model call, e.g. `classify:job-professionalism`. */

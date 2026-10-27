@@ -19,8 +19,7 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Effect, Result, Schema } from "effect";
-import { z } from "zod";
+import { Effect, Result, Schema, Struct } from "effect";
 
 import {
   awaitRestate,
@@ -82,7 +81,15 @@ export { JobNotPrepared, MatchingIncomplete, MatchingResumeNotFound, MatchingRes
 const finishedBatchRetention = { days: 1 };
 
 /** Input of `JobImportBatch/run`, sent only by `JobImports/importUrls`: a just-submitted batch. */
-const jobImportBatchInputSchema = z.object({ userId: z.string(), batch: importBatchSchema });
+const jobImportBatchInputSchema = Schema.Struct({
+  userId: Schema.String,
+  batch: importBatchSchema,
+});
+
+/** The user's batches as `JobImports` state stores them, newest submission first. */
+const decodeBatches = (stored: unknown) =>
+  Schema.decodeUnknownSync(listImportsOutputSchema)(stored ?? []);
+const encodeBatches = Schema.encodeSync(listImportsOutputSchema);
 
 /**
  * The import pipeline: finds or fetches each URL's job and prepares it: its structured job and
@@ -184,31 +191,29 @@ export const jobImports = typedObject("JobImports", {
    * Resubmitting a listed batch ID starts nothing; the first submission's URLs win.
    */
   importUrls: typedObjectHandler.exclusive(
-    { input: importUrlsInputSchema.omit({ userId: true }), failure: Schema.Never },
+    { input: importUrlsInputSchema.mapFields(Struct.omit(["userId"])), failure: Schema.Never },
     (ctx, { batchId, urls }) =>
       Effect.gen(function* () {
-        const batches = listImportsOutputSchema.parse(
-          (yield* awaitRestate(ctx.get("batches"))) ?? [],
-        );
+        const batches = decodeBatches(yield* awaitRestate(ctx.get("batches")));
         if (batches.some((batch) => batch.id === batchId)) return { batchId };
         const batch: ImportBatch = {
           id: batchId,
           submittedAt: new Date(yield* awaitRestate(ctx.date.now())).toISOString(),
           status: "running",
-          items: [...new Set(urls)].map((url) => ({
+          items: [...new Map(urls.map((url) => [url.href, url])).values()].map((url) => ({
             url,
             job: { status: "pending" },
           })),
         };
-        ctx.set("batches", [batch, ...batches]);
+        ctx.set("batches", encodeBatches([batch, ...batches]));
         ctx.serviceSendClient(jobImportBatch.definition).run({ userId: ctx.key, batch });
         return { batchId };
       }),
   ),
   /** The user's batches, newest submission first, running and recently completed or failed. */
-  listImports: typedObjectHandler.shared({ input: z.void(), failure: Schema.Never }, (ctx) =>
+  listImports: typedObjectHandler.shared({ input: Schema.Void, failure: Schema.Never }, (ctx) =>
     Effect.gen(function* () {
-      return listImportsOutputSchema.parse((yield* awaitRestate(ctx.get("batches"))) ?? []);
+      return decodeBatches(yield* awaitRestate(ctx.get("batches")));
     }),
   ),
   /**
@@ -219,13 +224,11 @@ export const jobImports = typedObject("JobImports", {
     { input: importBatchSchema, failure: Schema.Never, ingressPrivate: true },
     (ctx, progress) =>
       Effect.gen(function* () {
-        const batches = listImportsOutputSchema.parse(
-          (yield* awaitRestate(ctx.get("batches"))) ?? [],
-        );
+        const batches = decodeBatches(yield* awaitRestate(ctx.get("batches")));
         if (batches.find((batch) => batch.id === progress.id)?.status !== "running") return;
         ctx.set(
           "batches",
-          batches.map((batch) => (batch.id === progress.id ? progress : batch)),
+          encodeBatches(batches.map((batch) => (batch.id === progress.id ? progress : batch))),
         );
         if (progress.status !== "running") {
           ctx
@@ -239,13 +242,8 @@ export const jobImports = typedObject("JobImports", {
     { input: importBatchIdSchema, failure: Schema.Never, ingressPrivate: true },
     (ctx, batchId) =>
       Effect.gen(function* () {
-        const batches = listImportsOutputSchema.parse(
-          (yield* awaitRestate(ctx.get("batches"))) ?? [],
-        );
-        ctx.set(
-          "batches",
-          batches.filter((batch) => batch.id !== batchId),
-        );
+        const batches = decodeBatches(yield* awaitRestate(ctx.get("batches")));
+        ctx.set("batches", encodeBatches(batches.filter((batch) => batch.id !== batchId)));
       }),
   ),
 });

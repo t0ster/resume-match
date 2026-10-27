@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Result, Schema } from "effect";
 
 import { NotFoundError } from "#lib/errors";
 import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
@@ -42,6 +42,7 @@ import {
   type SetJobNoteInput,
   type SetJobNoteOutput,
   getJobOutputSchema,
+  jobListJobSchema,
   type GetJobOutput,
   type JobListEntry,
   type JobListMatch,
@@ -54,7 +55,7 @@ export class HandjobStore extends Context.Service<
   {
     readonly listLabels: (
       input: ListLabelsInput,
-    ) => Effect.Effect<Label[], EffectDrizzleQueryError>;
+    ) => Effect.Effect<readonly Label[], EffectDrizzleQueryError>;
     readonly createLabel: (input: CreateLabelInput) => Effect.Effect<Label, DatabaseError>;
     readonly findJob: (
       userId: string,
@@ -103,7 +104,7 @@ export const handjobStoreLayer = Layer.effect(
         .innerJoin(profiles, eq(profiles.id, labels.profileId))
         .where(eq(profiles.userId, userId))
         .orderBy(asc(labels.createdAt), asc(labels.id));
-      return listLabelsOutputSchema.parse(
+      return Schema.decodeUnknownSync(listLabelsOutputSchema)(
         rows.map((row) => ({ ...row, color: row.color ?? "zinc" })),
       );
     });
@@ -129,7 +130,7 @@ export const handjobStoreLayer = Layer.effect(
           return label;
         }),
       );
-      return labelSchema.parse(row);
+      return Schema.decodeUnknownSync(labelSchema)(row);
     });
 
     /** Joins a resume version to its resume when it is the resume's original, its only version. */
@@ -148,7 +149,7 @@ export const handjobStoreLayer = Layer.effect(
         .where(and(eq(profileJobs.jobId, jobId), eq(profiles.userId, userId)));
       if (!row) return undefined;
       // Stored JSON is a boundary: corrupt jobs/classifiers are defects, not partial responses.
-      return getJobOutputSchema.parse({
+      return Schema.decodeUnknownSync(getJobOutputSchema)({
         ...row.job,
         datePosted: row.job.datePosted.toISOString(),
         lastFetchedAt: row.job.lastFetchedAt.toISOString(),
@@ -241,11 +242,11 @@ export const handjobStoreLayer = Layer.effect(
       return rows.map(({ job, triage }): JobListEntry => {
         const { classifierResults, ...jobFacts } = job;
         return {
-          job: {
+          job: Schema.decodeUnknownSync(jobListJobSchema)({
             ...jobFacts,
             datePosted: jobFacts.datePosted.toISOString(),
             lastFetchedAt: jobFacts.lastFetchedAt.toISOString(),
-          },
+          }),
           jobClassifiers: classifierResults ?? {},
           seenAt: triage.seenAt?.toISOString() ?? null,
           stage: triage.stage,
@@ -272,15 +273,17 @@ export const handjobStoreLayer = Layer.effect(
       storedStructuredJob: unknown,
     ): JobListMatch["summary"] {
       if (storedAssessments === null) return null;
-      const assessments = criterionAssessmentSchema.array().safeParse(storedAssessments);
-      const structuredJob = structuredJobSchema.safeParse(storedStructuredJob);
-      if (!assessments.success || !structuredJob.success) {
+      const assessments = Schema.decodeUnknownResult(Schema.Array(criterionAssessmentSchema))(
+        storedAssessments,
+      );
+      const structuredJob = Schema.decodeUnknownResult(structuredJobSchema)(storedStructuredJob);
+      if (Result.isFailure(assessments) || Result.isFailure(structuredJob)) {
         throw new Error("Job match summary has invalid stored assessments or structured job");
       }
       const criterions = new Map(
-        structuredJob.data.criterions.map((criterion) => [criterion.id, criterion]),
+        structuredJob.success.criterions.map((criterion) => [criterion.id, criterion]),
       );
-      if (criterions.size !== structuredJob.data.criterions.length) {
+      if (criterions.size !== structuredJob.success.criterions.length) {
         throw new Error("Job match summary has duplicate structured job criterion IDs");
       }
       const summary = {
@@ -288,7 +291,7 @@ export const handjobStoreLayer = Layer.effect(
         preferred: { met: 0, not_met: 0, unknown: 0 },
       };
       const assessedIds = new Set<string>();
-      for (const { criterionId, assessment } of assessments.data) {
+      for (const { criterionId, assessment } of assessments.success) {
         const criterion = criterions.get(criterionId);
         if (!criterion) {
           throw new Error("Job match summary references an unknown criterion ID");
@@ -430,7 +433,7 @@ export const handjobStoreLayer = Layer.effect(
             .where(and(memberships, eq(labels.profileId, profileId)))
             .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
           const byJob = Map.groupBy(rows, (row) => row.jobId);
-          return setJobLabelOutputSchema.parse(
+          return Schema.decodeUnknownSync(setJobLabelOutputSchema)(
             jobIds.map((jobId) => ({
               jobId,
               labelIds: byJob.get(jobId)?.map((row) => row.labelId) ?? [],
@@ -449,7 +452,7 @@ export const handjobStoreLayer = Layer.effect(
             .set({ seenAt: input.seen ? sql`coalesce(${profileJobs.seenAt}, now())` : null })
             .where(entries)
             .returning({ jobId: profileJobs.jobId, seenAt: profileJobs.seenAt });
-          return setJobSeenOutputSchema.parse(
+          return Schema.decodeUnknownSync(setJobSeenOutputSchema)(
             rows.map((row) => ({ jobId: row.jobId, seenAt: row.seenAt?.toISOString() ?? null })),
           );
         }),
@@ -482,7 +485,7 @@ export const handjobStoreLayer = Layer.effect(
               appliedAt: profileJobs.appliedAt,
               seenAt: profileJobs.seenAt,
             });
-          return setJobStageOutputSchema.parse(
+          return Schema.decodeUnknownSync(setJobStageOutputSchema)(
             rows.map((row) => ({
               ...row,
               stageChangedAt: row.stageChangedAt?.toISOString() ?? null,
@@ -507,7 +510,7 @@ export const handjobStoreLayer = Layer.effect(
             })
             .where(entries)
             .returning({ jobId: profileJobs.jobId, starredAt: profileJobs.starredAt });
-          return setJobStarredOutputSchema.parse(
+          return Schema.decodeUnknownSync(setJobStarredOutputSchema)(
             rows.map((row) => ({
               jobId: row.jobId,
               starredAt: row.starredAt?.toISOString() ?? null,
@@ -535,7 +538,7 @@ export const handjobStoreLayer = Layer.effect(
               hiddenAt: profileJobs.hiddenAt,
               seenAt: profileJobs.seenAt,
             });
-          return setJobHiddenOutputSchema.parse(
+          return Schema.decodeUnknownSync(setJobHiddenOutputSchema)(
             rows.map((row) => ({
               jobId: row.jobId,
               hiddenAt: row.hiddenAt?.toISOString() ?? null,
@@ -555,7 +558,7 @@ export const handjobStoreLayer = Layer.effect(
             .set({ note: input.note.trim() ? input.note : null })
             .where(entries)
             .returning({ jobId: profileJobs.jobId, note: profileJobs.note });
-          return setJobNoteOutputSchema.parse(row);
+          return Schema.decodeUnknownSync(setJobNoteOutputSchema)(row);
         }),
       );
     });

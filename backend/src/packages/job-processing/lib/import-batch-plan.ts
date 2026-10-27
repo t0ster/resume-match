@@ -27,7 +27,7 @@ const importFailureMessages = {
 } as const satisfies Record<ImportStepError["_tag"], string>;
 
 /** Finds or fetches the job at one item's URL. */
-type FindJobStep = { kind: "find-job"; index: number; url: string };
+type FindJobStep = { kind: "find-job"; index: number; url: URL };
 /** Extracts a job's structured job. */
 type StructureJobStep = { kind: "structure-job"; jobId: string };
 /** Computes a job's absent job classifier results. */

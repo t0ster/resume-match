@@ -6,7 +6,7 @@ import { mkdir, readdir } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 import { type Declaration, type Expression, parse, type Span } from "@swc/core";
-import { z } from "zod";
+import { Schema } from "effect";
 
 interface ApiSymbol {
   name: string;
@@ -18,9 +18,9 @@ interface ApiSymbol {
 
 const repoRoot = resolve(import.meta.dir, "..");
 const root = resolve(repoRoot, "backend");
-const { name: backendPackageName } = z
-  .object({ name: z.string() })
-  .parse(await Bun.file(join(root, "package.json")).json());
+const { name: backendPackageName } = Schema.decodeUnknownSync(
+  Schema.Struct({ name: Schema.String }),
+)(await Bun.file(join(root, "package.json")).json());
 const cruiser = await parse(await Bun.file(join(root, ".dependency-cruiser.cjs")).text(), {
   syntax: "ecmascript",
 });
@@ -102,21 +102,21 @@ async function packageDependencies(): Promise<Map<string, Map<string, boolean>>>
     child.exited,
   ]);
   if (exitCode !== 0) throw new Error(`API docs dependency analysis failed:\n${stderr || stdout}`);
-  const graph = z
-    .object({
-      modules: z.array(
-        z.object({
-          source: z.string(),
-          dependencies: z.array(
-            z.object({
-              resolved: z.string(),
-              dependencyTypes: z.array(z.string()),
+  const graph = Schema.decodeUnknownSync(
+    Schema.Struct({
+      modules: Schema.Array(
+        Schema.Struct({
+          source: Schema.String,
+          dependencies: Schema.Array(
+            Schema.Struct({
+              resolved: Schema.String,
+              dependencyTypes: Schema.Array(Schema.String),
             }),
           ),
         }),
       ),
-    })
-    .parse(JSON.parse(stdout));
+    }),
+  )(JSON.parse(stdout));
 
   const dependencies = new Map<string, Map<string, boolean>>();
   const packagePath = (source: string) =>

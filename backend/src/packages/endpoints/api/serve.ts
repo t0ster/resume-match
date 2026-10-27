@@ -8,9 +8,8 @@
  */
 import * as restate from "@restatedev/restate-sdk-clients";
 import { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Cause, Effect, Exit } from "effect";
+import { Cause, Effect, Exit, Schema } from "effect";
 import { isSqlError } from "effect/sql/SqlError";
-import { z } from "zod";
 
 import { InvalidInputError, NotFoundError, parseInputEffect } from "#lib/errors";
 import { decodeTerminalErrorMetadata, type RestateIngressError } from "#lib/restate-effect";
@@ -69,9 +68,9 @@ const matching = userJobMatching.ingressClient(ingress);
  * Body of an idempotent operation: its input and the caller's request ID, reused across retries of
  * one logical request as the Restate idempotency key. The handler validates `input`.
  */
-const idempotentRequestSchema = z.object({
-  requestId: z.string().regex(/\S/),
-  input: z.unknown(),
+const idempotentRequestSchema = Schema.Struct({
+  requestId: Schema.String.check(Schema.isPattern(/\S/)),
+  input: Schema.Unknown,
 });
 
 /** Existing ingress HTTP policy, also used for asynchronous send submission failures. */
@@ -103,13 +102,13 @@ function serviceInput<T>(body: unknown): T {
 }
 
 /** Body of Restate's output of a completed invocation that failed. */
-const restateFailureBodySchema = z.object({
-  message: z.string().min(1),
-  metadata: z.record(z.string(), z.string()).optional(),
+const restateFailureBodySchema = Schema.Struct({
+  message: Schema.String.check(Schema.isMinLength(1)),
+  metadata: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 });
 
 /** Output of `JobUrlPreparation/prepareJob`. */
-const prepareJobHandlerOutputSchema = z.object({ jobId: z.string() });
+const prepareJobHandlerOutputSchema = Schema.Struct({ jobId: Schema.String });
 
 /**
  * The result of the `JobUrlPreparation/prepareJob` invocation started with this idempotency key,
@@ -124,7 +123,9 @@ async function readPrepareJobResult(requestId: string): Promise<PrepareJobResult
   if (response.status === 404) return undefined;
   // 500: the invocation completed with a failure.
   if (response.status === 500) {
-    const { message, metadata } = restateFailureBodySchema.parse(await response.json());
+    const { message, metadata } = Schema.decodeUnknownSync(restateFailureBodySchema)(
+      await response.json(),
+    );
     return {
       status: "failed",
       error: decodeTerminalErrorMetadata(metadata, databaseFailureSchema)
@@ -135,7 +136,7 @@ async function readPrepareJobResult(requestId: string): Promise<PrepareJobResult
   if (!response.ok) throw new Error(`Restate output request failed with ${response.status}`);
   return {
     status: "ready",
-    jobId: prepareJobHandlerOutputSchema.parse(await response.json()).jobId,
+    jobId: Schema.decodeUnknownSync(prepareJobHandlerOutputSchema)(await response.json()).jobId,
   };
 }
 

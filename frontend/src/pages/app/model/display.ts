@@ -9,7 +9,7 @@ import type {
 } from "./types"
 
 /** Pipeline stages in board order. */
-export const stages = stageSchema.options
+export const stages = stageSchema.literals
 
 export const stageLabels: Record<Stage, string> = {
   applied: "Applied",

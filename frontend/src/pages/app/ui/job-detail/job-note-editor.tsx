@@ -1,3 +1,4 @@
+import { Schema } from "effect"
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -48,7 +49,7 @@ export function JobNoteEditor({
   })
   const dirty = (text.trim() ? text : null) !== note
   // Use the owning schema: native maxLength counts UTF-16 units, not the API's characters.
-  const valid = setJobNoteInputSchema.shape.note.safeParse(text).success
+  const valid = Schema.is(setJobNoteInputSchema.fields.note)(text)
   const save = () => {
     if (
       !disabled &&

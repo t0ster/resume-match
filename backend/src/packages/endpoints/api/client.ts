@@ -3,7 +3,7 @@
  * connections and reads no environment variables. The caller provides the backend origin.
  * @packageDocumentation
  */
-import { z } from "zod";
+import { Result, Schema } from "effect";
 
 import {
   labelSchema,
@@ -192,7 +192,7 @@ export interface ApiClient {
     /** Retrieves a resume owned by input.userId; absent, deleted and not-owned return not_found. */
     getResume(input: GetResumeInput): Promise<ApiResult<Resume>>;
     /** Lists input.userId's resumes that are not deleted, oldest first; empty for unknown users. */
-    listResumes(input: ListResumesInput): Promise<ApiResult<ResumeSummary[]>>;
+    listResumes(input: ListResumesInput): Promise<ApiResult<readonly ResumeSummary[]>>;
     /**
      * Soft-deletes a resume; repeats succeed, absent and not-owned both return not_found. Its
      * matches leave the job list; jobs, triage and labels remain.
@@ -201,14 +201,14 @@ export interface ApiClient {
   };
   jobProcessing: {
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
-    listLatestJobs(): Promise<ApiResult<JobSummary[]>>;
+    listLatestJobs(): Promise<ApiResult<readonly JobSummary[]>>;
     /**
      * Starts importing URLs into input.userId's job list, matching every ready resume, and returns without waiting.
      * Processing resumes require a later import. Retries reuse input.batchId; the first URLs win.
      */
     importUrls(input: ImportUrlsInput): Promise<ApiResult<ImportUrlsOutput>>;
     /** Lists input.userId's recent import batches with progress, newest first. */
-    listImports(input: ListImportsInput): Promise<ApiResult<ImportBatch[]>>;
+    listImports(input: ListImportsInput): Promise<ApiResult<readonly ImportBatch[]>>;
     /**
      * Starts matching a prepared job (its structured job stored) against only input.resumeId,
      * owned by input.userId, and returns without waiting. Missing, deleted or not-owned resumes
@@ -238,7 +238,7 @@ export interface ApiClient {
     /** Sets one owned label on profile jobs atomically; repeats are no-ops, missing ownership returns not_found. */
     setJobLabel(input: SetJobLabelInput): Promise<ApiResult<SetJobLabelOutput>>;
     /** Lists the profile's saved labels across every resume scope, oldest first. */
-    listLabels(input: ListLabelsInput): Promise<ApiResult<Label[]>>;
+    listLabels(input: ListLabelsInput): Promise<ApiResult<readonly Label[]>>;
     /** Creates one saved label; repeated calls create separate labels. */
     createLabel(input: CreateLabelInput): Promise<ApiResult<Label>>;
     /**
@@ -263,7 +263,7 @@ export interface ApiClient {
      * jobs and jobs without matches; each entry holds one match per resume that is not deleted
      * and has one, oldest resume first. Empty when none, also for unknown users.
      */
-    listJobEntries(input: ListJobEntriesInput): Promise<ApiResult<JobListEntry[]>>;
+    listJobEntries(input: ListJobEntriesInput): Promise<ApiResult<readonly JobListEntry[]>>;
   };
 }
 
@@ -272,7 +272,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
   async function request<T>(
     path: string,
     input: unknown,
-    schema: z.ZodType<T>,
+    schema: Schema.Decoder<T>,
   ): Promise<ApiResult<T>> {
     try {
       const response = await fetch(new URL(path, baseUrl), {
@@ -299,14 +299,14 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         };
       }
       const body: unknown = await response.json();
-      const parsed = schema.safeParse(body);
-      if (!parsed.success) {
+      const parsed = Schema.decodeUnknownResult(schema)(body);
+      if (Result.isFailure(parsed)) {
         return {
           status: "error",
           error: { code: "unavailable", message: "Backend API returned an unexpected response." },
         };
       }
-      return { status: "success", data: parsed.data };
+      return { status: "success", data: parsed.success };
     } catch {
       return {
         status: "error",

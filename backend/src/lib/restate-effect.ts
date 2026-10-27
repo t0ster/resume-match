@@ -11,7 +11,17 @@
 import * as restate from "@restatedev/restate-sdk";
 import * as ingressSdk from "@restatedev/restate-sdk-clients";
 import { Cause, Context, Data, Effect, Exit, Redacted, Result, Schema } from "effect";
-import type { z } from "zod";
+
+/**
+ * A handler's input schema, whose encoded form is the JSON Restate receives; `Schema.Void` for no
+ * input.
+ */
+export type InputSchema<I> = Schema.Codec<I, unknown>;
+
+/** Decodes received input and advertises its JSON Schema to Restate. */
+function inputSerde<I>(input: InputSchema<I>): restate.Serde<I> {
+  return restate.serde.schema(Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(input)));
+}
 
 /** Metadata key of a TerminalError's encoded Effect error. */
 const effectErrorKey = "effectError";
@@ -265,14 +275,14 @@ export interface TypedHandler<I, A, E, C extends restate.Context = restate.Conte
  * Adds a span named after the service and handler. Declared failures become typed TerminalErrors.
  */
 export function typedHandler<I, A, E extends Error, R = never>(
-  { input, failure }: { input: z.ZodType<I>; failure: FailureSchema<E> },
+  { input, failure }: { input: InputSchema<I>; failure: FailureSchema<E> },
   body: (ctx: restate.Context, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
 ): TypedHandler<I, A, E, restate.Context, R> {
   return {
     bind: Effect.gen(function* () {
       const services = yield* Effect.context<R>();
       return restate.handlers.handler(
-        { input: restate.serde.schema(input) },
+        { input: inputSerde(input) },
         effectHandlerBody(body, failure, services),
       );
     }),
@@ -282,14 +292,14 @@ export function typedHandler<I, A, E extends Error, R = never>(
 
 /** A workflow's run handler; Effect dependencies are captured at startup binding. */
 export function typedWorkflowHandler<I, A, E extends Error, R = never>(
-  { input, failure }: { input: z.ZodType<I>; failure: FailureSchema<E> },
+  { input, failure }: { input: InputSchema<I>; failure: FailureSchema<E> },
   body: (ctx: restate.WorkflowContext, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
 ): TypedHandler<I, A, E, restate.WorkflowContext, R> {
   return {
     bind: Effect.gen(function* () {
       const services = yield* Effect.context<R>();
       return restate.handlers.workflow.workflow(
-        { input: restate.serde.schema(input) },
+        { input: inputSerde(input) },
         effectHandlerBody(body, failure, services),
       );
     }),
@@ -339,14 +349,14 @@ function objectHandlerFor<C extends restate.ObjectSharedContext>(
       input,
       failure,
       ...options
-    }: { input: z.ZodType<I>; failure: FailureSchema<E>; ingressPrivate?: boolean },
+    }: { input: InputSchema<I>; failure: FailureSchema<E>; ingressPrivate?: boolean },
     body: (ctx: C, input: NoInfer<I>) => Effect.Effect<A, NoInfer<E>, R>,
   ): TypedHandler<I, A, E, C, R> {
     return {
       bind: Effect.gen(function* () {
         const services = yield* Effect.context<R>();
         return wrap(
-          { ...options, input: restate.serde.schema(input) },
+          { ...options, input: inputSerde(input) },
           effectHandlerBody(body, failure, services),
         );
       }),
@@ -358,7 +368,7 @@ function objectHandlerFor<C extends restate.ObjectSharedContext>(
 
 /**
  * Virtual object handlers capture Effect dependencies at startup binding. Exclusive handlers can
- * write state; shared handlers can only read. Use z.void() for no input and Schema.Never for no failures.
+ * write state; shared handlers can only read. Use Schema.Void for no input and Schema.Never for no failures.
  */
 export const typedObjectHandler = {
   exclusive: objectHandlerFor<restate.ObjectContext>(restate.handlers.object.exclusive),

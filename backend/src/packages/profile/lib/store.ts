@@ -3,8 +3,7 @@ import {
   type EffectDrizzleQueryError,
   EffectTransactionRollbackError,
 } from "drizzle-orm/effect-core";
-import { Context, Effect, Layer } from "effect";
-import type { z } from "zod";
+import { Context, Effect, Layer, Schema } from "effect";
 
 import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
 import { profiles, resumeVersions, resumes } from "#packages/db/schema";
@@ -19,7 +18,7 @@ import {
 } from "../schema";
 
 /** A new resume and its original version, before the version is processed. */
-type ProcessingResume = Omit<z.infer<typeof createResumeInputSchema>, "userId" | "source">;
+type ProcessingResume = Omit<typeof createResumeInputSchema.Type, "userId" | "source">;
 
 type ResumeCreationResult =
   | { kind: "processing-required" }
@@ -81,7 +80,7 @@ export const profileStoreLayer = Layer.effect(
         .select(profileColumns)
         .from(profiles)
         .where(eq(profiles.userId, userId));
-      return row && profileSchema.parse(row);
+      return row && Schema.decodeUnknownSync(profileSchema)(row);
     });
 
     /** Replaces the user's profile, inserting it on first use. */
@@ -89,13 +88,18 @@ export const profileStoreLayer = Layer.effect(
       userId: string,
       profile: Profile,
     ) {
+      const columns = {
+        ...profile,
+        employmentTypes: [...profile.employmentTypes],
+        locationTypes: [...profile.locationTypes],
+      };
       const [row] = yield* db
         .insert(profiles)
-        .values({ userId, ...profile })
-        .onConflictDoUpdate({ target: profiles.userId, set: profile })
+        .values({ userId, ...columns })
+        .onConflictDoUpdate({ target: profiles.userId, set: columns })
         .returning(profileColumns);
       if (!row) throw new Error(`Profile for user ${userId} was not returned`);
-      return profileSchema.parse(row);
+      return Schema.decodeUnknownSync(profileSchema)(row);
     });
 
     /** The user's profile ID, inserting the profile on first use. */

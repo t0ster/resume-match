@@ -1,7 +1,10 @@
-import { Effect } from "effect";
-import type { z } from "zod";
+/**
+ * Expected operation failures shared by services. The HTTP API maps them to statuses in its
+ * `error` handler.
+ */
+import { Effect, Schema } from "effect";
 
-/** A requested resource is missing or unavailable to the caller; HTTP maps this to 404. */
+/** A requested resource is missing or not the caller's. Lets HTTP return 404 instead of 500. */
 export class NotFoundError extends Error {
   constructor(message: string) {
     super(message);
@@ -11,31 +14,21 @@ export class NotFoundError extends Error {
 
 /** An operation's input does not match its schema; HTTP maps this to 400. */
 export class InvalidInputError extends Error {
-  constructor(options: { cause: z.ZodError }) {
+  constructor(options: { cause: Schema.SchemaError }) {
     super("Invalid operation input", options);
     this.name = "InvalidInputError";
   }
 }
 
 /**
- * Parses an operation's input with its schema.
- * @throws {InvalidInputError} When the input does not match, with the ZodError as its cause.
+ * Decodes operation input. Wraps SchemaError so HTTP can return 400 for bad input, while other
+ * decode failures stay 500.
  */
-export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new InvalidInputError({ cause: parsed.error });
-  return parsed.data;
-}
-
-/** Parse operation input without moving validation failures into the defect channel. */
-export function parseInputEffect<T>(
-  schema: z.ZodType<T>,
+export function parseInputEffect<S extends Schema.Decoder<unknown>>(
+  schema: S,
   input: unknown,
-): Effect.Effect<T, InvalidInputError> {
-  return Effect.suspend(() => {
-    const parsed = schema.safeParse(input);
-    return parsed.success
-      ? Effect.succeed(parsed.data)
-      : Effect.fail(new InvalidInputError({ cause: parsed.error }));
-  });
+): Effect.Effect<S["Type"], InvalidInputError> {
+  return Schema.decodeUnknownEffect(schema)(input).pipe(
+    Effect.mapError((cause) => new InvalidInputError({ cause })),
+  );
 }

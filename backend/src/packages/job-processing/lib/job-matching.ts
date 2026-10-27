@@ -4,8 +4,7 @@
  * some resume versions against a prepared job with {@link computeResumeJobResults}.
  */
 import * as restate from "@restatedev/restate-sdk";
-import { Clock, Effect, Result } from "effect";
-import { z } from "zod";
+import { Clock, Effect, Result, Schema } from "effect";
 
 import { RestateCall, isAttemptEnd, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
@@ -53,7 +52,7 @@ export function computeResumeJobResults(
   );
 }
 
-const idSchema = z.string().regex(/\S/);
+const idSchema = Schema.String.check(Schema.isPattern(/\S/));
 
 /** Computes a resume version's absent results for a structured job; called by {@link computeResumeJobResults}. */
 export const jobMatching = typedService(
@@ -66,7 +65,11 @@ export const jobMatching = typedService(
      */
     matchResume: typedHandler(
       {
-        input: z.object({ resumeVersionId: idSchema, jobId: idSchema, recompute: z.boolean() }),
+        input: Schema.Struct({
+          resumeVersionId: idSchema,
+          jobId: idSchema,
+          recompute: Schema.Boolean,
+        }),
         failure: computeResultErrorSchema,
       },
       (ctx, { resumeVersionId, jobId, recompute }) =>
@@ -95,11 +98,11 @@ export const jobMatching = typedService(
     /** Computes and stores one match classifier result, unless stored or `recompute`. */
     classifyResumeJob: typedHandler(
       {
-        input: z.object({
+        input: Schema.Struct({
           resumeVersionId: idSchema,
           jobId: idSchema,
-          classifier: z.enum(matchClassifierIds),
-          recompute: z.boolean(),
+          classifier: Schema.Literals(matchClassifierIds),
+          recompute: Schema.Boolean,
         }),
         failure: computeResultErrorSchema,
       },

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start"
+import { Schema, Struct } from "effect"
 import {
   createLabelInputSchema,
   getMatchInputSchema,
@@ -19,8 +20,10 @@ export const listLabels = createServerFn({ method: "GET" }).handler(async () =>
 
 /** Creates a label for the server-selected profile, never a browser-supplied user. */
 export const createLabel = createServerFn({ method: "POST" })
-  .validator((data: unknown) =>
-    createLabelInputSchema.omit({ userId: true }).parse(data)
+  .validator(
+    Schema.toStandardSchemaV1(
+      createLabelInputSchema.mapFields(Struct.omit(["userId"]))
+    )
   )
   .handler(async ({ data }) =>
     unwrap(
@@ -48,11 +51,12 @@ export const listJobItems = createServerFn({ method: "GET" }).handler(
  * job is not in the user's job list; a missing match reads as none.
  */
 export const getJobDetail = createServerFn({ method: "GET" })
-  .validator((data: unknown) =>
-    getMatchInputSchema
-      .omit({ userId: true })
-      .partial({ resumeId: true })
-      .parse(data)
+  .validator(
+    Schema.toStandardSchemaV1(
+      getMatchInputSchema
+        .mapFields(Struct.omit(["userId"]))
+        .mapFields(Struct.mapPick(["resumeId"], Schema.optionalKey))
+    )
   )
   .handler(async ({ data }): Promise<JobDetail | null> => {
     const handjob = backendApi().handjob

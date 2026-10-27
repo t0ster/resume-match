@@ -2,26 +2,26 @@
  * Side-effect-free matching contracts, shared by the matcher, storage and HTTP clients.
  * @packageDocumentation
  */
-import { z } from "zod";
+import { Schema } from "effect";
 
 /** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
-export const assessmentSchema = z.enum(["met", "not_met", "unknown"]);
+export const assessmentSchema = Schema.Literals(["met", "not_met", "unknown"]);
 
 /** Assessment inferred from `assessmentSchema`. */
-export type Assessment = z.infer<typeof assessmentSchema>;
+export type Assessment = typeof assessmentSchema.Type;
 
 /** Assessment of one job criterion against a candidate resume. Missing evidence is `unknown`, not `not_met`. */
-export const criterionAssessmentSchema = z.object({
+export const criterionAssessmentSchema = Schema.Struct({
   /** Criterion ID in the matched structured job. */
-  criterionId: z.string().min(1),
+  criterionId: Schema.String.check(Schema.isMinLength(1)),
   assessment: assessmentSchema,
   /** Line IDs in the matched structured resume; empty when nothing in the resume relates. */
-  resumeEvidenceIds: z.array(z.string()),
+  resumeEvidenceIds: Schema.Array(Schema.String),
   /** Short justification grounded in the cited evidence. */
-  reason: z.string(),
+  reason: Schema.String,
   /** Question to ask the candidate when `assessment` is "unknown". */
-  followUpQuestion: z.string().optional(),
+  followUpQuestion: Schema.optionalKey(Schema.String),
 });
 
 /** Criterion assessment inferred from `criterionAssessmentSchema`. */
-export type CriterionAssessment = z.infer<typeof criterionAssessmentSchema>;
+export type CriterionAssessment = typeof criterionAssessmentSchema.Type;

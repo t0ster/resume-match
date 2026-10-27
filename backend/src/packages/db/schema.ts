@@ -48,8 +48,8 @@ type ResumeLineId = `L${number}`;
 
 /** resume-match `StructuredResume`: numbered lines and stated roles. */
 interface StructuredResumeColumn {
-  lines: { id: ResumeLineId; text: string }[];
-  roles: {
+  lines: readonly { id: ResumeLineId; text: string }[];
+  roles: readonly {
     titleLineId: ResumeLineId;
     dateLineId: ResumeLineId;
     /** YYYY-MM or YYYY. */
@@ -73,12 +73,12 @@ type SalaryColumn =
 
 /** resume-match `StructuredJob`: criterions and the job quotes they rest on. */
 interface StructuredJobColumn {
-  criterions: {
+  criterions: readonly {
     id: string;
     description: string;
     importance: "required" | "preferred";
     /** Keys into `evidence`. */
-    evidenceIds: string[];
+    evidenceIds: readonly string[];
   }[];
   /** Exact job Markdown substrings by evidence ID. */
   evidence: Record<string, { quote: string }>;
@@ -124,7 +124,7 @@ interface CriterionAssessment {
   criterionId: string;
   assessment: Assessment;
   /** Resume line ids ("L1", ...); empty when nothing in the resume relates. */
-  resumeEvidenceIds: string[];
+  resumeEvidenceIds: readonly string[];
   /** Short justification grounded in the cited evidence. */
   reason: string;
   /** Question to ask the candidate when `assessment` is "unknown". */
@@ -277,7 +277,7 @@ export const resumeVersionJobs = pgTable(
     /** See {@link MatchStatus}. */
     matchStatus: text("match_status").$type<MatchStatus>().notNull(),
     /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL until first matched. */
-    criterionAssessments: jsonb("criterion_assessments").$type<CriterionAssessment[]>(),
+    criterionAssessments: jsonb("criterion_assessments").$type<readonly CriterionAssessment[]>(),
     /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL until first matched. */
     matchedAsOf: text("matched_as_of"),
     /** resume-match resume–job classifier results by classifier id; shapes owned by `classify`. */

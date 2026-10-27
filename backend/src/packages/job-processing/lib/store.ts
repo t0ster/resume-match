@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Context, Effect, Layer } from "effect";
-import { z } from "zod";
+import { Context, Effect, Layer, Result, Schema, Struct } from "effect";
 
 import { yearMonthSchema } from "#lib/dates";
 import { resumeJobClassifierResultsSchema } from "#packages/classify/schema";
@@ -27,31 +26,30 @@ import {
 } from "../schema";
 
 /** A job's preparation results so far; each is complete or absent. */
-const jobPreparationSchema = storedJobPreparationSchema.pick({
-  structured: true,
-  classifierResults: true,
-});
-type JobPreparation = z.infer<typeof jobPreparationSchema>;
+const jobPreparationSchema = storedJobPreparationSchema.mapFields(
+  Struct.pick(["structured", "classifierResults"]),
+);
+type JobPreparation = typeof jobPreparationSchema.Type;
 
 /** A match: criterion assessments with the month they are as of; stored whole or absent. */
-const matchSchema = z.object({
+const matchSchema = Schema.Struct({
   asOf: yearMonthSchema,
-  criterionAssessments: criterionAssessmentSchema.array(),
+  criterionAssessments: Schema.Array(criterionAssessmentSchema),
 });
 
 /** A match: criterion assessments with the month they are as of; stored whole or absent. */
-export type Match = z.infer<typeof matchSchema>;
+export type Match = typeof matchSchema.Type;
 
 /** Match classifier results; each is its own result and absent until computed. */
 const matchClassifierResultsSchema = resumeJobClassifierResultsSchema;
 /** Persisted match classifier results, keyed by classifier. */
-export type MatchClassifierResults = z.infer<typeof matchClassifierResultsSchema>;
+export type MatchClassifierResults = typeof matchClassifierResultsSchema.Type;
 
 /** Classifiers whose results are stored with a version's match: they read both Markdowns. */
 export type MatchClassifierId = keyof MatchClassifierResults;
 
 /** Every match classifier. */
-export const matchClassifierIds = matchClassifierResultsSchema.keyof().options;
+export const matchClassifierIds = Struct.keys(matchClassifierResultsSchema.fields);
 
 /** A resume version's stored results for one job: its match and match classifier results. */
 interface ResumeJobResults {
@@ -176,7 +174,7 @@ export const jobProcessingStoreLayer = Layer.effect(
     );
 
     /** Stored resume lifecycle; persistence values are parsed before leaving this module. */
-    const resumeStatusSchema = z.enum(["processing", "ready"]);
+    const resumeStatusSchema = Schema.Literals(["processing", "ready"]);
 
     /**
      * One owned resume's version and its status; absent, deleted and not-owned resumes all return
@@ -186,7 +184,7 @@ export const jobProcessingStoreLayer = Layer.effect(
       userId,
       resumeId,
     }: Pick<MatchJobInput, "userId" | "resumeId">): Effect.fn.Return<
-      { resumeVersionId: string; status: z.infer<typeof resumeStatusSchema> } | undefined,
+      { resumeVersionId: string; status: typeof resumeStatusSchema.Type } | undefined,
       EffectDrizzleQueryError
     > {
       const [row] = yield* db
@@ -198,11 +196,11 @@ export const jobProcessingStoreLayer = Layer.effect(
           and(eq(resumes.id, resumeId), eq(profiles.userId, userId), isNull(resumes.deletedAt)),
         );
       if (!row) return undefined;
-      const status = resumeStatusSchema.safeParse(row.status);
-      if (!status.success) {
-        throw new Error("Stored resume has invalid status", { cause: status.error });
+      const status = Schema.decodeUnknownResult(resumeStatusSchema)(row.status);
+      if (Result.isFailure(status)) {
+        throw new Error("Stored resume has invalid status", { cause: status.failure });
       }
-      return { resumeVersionId: row.resumeVersionId, status: status.data };
+      return { resumeVersionId: row.resumeVersionId, status: status.success };
     });
 
     /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
@@ -224,7 +222,10 @@ export const jobProcessingStoreLayer = Layer.effect(
           ),
         );
       if (!row?.markdown || !row.structured) return undefined;
-      return { markdown: row.markdown, structured: structuredResumeSchema.parse(row.structured) };
+      return {
+        markdown: row.markdown,
+        structured: Schema.decodeUnknownSync(structuredResumeSchema)(row.structured),
+      };
     });
 
     /** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
@@ -250,13 +251,13 @@ export const jobProcessingStoreLayer = Layer.effect(
           id: job.id,
           title: job.title,
           company: job.company,
-          url: job.url,
+          url: job.url.href,
           datePosted: new Date(job.datePosted),
           markdown: job.markdown,
           salary: job.salary,
           employmentType: job.employmentType,
-          locationTypes: job.locationTypes,
-          candidateCountries: job.candidateCountries,
+          locationTypes: [...job.locationTypes],
+          candidateCountries: [...job.candidateCountries],
           meta: sourceMetadata,
           ...fetchState,
         })
@@ -276,7 +277,7 @@ export const jobProcessingStoreLayer = Layer.effect(
         .from(jobs)
         .where(eq(jobs.id, jobId));
       if (!row) throw new Error(`Job ${jobId} is not stored`);
-      const preparation = jobPreparationSchema.parse({
+      const preparation = Schema.decodeUnknownSync(jobPreparationSchema)({
         structured: row.structured,
         classifierResults: row.classifierResults ?? {},
       });
@@ -300,7 +301,7 @@ export const jobProcessingStoreLayer = Layer.effect(
         .from(jobs)
         .where(eq(jobs.id, jobId));
       if (!row) return undefined;
-      return storedJobPreparationSchema.parse({
+      return Schema.decodeUnknownSync(storedJobPreparationSchema)({
         ...row,
         datePosted: row.datePosted.toISOString(),
         classifierResults: row.classifierResults ?? {},
@@ -370,9 +371,11 @@ export const jobProcessingStoreLayer = Layer.effect(
       const { asOf, criterionAssessments, classifierResults } = row;
       return {
         ...(criterionAssessments !== null && {
-          match: matchSchema.parse({ asOf, criterionAssessments }),
+          match: Schema.decodeUnknownSync(matchSchema)({ asOf, criterionAssessments }),
         }),
-        classifierResults: matchClassifierResultsSchema.parse(classifierResults ?? {}),
+        classifierResults: Schema.decodeUnknownSync(matchClassifierResultsSchema)(
+          classifierResults ?? {},
+        ),
       };
     });
 

@@ -38,7 +38,7 @@ export function JobHeader({
         </div>
         {detail && (
           <a
-            href={detail.url}
+            href={detail.url.href}
             target="_blank"
             rel="noreferrer noopener"
             className={buttonVariants({

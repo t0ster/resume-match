@@ -5,20 +5,17 @@
  */
 import type * as restate from "@restatedev/restate-sdk";
 import { Effect } from "effect";
-import { z } from "zod";
 
 import { type RestateCall, typedHandler, typedService } from "#lib/restate-effect";
 import { fetchJob, identifyJob } from "#packages/job-sources";
 
+import { prepareJobInputSchema } from "../schema";
 import { type FindJobError, findJobErrorSchema } from "./errors";
 import { runImportStep } from "./import-step";
 import { JobProcessingStore } from "./store";
 
 /** The ID of the job at the URL; fetches and stores the job only when it is not stored. */
-export function findOrFetchJob(
-  ctx: restate.Context,
-  url: string,
-): RestateCall<string, FindJobError> {
+export function findOrFetchJob(ctx: restate.Context, url: URL): RestateCall<string, FindJobError> {
   return jobFetching.client(ctx).findOrFetchJob(url);
 }
 
@@ -28,7 +25,7 @@ export const jobFetching = typedService(
   {
     /** The ID of the job at the URL; fetches and stores the job only when it is not stored. */
     findOrFetchJob: typedHandler(
-      { input: z.url({ protocol: /^https?$/ }), failure: findJobErrorSchema },
+      { input: prepareJobInputSchema.fields.url, failure: findJobErrorSchema },
       (ctx, url) =>
         runImportStep(ctx, "find-or-fetch-job", findOrFetchStoredJob(url), findJobErrorSchema),
     ),
@@ -42,14 +39,15 @@ export const jobFetching = typedService(
  * durable step.
  */
 const findOrFetchStoredJob = Effect.fn("JobFetching.findOrFetchStoredJob")(function* (
-  url: string,
+  url: URL,
 ): Effect.fn.Return<string, FindJobError, JobProcessingStore> {
-  const pageUrl = new URL(url);
-  const jobId = yield* identifyJob(pageUrl);
+  const jobId = yield* identifyJob(url);
   if (yield* (yield* JobProcessingStore).isJobStored(jobId)) return jobId;
-  const fetched = yield* fetchJob(pageUrl);
+  const fetched = yield* fetchJob(url);
   if (fetched.job.id !== jobId) {
-    return yield* Effect.die(new Error(`Fetched job ${fetched.job.id} at ${url}, not ${jobId}`));
+    return yield* Effect.die(
+      new Error(`Fetched job ${fetched.job.id} at ${url.href}, not ${jobId}`),
+    );
   }
   // A concurrently stored job wins; its Job Markdown is kept.
   yield* (yield* JobProcessingStore).saveFetchedJob(fetched);

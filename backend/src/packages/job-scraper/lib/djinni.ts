@@ -1,8 +1,7 @@
-import { Effect } from "effect";
+import { Effect, Result, Schema } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { type HTMLElement, parse } from "node-html-parser";
-import { z } from "zod";
 
 import type { MarkdownWithMeta } from "#lib/markdown";
 
@@ -19,7 +18,7 @@ import {
 class UnrecognizedContent extends Error {}
 
 /** schema.org JobPosting `employmentType` values, as published in the page's JSON-LD. */
-const employmentTypeSchema = z.enum([
+const employmentTypeSchema = Schema.Literals([
   "FULL_TIME",
   "PART_TIME",
   "CONTRACTOR",
@@ -31,7 +30,7 @@ const employmentTypeSchema = z.enum([
 ]);
 
 /** schema.org `unitText` values for salary periods, as published in the page's JSON-LD. */
-const salaryPeriodSchema = z.enum(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]);
+const salaryPeriodSchema = Schema.Literals(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]);
 
 /**
  * Published salary range (`consideredMax`: "Considering up to"), or, when unpublished, Djinni's
@@ -43,7 +42,7 @@ type DjinniSalary =
       max: number;
       consideredMax?: number;
       currency: string;
-      period: z.infer<typeof salaryPeriodSchema>;
+      period: typeof salaryPeriodSchema.Type;
     }
   | { level: 1 | 2 | 3 | 4; maxLevel: 4 };
 
@@ -76,7 +75,7 @@ export interface DjinniJobMeta {
   companyProfileUrl?: string;
   companyWebsite?: string;
   salary?: DjinniSalary;
-  employmentType?: z.infer<typeof employmentTypeSchema>;
+  employmentType?: typeof employmentTypeSchema.Type;
   locationTypes?: LocationType[];
   /** Where candidates are considered: ISO 3166-1 alpha-2 codes, or "EUROPE", "EU", "WORLDWIDE". */
   candidateCountries?: string[];
@@ -106,20 +105,30 @@ export interface DjinniJobMeta {
 }
 
 /** Fields used from the page's schema.org JobPosting JSON-LD. */
-const jobPostingSchema = z.object({
+const jobPostingSchema = Schema.Struct({
   /** Kyiv local time without offset, e.g. "2026-10-14T13:42:36.834988". */
-  datePosted: z.iso.datetime({ local: true }),
-  employmentType: employmentTypeSchema.optional(),
-  category: z.string().optional(),
-  industry: z.string().optional(),
-  hiringOrganization: z.object({ sameAs: z.string().optional() }).optional(),
-  experienceRequirements: z.object({ monthsOfExperience: z.number().optional() }).optional(),
-  baseSalary: z
-    .object({
-      currency: z.string().regex(/^[A-Z]{3}$/),
-      value: z.object({ minValue: z.number(), maxValue: z.number(), unitText: salaryPeriodSchema }),
-    })
-    .optional(),
+  datePosted: Schema.String.check(
+    Schema.makeFilter((local) => isKyivDateTime(local), { expected: "a local date-time" }),
+  ),
+  employmentType: Schema.optionalKey(employmentTypeSchema),
+  category: Schema.optionalKey(Schema.String),
+  industry: Schema.optionalKey(Schema.String),
+  hiringOrganization: Schema.optionalKey(
+    Schema.Struct({ sameAs: Schema.optionalKey(Schema.String) }),
+  ),
+  experienceRequirements: Schema.optionalKey(
+    Schema.Struct({ monthsOfExperience: Schema.optionalKey(Schema.Number) }),
+  ),
+  baseSalary: Schema.optionalKey(
+    Schema.Struct({
+      currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/)),
+      value: Schema.Struct({
+        minValue: Schema.Number,
+        maxValue: Schema.Number,
+        unitText: salaryPeriodSchema,
+      }),
+    }),
+  ),
 });
 
 /** Djinni's relative salary badge (tooltip: $ below average … $$$$ top range). */
@@ -415,8 +424,10 @@ function readJobPage(
   for (const badge of offlineBadges) badge.remove();
 
   const jsonLd = page.querySelector('script[type="application/ld+json"]')?.text;
-  const posting = jsonLd ? jobPostingSchema.safeParse(parseJson(jsonLd)) : undefined;
-  const data = posting?.success ? posting.data : undefined;
+  const posting = jsonLd
+    ? Schema.decodeUnknownResult(jobPostingSchema)(parseJson(jsonLd))
+    : undefined;
+  const data = posting && Result.isSuccess(posting) ? posting.success : undefined;
   if (!data && (!offline || jsonLd !== undefined)) {
     throw new UnrecognizedContent("No valid JobPosting JSON-LD");
   }
@@ -542,6 +553,17 @@ const fetchDjinniPage = Effect.fn("fetchDjinniPage")(function* (
   );
   return parse(body);
 });
+
+/** Whether the text is a valid local date-time without an offset, as Djinni publishes them. */
+function isKyivDateTime(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text)) return false;
+  try {
+    Temporal.PlainDateTime.from(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Djinni dates are Kyiv local time without an offset; DST-aware conversion to UTC. */
 function kyivToUtc(localDateTime: string): string {

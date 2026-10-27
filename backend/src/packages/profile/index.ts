@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Struct } from "effect";
 
 import { InvalidInputError, parseInputEffect } from "#lib/errors";
 import {
@@ -87,7 +87,10 @@ export const resumeProcessing = typedWorkflow(
   "ResumeProcessing",
   {
     run: typedWorkflowHandler(
-      { input: createResumeInputSchema.pick({ source: true }), failure: drizzleQueryErrorSchema },
+      {
+        input: createResumeInputSchema.mapFields(Struct.pick(["source"])),
+        failure: drizzleQueryErrorSchema,
+      },
       (ctx, { source }) =>
         Effect.gen(function* () {
           const markdown =

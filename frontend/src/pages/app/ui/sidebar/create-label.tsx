@@ -97,7 +97,7 @@ export function CreateLabel() {
               disabled={mutation.isPending}
               className="flex gap-2"
             >
-              {labelColorSchema.options.map((option) => (
+              {labelColorSchema.literals.map((option) => (
                 <RadioGroupItem
                   key={option}
                   value={option}

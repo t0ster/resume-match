@@ -207,7 +207,7 @@ function ImportBatchRow({ batch }: { batch: ImportBatch }) {
       <ul className="space-y-1.5">
         {batch.items.map((item) => (
           <ImportItemRow
-            key={item.url}
+            key={item.url.href}
             item={item}
             stopped={batch.status === "failed"}
           />
@@ -239,12 +239,12 @@ function ImportItemRow({
               : "Failed"}
       </StatusBadge>
       <a
-        href={item.url}
+        href={item.url.href}
         target="_blank"
         rel="noreferrer"
         className="break-all hover:underline"
       >
-        {item.url}
+        {item.url.href}
       </a>
       {job.status === "ready" && (
         <span className="text-muted-foreground">{job.jobId}</span>

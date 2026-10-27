@@ -2,7 +2,7 @@
  * Side-effect-free profile operation contracts; shared by services and HTTP clients.
  * @packageDocumentation
  */
-import { z } from "zod";
+import { Schema } from "effect";
 
 import {
   countryCodeSchema,
@@ -12,113 +12,117 @@ import {
 import { structuredResumeSchema } from "#packages/structured-resume/schema";
 
 /** Caller-supplied ID, e.g. "local:alex-example"; nonblank. */
-const idSchema = z.string().regex(/\S/);
+const idSchema = Schema.String.check(Schema.isPattern(/\S/));
 
 /** User-entered resume title; surrounding whitespace is trimmed. */
-const titleSchema = z.string().trim().min(1).max(200);
+const titleSchema = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 
 /**
  * Candidate facts and preferences a resume text usually omits; null or empty when not stated,
  * like job posting facts.
  */
-export const profileSchema = z.object({
+export const profileSchema = Schema.Struct({
   /** Country of residence. */
-  country: countryCodeSchema.nullable(),
+  country: Schema.NullOr(countryCodeSchema),
   /** Accepted employment types. */
-  employmentTypes: z.array(employmentTypeSchema),
+  employmentTypes: Schema.Array(employmentTypeSchema),
   /** Accepted work arrangements. */
-  locationTypes: z.array(locationTypeSchema),
+  locationTypes: Schema.Array(locationTypeSchema),
   /** CEFR level or native speaker per ISO 639-1 code, e.g. { uk: "native", en: "c1" }. */
-  languages: z.record(
-    z.string().regex(/^[a-z]{2}$/),
-    z.enum(["a1", "a2", "b1", "b2", "c1", "c2", "native"]),
-  ),
+  languages: Schema.Record(
+    Schema.String,
+    Schema.Literals(["a1", "a2", "b1", "b2", "c1", "c2", "native"]),
+  ).check(Schema.isPropertyNames(Schema.String.check(Schema.isPattern(/^[a-z]{2}$/)))),
 });
 
 /** A job seeker's candidate facts and preferences. */
-export type Profile = z.infer<typeof profileSchema>;
+export type Profile = typeof profileSchema.Type;
 
 /** Input of getProfile. */
-export const getProfileInputSchema = z.object({ userId: idSchema });
+export const getProfileInputSchema = Schema.Struct({ userId: idSchema });
 
 /** Input of getProfile. */
-export type GetProfileInput = z.infer<typeof getProfileInputSchema>;
+export type GetProfileInput = typeof getProfileInputSchema.Type;
 
 /** Input of updateProfile: every field, replacing the stored profile. */
-export const updateProfileInputSchema = profileSchema.extend({ userId: idSchema });
+export const updateProfileInputSchema = Schema.Struct({
+  ...profileSchema.fields,
+  userId: idSchema,
+});
 
 /** Input of updateProfile. */
-export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
+export type UpdateProfileInput = typeof updateProfileInputSchema.Type;
 
 /** Input of Profile/createResume: a titled resume whose original version is made from `source`. */
-export const createResumeInputSchema = z.object({
+export const createResumeInputSchema = Schema.Struct({
   userId: idSchema,
   resumeId: idSchema,
   title: titleSchema,
-  source: z.union([
-    z.object({ pdfBase64: z.base64().min(1) }),
-    z.object({ markdown: z.string().regex(/\S/) }),
+  source: Schema.Union([
+    Schema.Struct({ pdfBase64: Schema.String.check(Schema.isBase64(), Schema.isMinLength(1)) }),
+    Schema.Struct({ markdown: Schema.String.check(Schema.isPattern(/\S/)) }),
   ]),
 });
 
 /** Input of Profile/createResume. */
-export type CreateResumeInput = z.input<typeof createResumeInputSchema>;
+export type CreateResumeInput = typeof createResumeInputSchema.Encoded;
 
 /** Acknowledges creation without waiting for resume processing. */
-export const createResumeOutputSchema = z.object({ resumeId: idSchema });
+export const createResumeOutputSchema = Schema.Struct({ resumeId: idSchema });
 
 /** Output of Profile/createResume. */
-export type CreateResumeOutput = z.infer<typeof createResumeOutputSchema>;
+export type CreateResumeOutput = typeof createResumeOutputSchema.Type;
 
 /** One of the user's resumes; input of lookup and deletion. */
-export const resumeRefSchema = z.object({ userId: idSchema, resumeId: idSchema });
+export const resumeRefSchema = Schema.Struct({ userId: idSchema, resumeId: idSchema });
 
 /** One of the user's resumes. */
-export type ResumeRef = z.infer<typeof resumeRefSchema>;
+export type ResumeRef = typeof resumeRefSchema.Type;
 
 /** Input of getResume, scoped to the owning user. */
-export const getResumeInputSchema = z.object({ userId: idSchema, resumeId: idSchema });
+export const getResumeInputSchema = resumeRefSchema;
 
 /** Lookup of one resume owned by the user. */
-export type GetResumeInput = z.infer<typeof getResumeInputSchema>;
+export type GetResumeInput = typeof getResumeInputSchema.Type;
 
 /** Input of resume listing. */
-export const listResumesInputSchema = z.object({ userId: idSchema });
+export const listResumesInputSchema = getProfileInputSchema;
 
 /** Input of resume listing. */
-export type ListResumesInput = z.infer<typeof listResumesInputSchema>;
+export type ListResumesInput = typeof listResumesInputSchema.Type;
 
 /** Acknowledges deletion; also returned when the resume was already deleted. */
-export const deleteResumeOutputSchema = z.object({ resumeId: idSchema });
+export const deleteResumeOutputSchema = createResumeOutputSchema;
 
 /** Output of resume deletion. */
-export type DeleteResumeOutput = z.infer<typeof deleteResumeOutputSchema>;
+export type DeleteResumeOutput = typeof deleteResumeOutputSchema.Type;
 
 /** One resume without its Markdown or structured resume. */
-const resumeSummarySchema = z.object({
+const resumeSummarySchema = Schema.Struct({
   id: idSchema,
   title: titleSchema,
   /** ISO 8601 UTC creation time. */
-  createdAt: z.iso.datetime(),
+  createdAt: Schema.String,
   /** Its version's processing status: processing until its Markdown and structured resume are stored. */
-  status: z.enum(["processing", "ready"]),
+  status: Schema.Literals(["processing", "ready"]),
 });
 
 /** One resume; Markdown and structured resume exist only when ready. */
-export const resumeSchema = z.discriminatedUnion("status", [
-  resumeSummarySchema.extend({ status: z.literal("processing") }),
-  resumeSummarySchema.extend({
-    status: z.literal("ready"),
-    markdown: z.string(),
+export const resumeSchema = Schema.Union([
+  Schema.Struct({ ...resumeSummarySchema.fields, status: Schema.Literal("processing") }),
+  Schema.Struct({
+    ...resumeSummarySchema.fields,
+    status: Schema.Literal("ready"),
+    markdown: Schema.String,
     structured: structuredResumeSchema,
   }),
 ]);
 
 /** One resume, processing or ready. */
-export type Resume = z.infer<typeof resumeSchema>;
+export type Resume = typeof resumeSchema.Type;
 
 /** The user's visible resumes, oldest first, without content. */
-export const listResumesOutputSchema = z.array(resumeSummarySchema);
+export const listResumesOutputSchema = Schema.Array(resumeSummarySchema);
 
 /** One listed resume, without Markdown or structured content. */
-export type ResumeSummary = z.infer<typeof resumeSummarySchema>;
+export type ResumeSummary = typeof resumeSummarySchema.Type;

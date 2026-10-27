@@ -1,3 +1,4 @@
+import { Schema } from "effect"
 import {
   useIsMutating,
   useMutation,
@@ -26,7 +27,7 @@ import {
 
 const stageItems = [
   { value: "inbox", label: "Inbox" },
-  ...stageSchema.options.map((stage) => ({
+  ...stageSchema.literals.map((stage) => ({
     value: stage,
     label: stage.charAt(0).toUpperCase() + stage.slice(1),
   })),
@@ -100,8 +101,7 @@ export function JobActionControls({
           onValueChange={(value) => {
             if (value === "inbox") run(() => stage.mutate(null))
             else {
-              const parsed = stageSchema.safeParse(value)
-              if (parsed.success) run(() => stage.mutate(parsed.data))
+              if (Schema.is(stageSchema)(value)) run(() => stage.mutate(value))
             }
           }}
         >

@@ -49,7 +49,7 @@ import {
 /** Lists only the caller's labels; unknown profiles have an empty catalog. Invalid input fails with InvalidInputError. */
 export const listLabels = Effect.fn("Handjob.listLabels")(function* (
   input: ListLabelsInput,
-): Effect.fn.Return<Label[], InvalidInputError | EffectDrizzleQueryError, HandjobStore> {
+): Effect.fn.Return<readonly Label[], InvalidInputError | EffectDrizzleQueryError, HandjobStore> {
   const parsed = yield* parseInputEffect(listLabelsInputSchema, input);
   return yield* (yield* HandjobStore).listLabels(parsed);
 });

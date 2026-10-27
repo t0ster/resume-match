@@ -1,8 +1,6 @@
 import { createServerFn } from "@tanstack/react-start"
-import {
-  matchJobInputSchema,
-  type MatchJobInput,
-} from "@repo/backend/api/client"
+import { Schema, Struct } from "effect"
+import { matchJobInputSchema } from "@repo/backend/api/client"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
@@ -36,8 +34,10 @@ export const listJobEntries = createServerFn({ method: "GET" }).handler(
  * The resume must be ready; stored results are computed again.
  */
 export const matchJob = createServerFn({ method: "POST" })
-  .validator((data: Omit<MatchJobInput, "userId">) =>
-    matchJobInputSchema.omit({ userId: true }).parse(data)
+  .validator(
+    Schema.toStandardSchemaV1(
+      matchJobInputSchema.mapFields(Struct.omit(["userId"]))
+    )
   )
   .handler(async ({ data }) =>
     unwrap(

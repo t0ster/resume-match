@@ -7,8 +7,7 @@
  * {@link ensureJobPrepared}.
  */
 import * as restate from "@restatedev/restate-sdk";
-import { Effect } from "effect";
-import { z } from "zod";
+import { Effect, Schema, Struct } from "effect";
 
 import { type RestateCall, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
@@ -27,10 +26,10 @@ import { runImportStep } from "./import-step";
 import { JobProcessingStore } from "./store";
 
 /** Classifiers whose results are stored on a job: they read only its Job Markdown. */
-type JobClassifierId = keyof z.infer<typeof jobClassifierResultsSchema>;
+type JobClassifierId = keyof typeof jobClassifierResultsSchema.Type;
 
 /** Every job classifier. */
-const jobClassifierIds = jobClassifierResultsSchema.keyof().options;
+const jobClassifierIds = Struct.keys(jobClassifierResultsSchema.fields);
 
 /**
  * Extracts and stores the job's structured job, unless stored; settles once it is stored or
@@ -76,7 +75,7 @@ export const ensureJobPrepared = Effect.fn("JobPreparation.ensureJobPrepared")(f
   if (!prepared) return yield* new JobNotPrepared({ jobId });
 });
 
-const idSchema = z.string().regex(/\S/);
+const idSchema = Schema.String.check(Schema.isPattern(/\S/));
 
 /** Computes a stored job's absent preparation results; called through this module only. */
 export const jobPreparation = typedService(
@@ -91,7 +90,7 @@ export const jobPreparation = typedService(
     /** Computes and stores one job classifier result, unless stored. */
     classifyJob: typedHandler(
       {
-        input: z.object({ jobId: idSchema, classifier: z.enum(jobClassifierIds) }),
+        input: Schema.Struct({ jobId: idSchema, classifier: Schema.Literals(jobClassifierIds) }),
         failure: computeResultErrorSchema,
       },
       (ctx, { jobId, classifier }) =>

@@ -2,12 +2,15 @@
  * Side-effect-free schemas for stored classifier results.
  * @packageDocumentation
  */
-import { z } from "zod";
+import { Schema, Struct } from "effect";
 
-const classifierScoreSchema = z.object({ score: z.number().min(0).max(1) });
+const classifierScoreSchema = Schema.Struct({
+  score: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+});
 
-const jobProfessionalismExtendedResultSchema = classifierScoreSchema.extend({
-  aspects: z.object({
+const jobProfessionalismExtendedResultSchema = Schema.Struct({
+  ...classifierScoreSchema.fields,
+  aspects: Schema.Struct({
     roleSpecificity: classifierScoreSchema,
     requirementAssessability: classifierScoreSchema,
     requirementPriority: classifierScoreSchema,
@@ -19,27 +22,25 @@ const jobProfessionalismExtendedResultSchema = classifierScoreSchema.extend({
 });
 
 /** Stored results by classifier ID; absent keys mean no result, not a zero score. */
-export const classifierResultsSchema = z.object({
-  "job-professionalism": classifierScoreSchema.optional(),
-  "job-professionalism-extended": jobProfessionalismExtendedResultSchema.optional(),
-  "cv-relevance": classifierScoreSchema.optional(),
-  "seniority-fit": classifierScoreSchema.optional(),
+export const classifierResultsSchema = Schema.Struct({
+  "job-professionalism": Schema.optionalKey(classifierScoreSchema),
+  "job-professionalism-extended": Schema.optionalKey(jobProfessionalismExtendedResultSchema),
+  "cv-relevance": Schema.optionalKey(classifierScoreSchema),
+  "seniority-fit": Schema.optionalKey(classifierScoreSchema),
 });
 
 /** Job-only classifier results: they read only the Job Markdown and are stored on the job. */
-export const jobClassifierResultsSchema = classifierResultsSchema.pick({
-  "job-professionalism": true,
-  "job-professionalism-extended": true,
-});
+export const jobClassifierResultsSchema = classifierResultsSchema.mapFields(
+  Struct.pick(["job-professionalism", "job-professionalism-extended"]),
+);
 
 /** Resume–job classifier results: they read both Markdowns and are stored with a match. */
-export const resumeJobClassifierResultsSchema = classifierResultsSchema.pick({
-  "cv-relevance": true,
-  "seniority-fit": true,
-});
+export const resumeJobClassifierResultsSchema = classifierResultsSchema.mapFields(
+  Struct.pick(["cv-relevance", "seniority-fit"]),
+);
 
 /** Job-only and resume–job classifier results. */
-export type ClassifierResults = z.infer<typeof classifierResultsSchema>;
+export type ClassifierResults = typeof classifierResultsSchema.Type;
 
 /** One holistic professionalism judgment, 0–1. */
 export type JobProfessionalismResult = NonNullable<ClassifierResults["job-professionalism"]>;

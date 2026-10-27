@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start"
+import { Schema, Struct } from "effect"
 import { importUrlsInputSchema } from "@repo/backend/api/client"
 import { backendApi, unwrap } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
@@ -8,8 +9,10 @@ import { profileUserId } from "#lib/profile-user"
  * submission reuse batchId.
  */
 export const importUrls = createServerFn({ method: "POST" })
-  .validator((data: { batchId: string; urls: Array<string> }) =>
-    importUrlsInputSchema.omit({ userId: true }).parse(data)
+  .validator(
+    Schema.toStandardSchemaV1(
+      importUrlsInputSchema.mapFields(Struct.omit(["userId"]))
+    )
   )
   .handler(async ({ data }) =>
     unwrap(

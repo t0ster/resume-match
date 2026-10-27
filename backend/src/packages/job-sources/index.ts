@@ -5,8 +5,7 @@
  *
  * @packageDocumentation
  */
-import { Effect } from "effect";
-import { z } from "zod";
+import { Effect, Result, Schema } from "effect";
 
 import type { MarkdownWithMeta } from "#lib/markdown";
 import {
@@ -72,11 +71,11 @@ const sourceDocumentToJob = Effect.fn("sourceDocumentToJob")(function* (
   const jobSource = typeof source === "string" ? jobSources.get(source) : undefined;
   if (!jobSource)
     return yield* Effect.die(new Error(`Unknown job source ${JSON.stringify(source)}`));
-  const parsed = jobSchema.safeParse(jobSource.documentToJob(document));
-  if (!parsed.success) {
+  const parsed = Schema.decodeUnknownResult(jobSchema)(jobSource.documentToJob(document));
+  if (Result.isFailure(parsed)) {
     return yield* Effect.fail(
-      new JobConversionFailed({ url: url.href, reason: z.prettifyError(parsed.error) }),
+      new JobConversionFailed({ url: url.href, reason: parsed.failure.message }),
     );
   }
-  return parsed.data;
+  return parsed.success;
 });
