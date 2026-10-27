@@ -1,18 +1,5 @@
 # AGENTS.md
 
-## Workspace
-
-Backend code, configuration, `.env` and data live in `backend/`; shared scripts and scratch files live in root `scripts/` and `.scratch/`.
-Run backend commands there; root package scripts forward to that workspace.
-Domain docs and agent skills remain at repository root.
-
-Use native `package.json#imports` (`#...`) for workspace-internal absolute imports;
-cross-workspace imports use package exports (`@repo/backend/...`), not TypeScript path aliases.
-
-## Dev processes
-
-Dev servers (`frontend:dev`, `api:serve`, `restate:serve`) run in Herdr tab `run`, one pane each. Read, restart and debug them there with `herdr pane`; reuse those panes for every server run. Restart a pane after `package.json#imports` changes: `bun --watch` misses them.
-
 ## Agent skills
 
 ### Issue tracker
@@ -30,6 +17,21 @@ Single-context: root `GLOSSARY.md` and `docs/adr/`. Before exploring, read `docs
 ### Review and triage
 
 Read `.out-of-scope/` for rejected concepts and reasons before raising findings.
+
+## External source context
+
+`.external.json` lists local source checkout paths.
+
+- `dependencies`: source code of dependencies used by this project.
+- `references`: open-source projects to consult for patterns and best practices.
+
+## Workspace
+
+Backend code, configuration, `.env` and data live in `backend/`; shared scripts and scratch files live in root `scripts/` and `.scratch/`.
+
+## Dev processes
+
+Dev servers (`frontend:dev`, `api:serve`, `restate:serve`) run in Herdr tab `run`, one pane each. Read, restart and debug them there with `herdr pane`; reuse those panes for every server run. Restart a pane after `package.json#imports` changes: `bun --watch` misses them.
 
 ## Database schema
 

@@ -1,0 +1,8 @@
+{
+  "dependencies": ["path-to-repos/effect"],
+  "references": [
+    "path-to-repos/livestore",
+    "path-to-repos/opencode",
+    "path-to-repos/t3code"
+  ]
+}
