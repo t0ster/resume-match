@@ -25,6 +25,17 @@ Read `.out-of-scope/` for rejected concepts and reasons before raising findings.
 - `dependencies`: source code of dependencies used by this project.
 - `references`: open-source projects to consult for patterns and best practices.
 
+For `dependencies`:
+
+- Use dependency checkouts as read-only reference material when working with related libraries
+- Prefer examples and patterns from the local source code over generated guesses or web search results
+- Do not edit files in dependency checkouts unless explicitly asked
+- Do not import from dependency checkouts - application code should continue importing from normal package dependencies
+
+When writing Effect code, inspect the Effect dependency checkout for examples of idiomatic usage, tests, module structure, and API design. Treat it as the source of truth for Effect patterns.
+
+Always read `LLMS.md` in the Effect dependency checkout before writing any Effect code.
+
 ## Workspace
 
 Backend code, configuration, `.env` and data live in `backend/`; shared scripts and scratch files live in root `scripts/` and `.scratch/`.
