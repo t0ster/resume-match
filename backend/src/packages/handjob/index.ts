@@ -1,12 +1,13 @@
+import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 /**
  * Handjob: a user's job list with shared triage, and matches of the user's resumes against jobs,
  * with their evidence.
  * @packageDocumentation
  */
 import { Effect } from "effect";
-import type { SqlError } from "effect/sql/SqlError";
 
 import { InvalidInputError, NotFoundError, parseInputEffect } from "#lib/errors";
+import type { DatabaseError } from "#packages/db/effect-database";
 
 export { HandjobStore, handjobStoreLayer } from "./lib/store";
 import { HandjobStore } from "./lib/store";
@@ -48,7 +49,7 @@ import {
 /** Lists only the caller's labels; unknown profiles have an empty catalog. Invalid input fails with InvalidInputError. */
 export const listLabels = Effect.fn("Handjob.listLabels")(function* (
   input: ListLabelsInput,
-): Effect.fn.Return<Label[], InvalidInputError | SqlError, HandjobStore> {
+): Effect.fn.Return<Label[], InvalidInputError | EffectDrizzleQueryError, HandjobStore> {
   const parsed = yield* parseInputEffect(listLabelsInputSchema, input);
   return yield* (yield* HandjobStore).listLabels(parsed);
 });
@@ -56,7 +57,7 @@ export const listLabels = Effect.fn("Handjob.listLabels")(function* (
 /** Creates a profile-owned label and the profile on its first write. Invalid input fails with InvalidInputError. */
 export const createLabel = Effect.fn("Handjob.createLabel")(function* (
   input: CreateLabelInput,
-): Effect.fn.Return<Label, InvalidInputError | SqlError, HandjobStore> {
+): Effect.fn.Return<Label, InvalidInputError | DatabaseError, HandjobStore> {
   const parsed = yield* parseInputEffect(createLabelInputSchema, input);
   return yield* (yield* HandjobStore).createLabel(parsed);
 });
@@ -64,7 +65,11 @@ export const createLabel = Effect.fn("Handjob.createLabel")(function* (
 /** Sets shared job label membership atomically; invalid input, missing ownership and storage failure are typed. */
 export const setJobLabel = Effect.fn("Handjob.setJobLabel")(function* (
   input: SetJobLabelInput,
-): Effect.fn.Return<SetJobLabelOutput, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+): Effect.fn.Return<
+  SetJobLabelOutput,
+  InvalidInputError | NotFoundError | DatabaseError,
+  HandjobStore
+> {
   const parsed = yield* parseInputEffect(setJobLabelInputSchema, input);
   return yield* (yield* HandjobStore).saveJobLabel(parsed);
 });
@@ -75,7 +80,11 @@ export const setJobLabel = Effect.fn("Handjob.setJobLabel")(function* (
  */
 export const setJobSeen = Effect.fn("Handjob.setJobSeen")(function* (
   input: SetJobSeenInput,
-): Effect.fn.Return<SetJobSeenOutput, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+): Effect.fn.Return<
+  SetJobSeenOutput,
+  InvalidInputError | NotFoundError | DatabaseError,
+  HandjobStore
+> {
   return yield* (yield* HandjobStore).saveJobSeen(
     yield* parseInputEffect(setJobSeenInputSchema, input),
   );
@@ -87,7 +96,11 @@ export const setJobSeen = Effect.fn("Handjob.setJobSeen")(function* (
  */
 export const setJobStage = Effect.fn("Handjob.setJobStage")(function* (
   input: SetJobStageInput,
-): Effect.fn.Return<SetJobStageOutput, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+): Effect.fn.Return<
+  SetJobStageOutput,
+  InvalidInputError | NotFoundError | DatabaseError,
+  HandjobStore
+> {
   return yield* (yield* HandjobStore).saveJobStage(
     yield* parseInputEffect(setJobStageInputSchema, input),
   );
@@ -101,7 +114,7 @@ export const setJobStarred = Effect.fn("Handjob.setJobStarred")(function* (
   input: SetJobStarredInput,
 ): Effect.fn.Return<
   SetJobStarredOutput,
-  InvalidInputError | NotFoundError | SqlError,
+  InvalidInputError | NotFoundError | DatabaseError,
   HandjobStore
 > {
   return yield* (yield* HandjobStore).saveJobStarred(
@@ -117,7 +130,7 @@ export const setJobHidden = Effect.fn("Handjob.setJobHidden")(function* (
   input: SetJobHiddenInput,
 ): Effect.fn.Return<
   SetJobHiddenOutput,
-  InvalidInputError | NotFoundError | SqlError,
+  InvalidInputError | NotFoundError | DatabaseError,
   HandjobStore
 > {
   return yield* (yield* HandjobStore).saveJobHidden(
@@ -131,7 +144,11 @@ export const setJobHidden = Effect.fn("Handjob.setJobHidden")(function* (
  */
 export const setJobNote = Effect.fn("Handjob.setJobNote")(function* (
   input: SetJobNoteInput,
-): Effect.fn.Return<SetJobNoteOutput, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+): Effect.fn.Return<
+  SetJobNoteOutput,
+  InvalidInputError | NotFoundError | DatabaseError,
+  HandjobStore
+> {
   return yield* (yield* HandjobStore).saveJobNote(
     yield* parseInputEffect(setJobNoteInputSchema, input),
   );
@@ -144,7 +161,11 @@ export const setJobNote = Effect.fn("Handjob.setJobNote")(function* (
  */
 export const getJob = Effect.fn("Handjob.getJob")(function* (
   input: GetJobInput,
-): Effect.fn.Return<GetJobOutput, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+): Effect.fn.Return<
+  GetJobOutput,
+  InvalidInputError | NotFoundError | EffectDrizzleQueryError,
+  HandjobStore
+> {
   const { userId, jobId } = yield* parseInputEffect(getJobInputSchema, input);
   const job = yield* (yield* HandjobStore).findJob(userId, jobId);
   if (job === undefined) return yield* Effect.fail(new NotFoundError("Job not found"));
@@ -160,7 +181,7 @@ export const getJob = Effect.fn("Handjob.getJob")(function* (
  */
 export const listJobEntries = Effect.fn("Handjob.listJobEntries")(function* (
   input: ListJobEntriesInput,
-): Effect.fn.Return<ListJobEntriesOutput, InvalidInputError | SqlError, HandjobStore> {
+): Effect.fn.Return<ListJobEntriesOutput, InvalidInputError | DatabaseError, HandjobStore> {
   const { userId } = yield* parseInputEffect(listJobEntriesInputSchema, input);
   return yield* (yield* HandjobStore).findJobEntries(userId);
 });
@@ -172,7 +193,11 @@ export const listJobEntries = Effect.fn("Handjob.listJobEntries")(function* (
  */
 export const getMatch = Effect.fn("Handjob.getMatch")(function* (
   input: GetMatchInput,
-): Effect.fn.Return<Match, InvalidInputError | NotFoundError | SqlError, HandjobStore> {
+): Effect.fn.Return<
+  Match,
+  InvalidInputError | NotFoundError | EffectDrizzleQueryError,
+  HandjobStore
+> {
   const { userId, resumeId, jobId } = yield* parseInputEffect(getMatchInputSchema, input);
   const match = yield* (yield* HandjobStore).findMatch(userId, resumeId, jobId);
   if (match === undefined) return yield* Effect.fail(new NotFoundError("Match not found"));

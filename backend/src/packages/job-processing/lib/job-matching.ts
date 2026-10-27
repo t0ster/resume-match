@@ -5,11 +5,11 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 import { Clock, Effect, Result } from "effect";
-import { SqlError } from "effect/sql/SqlError";
 import { z } from "zod";
 
 import { RestateCall, isAttemptEnd, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
+import { databaseFailureSchema } from "#packages/db/effect-database";
 import { matchResumeToJob } from "#packages/matching-core";
 
 import { type ComputeResultError, MatchingIncomplete, computeResultErrorSchema } from "./errors";
@@ -89,7 +89,7 @@ export const jobMatching = typedService(
                       ctx,
                       "mark-match-failed",
                       store.markMatchFailed(resumeVersionId, jobId),
-                      SqlError,
+                      databaseFailureSchema,
                       services,
                     ).effect.pipe(Effect.andThen(Effect.failCause(cause))),
               ),

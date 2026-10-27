@@ -5,8 +5,8 @@
  * Functions take the external user ID; the profile is created with its first write or resume.
  * @packageDocumentation
  */
+import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Effect, Schema } from "effect";
-import { SqlError } from "effect/sql/SqlError";
 
 import { InvalidInputError, parseInputEffect } from "#lib/errors";
 import {
@@ -17,6 +17,11 @@ import {
   typedWorkflow,
   typedWorkflowHandler,
 } from "#lib/restate-effect";
+import {
+  databaseFailureSchema,
+  drizzleQueryErrorSchema,
+  isRetryableDatabaseError,
+} from "#packages/db/effect-database";
 import { pdfToMarkdown } from "#packages/pdf-to-markdown";
 import { extractStructuredResume } from "#packages/structured-resume";
 
@@ -58,7 +63,7 @@ const emptyProfile: Profile = {
  */
 export const getProfile = Effect.fn("Profile.getProfile")(function* (
   input: GetProfileInput,
-): Effect.fn.Return<Profile, InvalidInputError | SqlError, ProfileStore> {
+): Effect.fn.Return<Profile, InvalidInputError | EffectDrizzleQueryError, ProfileStore> {
   const { userId } = yield* parseInputEffect(getProfileInputSchema, input);
   return (yield* (yield* ProfileStore).findProfile(userId)) ?? emptyProfile;
 });
@@ -69,7 +74,7 @@ export const getProfile = Effect.fn("Profile.getProfile")(function* (
  */
 export const updateProfile = Effect.fn("Profile.updateProfile")(function* (
   input: UpdateProfileInput,
-): Effect.fn.Return<Profile, InvalidInputError | SqlError, ProfileStore> {
+): Effect.fn.Return<Profile, InvalidInputError | EffectDrizzleQueryError, ProfileStore> {
   const { userId, ...profile } = yield* parseInputEffect(updateProfileInputSchema, input);
   return yield* (yield* ProfileStore).saveProfile(userId, profile);
 });
@@ -82,7 +87,7 @@ export const resumeProcessing = typedWorkflow(
   "ResumeProcessing",
   {
     run: typedWorkflowHandler(
-      { input: createResumeInputSchema.pick({ source: true }), failure: SqlError },
+      { input: createResumeInputSchema.pick({ source: true }), failure: drizzleQueryErrorSchema },
       Effect.gen(function* () {
         const services = yield* Effect.context<ProfileStore>();
 
@@ -105,8 +110,8 @@ export const resumeProcessing = typedWorkflow(
               "complete-resume",
               store.completeResumeVersion(ctx.key, markdown, structured),
               {
-                failure: SqlError,
-                isRetryable: (error) => error.isRetryable,
+                failure: drizzleQueryErrorSchema,
+                isRetryable: isRetryableDatabaseError,
               },
             );
           }).pipe(Effect.provideContext(services));
@@ -136,7 +141,10 @@ export const profileService = typedService(
      * waiting. A different creation request for a taken ID fails with {@link ResumeAlreadyExists}.
      */
     createResume: typedHandler(
-      { input: createResumeInputSchema, failure: Schema.Union([ResumeAlreadyExists, SqlError]) },
+      {
+        input: createResumeInputSchema,
+        failure: Schema.Union([ResumeAlreadyExists, ...databaseFailureSchema.members]),
+      },
       Effect.gen(function* () {
         const services = yield* Effect.context<ProfileStore>();
 
@@ -152,7 +160,7 @@ export const profileService = typedService(
                 const profileId = yield* store.ensureProfile(userId);
                 return yield* store.beginResumeCreation(profileId, resume, ctx.request().id);
               }),
-              { failure: SqlError, isRetryable: (error) => error.isRetryable },
+              { failure: databaseFailureSchema, isRetryable: isRetryableDatabaseError },
             );
             switch (result.kind) {
               case "conflict":
@@ -179,7 +187,7 @@ export const profileService = typedService(
  */
 export const getResume = Effect.fn("Profile.getResume")(function* (
   input: GetResumeInput,
-): Effect.fn.Return<Resume | undefined, InvalidInputError | SqlError, ProfileStore> {
+): Effect.fn.Return<Resume | undefined, InvalidInputError | EffectDrizzleQueryError, ProfileStore> {
   const { userId, resumeId } = yield* parseInputEffect(getResumeInputSchema, input);
   return yield* (yield* ProfileStore).findResume(userId, resumeId);
 });
@@ -190,7 +198,7 @@ export const getResume = Effect.fn("Profile.getResume")(function* (
  */
 export const listResumes = Effect.fn("Profile.listResumes")(function* (
   input: ListResumesInput,
-): Effect.fn.Return<ResumeSummary[], InvalidInputError | SqlError, ProfileStore> {
+): Effect.fn.Return<ResumeSummary[], InvalidInputError | EffectDrizzleQueryError, ProfileStore> {
   const { userId } = yield* parseInputEffect(listResumesInputSchema, input);
   return yield* (yield* ProfileStore).listResumes(userId);
 });
@@ -202,7 +210,11 @@ export const listResumes = Effect.fn("Profile.listResumes")(function* (
  */
 export const deleteResume = Effect.fn("Profile.deleteResume")(function* (
   input: ResumeRef,
-): Effect.fn.Return<DeleteResumeOutput | undefined, InvalidInputError | SqlError, ProfileStore> {
+): Effect.fn.Return<
+  DeleteResumeOutput | undefined,
+  InvalidInputError | EffectDrizzleQueryError,
+  ProfileStore
+> {
   const { userId, resumeId } = yield* parseInputEffect(resumeRefSchema, input);
   return (yield* (yield* ProfileStore).softDeleteResume(userId, resumeId))
     ? { resumeId }

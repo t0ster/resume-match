@@ -4,11 +4,9 @@ import {
   EffectTransactionRollbackError,
 } from "drizzle-orm/effect-core";
 import { Context, Effect, Layer } from "effect";
-import type { SqlError } from "effect/sql/SqlError";
 import type { z } from "zod";
 
-import { EffectDatabase } from "#packages/db/effect-database";
-import { normalizeDatabaseError } from "#packages/db/query-error";
+import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
 import { profiles, resumeVersions, resumes } from "#packages/db/schema";
 import type { StructuredResume } from "#packages/structured-resume";
 
@@ -32,28 +30,35 @@ type ResumeCreationResult =
 export class ProfileStore extends Context.Service<
   ProfileStore,
   {
-    readonly findProfile: (userId: string) => Effect.Effect<Profile | undefined, SqlError>;
-    readonly saveProfile: (userId: string, profile: Profile) => Effect.Effect<Profile, SqlError>;
-    readonly ensureProfile: (userId: string) => Effect.Effect<string, SqlError>;
+    readonly findProfile: (
+      userId: string,
+    ) => Effect.Effect<Profile | undefined, EffectDrizzleQueryError>;
+    readonly saveProfile: (
+      userId: string,
+      profile: Profile,
+    ) => Effect.Effect<Profile, EffectDrizzleQueryError>;
+    readonly ensureProfile: (userId: string) => Effect.Effect<string, EffectDrizzleQueryError>;
     readonly beginResumeCreation: (
       profileId: string,
       resume: ProcessingResume,
       creationInvocationId: string,
-    ) => Effect.Effect<ResumeCreationResult, SqlError>;
+    ) => Effect.Effect<ResumeCreationResult, DatabaseError>;
     readonly completeResumeVersion: (
       resumeVersionId: string,
       markdown: string,
       structured: StructuredResume,
-    ) => Effect.Effect<void, SqlError>;
+    ) => Effect.Effect<void, EffectDrizzleQueryError>;
     readonly findResume: (
       userId: string,
       resumeId: string,
-    ) => Effect.Effect<Resume | undefined, SqlError>;
-    readonly listResumes: (userId: string) => Effect.Effect<ResumeSummary[], SqlError>;
+    ) => Effect.Effect<Resume | undefined, EffectDrizzleQueryError>;
+    readonly listResumes: (
+      userId: string,
+    ) => Effect.Effect<ResumeSummary[], EffectDrizzleQueryError>;
     readonly softDeleteResume: (
       userId: string,
       resumeId: string,
-    ) => Effect.Effect<boolean, SqlError>;
+    ) => Effect.Effect<boolean, EffectDrizzleQueryError>;
   }
 >()("resume-match/ProfileStore") {}
 
@@ -77,7 +82,7 @@ export const profileStoreLayer = Layer.effect(
         .from(profiles)
         .where(eq(profiles.userId, userId));
       return row && profileSchema.parse(row);
-    }, normalizeDatabaseError);
+    });
 
     /** Replaces the user's profile, inserting it on first use. */
     const saveProfile = Effect.fn("ProfileStore.saveProfile")(function* (
@@ -91,7 +96,7 @@ export const profileStoreLayer = Layer.effect(
         .returning(profileColumns);
       if (!row) throw new Error(`Profile for user ${userId} was not returned`);
       return profileSchema.parse(row);
-    }, normalizeDatabaseError);
+    });
 
     /** The user's profile ID, inserting the profile on first use. */
     const ensureProfile = Effect.fn("ProfileStore.ensureProfile")(function* (userId: string) {
@@ -103,7 +108,7 @@ export const profileStoreLayer = Layer.effect(
         .returning({ id: profiles.id });
       if (!row) throw new Error(`Profile for user ${userId} was not returned`);
       return row.id;
-    }, normalizeDatabaseError);
+    });
 
     /**
      * Creates a resume and its original version, or recovers the same creation invocation.
@@ -159,7 +164,7 @@ export const profileStoreLayer = Layer.effect(
             Effect.succeed({ kind: "conflict" } as const),
           ),
         );
-    }, normalizeDatabaseError);
+    });
 
     /** Stores a processing resume version's Markdown and structured resume; marks it ready. */
     const completeResumeVersion = Effect.fn("ProfileStore.completeResumeVersion")(function* (
@@ -173,7 +178,7 @@ export const profileStoreLayer = Layer.effect(
         .where(
           and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")),
         );
-    }, normalizeDatabaseError);
+    });
 
     /** IDs of the user's profile; a subquery, so absent users match nothing. */
     function profileIdsOf(userId: string) {
@@ -220,7 +225,7 @@ export const profileStoreLayer = Layer.effect(
         throw new Error(`Ready resume ${summary.id} has no Markdown or structured resume`);
       }
       return { ...summary, status: "ready" as const, markdown, structured };
-    }, normalizeDatabaseError);
+    });
 
     /** Visible resumes owned by the user, oldest first, without content. */
     const listResumes = Effect.fn("ProfileStore.listResumes")(function* (userId: string) {
@@ -231,7 +236,7 @@ export const profileStoreLayer = Layer.effect(
         .where(ownedBy(userId))
         .orderBy(asc(resumes.createdAt), asc(resumes.id));
       return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
-    }, normalizeDatabaseError);
+    });
 
     /**
      * Soft-deletes one owned resume; repeated deletion succeeds without changing its timestamp. Its
@@ -247,7 +252,7 @@ export const profileStoreLayer = Layer.effect(
         .where(and(eq(resumes.id, resumeId), inArray(resumes.profileId, profileIdsOf(userId))))
         .returning({ id: resumes.id });
       return deleted.length > 0;
-    }, normalizeDatabaseError);
+    });
 
     return ProfileStore.of({
       findProfile,

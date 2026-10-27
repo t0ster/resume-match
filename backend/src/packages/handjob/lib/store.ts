@@ -1,10 +1,9 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Context, Effect, Layer } from "effect";
-import type { SqlError } from "effect/sql/SqlError";
 
 import { NotFoundError } from "#lib/errors";
-import { EffectDatabase } from "#packages/db/effect-database";
-import { normalizeDatabaseError } from "#packages/db/query-error";
+import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
 import {
   jobs,
   labels,
@@ -53,36 +52,38 @@ import {
 export class HandjobStore extends Context.Service<
   HandjobStore,
   {
-    readonly listLabels: (input: ListLabelsInput) => Effect.Effect<Label[], SqlError>;
-    readonly createLabel: (input: CreateLabelInput) => Effect.Effect<Label, SqlError>;
+    readonly listLabels: (
+      input: ListLabelsInput,
+    ) => Effect.Effect<Label[], EffectDrizzleQueryError>;
+    readonly createLabel: (input: CreateLabelInput) => Effect.Effect<Label, DatabaseError>;
     readonly findJob: (
       userId: string,
       jobId: string,
-    ) => Effect.Effect<GetJobOutput | undefined, SqlError>;
-    readonly findJobEntries: (userId: string) => Effect.Effect<JobListEntry[], SqlError>;
+    ) => Effect.Effect<GetJobOutput | undefined, EffectDrizzleQueryError>;
+    readonly findJobEntries: (userId: string) => Effect.Effect<JobListEntry[], DatabaseError>;
     readonly findMatch: (
       userId: string,
       resumeId: string,
       jobId: string,
-    ) => Effect.Effect<Match | undefined, SqlError>;
+    ) => Effect.Effect<Match | undefined, EffectDrizzleQueryError>;
     readonly saveJobLabel: (
       input: SetJobLabelInput,
-    ) => Effect.Effect<SetJobLabelOutput, NotFoundError | SqlError>;
+    ) => Effect.Effect<SetJobLabelOutput, NotFoundError | DatabaseError>;
     readonly saveJobSeen: (
       input: SetJobSeenInput,
-    ) => Effect.Effect<SetJobSeenOutput, NotFoundError | SqlError>;
+    ) => Effect.Effect<SetJobSeenOutput, NotFoundError | DatabaseError>;
     readonly saveJobStage: (
       input: SetJobStageInput,
-    ) => Effect.Effect<SetJobStageOutput, NotFoundError | SqlError>;
+    ) => Effect.Effect<SetJobStageOutput, NotFoundError | DatabaseError>;
     readonly saveJobStarred: (
       input: SetJobStarredInput,
-    ) => Effect.Effect<SetJobStarredOutput, NotFoundError | SqlError>;
+    ) => Effect.Effect<SetJobStarredOutput, NotFoundError | DatabaseError>;
     readonly saveJobHidden: (
       input: SetJobHiddenInput,
-    ) => Effect.Effect<SetJobHiddenOutput, NotFoundError | SqlError>;
+    ) => Effect.Effect<SetJobHiddenOutput, NotFoundError | DatabaseError>;
     readonly saveJobNote: (
       input: SetJobNoteInput,
-    ) => Effect.Effect<SetJobNoteOutput, NotFoundError | SqlError>;
+    ) => Effect.Effect<SetJobNoteOutput, NotFoundError | DatabaseError>;
   }
 >()("resume-match/HandjobStore") {}
 
@@ -105,7 +106,7 @@ export const handjobStoreLayer = Layer.effect(
       return listLabelsOutputSchema.parse(
         rows.map((row) => ({ ...row, color: row.color ?? "zinc" })),
       );
-    }, normalizeDatabaseError);
+    });
 
     /** Creates a label under the caller's profile, creating that profile on first use atomically. */
     const createLabel = Effect.fn("createLabel")(function* ({
@@ -129,7 +130,7 @@ export const handjobStoreLayer = Layer.effect(
         }),
       );
       return labelSchema.parse(row);
-    }, normalizeDatabaseError);
+    });
 
     /** Joins a resume version to its resume when it is the resume's original, its only version. */
     const originalVersionOfResume = and(
@@ -154,7 +155,7 @@ export const handjobStoreLayer = Layer.effect(
         note: row.note,
         jobClassifiers: row.job.classifierResults ?? {},
       });
-    }, normalizeDatabaseError);
+    });
 
     /**
      * The user's job list, newest posting first, then by job ID; empty for unknown users. Each entry
@@ -263,7 +264,7 @@ export const handjobStoreLayer = Layer.effect(
           })),
         };
       });
-    }, normalizeDatabaseError);
+    });
 
     /** Corrupt stored matches are defects: never present partial or ambiguously attributed counts. */
     function summarizeJobMatch(
@@ -351,7 +352,7 @@ export const handjobStoreLayer = Layer.effect(
             .map(({ id, text }) => [id, { text }]),
         ),
       };
-    }, normalizeDatabaseError);
+    });
 
     type JobActionTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -437,7 +438,7 @@ export const handjobStoreLayer = Layer.effect(
           );
         }),
       );
-    }, normalizeDatabaseError);
+    });
 
     /** Sets only seen state on locked entries, preserving an existing seen time. */
     const saveJobSeen = Effect.fn("HandjobStore.saveJobSeen")(function* (input: SetJobSeenInput) {
@@ -453,7 +454,7 @@ export const handjobStoreLayer = Layer.effect(
           );
         }),
       );
-    }, normalizeDatabaseError);
+    });
 
     /** A stage transition changes its time and seen state; setting the current stage changes nothing. */
     const saveJobStage = Effect.fn("HandjobStore.saveJobStage")(function* (
@@ -491,7 +492,7 @@ export const handjobStoreLayer = Layer.effect(
           );
         }),
       );
-    }, normalizeDatabaseError);
+    });
 
     /** Sets only star state, retaining the first time while the star remains set. */
     const saveJobStarred = Effect.fn("HandjobStore.saveJobStarred")(function* (
@@ -514,7 +515,7 @@ export const handjobStoreLayer = Layer.effect(
           );
         }),
       );
-    }, normalizeDatabaseError);
+    });
 
     /** Hiding and restoring also mark seen, without replacing timestamps already present. */
     const saveJobHidden = Effect.fn("HandjobStore.saveJobHidden")(function* (
@@ -543,7 +544,7 @@ export const handjobStoreLayer = Layer.effect(
           );
         }),
       );
-    }, normalizeDatabaseError);
+    });
 
     /** Stores one private note without modifying any timestamps or other fields. */
     const saveJobNote = Effect.fn("HandjobStore.saveJobNote")(function* (input: SetJobNoteInput) {
@@ -557,7 +558,7 @@ export const handjobStoreLayer = Layer.effect(
           return setJobNoteOutputSchema.parse(row);
         }),
       );
-    }, normalizeDatabaseError);
+    });
 
     return HandjobStore.of({
       listLabels,

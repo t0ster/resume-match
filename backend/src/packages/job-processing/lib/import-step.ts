@@ -2,6 +2,7 @@ import type * as restate from "@restatedev/restate-sdk";
 import { type Context, Effect } from "effect";
 
 import { type FailureSchema, type RestateCall, runStep } from "#lib/restate-effect";
+import { isRetryableDatabaseError } from "#packages/db/effect-database";
 
 import type { ImportStepError } from "./errors";
 
@@ -23,7 +24,10 @@ const retryableJobProcessingFailures = {
   ModelRefused: false,
   ModelOutputInvalid: true,
   StructuredJobEvidenceNotFound: true,
-} as const satisfies Record<Exclude<ImportStepError["_tag"], "SqlError">, boolean>;
+} as const satisfies Record<
+  Exclude<ImportStepError["_tag"], "SqlError" | "EffectDrizzleQueryError">,
+  boolean
+>;
 
 /**
  * Runs one import step with {@link runStep}: three attempts in total, the first retry after two
@@ -41,7 +45,9 @@ export function runImportStep<A, E extends ImportStepError, R>(
   return runStep(ctx, name, operation.pipe(Effect.provideContext(services)), {
     failure,
     isRetryable: (error) =>
-      error._tag === "SqlError" ? error.isRetryable : retryableJobProcessingFailures[error._tag],
+      error._tag === "SqlError" || error._tag === "EffectDrizzleQueryError"
+        ? isRetryableDatabaseError(error)
+        : retryableJobProcessingFailures[error._tag],
     maxRetryAttempts: 3,
     initialRetryInterval: { seconds: 2 },
   });

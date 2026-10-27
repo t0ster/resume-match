@@ -8,12 +8,12 @@
  */
 import * as restate from "@restatedev/restate-sdk";
 import { Effect } from "effect";
-import { SqlError } from "effect/sql/SqlError";
 import { z } from "zod";
 
 import { type RestateCall, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
 import { jobClassifierResultsSchema } from "#packages/classify/schema";
+import { drizzleQueryErrorSchema } from "#packages/db/effect-database";
 import { extractStructuredJob } from "#packages/structured-job";
 
 import {
@@ -71,7 +71,7 @@ export const ensureJobPrepared = Effect.fn("JobPreparation.ensureJobPrepared")(f
     ctx,
     "is-job-structured",
     (yield* JobProcessingStore).isJobStructured(jobId),
-    SqlError,
+    drizzleQueryErrorSchema,
     yield* Effect.context<JobProcessingStore>(),
   );
   if (!prepared) return yield* new JobNotPrepared({ jobId });

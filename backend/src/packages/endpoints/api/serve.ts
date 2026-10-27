@@ -7,13 +7,19 @@
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk-clients";
+import { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Cause, Effect, Exit } from "effect";
-import { isSqlError, SqlError } from "effect/sql/SqlError";
+import { isSqlError } from "effect/sql/SqlError";
 import { z } from "zod";
 
 import { InvalidInputError, NotFoundError, parseInput } from "#lib/errors";
 import { decodeTerminalErrorMetadata, type RestateIngressError } from "#lib/restate-effect";
 import { settings } from "#lib/settings";
+import {
+  type DatabaseError,
+  databaseFailureSchema,
+  isRetryableDatabaseError,
+} from "#packages/db/effect-database";
 import {
   HandjobStore,
   getJob,
@@ -124,7 +130,9 @@ async function readPrepareJobResult(requestId: string): Promise<PrepareJobResult
     const { message, metadata } = restateFailureBodySchema.parse(await response.json());
     return {
       status: "failed",
-      error: decodeTerminalErrorMetadata(metadata, SqlError) ? "Job preparation failed" : message,
+      error: decodeTerminalErrorMetadata(metadata, databaseFailureSchema)
+        ? "Job preparation failed"
+        : message,
     };
   }
   if (!response.ok) throw new Error(`Restate output request failed with ${response.status}`);
@@ -150,7 +158,7 @@ export const apiServer = Effect.gen(function* () {
     throw new Error("Backend API operation failed");
   };
   const runLabelRequest = <A>(
-    operation: Effect.Effect<A, InvalidInputError | NotFoundError | SqlError, HandjobStore>,
+    operation: Effect.Effect<A, InvalidInputError | NotFoundError | DatabaseError, HandjobStore>,
     status = 200,
   ) =>
     runPromise(
@@ -164,7 +172,7 @@ export const apiServer = Effect.gen(function* () {
               return Response.json({ error: "Not found" }, { status: 404 });
             return Response.json(
               { error: "Label storage unavailable" },
-              { status: error.isRetryable ? 503 : 500 },
+              { status: isRetryableDatabaseError(error) ? 503 : 500 },
             );
           },
         }),
@@ -367,10 +375,10 @@ export const apiServer = Effect.gen(function* () {
           return Response.json({ error: "Not found" }, { status: 404 });
         },
         error(error) {
-          if (isSqlError(error)) {
+          if (isSqlError(error) || error instanceof EffectDrizzleQueryError) {
             return Response.json(
               { error: "Internal server error" },
-              { status: error.isRetryable ? 503 : 500 },
+              { status: isRetryableDatabaseError(error) ? 503 : 500 },
             );
           }
           if (error instanceof NotFoundError) {

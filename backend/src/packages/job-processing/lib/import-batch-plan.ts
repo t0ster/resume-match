@@ -18,6 +18,7 @@ const importFailureMessages = {
   JobPageUnreadable: "Job page could not be read",
   JobConversionFailed: "Job posting could not be converted",
   SqlError: "Job results could not be stored or loaded",
+  EffectDrizzleQueryError: "Job results could not be stored or loaded",
   ModelUnavailable: "Model service is unavailable",
   ModelRequestRejected: "Model request was rejected",
   ModelRefused: "Model declined to process this content",

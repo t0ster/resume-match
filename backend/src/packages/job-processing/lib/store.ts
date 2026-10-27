@@ -1,13 +1,11 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Context, Effect, Layer } from "effect";
-import type { SqlError } from "effect/sql/SqlError";
 import { z } from "zod";
 
 import { yearMonthSchema } from "#lib/dates";
 import { resumeJobClassifierResultsSchema } from "#packages/classify/schema";
-import { EffectDatabase } from "#packages/db/effect-database";
-import { normalizeDatabaseError } from "#packages/db/query-error";
+import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
 import {
   jobs,
   profiles,
@@ -65,55 +63,60 @@ interface ResumeJobResults {
 export class JobProcessingStore extends Context.Service<
   JobProcessingStore,
   {
-    readonly listLatestJobs: () => Effect.Effect<JobSummary[], SqlError>;
-    readonly listReadyResumeVersionIds: (userId: string) => Effect.Effect<string[], SqlError>;
+    readonly listLatestJobs: () => Effect.Effect<JobSummary[], EffectDrizzleQueryError>;
+    readonly listReadyResumeVersionIds: (
+      userId: string,
+    ) => Effect.Effect<string[], EffectDrizzleQueryError>;
     readonly findOwnedResumeVersion: (
       input: Pick<MatchJobInput, "userId" | "resumeId">,
     ) => Effect.Effect<
       { resumeVersionId: string; status: "processing" | "ready" } | undefined,
-      SqlError
+      EffectDrizzleQueryError
     >;
     readonly findReadyResumeVersion: (
       resumeVersionId: string,
-    ) => Effect.Effect<{ markdown: string; structured: StructuredResume } | undefined, SqlError>;
-    readonly isJobStored: (jobId: string) => Effect.Effect<boolean, SqlError>;
-    readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<void, SqlError>;
+    ) => Effect.Effect<
+      { markdown: string; structured: StructuredResume } | undefined,
+      EffectDrizzleQueryError
+    >;
+    readonly isJobStored: (jobId: string) => Effect.Effect<boolean, EffectDrizzleQueryError>;
+    readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<void, EffectDrizzleQueryError>;
     readonly findJobPreparation: (
       jobId: string,
-    ) => Effect.Effect<JobPreparation & { markdown: string }, SqlError>;
+    ) => Effect.Effect<JobPreparation & { markdown: string }, EffectDrizzleQueryError>;
     readonly getJobPreparation: (
       jobId: string,
-    ) => Effect.Effect<StoredJobPreparation | undefined, SqlError>;
-    readonly isJobStructured: (jobId: string) => Effect.Effect<boolean, SqlError>;
+    ) => Effect.Effect<StoredJobPreparation | undefined, EffectDrizzleQueryError>;
+    readonly isJobStructured: (jobId: string) => Effect.Effect<boolean, EffectDrizzleQueryError>;
     readonly saveJobPreparation: (
       jobId: string,
       preparation: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
-    ) => Effect.Effect<void, SqlError>;
+    ) => Effect.Effect<void, EffectDrizzleQueryError>;
     readonly findResumeJobResults: (
       resumeVersionId: string,
       jobId: string,
-    ) => Effect.Effect<ResumeJobResults | undefined, SqlError>;
+    ) => Effect.Effect<ResumeJobResults | undefined, EffectDrizzleQueryError>;
     readonly startMatch: (
       resumeVersionId: string,
       jobId: string,
       options: { recompute: boolean },
-    ) => Effect.Effect<void, SqlError>;
+    ) => Effect.Effect<void, DatabaseError>;
     readonly storeMatch: (
       resumeVersionId: string,
       jobId: string,
       match: Match,
-    ) => Effect.Effect<void, SqlError>;
+    ) => Effect.Effect<void, DatabaseError>;
     readonly markMatchFailed: (
       resumeVersionId: string,
       jobId: string,
-    ) => Effect.Effect<void, SqlError>;
+    ) => Effect.Effect<void, DatabaseError>;
     readonly storeClassifierResult: <K extends MatchClassifierId>(
       resumeVersionId: string,
       jobId: string,
       classifier: K,
       result: NonNullable<MatchClassifierResults[K]>,
       options: { replace: boolean },
-    ) => Effect.Effect<void, SqlError>;
+    ) => Effect.Effect<void, DatabaseError>;
   }
 >()("resume-match/JobProcessingStore") {}
 
@@ -128,20 +131,18 @@ export const jobProcessingStoreLayer = Layer.effect(
     /** The latest {@link latestJobsLimit} stored jobs, newest posting first. */
     const listLatestJobs = Effect.fn("JobProcessing.listLatestJobs")(function* (): Effect.fn.Return<
       JobSummary[],
-      SqlError
+      EffectDrizzleQueryError
     > {
-      const rows = yield* normalizeDatabaseError(
-        db
-          .select({
-            id: jobs.id,
-            title: jobs.title,
-            company: jobs.company,
-            datePosted: jobs.datePosted,
-          })
-          .from(jobs)
-          .orderBy(desc(jobs.datePosted), jobs.id)
-          .limit(latestJobsLimit),
-      );
+      const rows = yield* db
+        .select({
+          id: jobs.id,
+          title: jobs.title,
+          company: jobs.company,
+          datePosted: jobs.datePosted,
+        })
+        .from(jobs)
+        .orderBy(desc(jobs.datePosted), jobs.id)
+        .limit(latestJobsLimit);
       return rows.map((row) => ({ ...row, datePosted: row.datePosted.toISOString() }));
     });
 
@@ -156,22 +157,20 @@ export const jobProcessingStoreLayer = Layer.effect(
      * processing resumes are skipped.
      */
     const listReadyResumeVersionIds = Effect.fn("JobProcessing.listReadyResumeVersionIds")(
-      function* (userId: string): Effect.fn.Return<string[], SqlError> {
-        const rows = yield* normalizeDatabaseError(
-          db
-            .select({ id: resumeVersions.id })
-            .from(resumeVersions)
-            .innerJoin(resumes, originalVersionOfResume)
-            .innerJoin(profiles, eq(profiles.id, resumes.profileId))
-            .where(
-              and(
-                eq(profiles.userId, userId),
-                eq(resumeVersions.status, "ready"),
-                isNull(resumes.deletedAt),
-              ),
-            )
-            .orderBy(asc(resumes.createdAt), asc(resumes.id)),
-        );
+      function* (userId: string): Effect.fn.Return<string[], EffectDrizzleQueryError> {
+        const rows = yield* db
+          .select({ id: resumeVersions.id })
+          .from(resumeVersions)
+          .innerJoin(resumes, originalVersionOfResume)
+          .innerJoin(profiles, eq(profiles.id, resumes.profileId))
+          .where(
+            and(
+              eq(profiles.userId, userId),
+              eq(resumeVersions.status, "ready"),
+              isNull(resumes.deletedAt),
+            ),
+          )
+          .orderBy(asc(resumes.createdAt), asc(resumes.id));
         return rows.map(({ id }) => id);
       },
     );
@@ -188,18 +187,16 @@ export const jobProcessingStoreLayer = Layer.effect(
       resumeId,
     }: Pick<MatchJobInput, "userId" | "resumeId">): Effect.fn.Return<
       { resumeVersionId: string; status: z.infer<typeof resumeStatusSchema> } | undefined,
-      SqlError
+      EffectDrizzleQueryError
     > {
-      const [row] = yield* normalizeDatabaseError(
-        db
-          .select({ resumeVersionId: resumeVersions.id, status: resumeVersions.status })
-          .from(resumeVersions)
-          .innerJoin(resumes, originalVersionOfResume)
-          .innerJoin(profiles, eq(profiles.id, resumes.profileId))
-          .where(
-            and(eq(resumes.id, resumeId), eq(profiles.userId, userId), isNull(resumes.deletedAt)),
-          ),
-      );
+      const [row] = yield* db
+        .select({ resumeVersionId: resumeVersions.id, status: resumeVersions.status })
+        .from(resumeVersions)
+        .innerJoin(resumes, originalVersionOfResume)
+        .innerJoin(profiles, eq(profiles.id, resumes.profileId))
+        .where(
+          and(eq(resumes.id, resumeId), eq(profiles.userId, userId), isNull(resumes.deletedAt)),
+        );
       if (!row) return undefined;
       const status = resumeStatusSchema.safeParse(row.status);
       if (!status.success) {
@@ -211,20 +208,21 @@ export const jobProcessingStoreLayer = Layer.effect(
     /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
     const findReadyResumeVersion = Effect.fn("JobProcessing.findReadyResumeVersion")(function* (
       resumeVersionId: string,
-    ): Effect.fn.Return<{ markdown: string; structured: StructuredResume } | undefined, SqlError> {
-      const [row] = yield* normalizeDatabaseError(
-        db
-          .select({ markdown: resumeVersions.markdown, structured: resumeVersions.structured })
-          .from(resumeVersions)
-          .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
-          .where(
-            and(
-              eq(resumeVersions.id, resumeVersionId),
-              eq(resumeVersions.status, "ready"),
-              isNull(resumes.deletedAt),
-            ),
+    ): Effect.fn.Return<
+      { markdown: string; structured: StructuredResume } | undefined,
+      EffectDrizzleQueryError
+    > {
+      const [row] = yield* db
+        .select({ markdown: resumeVersions.markdown, structured: resumeVersions.structured })
+        .from(resumeVersions)
+        .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
+        .where(
+          and(
+            eq(resumeVersions.id, resumeVersionId),
+            eq(resumeVersions.status, "ready"),
+            isNull(resumes.deletedAt),
           ),
-      );
+        );
       if (!row?.markdown || !row.structured) return undefined;
       return { markdown: row.markdown, structured: structuredResumeSchema.parse(row.structured) };
     });
@@ -232,10 +230,8 @@ export const jobProcessingStoreLayer = Layer.effect(
     /** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
     const isJobStored = Effect.fn("JobFetching.isJobStored")(function* (
       jobId: string,
-    ): Effect.fn.Return<boolean, SqlError> {
-      const rows = yield* normalizeDatabaseError(
-        db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId)),
-      );
+    ): Effect.fn.Return<boolean, EffectDrizzleQueryError> {
+      const rows = yield* db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId));
       return rows.length > 0;
     });
 
@@ -246,43 +242,39 @@ export const jobProcessingStoreLayer = Layer.effect(
     const saveFetchedJob = Effect.fn("JobFetching.saveFetchedJob")(function* ({
       job,
       sourceMetadata,
-    }: FetchedJob): Effect.fn.Return<void, SqlError> {
+    }: FetchedJob): Effect.fn.Return<void, EffectDrizzleQueryError> {
       const fetchState = { lastFetchedAt: new Date(job.lastFetchedAt), offline: job.offline };
-      yield* normalizeDatabaseError(
-        db
-          .insert(jobs)
-          .values({
-            id: job.id,
-            title: job.title,
-            company: job.company,
-            url: job.url,
-            datePosted: new Date(job.datePosted),
-            markdown: job.markdown,
-            salary: job.salary,
-            employmentType: job.employmentType,
-            locationTypes: job.locationTypes,
-            candidateCountries: job.candidateCountries,
-            meta: sourceMetadata,
-            ...fetchState,
-          })
-          .onConflictDoUpdate({ target: jobs.id, set: fetchState }),
-      );
+      yield* db
+        .insert(jobs)
+        .values({
+          id: job.id,
+          title: job.title,
+          company: job.company,
+          url: job.url,
+          datePosted: new Date(job.datePosted),
+          markdown: job.markdown,
+          salary: job.salary,
+          employmentType: job.employmentType,
+          locationTypes: job.locationTypes,
+          candidateCountries: job.candidateCountries,
+          meta: sourceMetadata,
+          ...fetchState,
+        })
+        .onConflictDoUpdate({ target: jobs.id, set: fetchState });
     });
 
     /** A stored job's Job Markdown and its preparation results so far; throws when the job is absent. */
     const findJobPreparation = Effect.fn("JobPreparation.findJobPreparation")(function* (
       jobId: string,
-    ): Effect.fn.Return<JobPreparation & { markdown: string }, SqlError> {
-      const [row] = yield* normalizeDatabaseError(
-        db
-          .select({
-            markdown: jobs.markdown,
-            structured: jobs.structured,
-            classifierResults: jobs.classifierResults,
-          })
-          .from(jobs)
-          .where(eq(jobs.id, jobId)),
-      );
+    ): Effect.fn.Return<JobPreparation & { markdown: string }, EffectDrizzleQueryError> {
+      const [row] = yield* db
+        .select({
+          markdown: jobs.markdown,
+          structured: jobs.structured,
+          classifierResults: jobs.classifierResults,
+        })
+        .from(jobs)
+        .where(eq(jobs.id, jobId));
       if (!row) throw new Error(`Job ${jobId} is not stored`);
       const preparation = jobPreparationSchema.parse({
         structured: row.structured,
@@ -294,21 +286,19 @@ export const jobProcessingStoreLayer = Layer.effect(
     /** A stored job with its preparation so far; undefined when the job is not stored. */
     const getJobPreparation = Effect.fn("JobPreparation.getJobPreparation")(function* (
       jobId: string,
-    ): Effect.fn.Return<StoredJobPreparation | undefined, SqlError> {
-      const [row] = yield* normalizeDatabaseError(
-        db
-          .select({
-            id: jobs.id,
-            title: jobs.title,
-            company: jobs.company,
-            url: jobs.url,
-            datePosted: jobs.datePosted,
-            structured: jobs.structured,
-            classifierResults: jobs.classifierResults,
-          })
-          .from(jobs)
-          .where(eq(jobs.id, jobId)),
-      );
+    ): Effect.fn.Return<StoredJobPreparation | undefined, EffectDrizzleQueryError> {
+      const [row] = yield* db
+        .select({
+          id: jobs.id,
+          title: jobs.title,
+          company: jobs.company,
+          url: jobs.url,
+          datePosted: jobs.datePosted,
+          structured: jobs.structured,
+          classifierResults: jobs.classifierResults,
+        })
+        .from(jobs)
+        .where(eq(jobs.id, jobId));
       if (!row) return undefined;
       return storedJobPreparationSchema.parse({
         ...row,
@@ -320,13 +310,11 @@ export const jobProcessingStoreLayer = Layer.effect(
     /** Whether the job is stored with its structured job: prepared for matching. */
     const isJobStructured = Effect.fn("JobPreparation.isJobStructured")(function* (
       jobId: string,
-    ): Effect.fn.Return<boolean, SqlError> {
-      const rows = yield* normalizeDatabaseError(
-        db
-          .select({ id: jobs.id })
-          .from(jobs)
-          .where(and(eq(jobs.id, jobId), isNotNull(jobs.structured))),
-      );
+    ): Effect.fn.Return<boolean, EffectDrizzleQueryError> {
+      const rows = yield* db
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(and(eq(jobs.id, jobId), isNotNull(jobs.structured)));
       return rows.length > 0;
     });
 
@@ -340,18 +328,16 @@ export const jobProcessingStoreLayer = Layer.effect(
         structured,
         classifierResults,
       }: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
-    ): Effect.fn.Return<void, SqlError> {
-      yield* normalizeDatabaseError(
-        db
-          .update(jobs)
-          .set({
-            ...(structured && {
-              structured: sql`coalesce(${jobs.structured}, ${JSON.stringify(structured)}::jsonb)`,
-            }),
-            classifierResults: sql`${JSON.stringify(classifierResults)}::jsonb || coalesce(${jobs.classifierResults}, '{}'::jsonb)`,
-          })
-          .where(eq(jobs.id, jobId)),
-      );
+    ): Effect.fn.Return<void, EffectDrizzleQueryError> {
+      yield* db
+        .update(jobs)
+        .set({
+          ...(structured && {
+            structured: sql`coalesce(${jobs.structured}, ${JSON.stringify(structured)}::jsonb)`,
+          }),
+          classifierResults: sql`${JSON.stringify(classifierResults)}::jsonb || coalesce(${jobs.classifierResults}, '{}'::jsonb)`,
+        })
+        .where(eq(jobs.id, jobId));
     });
 
     /*
@@ -371,17 +357,15 @@ export const jobProcessingStoreLayer = Layer.effect(
     const findResumeJobResults = Effect.fn("JobListEntry.findResumeJobResults")(function* (
       resumeVersionId: string,
       jobId: string,
-    ): Effect.fn.Return<ResumeJobResults | undefined, SqlError> {
-      const [row] = yield* normalizeDatabaseError(
-        db
-          .select({
-            asOf: resumeVersionJobs.matchedAsOf,
-            criterionAssessments: resumeVersionJobs.criterionAssessments,
-            classifierResults: resumeVersionJobs.classifierResults,
-          })
-          .from(resumeVersionJobs)
-          .where(entryKey(resumeVersionId, jobId)),
-      );
+    ): Effect.fn.Return<ResumeJobResults | undefined, EffectDrizzleQueryError> {
+      const [row] = yield* db
+        .select({
+          asOf: resumeVersionJobs.matchedAsOf,
+          criterionAssessments: resumeVersionJobs.criterionAssessments,
+          classifierResults: resumeVersionJobs.classifierResults,
+        })
+        .from(resumeVersionJobs)
+        .where(entryKey(resumeVersionId, jobId));
       if (!row) return undefined;
       const { asOf, criterionAssessments, classifierResults } = row;
       return {
@@ -403,23 +387,21 @@ export const jobProcessingStoreLayer = Layer.effect(
       jobId: string,
       write: (tx: Transaction) => Effect.Effect<unknown, EffectDrizzleQueryError>,
     ) {
-      return normalizeDatabaseError(
-        db.transaction((tx) =>
-          Effect.gen(function* () {
-            const [owner] = yield* tx
-              .select({ profileId: resumes.profileId })
-              .from(resumeVersions)
-              .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
-              .where(eq(resumeVersions.id, resumeVersionId));
-            if (owner) {
-              yield* tx
-                .insert(profileJobs)
-                .values({ profileId: owner.profileId, jobId })
-                .onConflictDoNothing();
-            }
-            yield* write(tx);
-          }),
-        ),
+      return db.transaction((tx) =>
+        Effect.gen(function* () {
+          const [owner] = yield* tx
+            .select({ profileId: resumes.profileId })
+            .from(resumeVersions)
+            .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
+            .where(eq(resumeVersions.id, resumeVersionId));
+          if (owner) {
+            yield* tx
+              .insert(profileJobs)
+              .values({ profileId: owner.profileId, jobId })
+              .onConflictDoNothing();
+          }
+          yield* write(tx);
+        }),
       );
     }
 
