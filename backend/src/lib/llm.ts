@@ -11,7 +11,7 @@ import {
 } from "ai";
 import { Cause, Effect, Redacted, Schema } from "effect";
 
-import { settings } from "./settings";
+import { settings } from "./config";
 
 /**
  * Model and provider options for the OpenAI-compatible gateway, to spread into

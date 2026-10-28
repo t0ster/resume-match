@@ -11,9 +11,9 @@ import { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Cause, Effect, Exit, Schema } from "effect";
 import { isSqlError } from "effect/sql/SqlError";
 
+import { settings } from "#lib/config";
 import { InvalidInputError, NotFoundError, parseInputEffect } from "#lib/errors";
 import { decodeTerminalErrorMetadata, type RestateIngressError } from "#lib/restate-effect";
-import { settings } from "#lib/settings";
 import {
   type DatabaseError,
   databaseFailureSchema,

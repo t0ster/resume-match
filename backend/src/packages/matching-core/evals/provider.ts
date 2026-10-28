@@ -6,7 +6,7 @@ import type {
   ProviderResponse,
 } from "promptfoo";
 
-import { evalErrorMessage } from "#lib/eval-errors";
+import { evalErrorMessage } from "#lib/eval";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 import { extractStructuredJob, type StructuredJob } from "#packages/structured-job";
 import { extractStructuredResume, type StructuredResume } from "#packages/structured-resume";

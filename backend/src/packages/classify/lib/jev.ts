@@ -7,8 +7,8 @@ import {
 } from "ai";
 import { Effect, Redacted } from "effect";
 
+import { settings } from "#lib/config";
 import { type ModelError, modelFailure } from "#lib/llm";
-import { settings } from "#lib/settings";
 
 import type { ClassifierId } from "../schema";
 

@@ -4,7 +4,7 @@ import { makeWithDefaults, type EffectPgDatabase } from "drizzle-orm/effect-post
 import { Cause, Context, Layer, Schema } from "effect";
 import { isSqlError, SqlError } from "effect/sql/SqlError";
 
-import { settings } from "#lib/settings";
+import { settings } from "#lib/config";
 
 /** Preserve Drizzle query errors and their native SQL causes across JSON transport. */
 export const drizzleQueryErrorSchema = EffectDrizzleQueryError.mapFields((fields) => ({

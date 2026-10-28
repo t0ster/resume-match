@@ -11,7 +11,7 @@ import { createServer } from "node:http2";
 import * as restate from "@restatedev/restate-sdk";
 import { Effect } from "effect";
 
-import { settings } from "#lib/settings";
+import { settings } from "#lib/config";
 import {
   jobFetching,
   jobImportBatch,

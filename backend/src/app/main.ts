@@ -4,7 +4,7 @@
  */
 import { Effect } from "effect";
 
-import { settings } from "#lib/settings";
+import { settings } from "#lib/config";
 import { apiServer } from "#packages/endpoints/api/serve";
 import { restateServer } from "#packages/endpoints/restate/serve";
 

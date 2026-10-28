@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { ApiProvider, CallApiContextParams, ProviderResponse } from "promptfoo";
 
-import { evalErrorMessage } from "#lib/eval-errors";
+import { evalErrorMessage } from "#lib/eval";
 
 import { extractStructuredJob, type StructuredJob } from "../index";
 

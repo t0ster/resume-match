@@ -1,6 +1,6 @@
 import type { ApiProvider, CallApiContextParams, ProviderResponse } from "promptfoo";
 
-import { evalErrorMessage } from "#lib/eval-errors";
+import { evalErrorMessage } from "#lib/eval";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 
 import { extractCandidateProfile } from "../index";
