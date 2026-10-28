@@ -1,5 +1,4 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Context, Effect, Layer, Result, Schema } from "effect";
 
 import { NotFoundError } from "#lib/errors";
@@ -53,20 +52,18 @@ import {
 export class HandjobStore extends Context.Service<
   HandjobStore,
   {
-    readonly listLabels: (
-      input: ListLabelsInput,
-    ) => Effect.Effect<readonly Label[], EffectDrizzleQueryError>;
+    readonly listLabels: (input: ListLabelsInput) => Effect.Effect<readonly Label[], DatabaseError>;
     readonly createLabel: (input: CreateLabelInput) => Effect.Effect<Label, DatabaseError>;
     readonly findJob: (
       userId: string,
       jobId: string,
-    ) => Effect.Effect<GetJobOutput | undefined, EffectDrizzleQueryError>;
+    ) => Effect.Effect<GetJobOutput | undefined, DatabaseError>;
     readonly findJobEntries: (userId: string) => Effect.Effect<JobListEntry[], DatabaseError>;
     readonly findMatch: (
       userId: string,
       resumeId: string,
       jobId: string,
-    ) => Effect.Effect<Match | undefined, EffectDrizzleQueryError>;
+    ) => Effect.Effect<Match | undefined, DatabaseError>;
     readonly saveJobLabel: (
       input: SetJobLabelInput,
     ) => Effect.Effect<SetJobLabelOutput, NotFoundError | DatabaseError>;

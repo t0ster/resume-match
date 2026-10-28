@@ -7,7 +7,7 @@ import { isSqlError, SqlError } from "effect/sql/SqlError";
 import { settings } from "#lib/config";
 
 /** Preserve Drizzle query errors and their native SQL causes across JSON transport. */
-export const drizzleQueryErrorSchema = EffectDrizzleQueryError.mapFields((fields) => ({
+const drizzleQueryErrorSchema = EffectDrizzleQueryError.mapFields((fields) => ({
   ...fields,
   cause: Schema.Cause(SqlError, Schema.Defect()),
 })).pipe(Schema.decodeTo(EffectDrizzleQueryError));

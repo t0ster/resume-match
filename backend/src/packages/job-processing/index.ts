@@ -18,7 +18,6 @@
  * @packageDocumentation
  */
 import * as restate from "@restatedev/restate-sdk";
-import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Effect, Result, Schema, Struct } from "effect";
 
 import {
@@ -30,7 +29,7 @@ import {
   typedObjectHandler,
   typedService,
 } from "#lib/restate-effect";
-import { drizzleQueryErrorSchema } from "#packages/db/effect-database";
+import { type DatabaseError, databaseFailureSchema } from "#packages/db/effect-database";
 
 import {
   JobNotPrepared,
@@ -108,7 +107,7 @@ export const jobImportBatch = typedService(
   {
     /** Imports the batch's URLs and matches the resumes that are ready. */
     run: typedHandler(
-      { input: jobImportBatchInputSchema, failure: drizzleQueryErrorSchema },
+      { input: jobImportBatchInputSchema, failure: databaseFailureSchema },
       (ctx, { userId, batch }) => runBatch(ctx, userId, batch),
     ),
   },
@@ -148,7 +147,7 @@ const runPlan = Effect.fn("JobImportBatch.runPlan")(function* (
     ctx,
     "list-ready-resumes",
     (yield* JobProcessingStore).listReadyResumeVersionIds(userId),
-    drizzleQueryErrorSchema,
+    databaseFailureSchema,
   );
 
   /** Starts a step; a defect or cancellation rejects its outcome and stops the batch. */
@@ -253,7 +252,7 @@ const startErrorSchema = Schema.Union([
   JobNotPrepared,
   MatchingResumeNotFound,
   MatchingResumeNotReady,
-  drizzleQueryErrorSchema,
+  databaseFailureSchema,
 ]);
 
 /** Expected failures of `UserJobMatching/matchJob`. */
@@ -271,7 +270,7 @@ const ensureMatchReady = Effect.fn("UserJobMatching.ensureMatchReady")(function*
     ctx,
     "find-owned-resume-version",
     (yield* JobProcessingStore).findOwnedResumeVersion(input),
-    drizzleQueryErrorSchema,
+    databaseFailureSchema,
   );
   if (version === undefined) {
     return yield* new MatchingResumeNotFound({ resumeId: input.resumeId });
@@ -351,7 +350,7 @@ export const jobUrlPreparation = typedService("JobUrlPreparation", {
  * posting first.
  */
 export const listLatestJobs = Effect.fn("JobProcessing.listLatestJobs")(
-  function* (): Effect.fn.Return<JobSummary[], EffectDrizzleQueryError, JobProcessingStore> {
+  function* (): Effect.fn.Return<JobSummary[], DatabaseError, JobProcessingStore> {
     return yield* (yield* JobProcessingStore).listLatestJobs();
   },
 );

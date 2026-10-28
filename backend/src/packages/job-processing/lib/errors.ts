@@ -1,6 +1,4 @@
-import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Schema } from "effect";
-import { SqlError } from "effect/sql/SqlError";
 
 import {
   type ModelError,
@@ -10,11 +8,7 @@ import {
   ModelUnavailable,
 } from "#lib/llm";
 import { failureSchemaFor } from "#lib/restate-effect";
-import {
-  type DatabaseError,
-  databaseFailureSchema,
-  drizzleQueryErrorSchema,
-} from "#packages/db/effect-database";
+import { type DatabaseError, databaseFailureSchema } from "#packages/db/effect-database";
 import {
   JobPageNotFound,
   JobPageRequestRejected,
@@ -27,7 +21,7 @@ import { type FetchJobError, JobConversionFailed } from "#packages/job-sources";
 import { StructuredJobEvidenceNotFound } from "#packages/structured-job";
 
 /** Expected failures when finding or fetching a job by URL. */
-export type FindJobError = FetchJobError | EffectDrizzleQueryError;
+export type FindJobError = FetchJobError | DatabaseError;
 
 /** Expected failures when computing a classifier result or a match. */
 export type ComputeResultError = DatabaseError | ModelError;
@@ -54,7 +48,7 @@ export const findJobErrorSchema = failureSchemaFor<FindJobError>()(
     JobPageRequestRejected,
     JobPageUnreadable,
     JobConversionFailed,
-    drizzleQueryErrorSchema,
+    ...databaseFailureSchema.members,
   ]),
 );
 
@@ -78,7 +72,6 @@ export const structureJobErrorSchema = failureSchemaFor<StructureJobError>()(
 export const importStepErrorSchema = failureSchemaFor<ImportStepError>()(
   Schema.Union([
     ...findJobErrorSchema.members,
-    SqlError,
     ModelUnavailable,
     ModelRequestRejected,
     ModelOutputInvalid,

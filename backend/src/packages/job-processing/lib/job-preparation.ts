@@ -12,7 +12,7 @@ import { Effect, Schema, Struct } from "effect";
 import { type RestateCall, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
 import { jobClassifierResultsSchema } from "#packages/classify/schema";
-import { drizzleQueryErrorSchema } from "#packages/db/effect-database";
+import { databaseFailureSchema } from "#packages/db/effect-database";
 import { extractStructuredJob } from "#packages/structured-job";
 
 import { getJobPreparationInputSchema } from "../schema";
@@ -71,7 +71,7 @@ export const ensureJobPrepared = Effect.fn("JobPreparation.ensureJobPrepared")(f
     ctx,
     "is-job-structured",
     (yield* JobProcessingStore).isJobStructured(jobId),
-    drizzleQueryErrorSchema,
+    databaseFailureSchema,
   );
   if (!prepared) return yield* new JobNotPrepared({ jobId });
 });

@@ -61,39 +61,37 @@ interface ResumeJobResults {
 export class JobProcessingStore extends Context.Service<
   JobProcessingStore,
   {
-    readonly listLatestJobs: () => Effect.Effect<JobSummary[], EffectDrizzleQueryError>;
-    readonly listReadyResumeVersionIds: (
-      userId: string,
-    ) => Effect.Effect<string[], EffectDrizzleQueryError>;
+    readonly listLatestJobs: () => Effect.Effect<JobSummary[], DatabaseError>;
+    readonly listReadyResumeVersionIds: (userId: string) => Effect.Effect<string[], DatabaseError>;
     readonly findOwnedResumeVersion: (
       input: Pick<MatchJobInput, "userId" | "resumeId">,
     ) => Effect.Effect<
       { resumeVersionId: string; status: "processing" | "ready" } | undefined,
-      EffectDrizzleQueryError
+      DatabaseError
     >;
     readonly findReadyResumeVersion: (
       resumeVersionId: string,
     ) => Effect.Effect<
       { markdown: string; structured: StructuredResume } | undefined,
-      EffectDrizzleQueryError
+      DatabaseError
     >;
-    readonly isJobStored: (jobId: string) => Effect.Effect<boolean, EffectDrizzleQueryError>;
-    readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<void, EffectDrizzleQueryError>;
+    readonly isJobStored: (jobId: string) => Effect.Effect<boolean, DatabaseError>;
+    readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<void, DatabaseError>;
     readonly findJobPreparation: (
       jobId: string,
-    ) => Effect.Effect<JobPreparation & { markdown: string }, EffectDrizzleQueryError>;
+    ) => Effect.Effect<JobPreparation & { markdown: string }, DatabaseError>;
     readonly getJobPreparation: (
       jobId: string,
-    ) => Effect.Effect<StoredJobPreparation | undefined, EffectDrizzleQueryError>;
-    readonly isJobStructured: (jobId: string) => Effect.Effect<boolean, EffectDrizzleQueryError>;
+    ) => Effect.Effect<StoredJobPreparation | undefined, DatabaseError>;
+    readonly isJobStructured: (jobId: string) => Effect.Effect<boolean, DatabaseError>;
     readonly saveJobPreparation: (
       jobId: string,
       preparation: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
-    ) => Effect.Effect<void, EffectDrizzleQueryError>;
+    ) => Effect.Effect<void, DatabaseError>;
     readonly findResumeJobResults: (
       resumeVersionId: string,
       jobId: string,
-    ) => Effect.Effect<ResumeJobResults | undefined, EffectDrizzleQueryError>;
+    ) => Effect.Effect<ResumeJobResults | undefined, DatabaseError>;
     readonly startMatch: (
       resumeVersionId: string,
       jobId: string,
@@ -129,7 +127,7 @@ export const jobProcessingStoreLayer = Layer.effect(
     /** The latest {@link latestJobsLimit} stored jobs, newest posting first. */
     const listLatestJobs = Effect.fn("JobProcessing.listLatestJobs")(function* (): Effect.fn.Return<
       JobSummary[],
-      EffectDrizzleQueryError
+      DatabaseError
     > {
       const rows = yield* db
         .select({
@@ -155,7 +153,7 @@ export const jobProcessingStoreLayer = Layer.effect(
      * processing resumes are skipped.
      */
     const listReadyResumeVersionIds = Effect.fn("JobProcessing.listReadyResumeVersionIds")(
-      function* (userId: string): Effect.fn.Return<string[], EffectDrizzleQueryError> {
+      function* (userId: string): Effect.fn.Return<string[], DatabaseError> {
         const rows = yield* db
           .select({ id: resumeVersions.id })
           .from(resumeVersions)
@@ -185,7 +183,7 @@ export const jobProcessingStoreLayer = Layer.effect(
       resumeId,
     }: Pick<MatchJobInput, "userId" | "resumeId">): Effect.fn.Return<
       { resumeVersionId: string; status: typeof resumeStatusSchema.Type } | undefined,
-      EffectDrizzleQueryError
+      DatabaseError
     > {
       const [row] = yield* db
         .select({ resumeVersionId: resumeVersions.id, status: resumeVersions.status })
@@ -208,7 +206,7 @@ export const jobProcessingStoreLayer = Layer.effect(
       resumeVersionId: string,
     ): Effect.fn.Return<
       { markdown: string; structured: StructuredResume } | undefined,
-      EffectDrizzleQueryError
+      DatabaseError
     > {
       const [row] = yield* db
         .select({ markdown: resumeVersions.markdown, structured: resumeVersions.structured })
@@ -231,7 +229,7 @@ export const jobProcessingStoreLayer = Layer.effect(
     /** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
     const isJobStored = Effect.fn("JobFetching.isJobStored")(function* (
       jobId: string,
-    ): Effect.fn.Return<boolean, EffectDrizzleQueryError> {
+    ): Effect.fn.Return<boolean, DatabaseError> {
       const rows = yield* db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId));
       return rows.length > 0;
     });
@@ -243,7 +241,7 @@ export const jobProcessingStoreLayer = Layer.effect(
     const saveFetchedJob = Effect.fn("JobFetching.saveFetchedJob")(function* ({
       job,
       sourceMetadata,
-    }: FetchedJob): Effect.fn.Return<void, EffectDrizzleQueryError> {
+    }: FetchedJob): Effect.fn.Return<void, DatabaseError> {
       const fetchState = { lastFetchedAt: new Date(job.lastFetchedAt), offline: job.offline };
       yield* db
         .insert(jobs)
@@ -267,7 +265,7 @@ export const jobProcessingStoreLayer = Layer.effect(
     /** A stored job's Job Markdown and its preparation results so far; throws when the job is absent. */
     const findJobPreparation = Effect.fn("JobPreparation.findJobPreparation")(function* (
       jobId: string,
-    ): Effect.fn.Return<JobPreparation & { markdown: string }, EffectDrizzleQueryError> {
+    ): Effect.fn.Return<JobPreparation & { markdown: string }, DatabaseError> {
       const [row] = yield* db
         .select({
           markdown: jobs.markdown,
@@ -287,7 +285,7 @@ export const jobProcessingStoreLayer = Layer.effect(
     /** A stored job with its preparation so far; undefined when the job is not stored. */
     const getJobPreparation = Effect.fn("JobPreparation.getJobPreparation")(function* (
       jobId: string,
-    ): Effect.fn.Return<StoredJobPreparation | undefined, EffectDrizzleQueryError> {
+    ): Effect.fn.Return<StoredJobPreparation | undefined, DatabaseError> {
       const [row] = yield* db
         .select({
           id: jobs.id,
@@ -311,7 +309,7 @@ export const jobProcessingStoreLayer = Layer.effect(
     /** Whether the job is stored with its structured job: prepared for matching. */
     const isJobStructured = Effect.fn("JobPreparation.isJobStructured")(function* (
       jobId: string,
-    ): Effect.fn.Return<boolean, EffectDrizzleQueryError> {
+    ): Effect.fn.Return<boolean, DatabaseError> {
       const rows = yield* db
         .select({ id: jobs.id })
         .from(jobs)
@@ -329,7 +327,7 @@ export const jobProcessingStoreLayer = Layer.effect(
         structured,
         classifierResults,
       }: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
-    ): Effect.fn.Return<void, EffectDrizzleQueryError> {
+    ): Effect.fn.Return<void, DatabaseError> {
       yield* db
         .update(jobs)
         .set({
@@ -358,7 +356,7 @@ export const jobProcessingStoreLayer = Layer.effect(
     const findResumeJobResults = Effect.fn("JobListEntry.findResumeJobResults")(function* (
       resumeVersionId: string,
       jobId: string,
-    ): Effect.fn.Return<ResumeJobResults | undefined, EffectDrizzleQueryError> {
+    ): Effect.fn.Return<ResumeJobResults | undefined, DatabaseError> {
       const [row] = yield* db
         .select({
           asOf: resumeVersionJobs.matchedAsOf,

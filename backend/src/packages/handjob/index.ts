@@ -1,4 +1,3 @@
-import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 /**
  * Handjob: a user's job list with shared triage, and matches of the user's resumes against jobs,
  * with their evidence.
@@ -49,7 +48,7 @@ import {
 /** Lists only the caller's labels; unknown profiles have an empty catalog. Invalid input fails with InvalidInputError. */
 export const listLabels = Effect.fn("Handjob.listLabels")(function* (
   input: ListLabelsInput,
-): Effect.fn.Return<readonly Label[], InvalidInputError | EffectDrizzleQueryError, HandjobStore> {
+): Effect.fn.Return<readonly Label[], InvalidInputError | DatabaseError, HandjobStore> {
   const parsed = yield* parseInputEffect(listLabelsInputSchema, input);
   return yield* (yield* HandjobStore).listLabels(parsed);
 });
@@ -161,11 +160,7 @@ export const setJobNote = Effect.fn("Handjob.setJobNote")(function* (
  */
 export const getJob = Effect.fn("Handjob.getJob")(function* (
   input: GetJobInput,
-): Effect.fn.Return<
-  GetJobOutput,
-  InvalidInputError | NotFoundError | EffectDrizzleQueryError,
-  HandjobStore
-> {
+): Effect.fn.Return<GetJobOutput, InvalidInputError | NotFoundError | DatabaseError, HandjobStore> {
   const { userId, jobId } = yield* parseInputEffect(getJobInputSchema, input);
   const job = yield* (yield* HandjobStore).findJob(userId, jobId);
   if (job === undefined) return yield* Effect.fail(new NotFoundError("Job not found"));
@@ -193,11 +188,7 @@ export const listJobEntries = Effect.fn("Handjob.listJobEntries")(function* (
  */
 export const getMatch = Effect.fn("Handjob.getMatch")(function* (
   input: GetMatchInput,
-): Effect.fn.Return<
-  Match,
-  InvalidInputError | NotFoundError | EffectDrizzleQueryError,
-  HandjobStore
-> {
+): Effect.fn.Return<Match, InvalidInputError | NotFoundError | DatabaseError, HandjobStore> {
   const { userId, resumeId, jobId } = yield* parseInputEffect(getMatchInputSchema, input);
   const match = yield* (yield* HandjobStore).findMatch(userId, resumeId, jobId);
   if (match === undefined) return yield* Effect.fail(new NotFoundError("Match not found"));

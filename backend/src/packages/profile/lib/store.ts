@@ -29,14 +29,12 @@ type ResumeCreationResult =
 export class ProfileStore extends Context.Service<
   ProfileStore,
   {
-    readonly findProfile: (
-      userId: string,
-    ) => Effect.Effect<Profile | undefined, EffectDrizzleQueryError>;
+    readonly findProfile: (userId: string) => Effect.Effect<Profile | undefined, DatabaseError>;
     readonly saveProfile: (
       userId: string,
       profile: Profile,
-    ) => Effect.Effect<Profile, EffectDrizzleQueryError>;
-    readonly ensureProfile: (userId: string) => Effect.Effect<string, EffectDrizzleQueryError>;
+    ) => Effect.Effect<Profile, DatabaseError>;
+    readonly ensureProfile: (userId: string) => Effect.Effect<string, DatabaseError>;
     readonly beginResumeCreation: (
       profileId: string,
       resume: ProcessingResume,
@@ -46,18 +44,16 @@ export class ProfileStore extends Context.Service<
       resumeVersionId: string,
       markdown: string,
       structured: StructuredResume,
-    ) => Effect.Effect<void, EffectDrizzleQueryError>;
+    ) => Effect.Effect<void, DatabaseError>;
     readonly findResume: (
       userId: string,
       resumeId: string,
-    ) => Effect.Effect<Resume | undefined, EffectDrizzleQueryError>;
-    readonly listResumes: (
-      userId: string,
-    ) => Effect.Effect<ResumeSummary[], EffectDrizzleQueryError>;
+    ) => Effect.Effect<Resume | undefined, DatabaseError>;
+    readonly listResumes: (userId: string) => Effect.Effect<ResumeSummary[], DatabaseError>;
     readonly softDeleteResume: (
       userId: string,
       resumeId: string,
-    ) => Effect.Effect<boolean, EffectDrizzleQueryError>;
+    ) => Effect.Effect<boolean, DatabaseError>;
   }
 >()("resume-match/ProfileStore") {}
 
