@@ -14,15 +14,15 @@ export {
 } from "./schema";
 export type { Job, JobCriterion, JobSalary, SalaryPeriod, StructuredJob } from "./schema";
 
-const nonEmptySchema = Schema.String.check(Schema.isMinLength(1));
-
 /** LLM structured output: inline evidence quotes, without generated IDs. */
 const jobCriterionsOutputSchema = Schema.Struct({
   criterions: Schema.Array(
     Schema.Struct({
-      description: nonEmptySchema,
+      description: Schema.NonEmptyString,
       importance: jobCriterionSchema.fields.importance,
-      evidence: Schema.Array(Schema.Struct({ quote: nonEmptySchema })).check(Schema.isMinLength(1)),
+      evidence: Schema.Array(Schema.Struct({ quote: Schema.NonEmptyString })).check(
+        Schema.isMinLength(1),
+      ),
     }),
   ),
 });

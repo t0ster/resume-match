@@ -84,7 +84,7 @@ async function judgeLabels(
   }));
   const criterion = Schema.Struct({
     label: Schema.Literals(LABELS),
-    reason: Schema.String.check(Schema.isMinLength(1)),
+    reason: Schema.NonEmptyString,
   });
   const schema = Schema.Struct(Object.fromEntries(refs.map(({ ref }) => [ref, criterion])));
 

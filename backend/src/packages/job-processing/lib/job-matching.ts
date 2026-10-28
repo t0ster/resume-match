@@ -11,6 +11,7 @@ import { classify } from "#packages/classify";
 import { databaseFailureSchema } from "#packages/db/effect-database";
 import { matchResumeToJob } from "#packages/matching-core";
 
+import { matchJobInputSchema } from "../schema";
 import { type ComputeResultError, MatchingIncomplete, computeResultErrorSchema } from "./errors";
 import { runImportStep } from "./import-step";
 import { classifyJobListEntry, matchJobListEntry } from "./job-list-entry";
@@ -52,8 +53,6 @@ export function computeResumeJobResults(
   );
 }
 
-const idSchema = Schema.String.check(Schema.isPattern(/\S/));
-
 /** Computes a resume version's absent results for a structured job; called by {@link computeResumeJobResults}. */
 export const jobMatching = typedService(
   "JobMatching",
@@ -66,8 +65,8 @@ export const jobMatching = typedService(
     matchResume: typedHandler(
       {
         input: Schema.Struct({
-          resumeVersionId: idSchema,
-          jobId: idSchema,
+          resumeVersionId: Schema.NonEmptyString,
+          jobId: matchJobInputSchema.fields.jobId,
           recompute: Schema.Boolean,
         }),
         failure: computeResultErrorSchema,
@@ -99,8 +98,8 @@ export const jobMatching = typedService(
     classifyResumeJob: typedHandler(
       {
         input: Schema.Struct({
-          resumeVersionId: idSchema,
-          jobId: idSchema,
+          resumeVersionId: Schema.NonEmptyString,
+          jobId: matchJobInputSchema.fields.jobId,
           classifier: Schema.Literals(matchClassifierIds),
           recompute: Schema.Boolean,
         }),

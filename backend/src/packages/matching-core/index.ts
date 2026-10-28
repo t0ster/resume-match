@@ -21,7 +21,7 @@ function matchOutputSchema(criterionRefs: readonly string[], evidenceRefs: reado
   const criterionAssessment = Schema.Struct({
     assessment: assessmentSchema,
     evidence,
-    reason: Schema.String.check(Schema.isMinLength(1)),
+    reason: Schema.NonEmptyString,
     followUpQuestion: Schema.NullOr(Schema.String),
   }).annotate({ identifier: "CriterionAssessment" });
   return Schema.Struct(Object.fromEntries(criterionRefs.map((ref) => [ref, criterionAssessment])));

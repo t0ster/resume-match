@@ -38,19 +38,18 @@ export interface ExtractCandidateProfileInput {
   resume: MarkdownWithMeta<CandidateMetadata>;
 }
 
-const nonEmptySchema = Schema.String.check(Schema.isMinLength(1));
 const dateSchema = Schema.String.check(Schema.isPattern(/^\d{4}(-(0[1-9]|1[0-2]))?$/));
-const evidenceSchema = Schema.Array(Schema.Struct({ quote: nonEmptySchema })).check(
+const evidenceSchema = Schema.Array(Schema.Struct({ quote: Schema.NonEmptyString })).check(
   Schema.isMinLength(1),
 );
-const skillSchema = Schema.Struct({ name: nonEmptySchema, evidence: evidenceSchema });
+const skillSchema = Schema.Struct({ name: Schema.NonEmptyString, evidence: evidenceSchema });
 
 /** LLM structured output: inline evidence quotes, role skills nested under their role, without generated IDs. */
 export const candidateProfileOutputSchema = Schema.Struct({
   experience: Schema.Array(
     Schema.Struct({
-      employer: nonEmptySchema,
-      title: nonEmptySchema,
+      employer: Schema.NonEmptyString,
+      title: Schema.NonEmptyString,
       startDate: dateSchema,
       endDate: Schema.NullOr(dateSchema),
       datePrecision: Schema.Literals(["year", "month"]),

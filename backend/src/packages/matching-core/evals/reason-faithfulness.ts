@@ -71,7 +71,7 @@ async function judgeReasons(
   }));
   const verdict = Schema.Struct({
     faithful: Schema.Boolean,
-    explanation: Schema.String.check(Schema.isMinLength(1)),
+    explanation: Schema.NonEmptyString,
   });
   const schema = Schema.Struct(Object.fromEntries(items.map(({ ref }) => [ref, verdict])));
 

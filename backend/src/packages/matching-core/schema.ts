@@ -13,7 +13,7 @@ export type Assessment = typeof assessmentSchema.Type;
 /** Assessment of one job criterion against a candidate resume. Missing evidence is `unknown`, not `not_met`. */
 export const criterionAssessmentSchema = Schema.Struct({
   /** Criterion ID in the matched structured job. */
-  criterionId: Schema.String.check(Schema.isMinLength(1)),
+  criterionId: Schema.NonEmptyString,
   assessment: assessmentSchema,
   /** Line IDs in the matched structured resume; empty when nothing in the resume relates. */
   resumeEvidenceIds: Schema.Array(Schema.String),

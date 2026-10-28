@@ -69,7 +69,7 @@ const matching = userJobMatching.ingressClient(ingress);
  * one logical request as the Restate idempotency key. The handler validates `input`.
  */
 const idempotentRequestSchema = Schema.Struct({
-  requestId: Schema.String.check(Schema.isPattern(/\S/)),
+  requestId: Schema.NonEmptyString,
   input: Schema.Unknown,
 });
 
@@ -103,7 +103,7 @@ function serviceInput<T>(body: unknown): T {
 
 /** Body of Restate's output of a completed invocation that failed. */
 const restateFailureBodySchema = Schema.Struct({
-  message: Schema.String.check(Schema.isMinLength(1)),
+  message: Schema.NonEmptyString,
   metadata: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 });
 

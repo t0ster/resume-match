@@ -15,6 +15,7 @@ import { jobClassifierResultsSchema } from "#packages/classify/schema";
 import { drizzleQueryErrorSchema } from "#packages/db/effect-database";
 import { extractStructuredJob } from "#packages/structured-job";
 
+import { getJobPreparationInputSchema } from "../schema";
 import {
   type ComputeResultError,
   JobNotPrepared,
@@ -75,7 +76,7 @@ export const ensureJobPrepared = Effect.fn("JobPreparation.ensureJobPrepared")(f
   if (!prepared) return yield* new JobNotPrepared({ jobId });
 });
 
-const idSchema = Schema.String.check(Schema.isPattern(/\S/));
+const jobIdSchema = getJobPreparationInputSchema.fields.jobId;
 
 /** Computes a stored job's absent preparation results; called through this module only. */
 export const jobPreparation = typedService(
@@ -83,14 +84,14 @@ export const jobPreparation = typedService(
   {
     /** Extracts and stores the job's structured job, unless stored. */
     structureJob: typedHandler(
-      { input: idSchema, failure: structureJobErrorSchema },
+      { input: jobIdSchema, failure: structureJobErrorSchema },
       (ctx, jobId) =>
         runImportStep(ctx, "structure-job", structureJob(jobId), structureJobErrorSchema),
     ),
     /** Computes and stores one job classifier result, unless stored. */
     classifyJob: typedHandler(
       {
-        input: Schema.Struct({ jobId: idSchema, classifier: Schema.Literals(jobClassifierIds) }),
+        input: Schema.Struct({ jobId: jobIdSchema, classifier: Schema.Literals(jobClassifierIds) }),
         failure: computeResultErrorSchema,
       },
       (ctx, { jobId, classifier }) =>

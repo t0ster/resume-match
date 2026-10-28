@@ -16,9 +16,6 @@ import {
   structuredJobSchema,
 } from "#packages/structured-job/schema";
 
-/** A nonblank ID or user ID. */
-const idSchema = Schema.String.check(Schema.isPattern(/\S/));
-
 /** Supported label colors, shared by create validation and UI color choices. */
 export const labelColorSchema = Schema.Literals([
   "red",
@@ -41,7 +38,7 @@ export const labelSchema = Schema.Struct({
 export type Label = typeof labelSchema.Type;
 
 /** Label reads use the trusted caller's user identity, not a resume. */
-export const listLabelsInputSchema = Schema.Struct({ userId: idSchema });
+export const listLabelsInputSchema = Schema.Struct({ userId: Schema.NonEmptyString });
 
 /** Input of profile-scoped label listing. */
 export type ListLabelsInput = typeof listLabelsInputSchema.Type;
@@ -59,7 +56,7 @@ export type CreateLabelInput = typeof createLabelInputSchema.Type;
 export const listLabelsOutputSchema = Schema.Array(labelSchema);
 
 /** The user's job list. */
-export const listJobEntriesInputSchema = Schema.Struct({ userId: idSchema });
+export const listJobEntriesInputSchema = Schema.Struct({ userId: Schema.NonEmptyString });
 
 /** Input of listJobEntries. */
 export type ListJobEntriesInput = typeof listJobEntriesInputSchema.Type;
@@ -94,7 +91,7 @@ export type MatchStatus = typeof matchStatusSchema.Type;
 
 /** One resume's match against a job in the job list, with its resume–job classifier results. */
 export const jobListMatchSchema = Schema.Struct({
-  resumeId: idSchema,
+  resumeId: Schema.NonEmptyString,
   status: matchStatusSchema,
   /** Month of the retained assessments; null until first matched. */
   asOf: Schema.NullOr(yearMonthSchema),
@@ -127,7 +124,7 @@ export const jobListEntrySchema = Schema.Struct({
   starredAt: Schema.NullOr(Schema.String),
   appliedAt: Schema.NullOr(Schema.String),
   note: Schema.NullOr(Schema.String),
-  labelIds: Schema.Array(idSchema),
+  labelIds: Schema.Array(Schema.NonEmptyString),
   /**
    * One per resume that is not deleted and has a match, oldest resume first; empty when none,
    * and the job is still listed.
@@ -146,9 +143,9 @@ export type ListJobEntriesOutput = typeof listJobEntriesOutputSchema.Type;
 
 /** Input of getMatch: one of the user's resumes and one job. */
 export const getMatchInputSchema = Schema.Struct({
-  userId: idSchema,
-  resumeId: idSchema,
-  jobId: idSchema,
+  userId: Schema.NonEmptyString,
+  resumeId: Schema.NonEmptyString,
+  jobId: jobSchema.fields.id,
 });
 
 /** Match lookup input scoped to one user's resume. */

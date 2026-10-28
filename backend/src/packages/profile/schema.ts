@@ -11,9 +11,6 @@ import {
 } from "#packages/structured-job/schema";
 import { structuredResumeSchema } from "#packages/structured-resume/schema";
 
-/** Caller-supplied ID, e.g. "local:alex-example"; nonblank. */
-const idSchema = Schema.String.check(Schema.isPattern(/\S/));
-
 /** User-entered resume title; surrounding whitespace is trimmed. */
 const titleSchema = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 
@@ -39,7 +36,7 @@ export const profileSchema = Schema.Struct({
 export type Profile = typeof profileSchema.Type;
 
 /** Input of getProfile. */
-export const getProfileInputSchema = Schema.Struct({ userId: idSchema });
+export const getProfileInputSchema = Schema.Struct({ userId: Schema.NonEmptyString });
 
 /** Input of getProfile. */
 export type GetProfileInput = typeof getProfileInputSchema.Type;
@@ -47,7 +44,7 @@ export type GetProfileInput = typeof getProfileInputSchema.Type;
 /** Input of updateProfile: every field, replacing the stored profile. */
 export const updateProfileInputSchema = Schema.Struct({
   ...profileSchema.fields,
-  userId: idSchema,
+  userId: Schema.NonEmptyString,
 });
 
 /** Input of updateProfile. */
@@ -55,8 +52,8 @@ export type UpdateProfileInput = typeof updateProfileInputSchema.Type;
 
 /** Input of Profile/createResume: a titled resume whose original version is made from `source`. */
 export const createResumeInputSchema = Schema.Struct({
-  userId: idSchema,
-  resumeId: idSchema,
+  userId: Schema.NonEmptyString,
+  resumeId: Schema.NonEmptyString,
   title: titleSchema,
   source: Schema.Union([
     Schema.Struct({ pdfBase64: Schema.String.check(Schema.isBase64(), Schema.isMinLength(1)) }),
@@ -68,13 +65,16 @@ export const createResumeInputSchema = Schema.Struct({
 export type CreateResumeInput = typeof createResumeInputSchema.Encoded;
 
 /** Acknowledges creation without waiting for resume processing. */
-export const createResumeOutputSchema = Schema.Struct({ resumeId: idSchema });
+export const createResumeOutputSchema = Schema.Struct({ resumeId: Schema.NonEmptyString });
 
 /** Output of Profile/createResume. */
 export type CreateResumeOutput = typeof createResumeOutputSchema.Type;
 
 /** One of the user's resumes; input of lookup and deletion. */
-export const resumeRefSchema = Schema.Struct({ userId: idSchema, resumeId: idSchema });
+export const resumeRefSchema = Schema.Struct({
+  userId: Schema.NonEmptyString,
+  resumeId: Schema.NonEmptyString,
+});
 
 /** One of the user's resumes. */
 export type ResumeRef = typeof resumeRefSchema.Type;
@@ -99,7 +99,7 @@ export type DeleteResumeOutput = typeof deleteResumeOutputSchema.Type;
 
 /** One resume without its Markdown or structured resume. */
 const resumeSummarySchema = Schema.Struct({
-  id: idSchema,
+  id: Schema.NonEmptyString,
   title: titleSchema,
   /** ISO 8601 UTC creation time. */
   createdAt: Schema.String,

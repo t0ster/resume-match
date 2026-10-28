@@ -26,7 +26,7 @@ export const importBatchIdSchema = Schema.String.check(Schema.isUUID()).pipe(
 /** Identifies one import batch, not an individual execution attempt. */
 export type ImportBatchId = typeof importBatchIdSchema.Type;
 
-const idSchema = Schema.String.check(Schema.isPattern(/\S/));
+const jobIdSchema = jobSchema.fields.id;
 const importUrlSchema = Schema.URLFromString.check(
   Schema.makeFilter((url) => url.protocol === "http:" || url.protocol === "https:", {
     expected: "an http(s) URL",
@@ -36,10 +36,10 @@ const importUrlSchema = Schema.URLFromString.check(
 /** A job outcome: pending, ready with the job ID, or failed with an error message. */
 const jobOutcomeSchema = Schema.Union([
   Schema.Struct({ status: Schema.Literal("pending") }),
-  Schema.Struct({ status: Schema.Literal("ready"), jobId: idSchema }),
+  Schema.Struct({ status: Schema.Literal("ready"), jobId: jobIdSchema }),
   Schema.Struct({
     status: Schema.Literal("failed"),
-    error: Schema.String.check(Schema.isMinLength(1)),
+    error: Schema.NonEmptyString,
   }),
 ]);
 
@@ -48,7 +48,7 @@ const jobOutcomeSchema = Schema.Union([
  * non-deleted resumes when it starts. Processing resumes require a later import.
  */
 export const importUrlsInputSchema = Schema.Struct({
-  userId: idSchema,
+  userId: Schema.NonEmptyString,
   batchId: importBatchIdSchema,
   urls: Schema.Array(importUrlSchema).check(Schema.isMinLength(1)),
 });
@@ -78,7 +78,7 @@ export const importBatchSchema = Schema.Struct({
 export type ImportBatch = typeof importBatchSchema.Type;
 
 /** List visible imports for an authenticated user. */
-export const listImportsInputSchema = Schema.Struct({ userId: idSchema });
+export const listImportsInputSchema = Schema.Struct({ userId: Schema.NonEmptyString });
 
 /** Input of import listing, scoped to the owning user. */
 export type ListImportsInput = typeof listImportsInputSchema.Type;
@@ -91,9 +91,9 @@ export const listImportsOutputSchema = Schema.Array(importBatchSchema);
  * The authenticated server supplies the user ID.
  */
 export const matchJobInputSchema = Schema.Struct({
-  userId: idSchema,
-  resumeId: idSchema,
-  jobId: idSchema,
+  userId: Schema.NonEmptyString,
+  resumeId: Schema.NonEmptyString,
+  jobId: jobIdSchema,
 });
 
 /** Input of job matching, scoped to the owning user. */
@@ -121,7 +121,7 @@ export const prepareJobOutputSchema = Schema.Struct({});
 export type PrepareJobOutput = typeof prepareJobOutputSchema.Type;
 
 /** Read the result of the job preparation started with this request ID. */
-export const getPrepareJobResultInputSchema = Schema.Struct({ requestId: idSchema });
+export const getPrepareJobResultInputSchema = Schema.Struct({ requestId: Schema.NonEmptyString });
 
 /** Input of reading a job preparation result. */
 export type GetPrepareJobResultInput = typeof getPrepareJobResultInputSchema.Type;
@@ -137,7 +137,7 @@ export const prepareJobResultSchema = jobOutcomeSchema;
 export type PrepareJobResult = typeof prepareJobResultSchema.Type;
 
 /** Read a stored job's preparation. */
-export const getJobPreparationInputSchema = Schema.Struct({ jobId: idSchema });
+export const getJobPreparationInputSchema = Schema.Struct({ jobId: jobIdSchema });
 
 /** Input of reading a job's preparation. */
 export type GetJobPreparationInput = typeof getJobPreparationInputSchema.Type;

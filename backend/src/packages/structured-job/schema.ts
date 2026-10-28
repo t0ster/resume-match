@@ -4,8 +4,6 @@
  */
 import { Schema } from "effect";
 
-const nonBlankSchema = Schema.String.check(Schema.isPattern(/\S/));
-
 /** Salary periods: schema.org `unitText` values in snake_case. */
 export const salaryPeriodSchema = Schema.Literals(["hour", "day", "week", "month", "year"]);
 
@@ -33,7 +31,7 @@ export type JobSalary = typeof jobSalarySchema.Type;
 
 /** One job requirement, independently assessable against a candidate. */
 export const jobCriterionSchema = Schema.Struct({
-  id: Schema.String.check(Schema.isMinLength(1)),
+  id: Schema.NonEmptyString,
   /** One specific requirement, e.g. "4+ years of full-stack development". */
   description: Schema.String,
   importance: Schema.Literals(["required", "preferred"]),
@@ -80,9 +78,9 @@ export const locationTypeSchema = Schema.Literals(["telecommute", "onsite", "hyb
  */
 export const jobSchema = Schema.Struct({
   /** Stable source-supplied job ID, e.g. "djinni:853571". */
-  id: nonBlankSchema,
-  title: nonBlankSchema,
-  company: nonBlankSchema,
+  id: Schema.NonEmptyString,
+  title: Schema.NonEmptyString,
+  company: Schema.NonEmptyString,
   /** Job posting page. */
   url: Schema.URLFromString,
   /** ISO UTC, e.g. "2026-10-14T10:42:36Z". */
