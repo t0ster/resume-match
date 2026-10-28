@@ -1,8 +1,7 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Context, Effect, Layer, Result, Schema, Struct } from "effect";
+import { Context, Effect, Layer, Struct } from "effect";
 
-import { yearMonthSchema } from "#lib/dates";
 import { resumeJobClassifierResultsSchema } from "#packages/classify/schema";
 import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
 import {
@@ -14,31 +13,21 @@ import {
   resumes,
 } from "#packages/db/schema";
 import type { FetchedJob } from "#packages/job-sources";
-import { criterionAssessmentSchema } from "#packages/matching-core/schema";
+import type { CriterionAssessment } from "#packages/matching-core/schema";
 import type { StructuredJob } from "#packages/structured-job/schema";
-import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
+import type { StructuredResume } from "#packages/structured-resume/schema";
 
 import {
   type JobPreparation as StoredJobPreparation,
-  jobPreparationSchema as storedJobPreparationSchema,
   type JobSummary,
   type MatchJobInput,
 } from "../schema";
 
 /** A job's preparation results so far; each is complete or absent. */
-const jobPreparationSchema = storedJobPreparationSchema.mapFields(
-  Struct.pick(["structured", "classifierResults"]),
-);
-type JobPreparation = typeof jobPreparationSchema.Type;
+type JobPreparation = Pick<StoredJobPreparation, "structured" | "classifierResults">;
 
-/** A match: criterion assessments with the month they are as of; stored whole or absent. */
-const matchSchema = Schema.Struct({
-  asOf: yearMonthSchema,
-  criterionAssessments: Schema.Array(criterionAssessmentSchema),
-});
-
-/** A match: criterion assessments with the month they are as of; stored whole or absent. */
-export type Match = typeof matchSchema.Type;
+/** A match: criterion assessments with the month ("YYYY-MM") they are as of; stored whole or absent. */
+export type Match = { asOf: string; criterionAssessments: readonly CriterionAssessment[] };
 
 /** Match classifier results; each is its own result and absent until computed. */
 const matchClassifierResultsSchema = resumeJobClassifierResultsSchema;
@@ -171,9 +160,6 @@ export const jobProcessingStoreLayer = Layer.effect(
       },
     );
 
-    /** Stored resume lifecycle; persistence values are parsed before leaving this module. */
-    const resumeStatusSchema = Schema.Literals(["processing", "ready"]);
-
     /**
      * One owned resume's version and its status; absent, deleted and not-owned resumes all return
      * undefined.
@@ -182,7 +168,7 @@ export const jobProcessingStoreLayer = Layer.effect(
       userId,
       resumeId,
     }: Pick<MatchJobInput, "userId" | "resumeId">): Effect.fn.Return<
-      { resumeVersionId: string; status: typeof resumeStatusSchema.Type } | undefined,
+      { resumeVersionId: string; status: "processing" | "ready" } | undefined,
       DatabaseError
     > {
       const [row] = yield* db
@@ -193,12 +179,7 @@ export const jobProcessingStoreLayer = Layer.effect(
         .where(
           and(eq(resumes.id, resumeId), eq(profiles.userId, userId), isNull(resumes.deletedAt)),
         );
-      if (!row) return undefined;
-      const status = Schema.decodeUnknownResult(resumeStatusSchema)(row.status);
-      if (Result.isFailure(status)) {
-        throw new Error("Stored resume has invalid status", { cause: status.failure });
-      }
-      return { resumeVersionId: row.resumeVersionId, status: status.success };
+      return row;
     });
 
     /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
@@ -220,10 +201,7 @@ export const jobProcessingStoreLayer = Layer.effect(
           ),
         );
       if (!row?.markdown || !row.structured) return undefined;
-      return {
-        markdown: row.markdown,
-        structured: Schema.decodeUnknownSync(structuredResumeSchema)(row.structured),
-      };
+      return { markdown: row.markdown, structured: row.structured };
     });
 
     /** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
@@ -274,12 +252,8 @@ export const jobProcessingStoreLayer = Layer.effect(
         })
         .from(jobs)
         .where(eq(jobs.id, jobId));
-      if (!row) throw new Error(`Job ${jobId} is not stored`);
-      const preparation = Schema.decodeUnknownSync(jobPreparationSchema)({
-        structured: row.structured,
-        classifierResults: row.classifierResults ?? {},
-      });
-      return { markdown: row.markdown, ...preparation };
+      if (!row) return yield* Effect.die(new Error(`Job ${jobId} is not stored`));
+      return { ...row, classifierResults: row.classifierResults ?? {} };
     });
 
     /** A stored job with its preparation so far; undefined when the job is not stored. */
@@ -299,11 +273,12 @@ export const jobProcessingStoreLayer = Layer.effect(
         .from(jobs)
         .where(eq(jobs.id, jobId));
       if (!row) return undefined;
-      return Schema.decodeUnknownSync(storedJobPreparationSchema)({
+      return {
         ...row,
+        url: new URL(row.url),
         datePosted: row.datePosted.toISOString(),
         classifierResults: row.classifierResults ?? {},
-      });
+      };
     });
 
     /** Whether the job is stored with its structured job: prepared for matching. */
@@ -367,13 +342,15 @@ export const jobProcessingStoreLayer = Layer.effect(
         .where(entryKey(resumeVersionId, jobId));
       if (!row) return undefined;
       const { asOf, criterionAssessments, classifierResults } = row;
+      if (criterionAssessments !== null && asOf === null) {
+        return yield* Effect.die(new Error("Stored match has assessments but no as-of month"));
+      }
       return {
-        ...(criterionAssessments !== null && {
-          match: Schema.decodeUnknownSync(matchSchema)({ asOf, criterionAssessments }),
-        }),
-        classifierResults: Schema.decodeUnknownSync(matchClassifierResultsSchema)(
-          classifierResults ?? {},
-        ),
+        ...(criterionAssessments !== null &&
+          asOf !== null && {
+            match: { asOf, criterionAssessments },
+          }),
+        classifierResults: classifierResults ?? {},
       };
     });
 

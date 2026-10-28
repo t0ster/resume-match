@@ -3,7 +3,7 @@ import {
   type EffectDrizzleQueryError,
   EffectTransactionRollbackError,
 } from "drizzle-orm/effect-core";
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer } from "effect";
 
 import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
 import { profiles, resumeVersions, resumes } from "#packages/db/schema";
@@ -12,7 +12,6 @@ import type { StructuredResume } from "#packages/structured-resume";
 import {
   type createResumeInputSchema,
   type Profile,
-  profileSchema,
   type Resume,
   type ResumeSummary,
 } from "../schema";
@@ -76,7 +75,7 @@ export const profileStoreLayer = Layer.effect(
         .select(profileColumns)
         .from(profiles)
         .where(eq(profiles.userId, userId));
-      return row && Schema.decodeUnknownSync(profileSchema)(row);
+      return row;
     });
 
     /** Replaces the user's profile, inserting it on first use. */
@@ -94,8 +93,8 @@ export const profileStoreLayer = Layer.effect(
         .values({ userId, ...columns })
         .onConflictDoUpdate({ target: profiles.userId, set: columns })
         .returning(profileColumns);
-      if (!row) throw new Error(`Profile for user ${userId} was not returned`);
-      return Schema.decodeUnknownSync(profileSchema)(row);
+      if (!row) return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
+      return row;
     });
 
     /** The user's profile ID, inserting the profile on first use. */
@@ -106,7 +105,7 @@ export const profileStoreLayer = Layer.effect(
         .values({ userId })
         .onConflictDoUpdate({ target: profiles.userId, set: { userId } })
         .returning({ id: profiles.id });
-      if (!row) throw new Error(`Profile for user ${userId} was not returned`);
+      if (!row) return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
       return row.id;
     });
 
@@ -222,7 +221,9 @@ export const profileStoreLayer = Layer.effect(
       const summary = { ...rest, createdAt: createdAt.toISOString() };
       if (summary.status === "processing") return { ...summary, status: "processing" as const };
       if (markdown === null || structured === null) {
-        throw new Error(`Ready resume ${summary.id} has no Markdown or structured resume`);
+        return yield* Effect.die(
+          new Error(`Ready resume ${summary.id} has no Markdown or structured resume`),
+        );
       }
       return { ...summary, status: "ready" as const, markdown, structured };
     });
