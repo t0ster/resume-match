@@ -234,7 +234,11 @@ export const apiServer = Effect.gen(function* () {
           );
           return yield* jobImports
             .ingressClient(ingress, userId)
-            .listImports()
+            // shortcut: no-input handlers reject the ingress client's default JSON content type, so
+            // this call sends none; give typed clients each handler's input serde (a Restate
+            // contract) once another no-input handler is called through ingress.
+            // See https://github.com/t0ster/resume-match/discussions/17
+            .listImports(restate.rpc.opts({ input: restate.serde.empty }))
             .pipe(
               Effect.map((batches) => Response.json(batches)),
               Effect.catchTag("RestateIngressError", ingressFailureResponse),
