@@ -19,7 +19,7 @@ export const jobSalarySchema = Schema.Union([
   Schema.Struct({
     min: Schema.Number,
     max: Schema.Number,
-    consideredMax: Schema.optionalKey(Schema.Number),
+    consideredMax: Schema.optional(Schema.Number),
     currency: Schema.String,
     period: salaryPeriodSchema,
   }),
