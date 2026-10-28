@@ -55,7 +55,7 @@ export const getJobDetail = createServerFn({ method: "GET" })
     Schema.toStandardSchemaV1(
       getMatchInputSchema
         .mapFields(Struct.omit(["userId"]))
-        .mapFields(Struct.mapPick(["resumeId"], Schema.optionalKey))
+        .mapFields(Struct.mapPick(["resumeId"], Schema.optional))
     )
   )
   .handler(async ({ data }): Promise<JobDetail | null> => {
