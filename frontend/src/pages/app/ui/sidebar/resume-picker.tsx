@@ -9,8 +9,8 @@ import {
 import { utcDate } from "../../model/format"
 import type { ResumePickerItem } from "../../model/types"
 
-/** The All resumes choice; resume IDs are never blank. */
-const allResumes = ""
+/** The All resumes choice; Base UI treats "" as no value, and resume IDs are UUIDs. */
+const allResumes = "all"
 
 /** Compact resume scope picker (narrow screens): All resumes, then each resume by title. */
 export function ResumePicker({
