@@ -5,7 +5,6 @@ import {
   MessageCircleQuestion,
 } from "lucide-react"
 import type { CriterionResult, JobDetail } from "../../model/types"
-import { MatchFacts } from "./entry-facts"
 
 const assessmentMeta = {
   met: { label: "Met", icon: CircleCheck, className: "text-emerald-600" },
@@ -20,7 +19,6 @@ const assessmentMeta = {
 export function CriteriaSection({ detail }: { detail: JobDetail }) {
   return (
     <section aria-labelledby="criteria-heading" className="space-y-4">
-      <MatchFacts detail={detail} />
       <h3 id="criteria-heading" className="text-sm font-semibold">
         Criteria
       </h3>

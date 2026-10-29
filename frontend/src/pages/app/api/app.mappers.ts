@@ -54,11 +54,14 @@ function toResumeMatchItem(match: JobListMatch): ResumeMatchItem {
   }
 }
 
-/** Completed job-only scores; absent results are not represented as zero. */
+/**
+ * Completed job-only scores; absent results are not represented as zero. Job professionalism is
+ * the extended classifier's equal-weight aspect average.
+ */
 export function toJobScores(
   classifiers: JobListEntry["jobClassifiers"]
 ): Pick<RowScores, "jobProfessionalism"> {
-  const jobProfessionalism = classifiers["job-professionalism"]?.score
+  const jobProfessionalism = classifiers["job-professionalism-extended"]?.score
   return jobProfessionalism === undefined ? {} : { jobProfessionalism }
 }
 

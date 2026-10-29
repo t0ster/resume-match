@@ -4,11 +4,25 @@ import {
   presentRowScores,
 } from "../../model/display"
 import { monthLabel } from "../../model/format"
-import type { JobDetail, MatchState, RowScores } from "../../model/types"
+import type {
+  JobDetail,
+  MatchState,
+  ResumeMatchItem,
+  RowScores,
+} from "../../model/types"
 import { MatchMeter } from "../shared/match-meter"
 
-/** The match meter, as of the match's month. */
-export function MatchFacts({ detail }: { detail: JobDetail }) {
+/**
+ * The inspected resume's criteria met, CV relevance and seniority fit, and the job's
+ * professionalism, as of the match's month.
+ */
+export function MatchFacts({
+  detail,
+  scores,
+}: {
+  detail: JobDetail
+  scores: ResumeMatchItem["scores"]
+}) {
   if (detail.matchStatus === "none")
     return (
       <section aria-labelledby="match-heading" className="space-y-3">
@@ -24,23 +38,52 @@ export function MatchFacts({ detail }: { detail: JobDetail }) {
     detail.matchStatus === "ready"
       ? { kind: "matched", asOf: detail.asOf, counts: detail.counts }
       : { kind: detail.matchStatus === "processing" ? "matching" : "failed" }
+  const metrics = [
+    { name: "CV relevance", score: scores.cvRelevance },
+    { name: "Seniority fit", score: scores.seniorityFit },
+    { name: "Job professionalism", score: detail.scores.jobProfessionalism },
+  ]
   return (
     <section aria-labelledby="match-heading" className="space-y-3">
-      <h3 id="match-heading" className="text-sm font-semibold">
-        Match
-      </h3>
-      <MatchMeter match={match} />
-      {match.kind === "matched" && (
-        <p className="text-xs text-muted-foreground">
-          Assessed as of {monthLabel(match.asOf)}
-        </p>
-      )}
+      <div>
+        <h3 id="match-heading" className="text-sm font-semibold">
+          Match
+        </h3>
+        {match.kind === "matched" && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            As of {monthLabel(match.asOf)}
+          </p>
+        )}
+      </div>
+      <dl className="grid grid-cols-2 border text-sm sm:grid-cols-4">
+        <div className="space-y-1.5 p-3">
+          <dt className={metricLabel}>Criteria met</dt>
+          <dd>
+            <MatchMeter match={match} />
+          </dd>
+        </div>
+        {metrics.map((metric) => (
+          <div key={metric.name} className="space-y-1.5 border-l p-3">
+            <dt className={metricLabel}>{metric.name}</dt>
+            <dd className="tabular-nums">
+              {metric.score === undefined ? (
+                <span className="text-muted-foreground">–</span>
+              ) : (
+                percentLabel(metric.score)
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </section>
   )
 }
 
+const metricLabel =
+  "text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase"
+
 /**
- * Job-only and the inspected resume's classifier scores, and the seven professionalism aspects;
+ * Job-only classifier scores and the seven professionalism aspects;
  * absent results are left out.
  */
 export function ClassifierFacts({

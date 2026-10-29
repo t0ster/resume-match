@@ -24,7 +24,7 @@ import type { JobDetailState } from "../../state/use-job-detail"
 import { Button } from "#components/ui/button"
 import { RefreshFailure } from "../refresh-failure"
 import { IconAction } from "../shared/icon-action"
-import { ClassifierFacts } from "./entry-facts"
+import { ClassifierFacts, MatchFacts } from "./entry-facts"
 import { CriteriaSection } from "./criteria-section"
 import { JobHeader } from "./job-header"
 import { JobNoteEditor } from "./job-note-editor"
@@ -218,11 +218,9 @@ function DetailContent({
           {state.refreshFailure && (
             <RefreshFailure what="job details" failure={state.refreshFailure} />
           )}
+          <MatchFacts detail={detail} scores={scores} />
           <CriteriaSection detail={detail} />
-          <ClassifierFacts
-            scores={{ ...detail.scores, ...scores }}
-            detail={detail}
-          />
+          <ClassifierFacts scores={detail.scores} detail={detail} />
           <JobNoteEditor jobId={jobId} note={detail.note} disabled={writing} />
           <section
             aria-labelledby="job-description-heading"
