@@ -35,11 +35,25 @@ export function CriteriaSection({ detail }: { detail: JobDetail }) {
           This job has no extracted criteria.
         </p>
       ) : (
-        <ol className="divide-y border">
-          {detail.criteria.map((criterion) => (
-            <CriterionItem key={criterion.id} criterion={criterion} />
-          ))}
-        </ol>
+        (["required", "preferred"] as const).map((importance) => {
+          const criteria = detail.criteria.filter(
+            (criterion) => criterion.importance === importance
+          )
+          if (criteria.length === 0) return null
+          return (
+            <div key={importance} className="space-y-2">
+              <h4 className="text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
+                {importance === "required" ? "Required" : "Preferred"} ·{" "}
+                {criteria.length}
+              </h4>
+              <ol className="divide-y border">
+                {criteria.map((criterion) => (
+                  <CriterionItem key={criterion.id} criterion={criterion} />
+                ))}
+              </ol>
+            </div>
+          )
+        })
       )}
     </section>
   )
@@ -55,12 +69,7 @@ function CriterionItem({ criterion }: { criterion: CriterionResult }) {
         className={`mt-0.5 size-4 shrink-0 ${className}`}
       />
       <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <p className="text-sm font-medium">{criterion.description}</p>
-          <span className="text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
-            {criterion.importance === "required" ? "Required" : "Preferred"}
-          </span>
-        </div>
+        <p className="text-sm font-medium">{criterion.description}</p>
         <p className="text-sm text-muted-foreground">{criterion.reason}</p>
         {criterion.jobQuotes.length > 0 && (
           <div aria-label="Job evidence" className="space-y-1 border-l-2 pl-3">

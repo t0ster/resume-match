@@ -28,10 +28,24 @@ export function MatchFacts({
         No resume has a match for this job.
       </p>
     )
-  const match: MatchState =
+  const meters: { label: string | null; match: MatchState }[] =
     detail.matchStatus === "ready"
-      ? { kind: "matched", asOf: detail.asOf, counts: detail.counts }
-      : { kind: detail.matchStatus === "processing" ? "matching" : "failed" }
+      ? (["required", "preferred"] as const).map((importance) => ({
+          label: importance === "required" ? "Required" : "Preferred",
+          match: {
+            kind: "matched",
+            asOf: detail.asOf,
+            counts: detail.counts[importance],
+          },
+        }))
+      : [
+          {
+            label: null,
+            match: {
+              kind: detail.matchStatus === "processing" ? "matching" : "failed",
+            },
+          },
+        ]
   const metrics = [
     { name: "CV relevance", score: scores.cvRelevance },
     { name: "Seniority fit", score: scores.seniorityFit },
@@ -41,9 +55,16 @@ export function MatchFacts({
     <dl className="grid grid-cols-2 border text-sm sm:grid-cols-4">
       <div className="space-y-1.5 p-3">
         <dt className={metricLabel}>Criteria met</dt>
-        <dd>
-          <MatchMeter match={match} />
-        </dd>
+        {meters.map(({ label, match }) => (
+          <dd key={label} className="flex items-center gap-2">
+            {label && (
+              <span className="w-14 text-xs text-muted-foreground">
+                {label}
+              </span>
+            )}
+            <MatchMeter match={match} />
+          </dd>
+        ))}
       </div>
       {metrics.map((metric) => (
         <div key={metric.name} className="space-y-1.5 border-l p-3">

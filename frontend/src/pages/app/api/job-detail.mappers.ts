@@ -119,7 +119,14 @@ export function toJobDetail(job: GetJobOutput, match: Match | null): JobDetail {
     ...facts,
     matchStatus: "ready",
     asOf: match.asOf,
-    counts: countCriterionResults(criteria),
+    counts: {
+      required: countCriterionResults(
+        criteria.filter((criterion) => criterion.importance === "required")
+      ),
+      preferred: countCriterionResults(
+        criteria.filter((criterion) => criterion.importance === "preferred")
+      ),
+    },
     criteria,
   }
 }

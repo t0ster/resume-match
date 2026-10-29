@@ -143,7 +143,8 @@ export type JobDetail = JobDetailFacts &
     | {
         matchStatus: "ready"
         asOf: NonNullable<Match["asOf"]>
-        counts: MatchCounts
+        /** Counts per importance, each over its own criterions. */
+        counts: Record<CriterionResult["importance"], MatchCounts>
         criteria: CriterionResult[]
       }
   )
