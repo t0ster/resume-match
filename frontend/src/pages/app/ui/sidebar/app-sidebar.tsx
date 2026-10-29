@@ -80,6 +80,8 @@ export function AppSidebar({
           countOf={countOfResume}
         />
       </div>
+      {/* Resume scopes filter every folder below; the rule keeps them from reading as folders. */}
+      <hr className="mx-5 border-sidebar-border" />
 
       <ul className="space-y-0.5 pr-3">
         <FolderLink
