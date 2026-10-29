@@ -3,7 +3,6 @@ import {
   presentProfessionalismAspects,
   presentRowScores,
 } from "../../model/display"
-import { monthLabel } from "../../model/format"
 import type {
   JobDetail,
   MatchState,
@@ -14,7 +13,7 @@ import { MatchMeter } from "../shared/match-meter"
 
 /**
  * The inspected resume's criteria met, CV relevance and seniority fit, and the job's
- * professionalism, as of the match's month.
+ * professionalism. The caller renders the Match heading.
  */
 export function MatchFacts({
   detail,
@@ -25,14 +24,9 @@ export function MatchFacts({
 }) {
   if (detail.matchStatus === "none")
     return (
-      <section aria-labelledby="match-heading" className="space-y-3">
-        <h3 id="match-heading" className="text-sm font-semibold">
-          Match
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          No resume has a match for this job.
-        </p>
-      </section>
+      <p className="text-sm text-muted-foreground">
+        No resume has a match for this job.
+      </p>
     )
   const match: MatchState =
     detail.matchStatus === "ready"
@@ -44,38 +38,26 @@ export function MatchFacts({
     { name: "Job professionalism", score: detail.scores.jobProfessionalism },
   ]
   return (
-    <section aria-labelledby="match-heading" className="space-y-3">
-      <div>
-        <h3 id="match-heading" className="text-sm font-semibold">
-          Match
-        </h3>
-        {match.kind === "matched" && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            As of {monthLabel(match.asOf)}
-          </p>
-        )}
+    <dl className="grid grid-cols-2 border text-sm sm:grid-cols-4">
+      <div className="space-y-1.5 p-3">
+        <dt className={metricLabel}>Criteria met</dt>
+        <dd>
+          <MatchMeter match={match} />
+        </dd>
       </div>
-      <dl className="grid grid-cols-2 border text-sm sm:grid-cols-4">
-        <div className="space-y-1.5 p-3">
-          <dt className={metricLabel}>Criteria met</dt>
-          <dd>
-            <MatchMeter match={match} />
+      {metrics.map((metric) => (
+        <div key={metric.name} className="space-y-1.5 border-l p-3">
+          <dt className={metricLabel}>{metric.name}</dt>
+          <dd className="tabular-nums">
+            {metric.score === undefined ? (
+              <span className="text-muted-foreground">–</span>
+            ) : (
+              percentLabel(metric.score)
+            )}
           </dd>
         </div>
-        {metrics.map((metric) => (
-          <div key={metric.name} className="space-y-1.5 border-l p-3">
-            <dt className={metricLabel}>{metric.name}</dt>
-            <dd className="tabular-nums">
-              {metric.score === undefined ? (
-                <span className="text-muted-foreground">–</span>
-              ) : (
-                percentLabel(metric.score)
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+      ))}
+    </dl>
   )
 }
 

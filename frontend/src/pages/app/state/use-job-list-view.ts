@@ -27,23 +27,26 @@ function byBestMatch(scope: ResumeScope) {
 }
 
 /**
- * Search, checked jobs and the open job over the job list in a resume scope, with the folder's
- * visible items. Mount once per scope so switching scopes starts clean.
+ * Search and checked jobs over the job list in a resume scope, with the folder's visible items.
+ * Mount once per scope so search and checks start clean; the open job is the caller's.
  */
 export function useJobListView({
   jobList,
   scope,
   folder,
   sort,
+  openJobId,
+  setOpenJobId,
 }: {
   jobList: ReadonlyArray<JobListItem>
   scope: ResumeScope
   folder: Folder
   sort: SortOrder
+  openJobId: string | undefined
+  setOpenJobId: (jobId: string | undefined) => void
 }) {
   const [query, setQueryState] = useState("")
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
-  const [openJobId, setOpenJobId] = useState<string>()
 
   const scoped = jobList.filter((item) => inScope(item, scope))
   // The backend lists newest posting first; sorting is stable.

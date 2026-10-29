@@ -46,8 +46,8 @@ const route = getRouteApi("/")
 
 /**
  * Gmail-like triage of the user's job list: resume scopes, folders by triage state, the job list
- * and a reading pane. `?resume=` selects the resume scope (absent: all resumes); folder and sort
- * survive scope switches. Triage is shared by every resume.
+ * and a reading pane. `?resume=` selects the resume scope (absent: all resumes); folder, sort
+ * and the open job (when in scope) survive scope switches. Triage is shared by every resume.
  */
 export function AppPage(): React.JSX.Element {
   return (
@@ -64,6 +64,7 @@ function AppContent() {
   const resumes = useQuery(resumesQueryOptions)
   const [folder, setFolder] = useState<Folder>({ kind: "inbox" })
   const [sort, setSort] = useState<SortOrder>("newest")
+  const [openJobId, setOpenJobId] = useState<string>()
 
   if (!resumes.data)
     return (
@@ -92,7 +93,7 @@ function AppContent() {
 
   const scope = selectScope(resumes.data, requestedId)
   return (
-    // Remounts per scope, so search, checks and the open job never carry over.
+    // Remounts per scope, so search and checks never carry over; the open job stays if in scope.
     <ResumeJobs
       key={JSON.stringify([scope.kind, scopeResumeId(scope)])}
       resumes={resumes.data}
@@ -114,6 +115,8 @@ function AppContent() {
       onFolderChange={setFolder}
       sort={sort}
       onSortChange={setSort}
+      openJobId={openJobId}
+      onOpenJobIdChange={setOpenJobId}
     />
   )
 }
@@ -127,6 +130,8 @@ function ResumeJobs({
   onFolderChange,
   sort,
   onSortChange,
+  openJobId,
+  onOpenJobIdChange,
 }: {
   resumes: ReadonlyArray<ResumePickerItem>
   /** Reading the resume listing again failed; `resumes` is from before. */
@@ -138,6 +143,8 @@ function ResumeJobs({
   onFolderChange: (folder: Folder) => void
   sort: SortOrder
   onSortChange: (sort: SortOrder) => void
+  openJobId: string | undefined
+  onOpenJobIdChange: (jobId: string | undefined) => void
 }) {
   const jobList = useJobList()
   const labels = useQuery(labelsQueryOptions)
@@ -147,6 +154,8 @@ function ResumeJobs({
     scope,
     folder,
     sort,
+    openJobId,
+    setOpenJobId: onOpenJobIdChange,
   })
   const [inspectedResumeId, setInspectedResumeId] = useState<string>()
   const [helpOpen, setHelpOpen] = useState(false)

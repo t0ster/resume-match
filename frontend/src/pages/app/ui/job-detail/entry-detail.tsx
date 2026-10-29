@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  FileUser,
   LoaderCircle,
   X,
 } from "lucide-react"
@@ -13,12 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "#components/ui/select"
-import type {
-  JobListItem,
-  ResumeMatchItem,
-  ResumePickerItem,
-} from "../../model/types"
-import { longDate } from "../../model/format"
+import type { JobListItem, ResumePickerItem } from "../../model/types"
+import { longDate, monthLabel } from "../../model/format"
 import { useJobDetail } from "../../state/use-job-detail"
 import type { JobDetailState } from "../../state/use-job-detail"
 import { Button } from "#components/ui/button"
@@ -128,58 +125,69 @@ export function EntryDetail({
             detail={state.kind === "loaded" ? state.detail : undefined}
             titleId={titleId}
           />
-          {item.matches.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <label id="inspected-resume-label" className="font-semibold">
-                Resume
-              </label>
-              <Select
-                items={item.matches.map(({ resumeId }) => ({
-                  value: resumeId,
-                  label: titles.get(resumeId) ?? "Resume",
-                }))}
-                value={inspectedResumeId ?? null}
-                onValueChange={(value) =>
-                  value !== null && onInspectedResumeChange(value)
-                }
-              >
-                <SelectTrigger
-                  aria-labelledby="inspected-resume-label"
-                  className="min-w-48"
+          <section aria-labelledby="match-heading" className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+              <div>
+                <h3 id="match-heading" className="text-sm font-semibold">
+                  Match
+                </h3>
+                {state.kind === "loaded" &&
+                  state.detail.matchStatus === "ready" && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      As of {monthLabel(state.detail.asOf)}
+                    </p>
+                  )}
+              </div>
+              {item.matches.length > 0 && (
+                <Select
+                  items={item.matches.map(({ resumeId }) => ({
+                    value: resumeId,
+                    label: titles.get(resumeId) ?? "Resume",
+                  }))}
+                  value={inspectedResumeId ?? null}
+                  onValueChange={(value) =>
+                    value !== null && onInspectedResumeChange(value)
+                  }
                 >
-                  <SelectValue placeholder="Choose a resume" />
-                </SelectTrigger>
-                <SelectContent>
-                  {item.matches.map(({ resumeId }) => (
-                    <SelectItem key={resumeId} value={resumeId}>
-                      {titles.get(resumeId) ?? "Resume"}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="Resume"
+                    className="max-w-64 min-w-40"
+                  >
+                    <FileUser className="text-muted-foreground" />
+                    <SelectValue placeholder="Choose a resume" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {item.matches.map(({ resumeId }) => (
+                      <SelectItem key={resumeId} value={resumeId}>
+                        {titles.get(resumeId) ?? "Resume"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
-          )}
-          <DetailContent
-            state={state}
-            scores={{ ...inspected?.scores }}
-            jobId={item.id}
-            writing={writing}
-          />
+            {state.kind === "loaded" && (
+              <MatchFacts
+                detail={state.detail}
+                scores={{ ...inspected?.scores }}
+              />
+            )}
+          </section>
+          <DetailContent state={state} jobId={item.id} writing={writing} />
         </div>
       </div>
     </article>
   )
 }
 
+/** Everything after the match: criteria, classifiers, note and description. */
 function DetailContent({
   state,
-  scores,
   jobId,
   writing,
 }: {
   state: JobDetailState
-  /** The inspected resume's scores from the list; job-only scores come from the detail. */
-  scores: ResumeMatchItem["scores"]
   jobId: string
   writing: boolean
 }) {
@@ -218,7 +226,6 @@ function DetailContent({
           {state.refreshFailure && (
             <RefreshFailure what="job details" failure={state.refreshFailure} />
           )}
-          <MatchFacts detail={detail} scores={scores} />
           <CriteriaSection detail={detail} />
           <ClassifierFacts scores={detail.scores} detail={detail} />
           <JobNoteEditor jobId={jobId} note={detail.note} disabled={writing} />
