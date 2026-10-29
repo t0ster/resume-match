@@ -97,202 +97,11 @@ export const handjobStoreLayer = Layer.effect(
 
     const labelColumns = { id: labels.id, name: labels.name, color: labels.color };
 
-    const listLabels = Effect.fn("listLabels")(function* ({ userId }: ListLabelsInput) {
-      const rows = yield* db
-        .select(labelColumns)
-        .from(labels)
-        .innerJoin(profiles, eq(profiles.id, labels.profileId))
-        .where(eq(profiles.userId, userId))
-        .orderBy(asc(labels.createdAt), asc(labels.id));
-      // Casts: storage generates UUID IDs and stores only label colors; the column types are looser.
-      return rows.map((row): Label => ({
-        id: row.id as Label["id"],
-        name: row.name,
-        color: (row.color ?? "zinc") as Label["color"],
-      }));
-    });
-
-    const createLabel = Effect.fn("createLabel")(function* ({
-      userId,
-      name,
-      color,
-    }: CreateLabelInput) {
-      const row = yield* db.transaction((tx) =>
-        Effect.gen(function* () {
-          const [profile] = yield* tx
-            .insert(profiles)
-            .values({ userId })
-            .onConflictDoUpdate({ target: profiles.userId, set: { userId } })
-            .returning({ id: profiles.id });
-          if (!profile) return yield* Effect.die(new Error("Label profile insert returned no row"));
-          const [label] = yield* tx
-            .insert(labels)
-            .values({ profileId: profile.id, name, color })
-            .returning(labelColumns);
-          return label;
-        }),
-      );
-      if (!row) return yield* Effect.die(new Error("Label insert returned no row"));
-      // Cast: storage generates UUID IDs; the column type is a plain string.
-      return { id: row.id as Label["id"], name: row.name, color } satisfies Label;
-    });
-
     /** Joins a resume version to its resume when it is the resume's original, its only version. */
     const originalVersionOfResume = and(
       eq(resumes.id, resumeVersions.resumeId),
       isNull(resumeVersions.parentId),
     );
-
-    const findJob = Effect.fn("HandjobStore.findJob")(function* (userId: string, jobId: string) {
-      const [row] = yield* db
-        .select({
-          job: {
-            id: jobs.id,
-            title: jobs.title,
-            company: jobs.company,
-            url: jobs.url,
-            datePosted: jobs.datePosted,
-            lastFetchedAt: jobs.lastFetchedAt,
-            offline: jobs.offline,
-            markdown: jobs.markdown,
-            salary: jobs.salary,
-            employmentType: jobs.employmentType,
-            locationTypes: jobs.locationTypes,
-            candidateCountries: jobs.candidateCountries,
-            structured: jobs.structured,
-            classifierResults: jobs.classifierResults,
-          },
-          note: profileJobs.note,
-        })
-        .from(profileJobs)
-        .innerJoin(profiles, eq(profiles.id, profileJobs.profileId))
-        .innerJoin(jobs, eq(jobs.id, profileJobs.jobId))
-        .where(and(eq(profileJobs.jobId, jobId), eq(profiles.userId, userId)));
-      if (!row) return undefined;
-      const { classifierResults, ...job } = row.job;
-      return {
-        ...job,
-        url: new URL(job.url),
-        datePosted: job.datePosted.toISOString(),
-        lastFetchedAt: job.lastFetchedAt.toISOString(),
-        note: row.note,
-        jobClassifiers: classifierResults ?? {},
-      };
-    });
-
-    const findJobEntries = Effect.fn("HandjobStore.findJobEntries")(function* (userId: string) {
-      // Repeatable read: entries, matches and labels come from one snapshot.
-      const snapshot = yield* db.transaction(
-        (tx) =>
-          Effect.gen(function* () {
-            const [profile] = yield* tx
-              .select({ id: profiles.id })
-              .from(profiles)
-              .where(eq(profiles.userId, userId));
-            if (!profile) return undefined;
-
-            const rows = yield* tx
-              .select({
-                job: {
-                  id: jobs.id,
-                  title: jobs.title,
-                  company: jobs.company,
-                  url: jobs.url,
-                  datePosted: jobs.datePosted,
-                  lastFetchedAt: jobs.lastFetchedAt,
-                  offline: jobs.offline,
-                  salary: jobs.salary,
-                  employmentType: jobs.employmentType,
-                  locationTypes: jobs.locationTypes,
-                  candidateCountries: jobs.candidateCountries,
-                  classifierResults: jobs.classifierResults,
-                },
-                triage: {
-                  seenAt: profileJobs.seenAt,
-                  stage: profileJobs.stage,
-                  stageChangedAt: profileJobs.stageChangedAt,
-                  hiddenAt: profileJobs.hiddenAt,
-                  starredAt: profileJobs.starredAt,
-                  appliedAt: profileJobs.appliedAt,
-                  note: profileJobs.note,
-                },
-              })
-              .from(profileJobs)
-              .innerJoin(jobs, eq(jobs.id, profileJobs.jobId))
-              .where(eq(profileJobs.profileId, profile.id))
-              .orderBy(desc(jobs.datePosted), asc(jobs.id));
-
-            const matchRows = yield* tx
-              .select({
-                jobId: resumeVersionJobs.jobId,
-                resumeId: resumes.id,
-                status: resumeVersionJobs.matchStatus,
-                asOf: resumeVersionJobs.matchedAsOf,
-                criterionAssessments: resumeVersionJobs.criterionAssessments,
-                classifiers: resumeVersionJobs.classifierResults,
-                structuredJob: jobs.structured,
-              })
-              .from(resumeVersionJobs)
-              .innerJoin(resumeVersions, eq(resumeVersions.id, resumeVersionJobs.resumeVersionId))
-              .innerJoin(resumes, originalVersionOfResume)
-              .innerJoin(jobs, eq(jobs.id, resumeVersionJobs.jobId))
-              .where(and(eq(resumes.profileId, profile.id), isNull(resumes.deletedAt)))
-              .orderBy(asc(resumes.createdAt), asc(resumes.id));
-
-            const labelRows = yield* tx
-              .select({ jobId: profileJobLabels.jobId, labelId: profileJobLabels.labelId })
-              .from(profileJobLabels)
-              .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
-              .where(
-                and(eq(profileJobLabels.profileId, profile.id), eq(labels.profileId, profile.id)),
-              )
-              .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
-            return { rows, matchRows, labelRows };
-          }),
-        { isolationLevel: "repeatable read", accessMode: "read only" },
-      );
-      if (!snapshot) return [];
-      const { rows, matchRows, labelRows } = snapshot;
-      const labelIdsByJob = Map.groupBy(labelRows, (row) => row.jobId);
-      const matchesByJob = Map.groupBy(matchRows, (row) => row.jobId);
-
-      return yield* Effect.forEach(rows, ({ job, triage }) =>
-        Effect.gen(function* (): Effect.fn.Return<JobListEntry> {
-          const { classifierResults, ...jobFacts } = job;
-          const matches = yield* Effect.forEach(
-            matchesByJob.get(job.id) ?? [],
-            (match): Effect.Effect<JobListMatch> =>
-              summarizeJobMatch(match.criterionAssessments, match.structuredJob).pipe(
-                Effect.map((summary) => ({
-                  resumeId: match.resumeId,
-                  status: match.status,
-                  asOf: match.asOf,
-                  summary,
-                  classifiers: match.classifiers ?? {},
-                })),
-              ),
-          );
-          return {
-            job: {
-              ...jobFacts,
-              url: new URL(jobFacts.url),
-              datePosted: jobFacts.datePosted.toISOString(),
-              lastFetchedAt: jobFacts.lastFetchedAt.toISOString(),
-            },
-            jobClassifiers: classifierResults ?? {},
-            seenAt: triage.seenAt?.toISOString() ?? null,
-            stage: triage.stage,
-            stageChangedAt: triage.stageChangedAt?.toISOString() ?? null,
-            hiddenAt: triage.hiddenAt?.toISOString() ?? null,
-            starredAt: triage.starredAt?.toISOString() ?? null,
-            appliedAt: triage.appliedAt?.toISOString() ?? null,
-            note: triage.note,
-            labelIds: labelIdsByJob.get(job.id)?.map(({ labelId }) => labelId) ?? [],
-            matches,
-          };
-        }),
-      );
-    });
 
     /**
      * Inconsistent stored matches are defects: never present partial or ambiguously attributed counts.
@@ -342,54 +151,6 @@ export const handjobStoreLayer = Layer.effect(
       return summary;
     });
 
-    const findMatch = Effect.fn("HandjobStore.findMatch")(function* (
-      userId: string,
-      resumeId: string,
-      jobId: string,
-    ) {
-      const [row] = yield* db
-        .select({
-          status: resumeVersionJobs.matchStatus,
-          asOf: resumeVersionJobs.matchedAsOf,
-          criterionAssessments: resumeVersionJobs.criterionAssessments,
-          structuredJob: jobs.structured,
-          structuredResume: resumeVersions.structured,
-        })
-        .from(resumeVersionJobs)
-        .innerJoin(resumeVersions, eq(resumeVersions.id, resumeVersionJobs.resumeVersionId))
-        .innerJoin(resumes, originalVersionOfResume)
-        .innerJoin(profiles, eq(profiles.id, resumes.profileId))
-        .innerJoin(jobs, eq(jobs.id, resumeVersionJobs.jobId))
-        .where(
-          and(
-            eq(resumes.id, resumeId),
-            eq(resumeVersionJobs.jobId, jobId),
-            eq(profiles.userId, userId),
-            isNull(resumes.deletedAt),
-          ),
-        );
-      if (!row) return undefined;
-      const citedResumeLines = new Set(
-        row.criterionAssessments?.flatMap((assessment) => assessment.resumeEvidenceIds),
-      );
-      return {
-        status: row.status,
-        asOf: row.asOf,
-        criterionAssessments: row.criterionAssessments,
-        criterions: row.structuredJob
-          ? Object.fromEntries(
-              row.structuredJob.criterions.map(({ id, ...criterion }) => [id, criterion]),
-            )
-          : null,
-        jobEvidence: row.structuredJob?.evidence ?? {},
-        resumeEvidence: Object.fromEntries(
-          (row.structuredResume?.lines ?? [])
-            .filter((line) => citedResumeLines.has(line.id))
-            .map(({ id, text }) => [id, { text }]),
-        ),
-      };
-    });
-
     type JobActionTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
     /**
@@ -432,170 +193,372 @@ export const handjobStoreLayer = Layer.effect(
       return and(eq(profileJobs.profileId, profileId), inArray(profileJobs.jobId, jobIds));
     }
 
-    const saveJobLabel = Effect.fn("HandjobStore.saveJobLabel")(function* (
-      input: SetJobLabelInput,
-    ) {
-      return yield* withJobEntries(input, (tx, _entries, profileId) =>
-        Effect.gen(function* () {
-          const [label] = yield* tx
-            .select({ id: labels.id })
-            .from(labels)
-            .where(and(eq(labels.id, input.labelId), eq(labels.profileId, profileId)))
-            .for("share");
-          if (!label) return yield* Effect.fail(new NotFoundError("Job label not found"));
-          const jobIds = [...new Set(input.jobIds)];
-          const memberships = and(
-            eq(profileJobLabels.profileId, profileId),
-            inArray(profileJobLabels.jobId, jobIds),
-          );
-          if (input.present) {
-            yield* tx
-              .insert(profileJobLabels)
-              .values(jobIds.map((jobId) => ({ profileId, jobId, labelId: label.id })))
-              .onConflictDoNothing();
-          } else {
-            yield* tx
-              .delete(profileJobLabels)
-              .where(and(memberships, eq(profileJobLabels.labelId, label.id)));
-          }
-          const rows = yield* tx
-            .select({ jobId: profileJobLabels.jobId, labelId: profileJobLabels.labelId })
-            .from(profileJobLabels)
-            .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
-            .where(and(memberships, eq(labels.profileId, profileId)))
-            .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
-          const byJob = Map.groupBy(rows, (row) => row.jobId);
-          return jobIds.map((jobId) => ({
-            jobId,
-            labelIds: byJob.get(jobId)?.map((row) => row.labelId) ?? [],
-          }));
-        }),
-      );
-    });
-
-    const saveJobSeen = Effect.fn("HandjobStore.saveJobSeen")(function* (input: SetJobSeenInput) {
-      return yield* withJobEntries(input, (tx, entries) =>
-        Effect.gen(function* () {
-          const rows = yield* tx
-            .update(profileJobs)
-            .set({ seenAt: input.seen ? sql`coalesce(${profileJobs.seenAt}, now())` : null })
-            .where(entries)
-            .returning({ jobId: profileJobs.jobId, seenAt: profileJobs.seenAt });
-          return rows.map((row) => ({
-            jobId: row.jobId,
-            seenAt: row.seenAt?.toISOString() ?? null,
-          }));
-        }),
-      );
-    });
-
-    const saveJobStage = Effect.fn("HandjobStore.saveJobStage")(function* (
-      input: SetJobStageInput,
-    ) {
-      return yield* withJobEntries(input, (tx, entries) =>
-        Effect.gen(function* () {
-          const changed = sql`${profileJobs.stage} is distinct from ${input.stage}`;
-          const rows = yield* tx
-            .update(profileJobs)
-            .set({
-              stage: input.stage,
-              stageChangedAt: sql`case when ${changed} then now() else ${profileJobs.stageChangedAt} end`,
-              appliedAt:
-                input.stage === "applied"
-                  ? sql`case when ${changed} then now() else ${profileJobs.appliedAt} end`
-                  : profileJobs.appliedAt,
-              seenAt: sql`case when ${changed} then coalesce(${profileJobs.seenAt}, now()) else ${profileJobs.seenAt} end`,
-            })
-            .where(entries)
-            .returning({
-              jobId: profileJobs.jobId,
-              stage: profileJobs.stage,
-              stageChangedAt: profileJobs.stageChangedAt,
-              appliedAt: profileJobs.appliedAt,
-              seenAt: profileJobs.seenAt,
-            });
-          return rows.map((row) => ({
-            ...row,
-            stageChangedAt: row.stageChangedAt?.toISOString() ?? null,
-            appliedAt: row.appliedAt?.toISOString() ?? null,
-            seenAt: row.seenAt?.toISOString() ?? null,
-          }));
-        }),
-      );
-    });
-
-    const saveJobStarred = Effect.fn("HandjobStore.saveJobStarred")(function* (
-      input: SetJobStarredInput,
-    ) {
-      return yield* withJobEntries(input, (tx, entries) =>
-        Effect.gen(function* () {
-          const rows = yield* tx
-            .update(profileJobs)
-            .set({
-              starredAt: input.starred ? sql`coalesce(${profileJobs.starredAt}, now())` : null,
-            })
-            .where(entries)
-            .returning({ jobId: profileJobs.jobId, starredAt: profileJobs.starredAt });
-          return rows.map((row) => ({
-            jobId: row.jobId,
-            starredAt: row.starredAt?.toISOString() ?? null,
-          }));
-        }),
-      );
-    });
-
-    const saveJobHidden = Effect.fn("HandjobStore.saveJobHidden")(function* (
-      input: SetJobHiddenInput,
-    ) {
-      return yield* withJobEntries(input, (tx, entries) =>
-        Effect.gen(function* () {
-          const rows = yield* tx
-            .update(profileJobs)
-            .set({
-              hiddenAt: input.hidden ? sql`coalesce(${profileJobs.hiddenAt}, now())` : null,
-              seenAt: sql`coalesce(${profileJobs.seenAt}, now())`,
-            })
-            .where(entries)
-            .returning({
-              jobId: profileJobs.jobId,
-              hiddenAt: profileJobs.hiddenAt,
-              seenAt: profileJobs.seenAt,
-            });
-          return rows.map((row) => ({
-            jobId: row.jobId,
-            hiddenAt: row.hiddenAt?.toISOString() ?? null,
-            seenAt: row.seenAt?.toISOString() ?? null,
-          }));
-        }),
-      );
-    });
-
-    const saveJobNote = Effect.fn("HandjobStore.saveJobNote")(function* (input: SetJobNoteInput) {
-      return yield* withJobEntries({ ...input, jobIds: [input.jobId] }, (tx, entries) =>
-        Effect.gen(function* () {
-          const [row] = yield* tx
-            .update(profileJobs)
-            .set({ note: input.note.trim() ? input.note : null })
-            .where(entries)
-            .returning({ jobId: profileJobs.jobId, note: profileJobs.note });
-          if (!row) return yield* Effect.die(new Error("Job note update returned no row"));
-          return row;
-        }),
-      );
-    });
-
     return HandjobStore.of({
-      listLabels,
-      createLabel,
-      findJob,
-      findJobEntries,
-      findMatch,
-      saveJobLabel,
-      saveJobSeen,
-      saveJobStage,
-      saveJobStarred,
-      saveJobHidden,
-      saveJobNote,
+      listLabels: Effect.fn("listLabels")(function* ({ userId }) {
+        const rows = yield* db
+          .select(labelColumns)
+          .from(labels)
+          .innerJoin(profiles, eq(profiles.id, labels.profileId))
+          .where(eq(profiles.userId, userId))
+          .orderBy(asc(labels.createdAt), asc(labels.id));
+        // Casts: storage generates UUID IDs and stores only label colors; the column types are looser.
+        return rows.map((row): Label => ({
+          id: row.id as Label["id"],
+          name: row.name,
+          color: (row.color ?? "zinc") as Label["color"],
+        }));
+      }),
+      createLabel: Effect.fn("createLabel")(function* ({ userId, name, color }) {
+        const row = yield* db.transaction((tx) =>
+          Effect.gen(function* () {
+            const [profile] = yield* tx
+              .insert(profiles)
+              .values({ userId })
+              .onConflictDoUpdate({ target: profiles.userId, set: { userId } })
+              .returning({ id: profiles.id });
+            if (!profile)
+              return yield* Effect.die(new Error("Label profile insert returned no row"));
+            const [label] = yield* tx
+              .insert(labels)
+              .values({ profileId: profile.id, name, color })
+              .returning(labelColumns);
+            return label;
+          }),
+        );
+        if (!row) return yield* Effect.die(new Error("Label insert returned no row"));
+        // Cast: storage generates UUID IDs; the column type is a plain string.
+        return { id: row.id as Label["id"], name: row.name, color } satisfies Label;
+      }),
+      findJob: Effect.fn("HandjobStore.findJob")(function* (userId, jobId) {
+        const [row] = yield* db
+          .select({
+            job: {
+              id: jobs.id,
+              title: jobs.title,
+              company: jobs.company,
+              url: jobs.url,
+              datePosted: jobs.datePosted,
+              lastFetchedAt: jobs.lastFetchedAt,
+              offline: jobs.offline,
+              markdown: jobs.markdown,
+              salary: jobs.salary,
+              employmentType: jobs.employmentType,
+              locationTypes: jobs.locationTypes,
+              candidateCountries: jobs.candidateCountries,
+              structured: jobs.structured,
+              classifierResults: jobs.classifierResults,
+            },
+            note: profileJobs.note,
+          })
+          .from(profileJobs)
+          .innerJoin(profiles, eq(profiles.id, profileJobs.profileId))
+          .innerJoin(jobs, eq(jobs.id, profileJobs.jobId))
+          .where(and(eq(profileJobs.jobId, jobId), eq(profiles.userId, userId)));
+        if (!row) return undefined;
+        const { classifierResults, ...job } = row.job;
+        return {
+          ...job,
+          url: new URL(job.url),
+          datePosted: job.datePosted.toISOString(),
+          lastFetchedAt: job.lastFetchedAt.toISOString(),
+          note: row.note,
+          jobClassifiers: classifierResults ?? {},
+        };
+      }),
+      findJobEntries: Effect.fn("HandjobStore.findJobEntries")(function* (userId) {
+        // Repeatable read: entries, matches and labels come from one snapshot.
+        const snapshot = yield* db.transaction(
+          (tx) =>
+            Effect.gen(function* () {
+              const [profile] = yield* tx
+                .select({ id: profiles.id })
+                .from(profiles)
+                .where(eq(profiles.userId, userId));
+              if (!profile) return undefined;
+
+              const rows = yield* tx
+                .select({
+                  job: {
+                    id: jobs.id,
+                    title: jobs.title,
+                    company: jobs.company,
+                    url: jobs.url,
+                    datePosted: jobs.datePosted,
+                    lastFetchedAt: jobs.lastFetchedAt,
+                    offline: jobs.offline,
+                    salary: jobs.salary,
+                    employmentType: jobs.employmentType,
+                    locationTypes: jobs.locationTypes,
+                    candidateCountries: jobs.candidateCountries,
+                    classifierResults: jobs.classifierResults,
+                  },
+                  triage: {
+                    seenAt: profileJobs.seenAt,
+                    stage: profileJobs.stage,
+                    stageChangedAt: profileJobs.stageChangedAt,
+                    hiddenAt: profileJobs.hiddenAt,
+                    starredAt: profileJobs.starredAt,
+                    appliedAt: profileJobs.appliedAt,
+                    note: profileJobs.note,
+                  },
+                })
+                .from(profileJobs)
+                .innerJoin(jobs, eq(jobs.id, profileJobs.jobId))
+                .where(eq(profileJobs.profileId, profile.id))
+                .orderBy(desc(jobs.datePosted), asc(jobs.id));
+
+              const matchRows = yield* tx
+                .select({
+                  jobId: resumeVersionJobs.jobId,
+                  resumeId: resumes.id,
+                  status: resumeVersionJobs.matchStatus,
+                  asOf: resumeVersionJobs.matchedAsOf,
+                  criterionAssessments: resumeVersionJobs.criterionAssessments,
+                  classifiers: resumeVersionJobs.classifierResults,
+                  structuredJob: jobs.structured,
+                })
+                .from(resumeVersionJobs)
+                .innerJoin(resumeVersions, eq(resumeVersions.id, resumeVersionJobs.resumeVersionId))
+                .innerJoin(resumes, originalVersionOfResume)
+                .innerJoin(jobs, eq(jobs.id, resumeVersionJobs.jobId))
+                .where(and(eq(resumes.profileId, profile.id), isNull(resumes.deletedAt)))
+                .orderBy(asc(resumes.createdAt), asc(resumes.id));
+
+              const labelRows = yield* tx
+                .select({ jobId: profileJobLabels.jobId, labelId: profileJobLabels.labelId })
+                .from(profileJobLabels)
+                .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
+                .where(
+                  and(eq(profileJobLabels.profileId, profile.id), eq(labels.profileId, profile.id)),
+                )
+                .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
+              return { rows, matchRows, labelRows };
+            }),
+          { isolationLevel: "repeatable read", accessMode: "read only" },
+        );
+        if (!snapshot) return [];
+        const { rows, matchRows, labelRows } = snapshot;
+        const labelIdsByJob = Map.groupBy(labelRows, (row) => row.jobId);
+        const matchesByJob = Map.groupBy(matchRows, (row) => row.jobId);
+
+        return yield* Effect.forEach(rows, ({ job, triage }) =>
+          Effect.gen(function* (): Effect.fn.Return<JobListEntry> {
+            const { classifierResults, ...jobFacts } = job;
+            const matches = yield* Effect.forEach(
+              matchesByJob.get(job.id) ?? [],
+              (match): Effect.Effect<JobListMatch> =>
+                summarizeJobMatch(match.criterionAssessments, match.structuredJob).pipe(
+                  Effect.map((summary) => ({
+                    resumeId: match.resumeId,
+                    status: match.status,
+                    asOf: match.asOf,
+                    summary,
+                    classifiers: match.classifiers ?? {},
+                  })),
+                ),
+            );
+            return {
+              job: {
+                ...jobFacts,
+                url: new URL(jobFacts.url),
+                datePosted: jobFacts.datePosted.toISOString(),
+                lastFetchedAt: jobFacts.lastFetchedAt.toISOString(),
+              },
+              jobClassifiers: classifierResults ?? {},
+              seenAt: triage.seenAt?.toISOString() ?? null,
+              stage: triage.stage,
+              stageChangedAt: triage.stageChangedAt?.toISOString() ?? null,
+              hiddenAt: triage.hiddenAt?.toISOString() ?? null,
+              starredAt: triage.starredAt?.toISOString() ?? null,
+              appliedAt: triage.appliedAt?.toISOString() ?? null,
+              note: triage.note,
+              labelIds: labelIdsByJob.get(job.id)?.map(({ labelId }) => labelId) ?? [],
+              matches,
+            };
+          }),
+        );
+      }),
+      findMatch: Effect.fn("HandjobStore.findMatch")(function* (userId, resumeId, jobId) {
+        const [row] = yield* db
+          .select({
+            status: resumeVersionJobs.matchStatus,
+            asOf: resumeVersionJobs.matchedAsOf,
+            criterionAssessments: resumeVersionJobs.criterionAssessments,
+            structuredJob: jobs.structured,
+            structuredResume: resumeVersions.structured,
+          })
+          .from(resumeVersionJobs)
+          .innerJoin(resumeVersions, eq(resumeVersions.id, resumeVersionJobs.resumeVersionId))
+          .innerJoin(resumes, originalVersionOfResume)
+          .innerJoin(profiles, eq(profiles.id, resumes.profileId))
+          .innerJoin(jobs, eq(jobs.id, resumeVersionJobs.jobId))
+          .where(
+            and(
+              eq(resumes.id, resumeId),
+              eq(resumeVersionJobs.jobId, jobId),
+              eq(profiles.userId, userId),
+              isNull(resumes.deletedAt),
+            ),
+          );
+        if (!row) return undefined;
+        const citedResumeLines = new Set(
+          row.criterionAssessments?.flatMap((assessment) => assessment.resumeEvidenceIds),
+        );
+        return {
+          status: row.status,
+          asOf: row.asOf,
+          criterionAssessments: row.criterionAssessments,
+          criterions: row.structuredJob
+            ? Object.fromEntries(
+                row.structuredJob.criterions.map(({ id, ...criterion }) => [id, criterion]),
+              )
+            : null,
+          jobEvidence: row.structuredJob?.evidence ?? {},
+          resumeEvidence: Object.fromEntries(
+            (row.structuredResume?.lines ?? [])
+              .filter((line) => citedResumeLines.has(line.id))
+              .map(({ id, text }) => [id, { text }]),
+          ),
+        };
+      }),
+      saveJobLabel: Effect.fn("HandjobStore.saveJobLabel")(function* (input) {
+        return yield* withJobEntries(input, (tx, _entries, profileId) =>
+          Effect.gen(function* () {
+            const [label] = yield* tx
+              .select({ id: labels.id })
+              .from(labels)
+              .where(and(eq(labels.id, input.labelId), eq(labels.profileId, profileId)))
+              .for("share");
+            if (!label) return yield* Effect.fail(new NotFoundError("Job label not found"));
+            const jobIds = [...new Set(input.jobIds)];
+            const memberships = and(
+              eq(profileJobLabels.profileId, profileId),
+              inArray(profileJobLabels.jobId, jobIds),
+            );
+            if (input.present) {
+              yield* tx
+                .insert(profileJobLabels)
+                .values(jobIds.map((jobId) => ({ profileId, jobId, labelId: label.id })))
+                .onConflictDoNothing();
+            } else {
+              yield* tx
+                .delete(profileJobLabels)
+                .where(and(memberships, eq(profileJobLabels.labelId, label.id)));
+            }
+            const rows = yield* tx
+              .select({ jobId: profileJobLabels.jobId, labelId: profileJobLabels.labelId })
+              .from(profileJobLabels)
+              .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
+              .where(and(memberships, eq(labels.profileId, profileId)))
+              .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
+            const byJob = Map.groupBy(rows, (row) => row.jobId);
+            return jobIds.map((jobId) => ({
+              jobId,
+              labelIds: byJob.get(jobId)?.map((row) => row.labelId) ?? [],
+            }));
+          }),
+        );
+      }),
+      saveJobSeen: Effect.fn("HandjobStore.saveJobSeen")(function* (input) {
+        return yield* withJobEntries(input, (tx, entries) =>
+          Effect.gen(function* () {
+            const rows = yield* tx
+              .update(profileJobs)
+              .set({ seenAt: input.seen ? sql`coalesce(${profileJobs.seenAt}, now())` : null })
+              .where(entries)
+              .returning({ jobId: profileJobs.jobId, seenAt: profileJobs.seenAt });
+            return rows.map((row) => ({
+              jobId: row.jobId,
+              seenAt: row.seenAt?.toISOString() ?? null,
+            }));
+          }),
+        );
+      }),
+      saveJobStage: Effect.fn("HandjobStore.saveJobStage")(function* (input) {
+        return yield* withJobEntries(input, (tx, entries) =>
+          Effect.gen(function* () {
+            const changed = sql`${profileJobs.stage} is distinct from ${input.stage}`;
+            const rows = yield* tx
+              .update(profileJobs)
+              .set({
+                stage: input.stage,
+                stageChangedAt: sql`case when ${changed} then now() else ${profileJobs.stageChangedAt} end`,
+                appliedAt:
+                  input.stage === "applied"
+                    ? sql`case when ${changed} then now() else ${profileJobs.appliedAt} end`
+                    : profileJobs.appliedAt,
+                seenAt: sql`case when ${changed} then coalesce(${profileJobs.seenAt}, now()) else ${profileJobs.seenAt} end`,
+              })
+              .where(entries)
+              .returning({
+                jobId: profileJobs.jobId,
+                stage: profileJobs.stage,
+                stageChangedAt: profileJobs.stageChangedAt,
+                appliedAt: profileJobs.appliedAt,
+                seenAt: profileJobs.seenAt,
+              });
+            return rows.map((row) => ({
+              ...row,
+              stageChangedAt: row.stageChangedAt?.toISOString() ?? null,
+              appliedAt: row.appliedAt?.toISOString() ?? null,
+              seenAt: row.seenAt?.toISOString() ?? null,
+            }));
+          }),
+        );
+      }),
+      saveJobStarred: Effect.fn("HandjobStore.saveJobStarred")(function* (input) {
+        return yield* withJobEntries(input, (tx, entries) =>
+          Effect.gen(function* () {
+            const rows = yield* tx
+              .update(profileJobs)
+              .set({
+                starredAt: input.starred ? sql`coalesce(${profileJobs.starredAt}, now())` : null,
+              })
+              .where(entries)
+              .returning({ jobId: profileJobs.jobId, starredAt: profileJobs.starredAt });
+            return rows.map((row) => ({
+              jobId: row.jobId,
+              starredAt: row.starredAt?.toISOString() ?? null,
+            }));
+          }),
+        );
+      }),
+      saveJobHidden: Effect.fn("HandjobStore.saveJobHidden")(function* (input) {
+        return yield* withJobEntries(input, (tx, entries) =>
+          Effect.gen(function* () {
+            const rows = yield* tx
+              .update(profileJobs)
+              .set({
+                hiddenAt: input.hidden ? sql`coalesce(${profileJobs.hiddenAt}, now())` : null,
+                seenAt: sql`coalesce(${profileJobs.seenAt}, now())`,
+              })
+              .where(entries)
+              .returning({
+                jobId: profileJobs.jobId,
+                hiddenAt: profileJobs.hiddenAt,
+                seenAt: profileJobs.seenAt,
+              });
+            return rows.map((row) => ({
+              jobId: row.jobId,
+              hiddenAt: row.hiddenAt?.toISOString() ?? null,
+              seenAt: row.seenAt?.toISOString() ?? null,
+            }));
+          }),
+        );
+      }),
+      saveJobNote: Effect.fn("HandjobStore.saveJobNote")(function* (input) {
+        return yield* withJobEntries({ ...input, jobIds: [input.jobId] }, (tx, entries) =>
+          Effect.gen(function* () {
+            const [row] = yield* tx
+              .update(profileJobs)
+              .set({ note: input.note.trim() ? input.note : null })
+              .where(entries)
+              .returning({ jobId: profileJobs.jobId, note: profileJobs.note });
+            if (!row) return yield* Effect.die(new Error("Job note update returned no row"));
+            return row;
+          }),
+        );
+      }),
     });
   }),
 );

@@ -82,108 +82,6 @@ export const profileStoreLayer = Layer.effect(
       languages: profiles.languages,
     };
 
-    const findProfile = Effect.fn("ProfileStore.findProfile")(function* (userId: string) {
-      const [row] = yield* db
-        .select(profileColumns)
-        .from(profiles)
-        .where(eq(profiles.userId, userId));
-      return row;
-    });
-
-    const saveProfile = Effect.fn("ProfileStore.saveProfile")(function* (
-      userId: string,
-      profile: Profile,
-    ) {
-      const columns = {
-        ...profile,
-        employmentTypes: [...profile.employmentTypes],
-        locationTypes: [...profile.locationTypes],
-      };
-      const [row] = yield* db
-        .insert(profiles)
-        .values({ userId, ...columns })
-        .onConflictDoUpdate({ target: profiles.userId, set: columns })
-        .returning(profileColumns);
-      if (!row) return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
-      return row;
-    });
-
-    const ensureProfile = Effect.fn("ProfileStore.ensureProfile")(function* (userId: string) {
-      // A no-op update makes RETURNING yield the existing row on conflict.
-      const [row] = yield* db
-        .insert(profiles)
-        .values({ userId })
-        .onConflictDoUpdate({ target: profiles.userId, set: { userId } })
-        .returning({ id: profiles.id });
-      if (!row) return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
-      return row.id;
-    });
-
-    const beginResumeCreation = Effect.fn("ProfileStore.beginResumeCreation")(function* (
-      profileId: string,
-      { resumeId, title }: ProcessingResume,
-      creationInvocationId: string,
-    ) {
-      return yield* db
-        .transaction((tx) =>
-          Effect.gen(function* (): Effect.fn.Return<
-            ResumeCreationResult,
-            EffectDrizzleQueryError | EffectTransactionRollbackError
-          > {
-            const inserted = yield* tx
-              .insert(resumes)
-              .values({ id: resumeId, profileId, title, creationInvocationId })
-              .onConflictDoNothing({ target: resumes.id })
-              .returning({ id: resumes.id });
-            if (!inserted.length) {
-              // Read after any concurrent insert commits, so its owner is visible.
-              const [existing] = yield* tx
-                .select({ status: resumeVersions.status })
-                .from(resumes)
-                .innerJoin(resumeVersions, eq(resumes.id, resumeVersions.resumeId))
-                .where(
-                  and(
-                    eq(resumes.id, resumeId),
-                    eq(resumes.profileId, profileId),
-                    eq(resumes.creationInvocationId, creationInvocationId),
-                    eq(resumeVersions.id, resumeId),
-                    isNull(resumeVersions.parentId),
-                  ),
-                );
-              if (!existing) return { kind: "conflict" };
-              return {
-                kind: existing.status === "ready" ? "already-ready" : "processing-required",
-              };
-            }
-            const versions = yield* tx
-              .insert(resumeVersions)
-              .values({ id: resumeId, resumeId, parentId: null, status: "processing" })
-              .onConflictDoNothing()
-              .returning({ id: resumeVersions.id });
-            if (!versions.length) return yield* tx.rollback();
-            return { kind: "processing-required" };
-          }),
-        )
-        .pipe(
-          Effect.catchTag("EffectTransactionRollbackError", () =>
-            Effect.succeed({ kind: "conflict" } as const),
-          ),
-        );
-    });
-
-    const completeResumeVersion = Effect.fn("ProfileStore.completeResumeVersion")(function* (
-      resumeVersionId: string,
-      markdown: string,
-      structured: StructuredResume,
-    ) {
-      yield* db
-        .update(resumeVersions)
-        .set({ status: "ready" as const, markdown, structured })
-        .where(
-          and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")),
-        );
-    });
-
     /** IDs of the user's profile; a subquery, so absent users match nothing. */
     function profileIdsOf(userId: string) {
       return db.select({ id: profiles.id }).from(profiles).where(eq(profiles.userId, userId));
@@ -207,62 +105,139 @@ export const profileStoreLayer = Layer.effect(
     const ownedBy = (userId: string) =>
       and(inArray(resumes.profileId, profileIdsOf(userId)), isNull(resumes.deletedAt));
 
-    const findResume = Effect.fn("ProfileStore.findResume")(function* (
-      userId: string,
-      resumeId: string,
-    ) {
-      const [row] = yield* db
-        .select({
-          ...resumeSummaryColumns,
-          markdown: resumeVersions.markdown,
-          structured: resumeVersions.structured,
-        })
-        .from(resumes)
-        .innerJoin(resumeVersions, originalVersion)
-        .where(and(eq(resumes.id, resumeId), ownedBy(userId)));
-      if (!row) return undefined;
-      const { markdown, structured, createdAt, ...rest } = row;
-      const summary = { ...rest, createdAt: createdAt.toISOString() };
-      if (summary.status === "processing") return { ...summary, status: "processing" as const };
-      if (markdown === null || structured === null) {
-        return yield* Effect.die(
-          new Error(`Ready resume ${summary.id} has no Markdown or structured resume`),
-        );
-      }
-      return { ...summary, status: "ready" as const, markdown, structured };
-    });
-
-    const listResumes = Effect.fn("ProfileStore.listResumes")(function* (userId: string) {
-      const rows = yield* db
-        .select(resumeSummaryColumns)
-        .from(resumes)
-        .innerJoin(resumeVersions, originalVersion)
-        .where(ownedBy(userId))
-        .orderBy(asc(resumes.createdAt), asc(resumes.id));
-      return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
-    });
-
-    const softDeleteResume = Effect.fn("ProfileStore.softDeleteResume")(function* (
-      userId: string,
-      resumeId: string,
-    ) {
-      const deleted = yield* db
-        .update(resumes)
-        .set({ deletedAt: sql`coalesce(${resumes.deletedAt}, now())` })
-        .where(and(eq(resumes.id, resumeId), inArray(resumes.profileId, profileIdsOf(userId))))
-        .returning({ id: resumes.id });
-      return deleted.length > 0;
-    });
-
     return ProfileStore.of({
-      findProfile,
-      saveProfile,
-      ensureProfile,
-      beginResumeCreation,
-      completeResumeVersion,
-      findResume,
-      listResumes,
-      softDeleteResume,
+      findProfile: Effect.fn("ProfileStore.findProfile")(function* (userId) {
+        const [row] = yield* db
+          .select(profileColumns)
+          .from(profiles)
+          .where(eq(profiles.userId, userId));
+        return row;
+      }),
+      saveProfile: Effect.fn("ProfileStore.saveProfile")(function* (userId, profile) {
+        const columns = {
+          ...profile,
+          employmentTypes: [...profile.employmentTypes],
+          locationTypes: [...profile.locationTypes],
+        };
+        const [row] = yield* db
+          .insert(profiles)
+          .values({ userId, ...columns })
+          .onConflictDoUpdate({ target: profiles.userId, set: columns })
+          .returning(profileColumns);
+        if (!row)
+          return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
+        return row;
+      }),
+      ensureProfile: Effect.fn("ProfileStore.ensureProfile")(function* (userId) {
+        // A no-op update makes RETURNING yield the existing row on conflict.
+        const [row] = yield* db
+          .insert(profiles)
+          .values({ userId })
+          .onConflictDoUpdate({ target: profiles.userId, set: { userId } })
+          .returning({ id: profiles.id });
+        if (!row)
+          return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
+        return row.id;
+      }),
+      beginResumeCreation: Effect.fn("ProfileStore.beginResumeCreation")(function* (
+        profileId,
+        { resumeId, title },
+        creationInvocationId,
+      ) {
+        return yield* db
+          .transaction((tx) =>
+            Effect.gen(function* (): Effect.fn.Return<
+              ResumeCreationResult,
+              EffectDrizzleQueryError | EffectTransactionRollbackError
+            > {
+              const inserted = yield* tx
+                .insert(resumes)
+                .values({ id: resumeId, profileId, title, creationInvocationId })
+                .onConflictDoNothing({ target: resumes.id })
+                .returning({ id: resumes.id });
+              if (!inserted.length) {
+                // Read after any concurrent insert commits, so its owner is visible.
+                const [existing] = yield* tx
+                  .select({ status: resumeVersions.status })
+                  .from(resumes)
+                  .innerJoin(resumeVersions, eq(resumes.id, resumeVersions.resumeId))
+                  .where(
+                    and(
+                      eq(resumes.id, resumeId),
+                      eq(resumes.profileId, profileId),
+                      eq(resumes.creationInvocationId, creationInvocationId),
+                      eq(resumeVersions.id, resumeId),
+                      isNull(resumeVersions.parentId),
+                    ),
+                  );
+                if (!existing) return { kind: "conflict" };
+                return {
+                  kind: existing.status === "ready" ? "already-ready" : "processing-required",
+                };
+              }
+              const versions = yield* tx
+                .insert(resumeVersions)
+                .values({ id: resumeId, resumeId, parentId: null, status: "processing" })
+                .onConflictDoNothing()
+                .returning({ id: resumeVersions.id });
+              if (!versions.length) return yield* tx.rollback();
+              return { kind: "processing-required" };
+            }),
+          )
+          .pipe(
+            Effect.catchTag("EffectTransactionRollbackError", () =>
+              Effect.succeed({ kind: "conflict" } as const),
+            ),
+          );
+      }),
+      completeResumeVersion: Effect.fn("ProfileStore.completeResumeVersion")(
+        function* (resumeVersionId, markdown, structured) {
+          yield* db
+            .update(resumeVersions)
+            .set({ status: "ready" as const, markdown, structured })
+            .where(
+              and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")),
+            );
+        },
+      ),
+      findResume: Effect.fn("ProfileStore.findResume")(function* (userId, resumeId) {
+        const [row] = yield* db
+          .select({
+            ...resumeSummaryColumns,
+            markdown: resumeVersions.markdown,
+            structured: resumeVersions.structured,
+          })
+          .from(resumes)
+          .innerJoin(resumeVersions, originalVersion)
+          .where(and(eq(resumes.id, resumeId), ownedBy(userId)));
+        if (!row) return undefined;
+        const { markdown, structured, createdAt, ...rest } = row;
+        const summary = { ...rest, createdAt: createdAt.toISOString() };
+        if (summary.status === "processing") return { ...summary, status: "processing" as const };
+        if (markdown === null || structured === null) {
+          return yield* Effect.die(
+            new Error(`Ready resume ${summary.id} has no Markdown or structured resume`),
+          );
+        }
+        return { ...summary, status: "ready" as const, markdown, structured };
+      }),
+      listResumes: Effect.fn("ProfileStore.listResumes")(function* (userId) {
+        const rows = yield* db
+          .select(resumeSummaryColumns)
+          .from(resumes)
+          .innerJoin(resumeVersions, originalVersion)
+          .where(ownedBy(userId))
+          .orderBy(asc(resumes.createdAt), asc(resumes.id));
+        return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+      }),
+      softDeleteResume: Effect.fn("ProfileStore.softDeleteResume")(function* (userId, resumeId) {
+        const deleted = yield* db
+          .update(resumes)
+          .set({ deletedAt: sql`coalesce(${resumes.deletedAt}, now())` })
+          .where(and(eq(resumes.id, resumeId), inArray(resumes.profileId, profileIdsOf(userId))))
+          .returning({ id: resumes.id });
+        return deleted.length > 0;
+      }),
     });
   }),
 );
