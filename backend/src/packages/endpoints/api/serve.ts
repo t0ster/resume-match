@@ -13,12 +13,8 @@ import { isSqlError } from "effect/sql/SqlError";
 
 import { settings } from "#lib/config";
 import { InvalidInputError, NotFoundError, parseInputEffect } from "#lib/errors";
-import { decodeTerminalErrorMetadata, type RestateIngressError } from "#lib/restate-effect";
-import {
-  type DatabaseError,
-  databaseFailureSchema,
-  isRetryableDatabaseError,
-} from "#packages/db/effect-database";
+import type { RestateIngressError } from "#lib/restate-effect";
+import { type DatabaseError, isRetryableDatabaseError } from "#packages/db/effect-database";
 import {
   getJob,
   getMatch,
@@ -33,22 +29,18 @@ import {
   setJobLabel,
 } from "#packages/handjob";
 import {
-  getJobPreparation,
   jobImports,
   jobUrlPreparation,
   listLatestJobs,
   userJobMatching,
 } from "#packages/job-processing";
 import {
-  getJobPreparationInputSchema,
-  getPrepareJobResultInputSchema,
   importUrlsInputSchema,
   listImportsInputSchema,
   matchJobInputSchema,
   prepareJobInputSchema,
   type MatchJobOutput,
   type PrepareJobOutput,
-  type PrepareJobResult,
 } from "#packages/job-processing/schema";
 import {
   deleteResume,
@@ -99,45 +91,6 @@ function ingressFailureResponse(error: RestateIngressError) {
 function serviceInput<T>(body: unknown): T {
   // SAFETY: service functions and Restate handlers parse their input before use.
   return body as T;
-}
-
-/** Body of Restate's output of a completed invocation that failed. */
-const restateFailureBodySchema = Schema.Struct({
-  message: Schema.NonEmptyString,
-  metadata: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
-});
-
-/** Output of `JobUrlPreparation/prepareJob`. */
-const prepareJobHandlerOutputSchema = Schema.Struct({ jobId: Schema.String });
-
-/**
- * The result of the `JobUrlPreparation/prepareJob` invocation started with this idempotency key,
- * as Restate retains it; undefined when Restate knows no such invocation.
- */
-async function readPrepareJobResult(requestId: string): Promise<PrepareJobResult | undefined> {
-  const { name } = jobUrlPreparation.definition;
-  const path = `restate/invocation/${name}/prepareJob/${encodeURIComponent(requestId)}/output`;
-  const response = await fetch(new URL(path, settings.restateIngressUrl));
-  // 470: the invocation has not completed yet.
-  if (response.status === 470) return { status: "pending" };
-  if (response.status === 404) return undefined;
-  // 500: the invocation completed with a failure.
-  if (response.status === 500) {
-    const { message, metadata } = Schema.decodeUnknownSync(restateFailureBodySchema)(
-      await response.json(),
-    );
-    return {
-      status: "failed",
-      error: decodeTerminalErrorMetadata(metadata, databaseFailureSchema)
-        ? "Job preparation failed"
-        : message,
-    };
-  }
-  if (!response.ok) throw new Error(`Restate output request failed with ${response.status}`);
-  return {
-    status: "ready",
-    jobId: Schema.decodeUnknownSync(prepareJobHandlerOutputSchema)(await response.json()).jobId,
-  };
 }
 
 /** Capture each route's inferred startup dependencies before Bun owns the Promise boundary. */
@@ -285,37 +238,6 @@ export const apiServer = Effect.gen(function* () {
             catch: (error) => error,
           });
           return Response.json({} satisfies PrepareJobOutput, { status: 202 });
-        }),
-      ),
-    },
-    "/job-processing/getPrepareJobResult": {
-      POST: yield* apiRoute(
-        Effect.fnUntraced(function* (req) {
-          const { requestId } = yield* parseInputEffect(
-            getPrepareJobResultInputSchema,
-            yield* requestJson(req),
-          );
-          const result = yield* Effect.tryPromise({
-            try: () => readPrepareJobResult(requestId),
-            catch: (error) => error,
-          });
-          return result
-            ? Response.json(result)
-            : Response.json({ error: "Preparation request not found" }, { status: 404 });
-        }),
-      ),
-    },
-    "/job-processing/getJobPreparation": {
-      POST: yield* apiRoute(
-        Effect.fnUntraced(function* (req) {
-          const { jobId } = yield* parseInputEffect(
-            getJobPreparationInputSchema,
-            yield* requestJson(req),
-          );
-          const preparation = yield* getJobPreparation(jobId);
-          return preparation
-            ? Response.json(preparation)
-            : Response.json({ error: "Job not found" }, { status: 404 });
         }),
       ),
     },

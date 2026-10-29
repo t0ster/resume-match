@@ -41,25 +41,19 @@ import {
 } from "#packages/handjob/schema";
 import {
   importUrlsOutputSchema,
-  jobPreparationSchema,
   listImportsOutputSchema,
   listLatestJobsOutputSchema,
   matchJobOutputSchema,
   prepareJobOutputSchema,
-  prepareJobResultSchema,
-  type GetJobPreparationInput,
-  type GetPrepareJobResultInput,
   type ImportBatch,
   type ImportUrlsInput,
   type ImportUrlsOutput,
-  type JobPreparation,
   type JobSummary,
   type ListImportsInput,
   type MatchJobInput,
   type MatchJobOutput,
   type PrepareJobInput,
   type PrepareJobOutput,
-  type PrepareJobResult,
 } from "#packages/job-processing/schema";
 import {
   profileSchema,
@@ -127,19 +121,15 @@ export {
   prepareJobInputSchema,
 } from "#packages/job-processing/schema";
 export type {
-  GetJobPreparationInput,
-  GetPrepareJobResultInput,
   ImportBatch,
   ImportUrlsInput,
   ImportUrlsOutput,
-  JobPreparation,
   JobSummary,
   ListImportsInput,
   MatchJobInput,
   MatchJobOutput,
   PrepareJobInput,
   PrepareJobOutput,
-  PrepareJobResult,
 } from "#packages/job-processing/schema";
 export {
   getProfileInputSchema,
@@ -220,19 +210,12 @@ export interface ApiClient {
     /**
      * Starts preparing the job at input.url and returns without waiting: finds or fetches it, then
      * computes its absent structured job and job classifier results; no user, no matching. Retries
-     * of one preparation reuse requestId; read its result with getPrepareJobResult.
+     * of one preparation reuse requestId.
      */
     prepareJob(
       input: PrepareJobInput,
       options: { requestId: string },
     ): Promise<ApiResult<PrepareJobOutput>>;
-    /**
-     * The result of the preparation started with input.requestId: pending, ready with the job ID,
-     * or failed; unknown or expired (after a day) request IDs return not_found.
-     */
-    getPrepareJobResult(input: GetPrepareJobResultInput): Promise<ApiResult<PrepareJobResult>>;
-    /** A stored job with its structured job and job classifier results so far; absent returns not_found. */
-    getJobPreparation(input: GetJobPreparationInput): Promise<ApiResult<JobPreparation>>;
   };
   handjob: {
     /** Sets one owned label on profile jobs atomically; repeats are no-ops, missing ownership returns not_found. */
@@ -334,10 +317,6 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
       matchJob: (input) => request("/job-processing/matchJob", input, matchJobOutputSchema),
       prepareJob: (input, { requestId }) =>
         request("/job-processing/prepareJob", { requestId, input }, prepareJobOutputSchema),
-      getPrepareJobResult: (input) =>
-        request("/job-processing/getPrepareJobResult", input, prepareJobResultSchema),
-      getJobPreparation: (input) =>
-        request("/job-processing/getJobPreparation", input, jobPreparationSchema),
     },
     handjob: {
       setJobLabel: (input) => request("/handjob/setJobLabel", input, setJobLabelOutputSchema),

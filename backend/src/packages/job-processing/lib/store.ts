@@ -3,6 +3,7 @@ import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Context, Effect, Layer, Struct } from "effect";
 
 import { resumeJobClassifierResultsSchema } from "#packages/classify/schema";
+import type { jobClassifierResultsSchema } from "#packages/classify/schema";
 import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
 import {
   jobs,
@@ -17,14 +18,13 @@ import type { CriterionAssessment } from "#packages/matching-core/schema";
 import type { StructuredJob } from "#packages/structured-job/schema";
 import type { StructuredResume } from "#packages/structured-resume/schema";
 
-import {
-  type JobPreparation as StoredJobPreparation,
-  type JobSummary,
-  type MatchJobInput,
-} from "../schema";
+import { type JobSummary, type MatchJobInput } from "../schema";
 
 /** A job's preparation results so far; each is complete or absent. */
-type JobPreparation = Pick<StoredJobPreparation, "structured" | "classifierResults">;
+type JobPreparation = {
+  structured: StructuredJob | null;
+  classifierResults: typeof jobClassifierResultsSchema.Type;
+};
 
 /** A match: criterion assessments with the month ("YYYY-MM") they are as of; stored whole or absent. */
 export type Match = { asOf: string; criterionAssessments: readonly CriterionAssessment[] };
@@ -69,9 +69,6 @@ export class JobProcessingStore extends Context.Service<
     readonly findJobPreparation: (
       jobId: string,
     ) => Effect.Effect<JobPreparation & { markdown: string }, DatabaseError>;
-    readonly getJobPreparation: (
-      jobId: string,
-    ) => Effect.Effect<StoredJobPreparation | undefined, DatabaseError>;
     readonly isJobStructured: (jobId: string) => Effect.Effect<boolean, DatabaseError>;
     readonly saveJobPreparation: (
       jobId: string,
@@ -254,31 +251,6 @@ export const jobProcessingStoreLayer = Layer.effect(
         .where(eq(jobs.id, jobId));
       if (!row) return yield* Effect.die(new Error(`Job ${jobId} is not stored`));
       return { ...row, classifierResults: row.classifierResults ?? {} };
-    });
-
-    /** A stored job with its preparation so far; undefined when the job is not stored. */
-    const getJobPreparation = Effect.fn("JobPreparation.getJobPreparation")(function* (
-      jobId: string,
-    ): Effect.fn.Return<StoredJobPreparation | undefined, DatabaseError> {
-      const [row] = yield* db
-        .select({
-          id: jobs.id,
-          title: jobs.title,
-          company: jobs.company,
-          url: jobs.url,
-          datePosted: jobs.datePosted,
-          structured: jobs.structured,
-          classifierResults: jobs.classifierResults,
-        })
-        .from(jobs)
-        .where(eq(jobs.id, jobId));
-      if (!row) return undefined;
-      return {
-        ...row,
-        url: new URL(row.url),
-        datePosted: row.datePosted.toISOString(),
-        classifierResults: row.classifierResults ?? {},
-      };
     });
 
     /** Whether the job is stored with its structured job: prepared for matching. */
@@ -489,7 +461,6 @@ export const jobProcessingStoreLayer = Layer.effect(
       isJobStored,
       saveFetchedJob,
       findJobPreparation,
-      getJobPreparation,
       isJobStructured,
       saveJobPreparation,
       findResumeJobResults,

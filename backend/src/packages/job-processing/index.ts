@@ -67,12 +67,6 @@ import {
 } from "./schema";
 
 export { JobProcessingStore, jobProcessingStoreLayer } from "./lib/store";
-/** Reads a stored job preparation without triggering computation. */
-export const getJobPreparation = Effect.fn("JobProcessing.getJobPreparation")(function* (
-  jobId: string,
-) {
-  return yield* (yield* JobProcessingStore).getJobPreparation(jobId);
-});
 export { jobFetching, jobMatching, jobPreparation };
 export { JobNotPrepared, MatchingIncomplete, MatchingResumeNotFound, MatchingResumeNotReady };
 
@@ -325,8 +319,8 @@ export const userJobMatching = typedService("UserJobMatching", {
 export const jobUrlPreparation = typedService("JobUrlPreparation", {
   /**
    * The job's ID once every step settled; fails when finding the job or its structured job
-   * failed. Job classifier failures are not reported. Start it with an idempotency key to read
-   * its result later by that key.
+   * failed. Job classifier failures are not reported. Start it with an idempotency key so retries
+   * of one submission start it once.
    */
   prepareJob: typedHandler(
     { input: prepareJobInputSchema, failure: importStepErrorSchema },

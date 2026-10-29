@@ -14,8 +14,8 @@ import { classify } from "#packages/classify";
 import { jobClassifierResultsSchema } from "#packages/classify/schema";
 import { databaseFailureSchema } from "#packages/db/effect-database";
 import { extractStructuredJob } from "#packages/structured-job";
+import { jobSchema } from "#packages/structured-job/schema";
 
-import { getJobPreparationInputSchema } from "../schema";
 import {
   type ComputeResultError,
   JobNotPrepared,
@@ -76,7 +76,7 @@ export const ensureJobPrepared = Effect.fn("JobPreparation.ensureJobPrepared")(f
   if (!prepared) return yield* new JobNotPrepared({ jobId });
 });
 
-const jobIdSchema = getJobPreparationInputSchema.fields.jobId;
+const jobIdSchema = jobSchema.fields.id;
 
 /** Computes a stored job's absent preparation results; called through this module only. */
 export const jobPreparation = typedService(

@@ -4,8 +4,7 @@
  */
 import { Schema, Struct } from "effect";
 
-import { jobClassifierResultsSchema } from "#packages/classify/schema";
-import { jobSchema, structuredJobSchema } from "#packages/structured-job/schema";
+import { jobSchema } from "#packages/structured-job/schema";
 
 /** One stored job as a job picker lists it. */
 export const jobSummarySchema = jobSchema.mapFields(
@@ -114,42 +113,8 @@ export const prepareJobInputSchema = Schema.Struct({ url: importUrlSchema });
 /** Input of job preparation by URL. */
 export type PrepareJobInput = typeof prepareJobInputSchema.Type;
 
-/** Job preparation by URL started; read its result by the same request ID. */
+/** Job preparation by URL started; retries reuse the same request ID. */
 export const prepareJobOutputSchema = Schema.Struct({});
 
 /** Output of starting job preparation by URL. */
 export type PrepareJobOutput = typeof prepareJobOutputSchema.Type;
-
-/** Read the result of the job preparation started with this request ID. */
-export const getPrepareJobResultInputSchema = Schema.Struct({ requestId: Schema.NonEmptyString });
-
-/** Input of reading a job preparation result. */
-export type GetPrepareJobResultInput = typeof getPrepareJobResultInputSchema.Type;
-
-/**
- * A job preparation request: pending until every step settled; ready once the job is stored with
- * its structured job; failed when finding the job or its structured job failed, with Restate's
- * failure message. Job classifier failures are not reported.
- */
-export const prepareJobResultSchema = jobOutcomeSchema;
-
-/** The result of a job preparation request. */
-export type PrepareJobResult = typeof prepareJobResultSchema.Type;
-
-/** Read a stored job's preparation. */
-export const getJobPreparationInputSchema = Schema.Struct({ jobId: jobIdSchema });
-
-/** Input of reading a job's preparation. */
-export type GetJobPreparationInput = typeof getJobPreparationInputSchema.Type;
-
-/** A stored job with its preparation so far: the structured job and each job classifier result. */
-export const jobPreparationSchema = Schema.Struct({
-  ...jobSummarySchema.fields,
-  url: jobSchema.fields.url,
-  /** Null until extracted. */
-  structured: Schema.NullOr(structuredJobSchema),
-  classifierResults: jobClassifierResultsSchema,
-});
-
-/** A stored job with its preparation so far. */
-export type JobPreparation = typeof jobPreparationSchema.Type;
