@@ -42,40 +42,54 @@ import {
 export class HandjobStore extends Context.Service<
   HandjobStore,
   {
+    /** Lists only this user's labels, oldest first; legacy colorless labels display as zinc. */
     readonly listLabels: (input: ListLabelsInput) => Effect.Effect<readonly Label[], DatabaseError>;
+    /** Creates a label under the caller's profile, creating that profile on first use atomically. */
     readonly createLabel: (input: CreateLabelInput) => Effect.Effect<Label, DatabaseError>;
+    /** Full job and the user's note; jobs outside the user's job list are indistinguishable from missing ones. */
     readonly findJob: (
       userId: string,
       jobId: string,
     ) => Effect.Effect<GetJobOutput | undefined, DatabaseError>;
+    /**
+     * The user's job list, newest posting first, then by job ID; empty for unknown users. Each entry
+     * holds the matches of the user's resumes that are not deleted, oldest resume first. Labels are
+     * limited to the profile's labels, oldest added first.
+     */
     readonly findJobEntries: (userId: string) => Effect.Effect<JobListEntry[], DatabaseError>;
+    /** A match of the user's resume; undefined unless the resume is not deleted. */
     readonly findMatch: (
       userId: string,
       resumeId: string,
       jobId: string,
     ) => Effect.Effect<Match | undefined, DatabaseError>;
+    /** Atomically edits one owned label on locked profile jobs; repeats retain membership timestamps. */
     readonly saveJobLabel: (
       input: SetJobLabelInput,
     ) => Effect.Effect<SetJobLabelOutput, NotFoundError | DatabaseError>;
+    /** Sets only seen state on locked entries, preserving an existing seen time. */
     readonly saveJobSeen: (
       input: SetJobSeenInput,
     ) => Effect.Effect<SetJobSeenOutput, NotFoundError | DatabaseError>;
+    /** A stage transition changes its time and seen state; setting the current stage changes nothing. */
     readonly saveJobStage: (
       input: SetJobStageInput,
     ) => Effect.Effect<SetJobStageOutput, NotFoundError | DatabaseError>;
+    /** Sets only star state, retaining the first time while the star remains set. */
     readonly saveJobStarred: (
       input: SetJobStarredInput,
     ) => Effect.Effect<SetJobStarredOutput, NotFoundError | DatabaseError>;
+    /** Hiding and restoring also mark seen, without replacing timestamps already present. */
     readonly saveJobHidden: (
       input: SetJobHiddenInput,
     ) => Effect.Effect<SetJobHiddenOutput, NotFoundError | DatabaseError>;
+    /** Stores one private note without modifying any timestamps or other fields. */
     readonly saveJobNote: (
       input: SetJobNoteInput,
     ) => Effect.Effect<SetJobNoteOutput, NotFoundError | DatabaseError>;
   }
 >()("resume-match/HandjobStore") {}
 
-/** Construct shared triage persistence from the process-owned native database. */
 export const handjobStoreLayer = Layer.effect(
   HandjobStore,
   Effect.gen(function* () {
@@ -83,7 +97,6 @@ export const handjobStoreLayer = Layer.effect(
 
     const labelColumns = { id: labels.id, name: labels.name, color: labels.color };
 
-    /** Lists only this user's labels, oldest first; legacy colorless labels display as zinc. */
     const listLabels = Effect.fn("listLabels")(function* ({ userId }: ListLabelsInput) {
       const rows = yield* db
         .select(labelColumns)
@@ -99,7 +112,6 @@ export const handjobStoreLayer = Layer.effect(
       }));
     });
 
-    /** Creates a label under the caller's profile, creating that profile on first use atomically. */
     const createLabel = Effect.fn("createLabel")(function* ({
       userId,
       name,
@@ -131,7 +143,6 @@ export const handjobStoreLayer = Layer.effect(
       isNull(resumeVersions.parentId),
     );
 
-    /** Full job and the user's note; jobs outside the user's job list are indistinguishable from missing ones. */
     const findJob = Effect.fn("HandjobStore.findJob")(function* (userId: string, jobId: string) {
       const [row] = yield* db
         .select({
@@ -169,11 +180,6 @@ export const handjobStoreLayer = Layer.effect(
       };
     });
 
-    /**
-     * The user's job list, newest posting first, then by job ID; empty for unknown users. Each entry
-     * holds the matches of the user's resumes that are not deleted, oldest resume first. Labels are
-     * limited to the profile's labels, oldest added first.
-     */
     const findJobEntries = Effect.fn("HandjobStore.findJobEntries")(function* (userId: string) {
       // Repeatable read: entries, matches and labels come from one snapshot.
       const snapshot = yield* db.transaction(
@@ -336,7 +342,6 @@ export const handjobStoreLayer = Layer.effect(
       return summary;
     });
 
-    /** A match of the user's resume; undefined unless the resume is not deleted. */
     const findMatch = Effect.fn("HandjobStore.findMatch")(function* (
       userId: string,
       resumeId: string,
@@ -427,7 +432,6 @@ export const handjobStoreLayer = Layer.effect(
       return and(eq(profileJobs.profileId, profileId), inArray(profileJobs.jobId, jobIds));
     }
 
-    /** Atomically edits one owned label on locked profile jobs; repeats retain membership timestamps. */
     const saveJobLabel = Effect.fn("HandjobStore.saveJobLabel")(function* (
       input: SetJobLabelInput,
     ) {
@@ -469,7 +473,6 @@ export const handjobStoreLayer = Layer.effect(
       );
     });
 
-    /** Sets only seen state on locked entries, preserving an existing seen time. */
     const saveJobSeen = Effect.fn("HandjobStore.saveJobSeen")(function* (input: SetJobSeenInput) {
       return yield* withJobEntries(input, (tx, entries) =>
         Effect.gen(function* () {
@@ -486,7 +489,6 @@ export const handjobStoreLayer = Layer.effect(
       );
     });
 
-    /** A stage transition changes its time and seen state; setting the current stage changes nothing. */
     const saveJobStage = Effect.fn("HandjobStore.saveJobStage")(function* (
       input: SetJobStageInput,
     ) {
@@ -522,7 +524,6 @@ export const handjobStoreLayer = Layer.effect(
       );
     });
 
-    /** Sets only star state, retaining the first time while the star remains set. */
     const saveJobStarred = Effect.fn("HandjobStore.saveJobStarred")(function* (
       input: SetJobStarredInput,
     ) {
@@ -543,7 +544,6 @@ export const handjobStoreLayer = Layer.effect(
       );
     });
 
-    /** Hiding and restoring also mark seen, without replacing timestamps already present. */
     const saveJobHidden = Effect.fn("HandjobStore.saveJobHidden")(function* (
       input: SetJobHiddenInput,
     ) {
@@ -570,7 +570,6 @@ export const handjobStoreLayer = Layer.effect(
       );
     });
 
-    /** Stores one private note without modifying any timestamps or other fields. */
     const saveJobNote = Effect.fn("HandjobStore.saveJobNote")(function* (input: SetJobNoteInput) {
       return yield* withJobEntries({ ...input, jobIds: [input.jobId] }, (tx, entries) =>
         Effect.gen(function* () {

@@ -30,12 +30,14 @@ export function isRetryableDatabaseError(error: DatabaseError): boolean {
   );
 }
 
-/** Native database capability; transactions and pool lifetime belong to Effect SQL. */
+/**
+ * Native database capability: one scoped pool per server process, shared by all stores and
+ * listeners. Transactions and pool lifetime belong to Effect SQL.
+ */
 export class EffectDatabase extends Context.Service<EffectDatabase, EffectPgDatabase>()(
   "resume-match/EffectDatabase",
 ) {}
 
-/** One scoped native pool per server process, shared by all stores and listeners. */
 export const effectDatabaseLayer = Layer.effect(EffectDatabase, makeWithDefaults()).pipe(
   Layer.provide(PgClient.layer({ url: settings.databaseUrl })),
 );

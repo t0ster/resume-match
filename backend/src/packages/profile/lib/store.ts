@@ -28,27 +28,41 @@ type ResumeCreationResult =
 export class ProfileStore extends Context.Service<
   ProfileStore,
   {
+    /** The user's stored profile; undefined before the user's first profile write or resume. */
     readonly findProfile: (userId: string) => Effect.Effect<Profile | undefined, DatabaseError>;
+    /** Replaces the user's profile, inserting it on first use. */
     readonly saveProfile: (
       userId: string,
       profile: Profile,
     ) => Effect.Effect<Profile, DatabaseError>;
+    /** The user's profile ID, inserting the profile on first use. */
     readonly ensureProfile: (userId: string) => Effect.Effect<string, DatabaseError>;
+    /**
+     * Creates a resume and its original version, or recovers the same creation invocation.
+     * Distinguishes unfinished processing from an already-ready receipt; other creations conflict.
+     */
     readonly beginResumeCreation: (
       profileId: string,
       resume: ProcessingResume,
       creationInvocationId: string,
     ) => Effect.Effect<ResumeCreationResult, DatabaseError>;
+    /** Stores a processing resume version's Markdown and structured resume; marks it ready. */
     readonly completeResumeVersion: (
       resumeVersionId: string,
       markdown: string,
       structured: StructuredResume,
     ) => Effect.Effect<void, DatabaseError>;
+    /** One owned resume that is not deleted. */
     readonly findResume: (
       userId: string,
       resumeId: string,
     ) => Effect.Effect<Resume | undefined, DatabaseError>;
+    /** Visible resumes owned by the user, oldest first, without content. */
     readonly listResumes: (userId: string) => Effect.Effect<ResumeSummary[], DatabaseError>;
+    /**
+     * Soft-deletes one owned resume; repeated deletion succeeds without changing its timestamp. Its
+     * matches stop being read; the user's job list and triage are kept.
+     */
     readonly softDeleteResume: (
       userId: string,
       resumeId: string,
@@ -56,7 +70,6 @@ export class ProfileStore extends Context.Service<
   }
 >()("resume-match/ProfileStore") {}
 
-/** Construct profile persistence from the process-owned native database. */
 export const profileStoreLayer = Layer.effect(
   ProfileStore,
   Effect.gen(function* () {
@@ -69,7 +82,6 @@ export const profileStoreLayer = Layer.effect(
       languages: profiles.languages,
     };
 
-    /** The user's stored profile; undefined before the user's first profile write or resume. */
     const findProfile = Effect.fn("ProfileStore.findProfile")(function* (userId: string) {
       const [row] = yield* db
         .select(profileColumns)
@@ -78,7 +90,6 @@ export const profileStoreLayer = Layer.effect(
       return row;
     });
 
-    /** Replaces the user's profile, inserting it on first use. */
     const saveProfile = Effect.fn("ProfileStore.saveProfile")(function* (
       userId: string,
       profile: Profile,
@@ -97,7 +108,6 @@ export const profileStoreLayer = Layer.effect(
       return row;
     });
 
-    /** The user's profile ID, inserting the profile on first use. */
     const ensureProfile = Effect.fn("ProfileStore.ensureProfile")(function* (userId: string) {
       // A no-op update makes RETURNING yield the existing row on conflict.
       const [row] = yield* db
@@ -109,10 +119,6 @@ export const profileStoreLayer = Layer.effect(
       return row.id;
     });
 
-    /**
-     * Creates a resume and its original version, or recovers the same creation invocation.
-     * Distinguishes unfinished processing from an already-ready receipt; other creations conflict.
-     */
     const beginResumeCreation = Effect.fn("ProfileStore.beginResumeCreation")(function* (
       profileId: string,
       { resumeId, title }: ProcessingResume,
@@ -165,7 +171,6 @@ export const profileStoreLayer = Layer.effect(
         );
     });
 
-    /** Stores a processing resume version's Markdown and structured resume; marks it ready. */
     const completeResumeVersion = Effect.fn("ProfileStore.completeResumeVersion")(function* (
       resumeVersionId: string,
       markdown: string,
@@ -202,7 +207,6 @@ export const profileStoreLayer = Layer.effect(
     const ownedBy = (userId: string) =>
       and(inArray(resumes.profileId, profileIdsOf(userId)), isNull(resumes.deletedAt));
 
-    /** One owned resume that is not deleted. */
     const findResume = Effect.fn("ProfileStore.findResume")(function* (
       userId: string,
       resumeId: string,
@@ -228,7 +232,6 @@ export const profileStoreLayer = Layer.effect(
       return { ...summary, status: "ready" as const, markdown, structured };
     });
 
-    /** Visible resumes owned by the user, oldest first, without content. */
     const listResumes = Effect.fn("ProfileStore.listResumes")(function* (userId: string) {
       const rows = yield* db
         .select(resumeSummaryColumns)
@@ -239,10 +242,6 @@ export const profileStoreLayer = Layer.effect(
       return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
     });
 
-    /**
-     * Soft-deletes one owned resume; repeated deletion succeeds without changing its timestamp. Its
-     * matches stop being read; the user's job list and triage are kept.
-     */
     const softDeleteResume = Effect.fn("ProfileStore.softDeleteResume")(function* (
       userId: string,
       resumeId: string,
