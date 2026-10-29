@@ -88,7 +88,7 @@ export class HandjobStore extends Context.Service<
       input: SetJobNoteInput,
     ) => Effect.Effect<SetJobNoteOutput, NotFoundError | DatabaseError>;
   }
->()("resume-match/HandjobStore") {}
+>()("resume-match/handjob/HandjobStore") {}
 
 export const handjobStoreLayer = Layer.effect(
   HandjobStore,

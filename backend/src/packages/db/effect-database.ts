@@ -35,7 +35,7 @@ export function isRetryableDatabaseError(error: DatabaseError): boolean {
  * listeners. Transactions and pool lifetime belong to Effect SQL.
  */
 export class EffectDatabase extends Context.Service<EffectDatabase, EffectPgDatabase>()(
-  "resume-match/EffectDatabase",
+  "resume-match/db/EffectDatabase",
 ) {}
 
 export const effectDatabaseLayer = Layer.effect(EffectDatabase, makeWithDefaults()).pipe(

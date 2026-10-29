@@ -131,7 +131,7 @@ export class JobProcessingStore extends Context.Service<
       options: { replace: boolean },
     ) => Effect.Effect<void, DatabaseError>;
   }
->()("resume-match/JobProcessingStore") {}
+>()("resume-match/job-processing/JobProcessingStore") {}
 
 export const jobProcessingStoreLayer = Layer.effect(
   JobProcessingStore,

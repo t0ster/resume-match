@@ -68,7 +68,7 @@ export class ProfileStore extends Context.Service<
       resumeId: string,
     ) => Effect.Effect<boolean, DatabaseError>;
   }
->()("resume-match/ProfileStore") {}
+>()("resume-match/profile/ProfileStore") {}
 
 export const profileStoreLayer = Layer.effect(
   ProfileStore,
