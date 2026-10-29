@@ -6,13 +6,15 @@
  *
  * @packageDocumentation
  */
+export * as Profile from "./index";
+
 import * as restate from "@restatedev/restate-sdk-clients";
 import { Context, Effect, Layer } from "effect";
 
 import { RestateIngress } from "#lib/restate-effect";
 
 import { profileService } from "./lib/restate";
-import { ProfileStore, profileStoreLayer } from "./lib/store";
+import { ProfileStore } from "./lib/store";
 import {
   type CreateResumeInput,
   type CreateResumeOutput,
@@ -32,8 +34,8 @@ import {
 export { profileService, resumeProcessing } from "./lib/restate";
 
 /** Profiles and their resumes. */
-export class ProfileService extends Context.Service<
-  ProfileService,
+export class Service extends Context.Service<
+  Service,
   {
     /** The user's candidate facts and preferences. */
     getProfile(input: GetProfileInput): Effect.Effect<Profile, ProfileNotFound>;
@@ -56,13 +58,13 @@ export class ProfileService extends Context.Service<
   }
 >()("resume-match/profile/ProfileService") {}
 
-export const profileServiceLayer = Layer.effect(
-  ProfileService,
+export const layer = Layer.effect(
+  Service,
   Effect.gen(function* () {
-    const store = yield* ProfileStore;
+    const store = yield* ProfileStore.Service;
     const ingress = profileService.ingressClient(yield* RestateIngress);
 
-    return ProfileService.of({
+    return Service.of({
       getProfile: Effect.fn("Profile.getProfile")(({ userId }) => store.findProfile(userId)),
       updateProfile: Effect.fn("Profile.updateProfile")(({ userId, ...profile }) =>
         store.saveProfile(userId, profile),
@@ -79,4 +81,4 @@ export const profileServiceLayer = Layer.effect(
       ),
     });
   }),
-).pipe(Layer.provide(profileStoreLayer));
+).pipe(Layer.provide(ProfileStore.layer));

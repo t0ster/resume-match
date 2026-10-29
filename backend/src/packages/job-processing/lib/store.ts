@@ -1,3 +1,5 @@
+export * as JobProcessingStore from "./store";
+
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Context, Effect, Layer, Struct } from "effect";
@@ -47,8 +49,8 @@ interface ResumeJobResults {
 }
 
 /** Native job persistence; fetching, computation and durable orchestration stay with callers. */
-export class JobProcessingStore extends Context.Service<
-  JobProcessingStore,
+export class Service extends Context.Service<
+  Service,
   {
     /** The 100 latest stored jobs, newest posting first. */
     readonly listLatestJobs: () => Effect.Effect<JobSummary[], DatabaseError>;
@@ -133,10 +135,10 @@ export class JobProcessingStore extends Context.Service<
   }
 >()("resume-match/job-processing/JobProcessingStore") {}
 
-export const jobProcessingStoreLayer = Layer.effect(
-  JobProcessingStore,
+export const layer = Layer.effect(
+  Service,
   Effect.gen(function* () {
-    const db = yield* EffectDatabase;
+    const db = yield* EffectDatabase.Service;
     /** Jobs returned by {@link listLatestJobs}. */
     const latestJobsLimit = 100;
 
@@ -188,7 +190,7 @@ export const jobProcessingStoreLayer = Layer.effect(
       );
     }
 
-    return JobProcessingStore.of({
+    return Service.of({
       listLatestJobs: Effect.fn("JobProcessing.listLatestJobs")(function* () {
         const rows = yield* db
           .select({

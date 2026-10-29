@@ -40,9 +40,9 @@ export const jobFetching = typedService(
  */
 const findOrFetchStoredJob = Effect.fn("JobFetching.findOrFetchStoredJob")(function* (
   url: URL,
-): Effect.fn.Return<string, FindJobError, JobProcessingStore> {
+): Effect.fn.Return<string, FindJobError, JobProcessingStore.Service> {
   const jobId = yield* identifyJob(url);
-  if (yield* (yield* JobProcessingStore).isJobStored(jobId)) return jobId;
+  if (yield* (yield* JobProcessingStore.Service).isJobStored(jobId)) return jobId;
   const fetched = yield* fetchJob(url);
   if (fetched.job.id !== jobId) {
     return yield* Effect.die(
@@ -50,6 +50,6 @@ const findOrFetchStoredJob = Effect.fn("JobFetching.findOrFetchStoredJob")(funct
     );
   }
   // A concurrently stored job wins; its Job Markdown is kept.
-  yield* (yield* JobProcessingStore).saveFetchedJob(fetched);
+  yield* (yield* JobProcessingStore.Service).saveFetchedJob(fetched);
   return jobId;
 });

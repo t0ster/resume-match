@@ -128,10 +128,10 @@ module.exports = {
     {
       name: "no-circular",
       comment:
-        "No dependency cycles. Scope to `^${R}/` if you want to allow cycles outside packages.",
+        "No dependency cycles. A module re-exporting itself as a namespace (`export * as X from \"./x\"`) is not one. Scope to `^${R}/` if you want to allow cycles outside packages.",
       severity: "error",
-      from: {},
-      to: { circular: true },
+      from: { path: "^(.+)$" },
+      to: { circular: true, pathNot: "^$1$" },
     },
 
     // --- Layering ---------------------------------------------------------------

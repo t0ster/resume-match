@@ -1,3 +1,5 @@
+export * as ProfileStore from "./store";
+
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   type EffectDrizzleQueryError,
@@ -25,8 +27,8 @@ type ResumeCreationResult =
   | { kind: "conflict" };
 
 /** Profile and resume persistence; creation identity and original versions stay atomic. */
-export class ProfileStore extends Context.Service<
-  ProfileStore,
+export class Service extends Context.Service<
+  Service,
   {
     /** The user's stored profile; undefined before the user's first profile write or resume. */
     readonly findProfile: (userId: string) => Effect.Effect<Profile | undefined, DatabaseError>;
@@ -70,10 +72,10 @@ export class ProfileStore extends Context.Service<
   }
 >()("resume-match/profile/ProfileStore") {}
 
-export const profileStoreLayer = Layer.effect(
-  ProfileStore,
+export const layer = Layer.effect(
+  Service,
   Effect.gen(function* () {
-    const db = yield* EffectDatabase;
+    const db = yield* EffectDatabase.Service;
     /** Stored profile columns returned by profile reads and writes. */
     const profileColumns = {
       country: profiles.country,
@@ -105,7 +107,7 @@ export const profileStoreLayer = Layer.effect(
     const ownedBy = (userId: string) =>
       and(inArray(resumes.profileId, profileIdsOf(userId)), isNull(resumes.deletedAt));
 
-    return ProfileStore.of({
+    return Service.of({
       findProfile: Effect.fn("ProfileStore.findProfile")(function* (userId) {
         const [row] = yield* db
           .select(profileColumns)

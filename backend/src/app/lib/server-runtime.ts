@@ -1,22 +1,22 @@
 import { Cause, Effect, Exit, Layer, type Scope } from "effect";
 
-import { effectDatabaseLayer } from "#packages/db/effect-database";
-import { HandjobStore, handjobStoreLayer } from "#packages/handjob";
-import { JobProcessingStore, jobProcessingStoreLayer } from "#packages/job-processing";
-import { ProfileStore, profileStoreLayer } from "#packages/profile";
+import { EffectDatabase } from "#packages/db/effect-database";
+import { HandjobStore } from "#packages/handjob";
+import { JobProcessingStore } from "#packages/job-processing";
+import { ProfileStore } from "#packages/profile";
 
 const applicationStores = Layer.mergeAll(
-  handjobStoreLayer,
-  jobProcessingStoreLayer,
-  profileStoreLayer,
-).pipe(Layer.provide(effectDatabaseLayer));
+  HandjobStore.layer,
+  JobProcessingStore.layer,
+  ProfileStore.layer,
+).pipe(Layer.provide(EffectDatabase.layer));
 
 /** Own server scopes and the native database pool through startup failure and SIGINT/SIGTERM. */
 export async function runBackendServer(
   server: Effect.Effect<
     unknown,
     unknown,
-    Scope.Scope | HandjobStore | JobProcessingStore | ProfileStore
+    Scope.Scope | HandjobStore.Service | JobProcessingStore.Service | ProfileStore.Service
   >,
 ): Promise<void> {
   const controller = new AbortController();

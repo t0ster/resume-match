@@ -1,3 +1,5 @@
+export * as HandjobStore from "./store";
+
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 
@@ -39,8 +41,8 @@ import {
 } from "../schema";
 
 /** Shared job triage persistence; transactions and SQL representations stay private. */
-export class HandjobStore extends Context.Service<
-  HandjobStore,
+export class Service extends Context.Service<
+  Service,
   {
     /** Lists only this user's labels, oldest first; legacy colorless labels display as zinc. */
     readonly listLabels: (input: ListLabelsInput) => Effect.Effect<readonly Label[], DatabaseError>;
@@ -90,10 +92,10 @@ export class HandjobStore extends Context.Service<
   }
 >()("resume-match/handjob/HandjobStore") {}
 
-export const handjobStoreLayer = Layer.effect(
-  HandjobStore,
+export const layer = Layer.effect(
+  Service,
   Effect.gen(function* () {
-    const db = yield* EffectDatabase;
+    const db = yield* EffectDatabase.Service;
 
     const labelColumns = { id: labels.id, name: labels.name, color: labels.color };
 
@@ -193,7 +195,7 @@ export const handjobStoreLayer = Layer.effect(
       return and(eq(profileJobs.profileId, profileId), inArray(profileJobs.jobId, jobIds));
     }
 
-    return HandjobStore.of({
+    return Service.of({
       listLabels: Effect.fn("listLabels")(function* ({ userId }) {
         const rows = yield* db
           .select(labelColumns)

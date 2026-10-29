@@ -73,7 +73,7 @@ export const jobMatching = typedService(
       },
       (ctx, { resumeVersionId, jobId, recompute }) =>
         Effect.gen(function* () {
-          const store = yield* JobProcessingStore;
+          const store = yield* JobProcessingStore.Service;
           return yield* runImportStep(
             ctx,
             "match-resume",
@@ -133,8 +133,8 @@ const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
   resumeVersionId: string,
   jobId: string,
   recompute: boolean,
-): Effect.fn.Return<void, ComputeResultError, JobProcessingStore> {
-  const { structured } = yield* (yield* JobProcessingStore).findJobPreparation(jobId);
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service> {
+  const { structured } = yield* (yield* JobProcessingStore.Service).findJobPreparation(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
   yield* matchJobListEntry(resumeVersionId, jobId, {
     structuredJob: structured,
@@ -157,13 +157,13 @@ const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(function*
   jobId: string,
   classifier: MatchClassifierId,
   recompute: boolean,
-): Effect.fn.Return<void, ComputeResultError, JobProcessingStore> {
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service> {
   yield* classifyJobListEntry(resumeVersionId, jobId, {
     classifier,
     recompute,
     computeResult: (resumeMarkdown) =>
       Effect.gen(function* () {
-        const { markdown } = yield* (yield* JobProcessingStore).findJobPreparation(jobId);
+        const { markdown } = yield* (yield* JobProcessingStore.Service).findJobPreparation(jobId);
         const { classifier: _, ...result } = yield* classify({
           classifier,
           jobMarkdown: markdown,

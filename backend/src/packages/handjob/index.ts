@@ -3,12 +3,14 @@
  * with their evidence.
  * @packageDocumentation
  */
+export * as Handjob from "./index";
+
 import { Effect } from "effect";
 
 import { InvalidInputError, NotFoundError, parseInputEffect } from "#lib/errors";
 import type { DatabaseError } from "#packages/db/effect-database";
 
-export { HandjobStore, handjobStoreLayer } from "./lib/store";
+export { HandjobStore } from "./lib/store";
 import { HandjobStore } from "./lib/store";
 import {
   type Label,
@@ -48,17 +50,17 @@ import {
 /** Lists only the caller's labels; unknown profiles have an empty catalog. Invalid input fails with InvalidInputError. */
 export const listLabels = Effect.fn("Handjob.listLabels")(function* (
   input: ListLabelsInput,
-): Effect.fn.Return<readonly Label[], InvalidInputError | DatabaseError, HandjobStore> {
+): Effect.fn.Return<readonly Label[], InvalidInputError | DatabaseError, HandjobStore.Service> {
   const parsed = yield* parseInputEffect(listLabelsInputSchema, input);
-  return yield* (yield* HandjobStore).listLabels(parsed);
+  return yield* (yield* HandjobStore.Service).listLabels(parsed);
 });
 
 /** Creates a profile-owned label and the profile on its first write. Invalid input fails with InvalidInputError. */
 export const createLabel = Effect.fn("Handjob.createLabel")(function* (
   input: CreateLabelInput,
-): Effect.fn.Return<Label, InvalidInputError | DatabaseError, HandjobStore> {
+): Effect.fn.Return<Label, InvalidInputError | DatabaseError, HandjobStore.Service> {
   const parsed = yield* parseInputEffect(createLabelInputSchema, input);
-  return yield* (yield* HandjobStore).createLabel(parsed);
+  return yield* (yield* HandjobStore.Service).createLabel(parsed);
 });
 
 /** Sets shared job label membership atomically; invalid input, missing ownership and storage failure are typed. */
@@ -67,10 +69,10 @@ export const setJobLabel = Effect.fn("Handjob.setJobLabel")(function* (
 ): Effect.fn.Return<
   SetJobLabelOutput,
   InvalidInputError | NotFoundError | DatabaseError,
-  HandjobStore
+  HandjobStore.Service
 > {
   const parsed = yield* parseInputEffect(setJobLabelInputSchema, input);
-  return yield* (yield* HandjobStore).saveJobLabel(parsed);
+  return yield* (yield* HandjobStore.Service).saveJobLabel(parsed);
 });
 
 /**
@@ -82,9 +84,9 @@ export const setJobSeen = Effect.fn("Handjob.setJobSeen")(function* (
 ): Effect.fn.Return<
   SetJobSeenOutput,
   InvalidInputError | NotFoundError | DatabaseError,
-  HandjobStore
+  HandjobStore.Service
 > {
-  return yield* (yield* HandjobStore).saveJobSeen(
+  return yield* (yield* HandjobStore.Service).saveJobSeen(
     yield* parseInputEffect(setJobSeenInputSchema, input),
   );
 });
@@ -98,9 +100,9 @@ export const setJobStage = Effect.fn("Handjob.setJobStage")(function* (
 ): Effect.fn.Return<
   SetJobStageOutput,
   InvalidInputError | NotFoundError | DatabaseError,
-  HandjobStore
+  HandjobStore.Service
 > {
-  return yield* (yield* HandjobStore).saveJobStage(
+  return yield* (yield* HandjobStore.Service).saveJobStage(
     yield* parseInputEffect(setJobStageInputSchema, input),
   );
 });
@@ -114,9 +116,9 @@ export const setJobStarred = Effect.fn("Handjob.setJobStarred")(function* (
 ): Effect.fn.Return<
   SetJobStarredOutput,
   InvalidInputError | NotFoundError | DatabaseError,
-  HandjobStore
+  HandjobStore.Service
 > {
-  return yield* (yield* HandjobStore).saveJobStarred(
+  return yield* (yield* HandjobStore.Service).saveJobStarred(
     yield* parseInputEffect(setJobStarredInputSchema, input),
   );
 });
@@ -130,9 +132,9 @@ export const setJobHidden = Effect.fn("Handjob.setJobHidden")(function* (
 ): Effect.fn.Return<
   SetJobHiddenOutput,
   InvalidInputError | NotFoundError | DatabaseError,
-  HandjobStore
+  HandjobStore.Service
 > {
-  return yield* (yield* HandjobStore).saveJobHidden(
+  return yield* (yield* HandjobStore.Service).saveJobHidden(
     yield* parseInputEffect(setJobHiddenInputSchema, input),
   );
 });
@@ -146,9 +148,9 @@ export const setJobNote = Effect.fn("Handjob.setJobNote")(function* (
 ): Effect.fn.Return<
   SetJobNoteOutput,
   InvalidInputError | NotFoundError | DatabaseError,
-  HandjobStore
+  HandjobStore.Service
 > {
-  return yield* (yield* HandjobStore).saveJobNote(
+  return yield* (yield* HandjobStore.Service).saveJobNote(
     yield* parseInputEffect(setJobNoteInputSchema, input),
   );
 });
@@ -160,9 +162,13 @@ export const setJobNote = Effect.fn("Handjob.setJobNote")(function* (
  */
 export const getJob = Effect.fn("Handjob.getJob")(function* (
   input: GetJobInput,
-): Effect.fn.Return<GetJobOutput, InvalidInputError | NotFoundError | DatabaseError, HandjobStore> {
+): Effect.fn.Return<
+  GetJobOutput,
+  InvalidInputError | NotFoundError | DatabaseError,
+  HandjobStore.Service
+> {
   const { userId, jobId } = yield* parseInputEffect(getJobInputSchema, input);
-  const job = yield* (yield* HandjobStore).findJob(userId, jobId);
+  const job = yield* (yield* HandjobStore.Service).findJob(userId, jobId);
   if (job === undefined) return yield* Effect.fail(new NotFoundError("Job not found"));
   return job;
 });
@@ -176,9 +182,9 @@ export const getJob = Effect.fn("Handjob.getJob")(function* (
  */
 export const listJobEntries = Effect.fn("Handjob.listJobEntries")(function* (
   input: ListJobEntriesInput,
-): Effect.fn.Return<ListJobEntriesOutput, InvalidInputError | DatabaseError, HandjobStore> {
+): Effect.fn.Return<ListJobEntriesOutput, InvalidInputError | DatabaseError, HandjobStore.Service> {
   const { userId } = yield* parseInputEffect(listJobEntriesInputSchema, input);
-  return yield* (yield* HandjobStore).findJobEntries(userId);
+  return yield* (yield* HandjobStore.Service).findJobEntries(userId);
 });
 
 /**
@@ -188,9 +194,13 @@ export const listJobEntries = Effect.fn("Handjob.listJobEntries")(function* (
  */
 export const getMatch = Effect.fn("Handjob.getMatch")(function* (
   input: GetMatchInput,
-): Effect.fn.Return<Match, InvalidInputError | NotFoundError | DatabaseError, HandjobStore> {
+): Effect.fn.Return<
+  Match,
+  InvalidInputError | NotFoundError | DatabaseError,
+  HandjobStore.Service
+> {
   const { userId, resumeId, jobId } = yield* parseInputEffect(getMatchInputSchema, input);
-  const match = yield* (yield* HandjobStore).findMatch(userId, resumeId, jobId);
+  const match = yield* (yield* HandjobStore.Service).findMatch(userId, resumeId, jobId);
   if (match === undefined) return yield* Effect.fail(new NotFoundError("Match not found"));
   return match;
 });

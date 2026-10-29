@@ -17,6 +17,8 @@
  *
  * @packageDocumentation
  */
+export * as JobProcessing from "./index";
+
 import * as restate from "@restatedev/restate-sdk";
 import { Effect, Result, Schema, Struct } from "effect";
 
@@ -66,7 +68,7 @@ import {
   type MatchJobInput,
 } from "./schema";
 
-export { JobProcessingStore, jobProcessingStoreLayer } from "./lib/store";
+export { JobProcessingStore } from "./lib/store";
 export { jobFetching, jobMatching, jobPreparation };
 export { JobNotPrepared, MatchingIncomplete, MatchingResumeNotFound, MatchingResumeNotReady };
 
@@ -140,7 +142,7 @@ const runPlan = Effect.fn("JobImportBatch.runPlan")(function* (
   const readyResumeVersionIds = yield* runImportStep(
     ctx,
     "list-ready-resumes",
-    (yield* JobProcessingStore).listReadyResumeVersionIds(userId),
+    (yield* JobProcessingStore.Service).listReadyResumeVersionIds(userId),
     databaseFailureSchema,
   );
 
@@ -263,7 +265,7 @@ const ensureMatchReady = Effect.fn("UserJobMatching.ensureMatchReady")(function*
   const version = yield* runImportStep(
     ctx,
     "find-owned-resume-version",
-    (yield* JobProcessingStore).findOwnedResumeVersion(input),
+    (yield* JobProcessingStore.Service).findOwnedResumeVersion(input),
     databaseFailureSchema,
   );
   if (version === undefined) {
@@ -344,7 +346,7 @@ export const jobUrlPreparation = typedService("JobUrlPreparation", {
  * posting first.
  */
 export const listLatestJobs = Effect.fn("JobProcessing.listLatestJobs")(
-  function* (): Effect.fn.Return<JobSummary[], DatabaseError, JobProcessingStore> {
-    return yield* (yield* JobProcessingStore).listLatestJobs();
+  function* (): Effect.fn.Return<JobSummary[], DatabaseError, JobProcessingStore.Service> {
+    return yield* (yield* JobProcessingStore.Service).listLatestJobs();
   },
 );

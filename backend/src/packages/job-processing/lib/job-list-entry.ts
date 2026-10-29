@@ -34,21 +34,24 @@ export const matchJobListEntry = Effect.fn("JobListEntry.matchJobListEntry")(fun
     recompute: boolean;
     computeMatch: (
       resume: StructuredResume,
-    ) => Effect.Effect<Match, ComputeResultError, JobProcessingStore>;
+    ) => Effect.Effect<Match, ComputeResultError, JobProcessingStore.Service>;
   },
-): Effect.fn.Return<void, ComputeResultError, JobProcessingStore> {
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service> {
   if (!recompute) {
-    const stored = yield* (yield* JobProcessingStore).findResumeJobResults(resumeVersionId, jobId);
+    const stored = yield* (yield* JobProcessingStore.Service).findResumeJobResults(
+      resumeVersionId,
+      jobId,
+    );
     if (stored?.match) {
       assertMatchesStructure(stored.match.criterionAssessments, structuredJob.criterions, jobId);
       return;
     }
   }
-  const resume = yield* (yield* JobProcessingStore).findReadyResumeVersion(resumeVersionId);
+  const resume = yield* (yield* JobProcessingStore.Service).findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
-  yield* (yield* JobProcessingStore).startMatch(resumeVersionId, jobId, { recompute });
+  yield* (yield* JobProcessingStore.Service).startMatch(resumeVersionId, jobId, { recompute });
   const match = yield* computeMatch(resume.structured);
-  yield* (yield* JobProcessingStore).storeMatch(resumeVersionId, jobId, match);
+  yield* (yield* JobProcessingStore.Service).storeMatch(resumeVersionId, jobId, match);
 });
 
 /**
@@ -72,18 +75,21 @@ export const classifyJobListEntry = Effect.fn("JobListEntry.classifyJobListEntry
     ) => Effect.Effect<
       NonNullable<MatchClassifierResults[K]>,
       ComputeResultError,
-      JobProcessingStore
+      JobProcessingStore.Service
     >;
   },
-): Effect.fn.Return<void, ComputeResultError, JobProcessingStore> {
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service> {
   if (!recompute) {
-    const stored = yield* (yield* JobProcessingStore).findResumeJobResults(resumeVersionId, jobId);
+    const stored = yield* (yield* JobProcessingStore.Service).findResumeJobResults(
+      resumeVersionId,
+      jobId,
+    );
     if (stored?.classifierResults[classifier]) return;
   }
-  const resume = yield* (yield* JobProcessingStore).findReadyResumeVersion(resumeVersionId);
+  const resume = yield* (yield* JobProcessingStore.Service).findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
   const result = yield* computeResult(resume.markdown);
-  yield* (yield* JobProcessingStore).storeClassifierResult(
+  yield* (yield* JobProcessingStore.Service).storeClassifierResult(
     resumeVersionId,
     jobId,
     classifier,

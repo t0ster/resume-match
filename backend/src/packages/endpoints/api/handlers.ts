@@ -14,7 +14,7 @@ import { settings } from "#lib/config";
 import { isRetryableDatabaseError } from "#packages/db/effect-database";
 import { Handjob } from "#packages/handjob";
 import { JobProcessing } from "#packages/job-processing";
-import { ProfileService } from "#packages/profile";
+import { Profile } from "#packages/profile";
 
 import { BackendApi, InfrastructureFailures } from "./api";
 
@@ -22,7 +22,7 @@ const profileHandlers = HttpApiBuilder.group(
   BackendApi,
   "profile",
   Effect.fn(function* (handlers) {
-    const profile = yield* ProfileService;
+    const profile = yield* Profile.Service;
     return handlers.handleAll({
       getProfile: ({ payload }) => profile.getProfile(payload),
       updateProfile: ({ payload }) => profile.updateProfile(payload),
@@ -38,7 +38,7 @@ const jobProcessingHandlers = HttpApiBuilder.group(
   BackendApi,
   "jobProcessing",
   Effect.fn(function* (handlers) {
-    const jobProcessing = yield* JobProcessing;
+    const jobProcessing = yield* JobProcessing.Service;
     return handlers.handleAll({
       listLatestJobs: () => jobProcessing.listLatestJobs(),
       importUrls: ({ payload }) => jobProcessing.importUrls(payload),
@@ -53,7 +53,7 @@ const handjobHandlers = HttpApiBuilder.group(
   BackendApi,
   "handjob",
   Effect.fn(function* (handlers) {
-    const handjob = yield* Handjob;
+    const handjob = yield* Handjob.Service;
     return handlers.handleAll({
       listLabels: ({ payload }) => handjob.listLabels(payload),
       createLabel: ({ payload }) => handjob.createLabel(payload),

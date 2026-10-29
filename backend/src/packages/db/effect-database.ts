@@ -1,3 +1,5 @@
+export * as EffectDatabase from "./effect-database";
+
 import * as PgClient from "@effect/sql-pg/PgClient";
 import { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { makeWithDefaults, type EffectPgDatabase } from "drizzle-orm/effect-postgres";
@@ -34,10 +36,10 @@ export function isRetryableDatabaseError(error: DatabaseError): boolean {
  * Native database capability: one scoped pool per server process, shared by all stores and
  * listeners. Transactions and pool lifetime belong to Effect SQL.
  */
-export class EffectDatabase extends Context.Service<EffectDatabase, EffectPgDatabase>()(
+export class Service extends Context.Service<Service, EffectPgDatabase>()(
   "resume-match/db/EffectDatabase",
 ) {}
 
-export const effectDatabaseLayer = Layer.effect(EffectDatabase, makeWithDefaults()).pipe(
+export const layer = Layer.effect(Service, makeWithDefaults()).pipe(
   Layer.provide(PgClient.layer({ url: settings.databaseUrl })),
 );
