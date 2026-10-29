@@ -1,5 +1,6 @@
 /**
- * Side-effect-free profile operation contracts; shared by services and HTTP clients.
+ * Side-effect-free profile operation contracts and domain errors; shared by services and HTTP
+ * clients. Error statuses apply when an error crosses the HTTP API.
  * @packageDocumentation
  */
 import { Schema } from "effect";
@@ -50,8 +51,10 @@ export const updateProfileInputSchema = Schema.Struct({
 /** Input of updateProfile. */
 export type UpdateProfileInput = typeof updateProfileInputSchema.Type;
 
-/** Input of Profile/createResume: a titled resume whose original version is made from `source`. */
+/** Input of createResume: a titled resume whose original version is made from `source`. */
 export const createResumeInputSchema = Schema.Struct({
+  /** Reused by every retry of one creation request; repeats receive the first result. */
+  requestId: Schema.NonEmptyString,
   userId: Schema.NonEmptyString,
   resumeId: Schema.NonEmptyString,
   title: titleSchema,
@@ -61,13 +64,13 @@ export const createResumeInputSchema = Schema.Struct({
   ]),
 });
 
-/** Input of Profile/createResume. */
-export type CreateResumeInput = typeof createResumeInputSchema.Encoded;
+/** Input of createResume. */
+export type CreateResumeInput = typeof createResumeInputSchema.Type;
 
 /** Acknowledges creation without waiting for resume processing. */
 export const createResumeOutputSchema = Schema.Struct({ resumeId: Schema.NonEmptyString });
 
-/** Output of Profile/createResume. */
+/** Output of createResume. */
 export type CreateResumeOutput = typeof createResumeOutputSchema.Type;
 
 /** One of the user's resumes; input of lookup and deletion. */
@@ -126,3 +129,31 @@ export const listResumesOutputSchema = Schema.Array(resumeSummarySchema);
 
 /** One listed resume, without Markdown or structured content. */
 export type ResumeSummary = typeof resumeSummarySchema.Type;
+
+/** The user has no profile yet; one is created with their first profile update or resume. */
+export class ProfileNotFound extends Schema.TaggedError<ProfileNotFound>()(
+  "ProfileNotFound",
+  { userId: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+/** The resume is absent, deleted or not the user's; these cases are indistinguishable. */
+export class ResumeNotFound extends Schema.TaggedError<ResumeNotFound>()(
+  "ResumeNotFound",
+  { resumeId: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+/** The resume is still processing, so it cannot be matched yet. */
+export class ResumeNotReady extends Schema.TaggedError<ResumeNotReady>()(
+  "ResumeNotReady",
+  { resumeId: Schema.String },
+  { httpApiStatus: 412 },
+) {}
+
+/** Another creation request already took the resume ID; does not reveal its owner. */
+export class ResumeAlreadyExists extends Schema.TaggedError<ResumeAlreadyExists>()(
+  "ResumeAlreadyExists",
+  { resumeId: Schema.String },
+  { httpApiStatus: 409 },
+) {}

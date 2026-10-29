@@ -45,6 +45,7 @@
   "dependencies": {
     "@ai-sdk/openai": "^4.0.94",
     "@ai-sdk/typesafe-ai": "^3.0.20",
+    "@effect/platform-bun": "4.0.6",
     "@effect/sql-pg": "4.0.6",
     "@restatedev/restate-sdk": "^1.17.3",
     "@restatedev/restate-sdk-clients": "^1.17.3",

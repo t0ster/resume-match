@@ -5,7 +5,7 @@
 import { Effect } from "effect";
 
 import { settings } from "#lib/config";
-import { apiServer } from "#packages/endpoints/api/serve";
+import { apiServer } from "#packages/endpoints/api/handlers";
 import { restateServer } from "#packages/endpoints/restate/serve";
 
 import { runBackendServer } from "./lib/server-runtime";

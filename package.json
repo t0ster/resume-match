@@ -3,7 +3,10 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "workspaces": ["backend", "frontend"],
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
   "scripts": {
     "docs:api": "bun scripts/generate-api-docs.ts",
     "typecheck": "bun run --workspaces typecheck",
@@ -27,5 +30,8 @@
   "devDependencies": {
     "@swc/core": "^1.16.18",
     "effect": "^4.0.6"
+  },
+  "overrides": {
+    "@effect/platform-node-shared": "4.0.6"
   }
 }
