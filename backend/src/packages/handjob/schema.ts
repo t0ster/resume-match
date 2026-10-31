@@ -300,3 +300,24 @@ export const matchSchema = Schema.Struct({
 
 /** A match of one resume against one job. */
 export type Match = typeof matchSchema.Type;
+
+/** A requested job is not in the user's job list; does not say which, or whether it exists. */
+export class JobNotInJobList extends Schema.TaggedError<JobNotInJobList>()(
+  "JobNotInJobList",
+  {},
+  { httpApiStatus: 404 },
+) {}
+
+/** The label is absent or not the user's; these cases are indistinguishable. */
+export class LabelNotFound extends Schema.TaggedError<LabelNotFound>()(
+  "LabelNotFound",
+  { labelId: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+/** The job was never matched against the resume, or the resume is deleted or not the user's. */
+export class MatchNotFound extends Schema.TaggedError<MatchNotFound>()(
+  "MatchNotFound",
+  { resumeId: Schema.String, jobId: Schema.String },
+  { httpApiStatus: 404 },
+) {}

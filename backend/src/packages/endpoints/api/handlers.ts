@@ -12,6 +12,8 @@ import { HttpRouter } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
 import { settings } from "#lib/config";
+import { Handjob } from "#packages/handjob/service";
+import { JobProcessing } from "#packages/job-processing/service";
 import { Profile } from "#packages/profile/service";
 
 import { BackendApi } from "./api";
@@ -32,7 +34,45 @@ const profileHandlers = HttpApiBuilder.group(
   }),
 ).pipe(Layer.provide(Profile.layer));
 
-const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(Layer.provide(profileHandlers));
+const jobProcessingHandlers = HttpApiBuilder.group(
+  BackendApi,
+  "jobProcessing",
+  Effect.fn(function* (handlers) {
+    const jobProcessing = yield* JobProcessing.Service;
+    return handlers.handleAll({
+      listLatestJobs: () => jobProcessing.listLatestJobs(),
+      importUrls: ({ payload }) => jobProcessing.importUrls(payload),
+      listImports: ({ payload }) => jobProcessing.listImports(payload),
+      matchJob: ({ payload }) => jobProcessing.matchJob(payload),
+      prepareJob: ({ payload }) => jobProcessing.prepareJob(payload),
+    });
+  }),
+).pipe(Layer.provide(JobProcessing.layer));
+
+const handjobHandlers = HttpApiBuilder.group(
+  BackendApi,
+  "handjob",
+  Effect.fn(function* (handlers) {
+    const handjob = yield* Handjob.Service;
+    return handlers.handleAll({
+      listLabels: ({ payload }) => handjob.listLabels(payload),
+      createLabel: ({ payload }) => handjob.createLabel(payload),
+      setJobLabel: ({ payload }) => handjob.setJobLabel(payload),
+      setJobSeen: ({ payload }) => handjob.setJobSeen(payload),
+      setJobStage: ({ payload }) => handjob.setJobStage(payload),
+      setJobStarred: ({ payload }) => handjob.setJobStarred(payload),
+      setJobHidden: ({ payload }) => handjob.setJobHidden(payload),
+      setJobNote: ({ payload }) => handjob.setJobNote(payload),
+      getJob: ({ payload }) => handjob.getJob(payload),
+      getMatch: ({ payload }) => handjob.getMatch(payload),
+      listJobEntries: ({ payload }) => handjob.listJobEntries(payload),
+    });
+  }),
+).pipe(Layer.provide(Handjob.layer));
+
+const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
+  Layer.provide([profileHandlers, jobProcessingHandlers, handjobHandlers]),
+);
 
 export const apiServerLayer = HttpRouter.serve(apiRoutes).pipe(
   Layer.provide(BunHttpServer.layer({ port: settings.apiPort })),

@@ -177,5 +177,8 @@ export class HandjobApi extends HttpApiGroup.make("handjob")
   .prefix("/handjob") {}
 
 /** The backend HTTP API: serve it with `apiServerLayer`, call it through `HttpApiClient`. */
-// shortcut: serves profile only; add JobProcessingApi and HandjobApi with their services.
-export class BackendApi extends HttpApi.make("backend").add(ProfileApi) {}
+export class BackendApi extends HttpApi.make("backend").add(
+  ProfileApi,
+  JobProcessingApi,
+  HandjobApi,
+) {}

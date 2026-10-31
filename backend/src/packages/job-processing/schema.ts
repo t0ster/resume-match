@@ -98,23 +98,22 @@ export const matchJobInputSchema = Schema.Struct({
 /** Input of job matching, scoped to the owning user. */
 export type MatchJobInput = typeof matchJobInputSchema.Type;
 
-/** Job matching started; its outcome appears in the job list entry's matches. */
-export const matchJobOutputSchema = Schema.Struct({});
-
-/** Output of job matching. */
-export type MatchJobOutput = typeof matchJobOutputSchema.Type;
-
 /**
  * Prepare the job at a URL, without a user or matching: find or fetch it, then compute its absent
  * structured job and job classifier results.
  */
-export const prepareJobInputSchema = Schema.Struct({ url: importUrlSchema });
+export const prepareJobInputSchema = Schema.Struct({
+  /** Caller-generated; reuse it when retrying the same request, so preparation starts once. */
+  requestId: Schema.NonEmptyString,
+  url: importUrlSchema,
+});
 
 /** Input of job preparation by URL. */
 export type PrepareJobInput = typeof prepareJobInputSchema.Type;
 
-/** Job preparation by URL started; retries reuse the same request ID. */
-export const prepareJobOutputSchema = Schema.Struct({});
-
-/** Output of starting job preparation by URL. */
-export type PrepareJobOutput = typeof prepareJobOutputSchema.Type;
+/** The job is not stored with its structured job, so it cannot be matched yet. */
+export class JobNotPrepared extends Schema.TaggedError<JobNotPrepared>()(
+  "JobNotPrepared",
+  { jobId: Schema.String },
+  { httpApiStatus: 412 },
+) {}

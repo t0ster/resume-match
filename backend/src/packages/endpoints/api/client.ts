@@ -43,17 +43,13 @@ import {
   importUrlsOutputSchema,
   listImportsOutputSchema,
   listLatestJobsOutputSchema,
-  matchJobOutputSchema,
-  prepareJobOutputSchema,
   type ImportBatch,
   type ImportUrlsInput,
   type ImportUrlsOutput,
   type JobSummary,
   type ListImportsInput,
   type MatchJobInput,
-  type MatchJobOutput,
   type PrepareJobInput,
-  type PrepareJobOutput,
 } from "#packages/job-processing/schema";
 import {
   profileSchema,
@@ -125,9 +121,7 @@ export type {
   JobSummary,
   ListImportsInput,
   MatchJobInput,
-  MatchJobOutput,
   PrepareJobInput,
-  PrepareJobOutput,
 } from "#packages/job-processing/schema";
 export {
   getProfileInputSchema,
@@ -203,16 +197,13 @@ export interface ApiClient {
      * The match appears in the job list entry's matches as processing, then ready or failed. Stored
      * matches and match classifier results are computed again; the last computation wins.
      */
-    matchJob(input: MatchJobInput): Promise<ApiResult<MatchJobOutput>>;
+    matchJob(input: MatchJobInput): Promise<ApiResult<void>>;
     /**
      * Starts preparing the job at input.url and returns without waiting: finds or fetches it, then
      * computes its absent structured job and job classifier results; no user, no matching. Retries
      * of one preparation reuse requestId.
      */
-    prepareJob(
-      input: PrepareJobInput,
-      options: { requestId: string },
-    ): Promise<ApiResult<PrepareJobOutput>>;
+    prepareJob(input: PrepareJobInput, options: { requestId: string }): Promise<ApiResult<void>>;
   };
   handjob: {
     /** Sets one owned label on profile jobs atomically; repeats are no-ops, missing ownership returns not_found. */
@@ -311,9 +302,9 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
       importUrls: (input) => request("/job-processing/importUrls", input, importUrlsOutputSchema),
       listImports: (input) =>
         request("/job-processing/listImports", input, listImportsOutputSchema),
-      matchJob: (input) => request("/job-processing/matchJob", input, matchJobOutputSchema),
+      matchJob: (input) => request("/job-processing/matchJob", input, Schema.Void),
       prepareJob: (input, { requestId }) =>
-        request("/job-processing/prepareJob", { requestId, input }, prepareJobOutputSchema),
+        request("/job-processing/prepareJob", { ...input, requestId }, Schema.Void),
     },
     handjob: {
       setJobLabel: (input) => request("/handjob/setJobLabel", input, setJobLabelOutputSchema),
