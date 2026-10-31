@@ -8,13 +8,11 @@
  */
 export * as Profile from "./index";
 
-import * as restate from "@restatedev/restate-sdk-clients";
+import { Restate } from "@bravetoaster/restate-effect";
 import { Context, Effect, Layer } from "effect";
 
-import { RestateIngress } from "#lib/restate-effect";
-
-import { profileService } from "./lib/restate";
 import { ProfileStore } from "./lib/store";
+import { ResumeCreation } from "./restate";
 import {
   type CreateResumeInput,
   type CreateResumeOutput,
@@ -31,7 +29,8 @@ import {
   type UpdateProfileInput,
 } from "./schema";
 
-export { profileService, resumeProcessing } from "./lib/restate";
+export { ResumeCreation, ResumeProcessing } from "./restate";
+export { resumeCreationLayer, resumeProcessingLayer } from "./lib/restate";
 
 /** Profiles and their resumes. */
 export class Service extends Context.Service<
@@ -58,11 +57,14 @@ export class Service extends Context.Service<
   }
 >()("resume-match/profile/ProfileService") {}
 
+const resumeCreation = Restate.client(ResumeCreation);
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* ProfileStore.Service;
-    const ingress = profileService.ingressClient(yield* RestateIngress);
+    // Captured once: Transport is ingress here, a journaled call inside a Restate handler.
+    const transport = yield* Restate.Transport;
 
     return Service.of({
       getProfile: Effect.fn("Profile.getProfile")(({ userId }) => store.findProfile(userId)),
@@ -70,7 +72,12 @@ export const layer = Layer.effect(
         store.saveProfile(userId, profile),
       ),
       createResume: Effect.fn("Profile.createResume")(({ requestId, ...input }) =>
-        ingress.createResume(input, restate.rpc.opts({ idempotencyKey: requestId })),
+        resumeCreation
+          .createResume(input, { idempotencyKey: requestId })
+          .pipe(
+            Effect.catchTag("RestateClientError", Effect.die),
+            Effect.provideService(Restate.Transport, transport),
+          ),
       ),
       getResume: Effect.fn("Profile.getResume")(({ userId, resumeId }) =>
         store.findResume(userId, resumeId),
