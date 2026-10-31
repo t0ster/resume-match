@@ -1,4 +1,4 @@
-import { Restate } from "@bravetoaster/restate-effect";
+import { Restate } from "@t0ster/restate-effect";
 import { Cause, Effect, Exit, Layer, type Scope } from "effect";
 
 import { settings } from "#lib/config";

@@ -45,11 +45,11 @@
   "dependencies": {
     "@ai-sdk/openai": "^4.0.94",
     "@ai-sdk/typesafe-ai": "^3.0.20",
-    "@bravetoaster/restate-effect": "file:/Users/default/Downloads/restate-effect",
     "@effect/platform-bun": "4.1.1",
     "@effect/sql-pg": "4.1.1",
     "@restatedev/restate-sdk": "^1.18.0",
     "@restatedev/restate-sdk-clients": "^1.18.0",
+    "@t0ster/restate-effect": "file:/Users/default/Downloads/restate-effect",
     "ai": "^7.0.141",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "^4.1.1",

@@ -8,7 +8,7 @@
  */
 export * as Profile from "./index";
 
-import { Restate } from "@bravetoaster/restate-effect";
+import { Restate } from "@t0ster/restate-effect";
 import { Context, Effect, Layer } from "effect";
 
 import { ProfileStore } from "./lib/store";

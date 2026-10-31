@@ -6,17 +6,22 @@
  *
  * @packageDocumentation
  */
-import { Restate } from "@bravetoaster/restate-effect";
+import { BunHttpServer } from "@effect/platform-bun";
+import { Restate } from "@t0ster/restate-effect";
 import { Layer } from "effect";
+import { HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
-import { Profile } from "#packages/profile";
-import { ResumeCreation, ResumeProcessing } from "#packages/profile/restate";
+import { ProfileRestateHandlers } from "#packages/profile/restate-handlers";
 
-// Closing the endpoint ends invocation attempts before the database pool closes.
-export const restateServerLayer = Restate.layerServer([ResumeCreation, ResumeProcessing], {
-  port: settings.restateEndpointPort,
-}).pipe(Layer.provide([Profile.resumeCreationLayer, Profile.resumeProcessingLayer]));
+// Each package's handler Layer registers its services with the endpoint. Restate streams both
+// ways over HTTP/2 (experimental in Bun.serve); without disableLogger every invocation attempt
+// would be logged. Closing the server ends invocation attempts before the database pool closes.
+export const restateServerLayer = Layer.mergeAll(ProfileRestateHandlers.layer).pipe(
+  Layer.provide(Restate.layerHttp),
+  (handlers) => HttpRouter.serve(handlers, { disableLogger: true }),
+  Layer.provide(BunHttpServer.layer({ port: settings.restateEndpointPort, http2: true })),
+);
 
 /** Runs the endpoint until interrupted. */
 export const restateServer = Layer.launch(restateServerLayer);
