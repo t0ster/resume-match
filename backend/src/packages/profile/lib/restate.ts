@@ -3,7 +3,7 @@
  * no journal after completion.
  */
 import { Restate } from "@bravetoaster/restate-effect";
-import { Effect, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 
 import { pdfToMarkdown } from "#packages/pdf-to-markdown";
 import { extractStructuredResume } from "#packages/structured-resume";
@@ -39,7 +39,7 @@ export const resumeCreationLayer = ResumeCreation.toLayer(
       }),
   },
   { journalRetention },
-);
+).pipe(Layer.provide(ProfileStore.layer));
 
 export const resumeProcessingLayer = ResumeProcessing.toLayer(
   {
@@ -68,4 +68,4 @@ export const resumeProcessingLayer = ResumeProcessing.toLayer(
       }),
   },
   { journalRetention },
-);
+).pipe(Layer.provide(ProfileStore.layer));

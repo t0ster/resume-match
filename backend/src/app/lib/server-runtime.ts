@@ -1,22 +1,29 @@
+import { Restate } from "@bravetoaster/restate-effect";
 import { Cause, Effect, Exit, Layer, type Scope } from "effect";
 
+import { settings } from "#lib/config";
 import { EffectDatabase } from "#packages/db/effect-database";
 import { HandjobStore } from "#packages/handjob";
 import { JobProcessingStore } from "#packages/job-processing";
-import { ProfileStore } from "#packages/profile";
 
-const applicationStores = Layer.mergeAll(
+// shortcut: handjob and job-processing stores are provided here until those packages' layers
+// provide their own, as profile's do.
+const processResources = Layer.mergeAll(
   HandjobStore.layer,
   JobProcessingStore.layer,
-  ProfileStore.layer,
-).pipe(Layer.provide(EffectDatabase.layer));
+  Restate.layerIngress({ url: settings.restateIngressUrl.href }),
+).pipe(Layer.provideMerge(EffectDatabase.layer));
 
 /** Own server scopes and the native database pool through startup failure and SIGINT/SIGTERM. */
 export async function runBackendServer(
   server: Effect.Effect<
     unknown,
     unknown,
-    Scope.Scope | HandjobStore.Service | JobProcessingStore.Service | ProfileStore.Service
+    | Scope.Scope
+    | EffectDatabase.Service
+    | Restate.Transport
+    | HandjobStore.Service
+    | JobProcessingStore.Service
   >,
 ): Promise<void> {
   const controller = new AbortController();
@@ -25,7 +32,7 @@ export async function runBackendServer(
   process.once("SIGTERM", stop);
   try {
     const exit = await Effect.runPromiseExit(
-      Effect.scoped(server).pipe(Effect.provide(applicationStores)),
+      Effect.scoped(server).pipe(Effect.provide(processResources)),
       { signal: controller.signal },
     );
     if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
