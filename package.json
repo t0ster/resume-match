@@ -30,5 +30,8 @@
   "devDependencies": {
     "@swc/core": "^1.16.18",
     "effect": "^4.1.1"
+  },
+  "overrides": {
+    "effect": "4.1.1"
   }
 }
