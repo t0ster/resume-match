@@ -14,7 +14,7 @@ import {
   resumeVersions,
   resumes,
 } from "#packages/db/schema";
-import { type DatabaseError, Database } from "#packages/db/service";
+import { Database } from "#packages/db/service";
 import type { FetchedJob } from "#packages/job-sources";
 import type { CriterionAssessment } from "#packages/matching-core/schema";
 import type { StructuredJob } from "#packages/structured-job/schema";
@@ -50,39 +50,36 @@ interface ResumeJobResults {
 
 export interface Interface {
   /** The 100 latest stored jobs, newest posting first. */
-  readonly listLatestJobs: () => Effect.Effect<JobSummary[], DatabaseError>;
+  readonly listLatestJobs: () => Effect.Effect<ReadonlyArray<JobSummary>>;
   /**
    * Snapshot of the versions of the user's ready, non-deleted resumes, oldest resume first;
    * processing resumes are skipped.
    */
-  readonly listReadyResumeVersionIds: (userId: string) => Effect.Effect<string[], DatabaseError>;
+  readonly listReadyResumeVersionIds: (userId: string) => Effect.Effect<string[]>;
   /**
    * One owned resume's version and its status; absent, deleted and not-owned resumes all return
    * undefined.
    */
   readonly findOwnedResumeVersion: (
     input: Pick<MatchJobInput, "userId" | "resumeId">,
-  ) => Effect.Effect<
-    { resumeVersionId: string; status: "processing" | "ready" } | undefined,
-    DatabaseError
-  >;
+  ) => Effect.Effect<{ resumeVersionId: string; status: "processing" | "ready" } | undefined>;
   /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
   readonly findReadyResumeVersion: (
     resumeVersionId: string,
-  ) => Effect.Effect<{ markdown: string; structured: StructuredResume } | undefined, DatabaseError>;
+  ) => Effect.Effect<{ markdown: string; structured: StructuredResume } | undefined>;
   /** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
-  readonly isJobStored: (jobId: string) => Effect.Effect<boolean, DatabaseError>;
+  readonly isJobStored: (jobId: string) => Effect.Effect<boolean>;
   /**
    * Inserts a fetched job. A job already stored keeps its description and what was computed from
    * it, so existing matches stay consistent; only its fetch time and online state are refreshed.
    */
-  readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<void, DatabaseError>;
+  readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<void>;
   /** A stored job's Job Markdown and its preparation results so far; throws when the job is absent. */
   readonly findJobPreparation: (
     jobId: string,
-  ) => Effect.Effect<JobPreparation & { markdown: string }, DatabaseError>;
+  ) => Effect.Effect<JobPreparation & { markdown: string }>;
   /** Whether the job is stored with its structured job: prepared for matching. */
-  readonly isJobStructured: (jobId: string) => Effect.Effect<boolean, DatabaseError>;
+  readonly isJobStructured: (jobId: string) => Effect.Effect<boolean>;
   /**
    * Stores preparation results that are still absent, atomically: a stored structured job and
    * stored classifier results win over these, so concurrent losers must read the stored winners.
@@ -90,12 +87,12 @@ export interface Interface {
   readonly saveJobPreparation: (
     jobId: string,
     preparation: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
-  ) => Effect.Effect<void, DatabaseError>;
+  ) => Effect.Effect<void>;
   /** The version's stored results for the job; undefined when none are stored. */
   readonly findResumeJobResults: (
     resumeVersionId: string,
     jobId: string,
-  ) => Effect.Effect<ResumeJobResults | undefined, DatabaseError>;
+  ) => Effect.Effect<ResumeJobResults | undefined>;
   /**
    * Marks matching as started: stores the version's results for the job as processing, or makes a
    * failed entry processing again. A stored match stays ready, unless `recompute`, which removes it.
@@ -104,18 +101,15 @@ export interface Interface {
     resumeVersionId: string,
     jobId: string,
     options: { recompute: boolean },
-  ) => Effect.Effect<void, DatabaseError>;
+  ) => Effect.Effect<void>;
   /** Stores the match and makes the entry ready, unless a match is stored: the stored one wins. */
   readonly storeMatch: (
     resumeVersionId: string,
     jobId: string,
     match: Match,
-  ) => Effect.Effect<void, DatabaseError>;
+  ) => Effect.Effect<void>;
   /** Marks matching as ended without a match: failed, unless a match is stored, which stays ready. */
-  readonly markMatchFailed: (
-    resumeVersionId: string,
-    jobId: string,
-  ) => Effect.Effect<void, DatabaseError>;
+  readonly markMatchFailed: (resumeVersionId: string, jobId: string) => Effect.Effect<void>;
   /**
    * Stores one match classifier result, storing the version's results as processing when absent; the match status is otherwise kept. A stored result wins, unless `replace`.
    */
@@ -125,7 +119,7 @@ export interface Interface {
     classifier: K,
     result: NonNullable<MatchClassifierResults[K]>,
     options: { replace: boolean },
-  ) => Effect.Effect<void, DatabaseError>;
+  ) => Effect.Effect<void>;
 }
 
 /** Native job persistence; fetching, computation and durable orchestration stay with callers. */
@@ -201,25 +195,25 @@ export const layer = Layer.effect(
           .orderBy(desc(jobs.datePosted), jobs.id)
           .limit(latestJobsLimit);
         return rows.map((row) => ({ ...row, datePosted: row.datePosted.toISOString() }));
-      }),
-      listReadyResumeVersionIds: Effect.fn("JobProcessing.listReadyResumeVersionIds")(
-        function* (userId) {
-          const rows = yield* db
-            .select({ id: resumeVersions.id })
-            .from(resumeVersions)
-            .innerJoin(resumes, originalVersionOfResume)
-            .innerJoin(profiles, eq(profiles.id, resumes.profileId))
-            .where(
-              and(
-                eq(profiles.userId, userId),
-                eq(resumeVersions.status, "ready"),
-                isNull(resumes.deletedAt),
-              ),
-            )
-            .orderBy(asc(resumes.createdAt), asc(resumes.id));
-          return rows.map(({ id }) => id);
-        },
-      ),
+      }, Effect.orDie),
+      listReadyResumeVersionIds: Effect.fn("JobProcessing.listReadyResumeVersionIds")(function* (
+        userId,
+      ) {
+        const rows = yield* db
+          .select({ id: resumeVersions.id })
+          .from(resumeVersions)
+          .innerJoin(resumes, originalVersionOfResume)
+          .innerJoin(profiles, eq(profiles.id, resumes.profileId))
+          .where(
+            and(
+              eq(profiles.userId, userId),
+              eq(resumeVersions.status, "ready"),
+              isNull(resumes.deletedAt),
+            ),
+          )
+          .orderBy(asc(resumes.createdAt), asc(resumes.id));
+        return rows.map(({ id }) => id);
+      }, Effect.orDie),
       findOwnedResumeVersion: Effect.fn("JobProcessing.findOwnedResumeVersion")(function* ({
         userId,
         resumeId,
@@ -233,28 +227,28 @@ export const layer = Layer.effect(
             and(eq(resumes.id, resumeId), eq(profiles.userId, userId), isNull(resumes.deletedAt)),
           );
         return row;
-      }),
-      findReadyResumeVersion: Effect.fn("JobProcessing.findReadyResumeVersion")(
-        function* (resumeVersionId) {
-          const [row] = yield* db
-            .select({ markdown: resumeVersions.markdown, structured: resumeVersions.structured })
-            .from(resumeVersions)
-            .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
-            .where(
-              and(
-                eq(resumeVersions.id, resumeVersionId),
-                eq(resumeVersions.status, "ready"),
-                isNull(resumes.deletedAt),
-              ),
-            );
-          if (!row?.markdown || !row.structured) return undefined;
-          return { markdown: row.markdown, structured: row.structured };
-        },
-      ),
+      }, Effect.orDie),
+      findReadyResumeVersion: Effect.fn("JobProcessing.findReadyResumeVersion")(function* (
+        resumeVersionId,
+      ) {
+        const [row] = yield* db
+          .select({ markdown: resumeVersions.markdown, structured: resumeVersions.structured })
+          .from(resumeVersions)
+          .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
+          .where(
+            and(
+              eq(resumeVersions.id, resumeVersionId),
+              eq(resumeVersions.status, "ready"),
+              isNull(resumes.deletedAt),
+            ),
+          );
+        if (!row?.markdown || !row.structured) return undefined;
+        return { markdown: row.markdown, structured: row.structured };
+      }, Effect.orDie),
       isJobStored: Effect.fn("JobFetching.isJobStored")(function* (jobId) {
         const rows = yield* db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId));
         return rows.length > 0;
-      }),
+      }, Effect.orDie),
       saveFetchedJob: Effect.fn("JobFetching.saveFetchedJob")(function* ({ job, sourceMetadata }) {
         const fetchState = { lastFetchedAt: new Date(job.lastFetchedAt), offline: job.offline };
         yield* db
@@ -274,7 +268,7 @@ export const layer = Layer.effect(
             ...fetchState,
           })
           .onConflictDoUpdate({ target: jobs.id, set: fetchState });
-      }),
+      }, Effect.orDie),
       findJobPreparation: Effect.fn("JobPreparation.findJobPreparation")(function* (jobId) {
         const [row] = yield* db
           .select({
@@ -286,14 +280,14 @@ export const layer = Layer.effect(
           .where(eq(jobs.id, jobId));
         if (!row) return yield* Effect.die(new Error(`Job ${jobId} is not stored`));
         return { ...row, classifierResults: row.classifierResults ?? {} };
-      }),
+      }, Effect.orDie),
       isJobStructured: Effect.fn("JobPreparation.isJobStructured")(function* (jobId) {
         const rows = yield* db
           .select({ id: jobs.id })
           .from(jobs)
           .where(and(eq(jobs.id, jobId), isNotNull(jobs.structured)));
         return rows.length > 0;
-      }),
+      }, Effect.orDie),
       saveJobPreparation: Effect.fn("JobPreparation.saveJobPreparation")(function* (
         jobId,
         { structured, classifierResults },
@@ -307,31 +301,32 @@ export const layer = Layer.effect(
             classifierResults: sql`${JSON.stringify(classifierResults)}::jsonb || coalesce(${jobs.classifierResults}, '{}'::jsonb)`,
           })
           .where(eq(jobs.id, jobId));
-      }),
-      findResumeJobResults: Effect.fn("JobListEntry.findResumeJobResults")(
-        function* (resumeVersionId, jobId) {
-          const [row] = yield* db
-            .select({
-              asOf: resumeVersionJobs.matchedAsOf,
-              criterionAssessments: resumeVersionJobs.criterionAssessments,
-              classifierResults: resumeVersionJobs.classifierResults,
-            })
-            .from(resumeVersionJobs)
-            .where(entryKey(resumeVersionId, jobId));
-          if (!row) return undefined;
-          const { asOf, criterionAssessments, classifierResults } = row;
-          if (criterionAssessments !== null && asOf === null) {
-            return yield* Effect.die(new Error("Stored match has assessments but no as-of month"));
-          }
-          return {
-            ...(criterionAssessments !== null &&
-              asOf !== null && {
-                match: { asOf, criterionAssessments },
-              }),
-            classifierResults: classifierResults ?? {},
-          };
-        },
-      ),
+      }, Effect.orDie),
+      findResumeJobResults: Effect.fn("JobListEntry.findResumeJobResults")(function* (
+        resumeVersionId,
+        jobId,
+      ) {
+        const [row] = yield* db
+          .select({
+            asOf: resumeVersionJobs.matchedAsOf,
+            criterionAssessments: resumeVersionJobs.criterionAssessments,
+            classifierResults: resumeVersionJobs.classifierResults,
+          })
+          .from(resumeVersionJobs)
+          .where(entryKey(resumeVersionId, jobId));
+        if (!row) return undefined;
+        const { asOf, criterionAssessments, classifierResults } = row;
+        if (criterionAssessments !== null && asOf === null) {
+          return yield* Effect.die(new Error("Stored match has assessments but no as-of month"));
+        }
+        return {
+          ...(criterionAssessments !== null &&
+            asOf !== null && {
+              match: { asOf, criterionAssessments },
+            }),
+          classifierResults: classifierResults ?? {},
+        };
+      }, Effect.orDie),
       startMatch: Effect.fn("JobProcessingStore.startMatch")(function* (
         resumeVersionId,
         jobId,
@@ -349,40 +344,43 @@ export const layer = Layer.effect(
               ...(!recompute && { setWhere: unmatched }),
             }),
         );
-      }),
-      storeMatch: Effect.fn("JobProcessingStore.storeMatch")(
-        function* (resumeVersionId, jobId, match) {
-          const stored = {
-            matchStatus: "ready" as const,
-            matchedAsOf: match.asOf,
-            criterionAssessments: match.criterionAssessments,
-          };
-          return yield* writeResults(resumeVersionId, jobId, (tx) =>
-            tx
-              .insert(resumeVersionJobs)
-              .values({ resumeVersionId, jobId, ...stored })
-              .onConflictDoUpdate({
-                target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-                set: stored,
-                setWhere: unmatched,
-              }),
-          );
-        },
-      ),
-      markMatchFailed: Effect.fn("JobProcessingStore.markMatchFailed")(
-        function* (resumeVersionId, jobId) {
-          return yield* writeResults(resumeVersionId, jobId, (tx) =>
-            tx
-              .insert(resumeVersionJobs)
-              .values({ resumeVersionId, jobId, matchStatus: "failed" })
-              .onConflictDoUpdate({
-                target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-                set: { matchStatus: "failed" },
-                setWhere: unmatched,
-              }),
-          );
-        },
-      ),
+      }, Effect.orDie),
+      storeMatch: Effect.fn("JobProcessingStore.storeMatch")(function* (
+        resumeVersionId,
+        jobId,
+        match,
+      ) {
+        const stored = {
+          matchStatus: "ready" as const,
+          matchedAsOf: match.asOf,
+          criterionAssessments: match.criterionAssessments,
+        };
+        return yield* writeResults(resumeVersionId, jobId, (tx) =>
+          tx
+            .insert(resumeVersionJobs)
+            .values({ resumeVersionId, jobId, ...stored })
+            .onConflictDoUpdate({
+              target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
+              set: stored,
+              setWhere: unmatched,
+            }),
+        );
+      }, Effect.orDie),
+      markMatchFailed: Effect.fn("JobProcessingStore.markMatchFailed")(function* (
+        resumeVersionId,
+        jobId,
+      ) {
+        return yield* writeResults(resumeVersionId, jobId, (tx) =>
+          tx
+            .insert(resumeVersionJobs)
+            .values({ resumeVersionId, jobId, matchStatus: "failed" })
+            .onConflictDoUpdate({
+              target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
+              set: { matchStatus: "failed" },
+              setWhere: unmatched,
+            }),
+        );
+      }, Effect.orDie),
       storeClassifierResult: Effect.fn("JobProcessingStore.storeClassifierResult")(function* <
         K extends MatchClassifierId,
       >(
@@ -413,7 +411,7 @@ export const layer = Layer.effect(
               },
             }),
         );
-      }),
+      }, Effect.orDie),
     });
   }),
 );

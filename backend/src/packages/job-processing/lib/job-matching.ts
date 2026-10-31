@@ -1,121 +1,16 @@
 /**
  * Computing a resume version's results for a job: the match and each match classifier result,
- * persisted by the store, which owns the match status. Callers ask for every absent result of
- * some resume versions against a prepared job with {@link computeResumeJobResults}.
+ * persisted by the store, which owns the match status. `JobMatching` runs each operation as one
+ * durable step.
  */
-import * as restate from "@restatedev/restate-sdk";
-import { Clock, Effect, Result, Schema } from "effect";
+import { Clock, Effect } from "effect";
 
-import { RestateCall, isAttemptEnd, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
-import { databaseFailureSchema } from "#packages/db/service";
 import { matchResumeToJob } from "#packages/matching-core";
 
-import { matchJobInputSchema } from "../schema";
-import { type ComputeResultError, MatchingIncomplete, computeResultErrorSchema } from "./errors";
-import { runImportStep } from "./import-step";
+import type { ComputeResultError } from "../restate";
 import { classifyJobListEntry, matchJobListEntry } from "./job-list-entry";
-import { JobProcessingStore, type MatchClassifierId, matchClassifierIds } from "./store";
-
-/**
- * Computes every absent result of each resume version against a job with its structured job: the match
- * and each match classifier result, each its own `JobMatching` call with its own retries. With
- * `recompute` (default false), stored results are computed again and replaced, except for
- * versions no longer ready. Settles once every call settled; fails with {@link MatchingIncomplete} when
- * any result could not be computed, keeping stored ones. A defect or cancellation of any call dies.
- */
-export function computeResumeJobResults(
-  ctx: restate.Context,
-  {
-    jobId,
-    resumeVersionIds,
-    recompute = false,
-  }: { jobId: string; resumeVersionIds: readonly string[]; recompute?: boolean },
-): RestateCall<void, MatchingIncomplete> {
-  const matching = jobMatching.client(ctx);
-  const calls = resumeVersionIds.flatMap((resumeVersionId) => [
-    matching.matchResume({ resumeVersionId, jobId, recompute }),
-    ...matchClassifierIds.map((classifier) =>
-      matching.classifyResumeJob({ resumeVersionId, jobId, classifier, recompute }),
-    ),
-  ]);
-  const settled = restate.RestatePromise.all(calls.map((call) => call.settled((result) => result)));
-  return new RestateCall(
-    settled.map((results, defect) => {
-      if (defect !== undefined) throw defect;
-      // SAFETY: Restate omits the failure only for a successful promise, with its value.
-      const all = results as Array<Result.Result<void, ComputeResultError>>;
-      const errors = all.filter(Result.isFailure).map((result) => result.failure);
-      return errors.length > 0
-        ? Result.fail(new MatchingIncomplete({ failed: errors.length, total: all.length, errors }))
-        : Result.succeed(undefined);
-    }),
-  );
-}
-
-/** Computes a resume version's absent results for a structured job; called by {@link computeResumeJobResults}. */
-export const jobMatching = typedService(
-  "JobMatching",
-  {
-    /**
-     * Matches a ready resume against the job's structured job and stores it, unless stored or
-     * `recompute`. The match is processing meanwhile, and failed when matching ends without
-     * storing one.
-     */
-    matchResume: typedHandler(
-      {
-        input: Schema.Struct({
-          resumeVersionId: Schema.NonEmptyString,
-          jobId: matchJobInputSchema.fields.jobId,
-          recompute: Schema.Boolean,
-        }),
-        failure: computeResultErrorSchema,
-      },
-      (ctx, { resumeVersionId, jobId, recompute }) =>
-        Effect.gen(function* () {
-          const store = yield* JobProcessingStore.Service;
-          return yield* runImportStep(
-            ctx,
-            "match-resume",
-            matchResume(resumeVersionId, jobId, recompute),
-            computeResultErrorSchema,
-          ).pipe(
-            // A declared failure, a defect or cancellation: the match did not complete.
-            Effect.catchCause((cause) =>
-              isAttemptEnd(cause)
-                ? Effect.failCause(cause)
-                : runImportStep(
-                    ctx,
-                    "mark-match-failed",
-                    store.markMatchFailed(resumeVersionId, jobId),
-                    databaseFailureSchema,
-                  ).pipe(Effect.andThen(Effect.failCause(cause))),
-            ),
-          );
-        }),
-    ),
-    /** Computes and stores one match classifier result, unless stored or `recompute`. */
-    classifyResumeJob: typedHandler(
-      {
-        input: Schema.Struct({
-          resumeVersionId: Schema.NonEmptyString,
-          jobId: matchJobInputSchema.fields.jobId,
-          classifier: Schema.Literals(matchClassifierIds),
-          recompute: Schema.Boolean,
-        }),
-        failure: computeResultErrorSchema,
-      },
-      (ctx, { resumeVersionId, jobId, classifier, recompute }) =>
-        runImportStep(
-          ctx,
-          `classify-${classifier}`,
-          classifyResumeJob(resumeVersionId, jobId, classifier, recompute),
-          computeResultErrorSchema,
-        ),
-    ),
-  },
-  { ingressPrivate: true },
-);
+import { JobProcessingStore, type MatchClassifierId } from "./store";
 
 /*
  * Each operation below computes one logical result and is one durable step: it reads what is
@@ -129,7 +24,7 @@ export const jobMatching = typedService(
  * stores the match, unless one is stored: a stored match keeps its month. Skips a resume no longer
  * ready, such as a deleted one; the job must have its structured job.
  */
-const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
+export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
   resumeVersionId: string,
   jobId: string,
   recompute: boolean,
@@ -152,7 +47,7 @@ const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
  * Computes and stores one match classifier result from the resume's and the job's stored
  * Markdown, unless stored; adds the job to the profile's job list. Skips a version no longer ready.
  */
-const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(function* (
+export const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(function* (
   resumeVersionId: string,
   jobId: string,
   classifier: MatchClassifierId,

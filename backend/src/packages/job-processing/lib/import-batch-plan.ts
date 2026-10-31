@@ -5,8 +5,8 @@
  */
 import { Result } from "effect";
 
+import type { FindJobError, ImportStepError, StructureJobError } from "../restate";
 import type { ImportBatch } from "../schema";
-import type { FindJobError, ImportStepError, StructureJobError } from "./errors";
 
 /** Safe progress messages by failure tag; error contents are never shown. */
 const importFailureMessages = {
@@ -17,8 +17,6 @@ const importFailureMessages = {
   JobPageRequestRejected: "Job page request was rejected",
   JobPageUnreadable: "Job page could not be read",
   JobConversionFailed: "Job posting could not be converted",
-  SqlError: "Job results could not be stored or loaded",
-  EffectDrizzleQueryError: "Job results could not be stored or loaded",
   ModelUnavailable: "Model service is unavailable",
   ModelRequestRejected: "Model request was rejected",
   ModelRefused: "Model declined to process this content",

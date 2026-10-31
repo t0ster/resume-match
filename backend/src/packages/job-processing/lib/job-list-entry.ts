@@ -9,7 +9,7 @@ import type { CriterionAssessment } from "#packages/matching-core/schema";
 import type { StructuredJob } from "#packages/structured-job/schema";
 import type { StructuredResume } from "#packages/structured-resume/schema";
 
-import type { ComputeResultError } from "./errors";
+import type { ComputeResultError } from "../restate";
 import {
   JobProcessingStore,
   type Match,

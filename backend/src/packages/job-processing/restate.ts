@@ -48,7 +48,7 @@ import {
 const jobIdSchema = jobSchema.fields.id;
 
 /** Failures of finding or fetching a job by URL. */
-const findJobError = Schema.Union([
+export const findJobError = Schema.Union([
   UnsupportedJobSite,
   NotAJobPageUrl,
   JobPageNotFound,
@@ -59,7 +59,7 @@ const findJobError = Schema.Union([
 ]);
 
 /** Failures of computing a classifier result or a match: model calls. */
-const computeResultError = Schema.Union([
+export const computeResultError = Schema.Union([
   ModelUnavailable,
   ModelRequestRejected,
   ModelOutputInvalid,
@@ -67,10 +67,19 @@ const computeResultError = Schema.Union([
 ]);
 
 /** Failures of computing a structured job. */
-const structureJobError = Schema.Union([
+export const structureJobError = Schema.Union([
   ...computeResultError.members,
   StructuredJobEvidenceNotFound,
 ]);
+
+/** Failures of finding or fetching a job by URL. */
+export type FindJobError = typeof findJobError.Type;
+/** Failures of computing a classifier result or a match. */
+export type ComputeResultError = typeof computeResultError.Type;
+/** Failures of computing a structured job. */
+export type StructureJobError = typeof structureJobError.Type;
+/** Failures of any import step. */
+export type ImportStepError = FindJobError | StructureJobError;
 
 /** Some results of matching a job against resumes could not be computed; others are stored. */
 export class MatchingIncomplete extends Schema.TaggedError<MatchingIncomplete>()(

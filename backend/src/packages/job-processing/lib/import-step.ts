@@ -1,10 +1,8 @@
-import type * as restate from "@restatedev/restate-sdk";
-import { Effect } from "effect";
+/** One durable import step with the import pipeline's retry decisions. */
+import { Restate } from "@t0ster/restate-effect";
+import type { Effect, Schema } from "effect";
 
-import { type FailureSchema, runStep } from "#lib/restate-effect";
-import { isRetryableDatabaseError } from "#packages/db/service";
-
-import type { ImportStepError } from "./errors";
+import type { ImportStepError } from "../restate";
 
 /**
  * Whether another attempt may succeed, per job processing failure tag: temporary outages, and
@@ -24,31 +22,26 @@ const retryableJobProcessingFailures = {
   ModelRefused: false,
   ModelOutputInvalid: true,
   StructuredJobEvidenceNotFound: true,
-} as const satisfies Record<
-  Exclude<ImportStepError["_tag"], "SqlError" | "EffectDrizzleQueryError">,
-  boolean
->;
+} as const satisfies Record<ImportStepError["_tag"], boolean>;
+
+type Codec = Schema.ConstraintCodec<any, any, never, never>;
 
 /**
- * Runs one import step with {@link runStep}: three attempts in total, the first retry after two
- * seconds, for retryable failures. `yield*` it for its value or declared failure (after the last
- * attempt if retryable). Starts the command and captures its required services when this Effect
- * runs. Each step handler runs only this, so its retries never end another step's attempt.
+ * Runs one import step as a journaled `Restate.run`: three attempts in total, the first retry after
+ * two seconds, for retryable failures and defects. The last retryable failure is returned; a defect
+ * dies once attempts are exhausted. Each step handler runs only this, so its retries never end
+ * another step's attempt.
  */
-export const runImportStep = Effect.fnUntraced(function* <A, E extends ImportStepError, R>(
-  ctx: restate.Context,
+export const importStep = <A extends Codec, E extends Codec, R>(
   name: string,
-  operation: Effect.Effect<A, E, R>,
-  failure: FailureSchema<E>,
-): Effect.fn.Return<A, E, R> {
-  const services = yield* Effect.context<R>();
-  return yield* runStep(ctx, name, operation.pipe(Effect.provideContext(services)), {
-    failure,
-    isRetryable: (error) =>
-      error._tag === "SqlError" || error._tag === "EffectDrizzleQueryError"
-        ? isRetryableDatabaseError(error)
-        : retryableJobProcessingFailures[error._tag],
-    maxRetryAttempts: 3,
-    initialRetryInterval: { seconds: 2 },
-  });
-});
+  operation: Effect.Effect<A["Type"], E["Type"], R>,
+  options: { readonly success: A; readonly error: E },
+) =>
+  Restate.run(name, operation as never, {
+    ...options,
+    retry: {
+      while: (error: ImportStepError) => retryableJobProcessingFailures[error._tag],
+      maxAttempts: 3,
+      initialInterval: "2 seconds",
+    },
+  }) as Restate.Durable<A["Type"], E["Type"], R | Restate.Invocation>;
