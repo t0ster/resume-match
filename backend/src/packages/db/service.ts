@@ -20,6 +20,10 @@ export const databaseFailureSchema = Schema.Union([drizzleQueryErrorSchema, SqlE
 /** Native failures of operations that combine queries with transactions. */
 export type DatabaseError = typeof databaseFailureSchema.Type;
 
+/** Whether a failure is a native database error, as opposed to a domain error. */
+export const isDatabaseError = (error: unknown): error is DatabaseError =>
+  isSqlError(error) || error instanceof EffectDrizzleQueryError;
+
 /** Inspect native SQL retryability without replacing the original database error. */
 export function isRetryableDatabaseError(error: DatabaseError): boolean {
   if (isSqlError(error)) return error.isRetryable;
