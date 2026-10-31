@@ -5,7 +5,6 @@
   "type": "module",
   "imports": {
     "#packages/classify": "./src/packages/classify/index.ts",
-    "#packages/job-processing": "./src/packages/job-processing/index.ts",
     "#packages/job-scraper": "./src/packages/job-scraper/index.ts",
     "#packages/job-sources": "./src/packages/job-sources/index.ts",
     "#packages/matching-core": "./src/packages/matching-core/index.ts",

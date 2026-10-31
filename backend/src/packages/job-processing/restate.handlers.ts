@@ -1,3 +1,6 @@
+// shortcut: legacy implementation, moved verbatim from the old `index.ts` on `#lib/restate-effect`;
+// not served. Rewrite it on `@t0ster/restate-effect` against the contracts in `./restate`
+// (`toLayer`, `Restate.state`, `Restate.client`), then delete `#lib/restate-effect`.
 /**
  * Job processing: stored jobs, and URL imports that fetch, prepare and match jobs against the
  * user's ready resumes.
@@ -17,8 +20,6 @@
  *
  * @packageDocumentation
  */
-export * as JobProcessing from "./index";
-
 import * as restate from "@restatedev/restate-sdk";
 import { Effect, Result, Schema, Struct } from "effect";
 
