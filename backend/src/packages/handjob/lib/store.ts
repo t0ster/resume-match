@@ -40,57 +40,58 @@ import {
   type Match,
 } from "../schema";
 
+export interface Interface {
+  /** Lists only this user's labels, oldest first; legacy colorless labels display as zinc. */
+  readonly listLabels: (input: ListLabelsInput) => Effect.Effect<readonly Label[], DatabaseError>;
+  /** Creates a label under the caller's profile, creating that profile on first use atomically. */
+  readonly createLabel: (input: CreateLabelInput) => Effect.Effect<Label, DatabaseError>;
+  /** Full job and the user's note; jobs outside the user's job list are indistinguishable from missing ones. */
+  readonly findJob: (
+    userId: string,
+    jobId: string,
+  ) => Effect.Effect<GetJobOutput | undefined, DatabaseError>;
+  /**
+   * The user's job list, newest posting first, then by job ID; empty for unknown users. Each entry
+   * holds the matches of the user's resumes that are not deleted, oldest resume first. Labels are
+   * limited to the profile's labels, oldest added first.
+   */
+  readonly findJobEntries: (userId: string) => Effect.Effect<JobListEntry[], DatabaseError>;
+  /** A match of the user's resume; undefined unless the resume is not deleted. */
+  readonly findMatch: (
+    userId: string,
+    resumeId: string,
+    jobId: string,
+  ) => Effect.Effect<Match | undefined, DatabaseError>;
+  /** Atomically edits one owned label on locked profile jobs; repeats retain membership timestamps. */
+  readonly saveJobLabel: (
+    input: SetJobLabelInput,
+  ) => Effect.Effect<SetJobLabelOutput, NotFoundError | DatabaseError>;
+  /** Sets only seen state on locked entries, preserving an existing seen time. */
+  readonly saveJobSeen: (
+    input: SetJobSeenInput,
+  ) => Effect.Effect<SetJobSeenOutput, NotFoundError | DatabaseError>;
+  /** A stage transition changes its time and seen state; setting the current stage changes nothing. */
+  readonly saveJobStage: (
+    input: SetJobStageInput,
+  ) => Effect.Effect<SetJobStageOutput, NotFoundError | DatabaseError>;
+  /** Sets only star state, retaining the first time while the star remains set. */
+  readonly saveJobStarred: (
+    input: SetJobStarredInput,
+  ) => Effect.Effect<SetJobStarredOutput, NotFoundError | DatabaseError>;
+  /** Hiding and restoring also mark seen, without replacing timestamps already present. */
+  readonly saveJobHidden: (
+    input: SetJobHiddenInput,
+  ) => Effect.Effect<SetJobHiddenOutput, NotFoundError | DatabaseError>;
+  /** Stores one private note without modifying any timestamps or other fields. */
+  readonly saveJobNote: (
+    input: SetJobNoteInput,
+  ) => Effect.Effect<SetJobNoteOutput, NotFoundError | DatabaseError>;
+}
+
 /** Shared job triage persistence; transactions and SQL representations stay private. */
-export class Service extends Context.Service<
-  Service,
-  {
-    /** Lists only this user's labels, oldest first; legacy colorless labels display as zinc. */
-    readonly listLabels: (input: ListLabelsInput) => Effect.Effect<readonly Label[], DatabaseError>;
-    /** Creates a label under the caller's profile, creating that profile on first use atomically. */
-    readonly createLabel: (input: CreateLabelInput) => Effect.Effect<Label, DatabaseError>;
-    /** Full job and the user's note; jobs outside the user's job list are indistinguishable from missing ones. */
-    readonly findJob: (
-      userId: string,
-      jobId: string,
-    ) => Effect.Effect<GetJobOutput | undefined, DatabaseError>;
-    /**
-     * The user's job list, newest posting first, then by job ID; empty for unknown users. Each entry
-     * holds the matches of the user's resumes that are not deleted, oldest resume first. Labels are
-     * limited to the profile's labels, oldest added first.
-     */
-    readonly findJobEntries: (userId: string) => Effect.Effect<JobListEntry[], DatabaseError>;
-    /** A match of the user's resume; undefined unless the resume is not deleted. */
-    readonly findMatch: (
-      userId: string,
-      resumeId: string,
-      jobId: string,
-    ) => Effect.Effect<Match | undefined, DatabaseError>;
-    /** Atomically edits one owned label on locked profile jobs; repeats retain membership timestamps. */
-    readonly saveJobLabel: (
-      input: SetJobLabelInput,
-    ) => Effect.Effect<SetJobLabelOutput, NotFoundError | DatabaseError>;
-    /** Sets only seen state on locked entries, preserving an existing seen time. */
-    readonly saveJobSeen: (
-      input: SetJobSeenInput,
-    ) => Effect.Effect<SetJobSeenOutput, NotFoundError | DatabaseError>;
-    /** A stage transition changes its time and seen state; setting the current stage changes nothing. */
-    readonly saveJobStage: (
-      input: SetJobStageInput,
-    ) => Effect.Effect<SetJobStageOutput, NotFoundError | DatabaseError>;
-    /** Sets only star state, retaining the first time while the star remains set. */
-    readonly saveJobStarred: (
-      input: SetJobStarredInput,
-    ) => Effect.Effect<SetJobStarredOutput, NotFoundError | DatabaseError>;
-    /** Hiding and restoring also mark seen, without replacing timestamps already present. */
-    readonly saveJobHidden: (
-      input: SetJobHiddenInput,
-    ) => Effect.Effect<SetJobHiddenOutput, NotFoundError | DatabaseError>;
-    /** Stores one private note without modifying any timestamps or other fields. */
-    readonly saveJobNote: (
-      input: SetJobNoteInput,
-    ) => Effect.Effect<SetJobNoteOutput, NotFoundError | DatabaseError>;
-  }
->()("resume-match/handjob/HandjobStore") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "resume-match/handjob/HandjobStore",
+) {}
 
 export const layer = Layer.effect(
   Service,

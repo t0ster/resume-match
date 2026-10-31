@@ -1,7 +1,9 @@
 /**
  * Restate contracts of profile: durable resume creation and processing. Schemas and declared
- * failures only, so callers import them without the implementation in `./restate-handlers`.
+ * failures only; `./restate.handlers` implements them.
  */
+export * as ProfileRestate from "./restate";
+
 import { Restate } from "@t0ster/restate-effect";
 import { Schema, Struct } from "effect";
 

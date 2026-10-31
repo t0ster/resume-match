@@ -48,92 +48,90 @@ interface ResumeJobResults {
   classifierResults: MatchClassifierResults;
 }
 
+export interface Interface {
+  /** The 100 latest stored jobs, newest posting first. */
+  readonly listLatestJobs: () => Effect.Effect<JobSummary[], DatabaseError>;
+  /**
+   * Snapshot of the versions of the user's ready, non-deleted resumes, oldest resume first;
+   * processing resumes are skipped.
+   */
+  readonly listReadyResumeVersionIds: (userId: string) => Effect.Effect<string[], DatabaseError>;
+  /**
+   * One owned resume's version and its status; absent, deleted and not-owned resumes all return
+   * undefined.
+   */
+  readonly findOwnedResumeVersion: (
+    input: Pick<MatchJobInput, "userId" | "resumeId">,
+  ) => Effect.Effect<
+    { resumeVersionId: string; status: "processing" | "ready" } | undefined,
+    DatabaseError
+  >;
+  /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
+  readonly findReadyResumeVersion: (
+    resumeVersionId: string,
+  ) => Effect.Effect<{ markdown: string; structured: StructuredResume } | undefined, DatabaseError>;
+  /** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
+  readonly isJobStored: (jobId: string) => Effect.Effect<boolean, DatabaseError>;
+  /**
+   * Inserts a fetched job. A job already stored keeps its description and what was computed from
+   * it, so existing matches stay consistent; only its fetch time and online state are refreshed.
+   */
+  readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<void, DatabaseError>;
+  /** A stored job's Job Markdown and its preparation results so far; throws when the job is absent. */
+  readonly findJobPreparation: (
+    jobId: string,
+  ) => Effect.Effect<JobPreparation & { markdown: string }, DatabaseError>;
+  /** Whether the job is stored with its structured job: prepared for matching. */
+  readonly isJobStructured: (jobId: string) => Effect.Effect<boolean, DatabaseError>;
+  /**
+   * Stores preparation results that are still absent, atomically: a stored structured job and
+   * stored classifier results win over these, so concurrent losers must read the stored winners.
+   */
+  readonly saveJobPreparation: (
+    jobId: string,
+    preparation: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
+  ) => Effect.Effect<void, DatabaseError>;
+  /** The version's stored results for the job; undefined when none are stored. */
+  readonly findResumeJobResults: (
+    resumeVersionId: string,
+    jobId: string,
+  ) => Effect.Effect<ResumeJobResults | undefined, DatabaseError>;
+  /**
+   * Marks matching as started: stores the version's results for the job as processing, or makes a
+   * failed entry processing again. A stored match stays ready, unless `recompute`, which removes it.
+   */
+  readonly startMatch: (
+    resumeVersionId: string,
+    jobId: string,
+    options: { recompute: boolean },
+  ) => Effect.Effect<void, DatabaseError>;
+  /** Stores the match and makes the entry ready, unless a match is stored: the stored one wins. */
+  readonly storeMatch: (
+    resumeVersionId: string,
+    jobId: string,
+    match: Match,
+  ) => Effect.Effect<void, DatabaseError>;
+  /** Marks matching as ended without a match: failed, unless a match is stored, which stays ready. */
+  readonly markMatchFailed: (
+    resumeVersionId: string,
+    jobId: string,
+  ) => Effect.Effect<void, DatabaseError>;
+  /**
+   * Stores one match classifier result, storing the version's results as processing when absent; the match status is otherwise kept. A stored result wins, unless `replace`.
+   */
+  readonly storeClassifierResult: <K extends MatchClassifierId>(
+    resumeVersionId: string,
+    jobId: string,
+    classifier: K,
+    result: NonNullable<MatchClassifierResults[K]>,
+    options: { replace: boolean },
+  ) => Effect.Effect<void, DatabaseError>;
+}
+
 /** Native job persistence; fetching, computation and durable orchestration stay with callers. */
-export class Service extends Context.Service<
-  Service,
-  {
-    /** The 100 latest stored jobs, newest posting first. */
-    readonly listLatestJobs: () => Effect.Effect<JobSummary[], DatabaseError>;
-    /**
-     * Snapshot of the versions of the user's ready, non-deleted resumes, oldest resume first;
-     * processing resumes are skipped.
-     */
-    readonly listReadyResumeVersionIds: (userId: string) => Effect.Effect<string[], DatabaseError>;
-    /**
-     * One owned resume's version and its status; absent, deleted and not-owned resumes all return
-     * undefined.
-     */
-    readonly findOwnedResumeVersion: (
-      input: Pick<MatchJobInput, "userId" | "resumeId">,
-    ) => Effect.Effect<
-      { resumeVersionId: string; status: "processing" | "ready" } | undefined,
-      DatabaseError
-    >;
-    /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
-    readonly findReadyResumeVersion: (
-      resumeVersionId: string,
-    ) => Effect.Effect<
-      { markdown: string; structured: StructuredResume } | undefined,
-      DatabaseError
-    >;
-    /** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
-    readonly isJobStored: (jobId: string) => Effect.Effect<boolean, DatabaseError>;
-    /**
-     * Inserts a fetched job. A job already stored keeps its description and what was computed from
-     * it, so existing matches stay consistent; only its fetch time and online state are refreshed.
-     */
-    readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<void, DatabaseError>;
-    /** A stored job's Job Markdown and its preparation results so far; throws when the job is absent. */
-    readonly findJobPreparation: (
-      jobId: string,
-    ) => Effect.Effect<JobPreparation & { markdown: string }, DatabaseError>;
-    /** Whether the job is stored with its structured job: prepared for matching. */
-    readonly isJobStructured: (jobId: string) => Effect.Effect<boolean, DatabaseError>;
-    /**
-     * Stores preparation results that are still absent, atomically: a stored structured job and
-     * stored classifier results win over these, so concurrent losers must read the stored winners.
-     */
-    readonly saveJobPreparation: (
-      jobId: string,
-      preparation: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
-    ) => Effect.Effect<void, DatabaseError>;
-    /** The version's stored results for the job; undefined when none are stored. */
-    readonly findResumeJobResults: (
-      resumeVersionId: string,
-      jobId: string,
-    ) => Effect.Effect<ResumeJobResults | undefined, DatabaseError>;
-    /**
-     * Marks matching as started: stores the version's results for the job as processing, or makes a
-     * failed entry processing again. A stored match stays ready, unless `recompute`, which removes it.
-     */
-    readonly startMatch: (
-      resumeVersionId: string,
-      jobId: string,
-      options: { recompute: boolean },
-    ) => Effect.Effect<void, DatabaseError>;
-    /** Stores the match and makes the entry ready, unless a match is stored: the stored one wins. */
-    readonly storeMatch: (
-      resumeVersionId: string,
-      jobId: string,
-      match: Match,
-    ) => Effect.Effect<void, DatabaseError>;
-    /** Marks matching as ended without a match: failed, unless a match is stored, which stays ready. */
-    readonly markMatchFailed: (
-      resumeVersionId: string,
-      jobId: string,
-    ) => Effect.Effect<void, DatabaseError>;
-    /**
-     * Stores one match classifier result, storing the version's results as processing when absent; the match status is otherwise kept. A stored result wins, unless `replace`.
-     */
-    readonly storeClassifierResult: <K extends MatchClassifierId>(
-      resumeVersionId: string,
-      jobId: string,
-      classifier: K,
-      result: NonNullable<MatchClassifierResults[K]>,
-      options: { replace: boolean },
-    ) => Effect.Effect<void, DatabaseError>;
-  }
->()("resume-match/job-processing/JobProcessingStore") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "resume-match/job-processing/JobProcessingStore",
+) {}
 
 export const layer = Layer.effect(
   Service,

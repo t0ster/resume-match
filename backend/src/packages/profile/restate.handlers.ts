@@ -1,10 +1,8 @@
 /**
- * Implements profile's Restate contracts; {@link layer} registers them with the Restate endpoint.
- * Inputs and step results hold resumes, so Restate keeps no journal after
+ * Implements profile's Restate contracts; {@link ProfileRestateHandlers} registers them with the
+ * Restate endpoint. Inputs and step results hold resumes, so Restate keeps no journal after
  * completion.
  */
-export * as ProfileRestateHandlers from "./restate-handlers";
-
 import { Restate } from "@t0ster/restate-effect";
 import { Effect, Layer, Schema } from "effect";
 
@@ -13,14 +11,14 @@ import { extractStructuredResume } from "#packages/structured-resume";
 import { structuredResumeSchema } from "#packages/structured-resume/schema";
 
 import { ProfileStore } from "./lib/store";
-import { ResumeCreation, ResumeProcessing } from "./restate";
+import { ProfileRestate } from "./restate";
 import { ResumeAlreadyExists } from "./schema";
 
 const journalRetention = "0 seconds";
 
-const resumeProcessing = Restate.client(ResumeProcessing);
+const resumeProcessing = Restate.client(ProfileRestate.ResumeProcessing);
 
-const resumeCreationLayer = ResumeCreation.toLayer(
+const resumeCreationHandlers = ProfileRestate.ResumeCreation.toLayer(
   {
     createResume: ({ userId, source, ...resume }) =>
       Effect.gen(function* () {
@@ -44,7 +42,7 @@ const resumeCreationLayer = ResumeCreation.toLayer(
   { journalRetention },
 ).pipe(Layer.provide(ProfileStore.layer));
 
-const resumeProcessingLayer = ResumeProcessing.toLayer(
+const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
   {
     run: ({ source }) =>
       Effect.gen(function* () {
@@ -73,4 +71,7 @@ const resumeProcessingLayer = ResumeProcessing.toLayer(
   { journalRetention },
 ).pipe(Layer.provide(ProfileStore.layer));
 
-export const layer = Layer.mergeAll(resumeCreationLayer, resumeProcessingLayer);
+export const ProfileRestateHandlers = Layer.mergeAll(
+  resumeCreationHandlers,
+  resumeProcessingHandlers,
+);

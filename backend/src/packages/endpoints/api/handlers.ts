@@ -14,7 +14,7 @@ import { settings } from "#lib/config";
 import { isRetryableDatabaseError } from "#packages/db/effect-database";
 import { Handjob } from "#packages/handjob";
 import { JobProcessing } from "#packages/job-processing";
-import { Profile } from "#packages/profile";
+import { Profile } from "#packages/profile/service";
 
 import { BackendApi, InfrastructureFailures } from "./api";
 
@@ -32,7 +32,7 @@ const profileHandlers = HttpApiBuilder.group(
       deleteResume: ({ payload }) => profile.deleteResume(payload),
     });
   }),
-);
+).pipe(Layer.provide(Profile.layer));
 
 const jobProcessingHandlers = HttpApiBuilder.group(
   BackendApi,

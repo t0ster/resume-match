@@ -36,7 +36,9 @@ export function isRetryableDatabaseError(error: DatabaseError): boolean {
  * Native database capability: one scoped pool per server process, shared by all stores and
  * listeners. Transactions and pool lifetime belong to Effect SQL.
  */
-export class Service extends Context.Service<Service, EffectPgDatabase>()(
+export type Interface = EffectPgDatabase;
+
+export class Service extends Context.Service<Service, Interface>()(
   "resume-match/db/EffectDatabase",
 ) {}
 
