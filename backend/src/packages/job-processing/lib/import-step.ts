@@ -1,4 +1,4 @@
-/** One durable step with the import pipeline's retry decisions. */
+/** One durable import step with the import pipeline's retry decisions. */
 import { Restate } from "@t0ster/restate-effect";
 import type { Effect, Schema } from "effect";
 
@@ -27,10 +27,9 @@ const retryableJobProcessingFailures = {
 type Codec = Schema.ConstraintCodec<any, any, never, never>;
 
 /**
- * Runs one import step as a journaled `Restate.run`: three attempts in total, the first retry after
- * two seconds, for retryable failures and defects. The last retryable failure is returned; a defect
- * dies once attempts are exhausted. Each step handler runs only this, so its retries never end
- * another step's attempt.
+ * Runs one import step as a journaled `Restate.run` that also retries the retryable declared
+ * failures above. Attempts and backoff come from the handler layer's `runRetry`; the last
+ * retryable failure is returned, and a defect dies once attempts are exhausted.
  */
 export const importStep = <A extends Codec, E extends Codec, R>(
   name: string,
@@ -39,9 +38,5 @@ export const importStep = <A extends Codec, E extends Codec, R>(
 ) =>
   Restate.run(name, operation as never, {
     ...options,
-    retry: {
-      while: (error: ImportStepError) => retryableJobProcessingFailures[error._tag],
-      maxAttempts: 3,
-      initialInterval: "2 seconds",
-    },
+    retry: { while: (error: ImportStepError) => retryableJobProcessingFailures[error._tag] },
   }) as Restate.Durable<A["Type"], E["Type"], R | Restate.Invocation>;

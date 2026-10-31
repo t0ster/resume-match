@@ -47,10 +47,14 @@ const jobImports = Restate.client(JobImports);
 const userJobMatching = Restate.client(UserJobMatching);
 
 /**
- * A defect fails the invocation at once: steps' callers die too, and ingress callers get an error
- * instead of waiting while Restate retries. Database steps get three attempts, as import steps do.
+ * Every handler: steps get three attempts, the first retry after two seconds, then a defect fails
+ * the invocation at once, so callers die or get an error instead of waiting, and `Restate.onError`
+ * cleanup runs.
  */
-const stepOptions = { onDefect: "fail" } as const;
+const handlerOptions = {
+  onDefect: "fail",
+  runRetry: { maxAttempts: 3, initialInterval: "2 seconds" },
+} as const;
 
 /**
  * Computes every absent job classifier result, each its own `JobPreparation` call with its own
@@ -100,7 +104,7 @@ const computeResumeJobResults = ({
 /** Fails with {@link JobNotPrepared} unless the job is stored with its structured job. */
 const ensureJobPrepared = Effect.fn("JobProcessing.ensureJobPrepared")(function* (jobId: string) {
   const store = yield* JobProcessingStore.Service;
-  const prepared = yield* importStep("is-job-structured", store.isJobStructured(jobId), {
+  const prepared = yield* Restate.run("is-job-structured", store.isJobStructured(jobId), {
     success: Schema.Boolean,
     error: Schema.Never,
   });
@@ -112,7 +116,7 @@ const ensureMatchReady = Effect.fn("UserJobMatching.ensureMatchReady")(function*
   input: MatchJobInput,
 ) {
   const store = yield* JobProcessingStore.Service;
-  const version = yield* importStep(
+  const version = yield* Restate.run(
     "find-owned-resume-version",
     store.findOwnedResumeVersion(input),
     {
@@ -139,7 +143,7 @@ const jobFetchingHandlers = JobFetching.toLayer(
         error: findJobError,
       }),
   },
-  stepOptions,
+  handlerOptions,
 );
 
 const jobPreparationHandlers = JobPreparation.toLayer(
@@ -155,7 +159,7 @@ const jobPreparationHandlers = JobPreparation.toLayer(
         error: computeResultError,
       }),
   },
-  stepOptions,
+  handlerOptions,
 );
 
 const jobMatchingHandlers = JobMatching.toLayer(
@@ -169,7 +173,7 @@ const jobMatchingHandlers = JobMatching.toLayer(
         Restate.onError(() =>
           Effect.gen(function* () {
             const store = yield* JobProcessingStore.Service;
-            yield* importStep("mark-match-failed", store.markMatchFailed(resumeVersionId, jobId), {
+            yield* Restate.run("mark-match-failed", store.markMatchFailed(resumeVersionId, jobId), {
               success: Schema.Void,
               error: Schema.Never,
             });
@@ -183,7 +187,7 @@ const jobMatchingHandlers = JobMatching.toLayer(
         { success: Schema.Void, error: computeResultError },
       ),
   },
-  stepOptions,
+  handlerOptions,
 );
 
 /** Starts a step; its outcome never fails, and a defect stops the batch. */
@@ -215,7 +219,7 @@ const runPlan = Effect.fn("JobImportBatch.runPlan")(function* (
   plan: ImportBatchPlan,
 ) {
   const store = yield* JobProcessingStore.Service;
-  const readyResumeVersionIds = yield* importStep(
+  const readyResumeVersionIds = yield* Restate.run(
     "list-ready-resumes",
     store.listReadyResumeVersionIds(userId),
     { success: Schema.Array(Schema.String), error: Schema.Never },
@@ -251,7 +255,7 @@ const jobImportBatchHandlers = JobImportBatch.toLayer(
       );
     },
   },
-  stepOptions,
+  handlerOptions,
 );
 
 /** The user's batches as `JobImports` state stores them, newest submission first. */
@@ -262,43 +266,46 @@ const getBatches = Effect.map(
 const setBatches = (batches: ReadonlyArray<ImportBatch>) =>
   Restate.state.set("batches", listImportsOutputSchema, batches);
 
-const jobImportsHandlers = JobImports.toLayer({
-  importUrls: ({ batchId, urls }) =>
-    Effect.gen(function* () {
-      const batches = yield* getBatches;
-      if (batches.some((batch) => batch.id === batchId)) return { batchId };
-      const batch: ImportBatch = {
-        id: batchId,
-        submittedAt: DateTime.formatIso(yield* Restate.now),
-        status: "running",
-        items: [...new Map(urls.map((url) => [url.href, url])).values()].map((url) => ({
-          url,
-          job: { status: "pending" },
-        })),
-      };
-      yield* setBatches([batch, ...batches]);
-      yield* jobImportBatch.run({ userId: yield* Restate.key, batch }, { discard: true });
-      return { batchId };
-    }),
-  listImports: () => getBatches,
-  saveProgress: (progress) =>
-    Effect.gen(function* () {
-      const batches = yield* getBatches;
-      if (batches.find((batch) => batch.id === progress.id)?.status !== "running") return;
-      yield* setBatches(batches.map((batch) => (batch.id === progress.id ? progress : batch)));
-      if (progress.status !== "running") {
-        // A finished batch stays listed, and its batch ID deduplicated, for a day.
-        yield* jobImports
-          .key(yield* Restate.key)
-          .removeBatch(progress.id, { discard: true, delay: "1 day" });
-      }
-    }),
-  removeBatch: (batchId) =>
-    Effect.gen(function* () {
-      const batches = yield* getBatches;
-      yield* setBatches(batches.filter((batch) => batch.id !== batchId));
-    }),
-});
+const jobImportsHandlers = JobImports.toLayer(
+  {
+    importUrls: ({ batchId, urls }) =>
+      Effect.gen(function* () {
+        const batches = yield* getBatches;
+        if (batches.some((batch) => batch.id === batchId)) return { batchId };
+        const batch: ImportBatch = {
+          id: batchId,
+          submittedAt: DateTime.formatIso(yield* Restate.now),
+          status: "running",
+          items: [...new Map(urls.map((url) => [url.href, url])).values()].map((url) => ({
+            url,
+            job: { status: "pending" },
+          })),
+        };
+        yield* setBatches([batch, ...batches]);
+        yield* jobImportBatch.run({ userId: yield* Restate.key, batch }, { discard: true });
+        return { batchId };
+      }),
+    listImports: () => getBatches,
+    saveProgress: (progress) =>
+      Effect.gen(function* () {
+        const batches = yield* getBatches;
+        if (batches.find((batch) => batch.id === progress.id)?.status !== "running") return;
+        yield* setBatches(batches.map((batch) => (batch.id === progress.id ? progress : batch)));
+        if (progress.status !== "running") {
+          // A finished batch stays listed, and its batch ID deduplicated, for a day.
+          yield* jobImports
+            .key(yield* Restate.key)
+            .removeBatch(progress.id, { discard: true, delay: "1 day" });
+        }
+      }),
+    removeBatch: (batchId) =>
+      Effect.gen(function* () {
+        const batches = yield* getBatches;
+        yield* setBatches(batches.filter((batch) => batch.id !== batchId));
+      }),
+  },
+  handlerOptions,
+);
 
 const userJobMatchingHandlers = UserJobMatching.toLayer(
   {
@@ -317,7 +324,7 @@ const userJobMatchingHandlers = UserJobMatching.toLayer(
         });
       }),
   },
-  stepOptions,
+  handlerOptions,
 );
 
 const jobUrlPreparationHandlers = JobUrlPreparation.toLayer(
@@ -333,7 +340,7 @@ const jobUrlPreparationHandlers = JobUrlPreparation.toLayer(
         return { jobId };
       }),
   },
-  stepOptions,
+  handlerOptions,
 );
 
 export const JobProcessingRestateHandlers = Layer.mergeAll(

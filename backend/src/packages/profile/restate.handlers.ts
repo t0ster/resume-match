@@ -39,7 +39,12 @@ const resumeCreationHandlers = ProfileRestate.ResumeCreation.toLayer(
         return { resumeId: resume.resumeId };
       }),
   },
-  { journalRetention },
+  // Callers wait through ingress: bounded steps, then a defect fails the call instead of pausing.
+  {
+    journalRetention,
+    onDefect: "fail",
+    runRetry: { maxAttempts: 3, initialInterval: "2 seconds" },
+  },
 ).pipe(Layer.provide(ProfileStore.layer));
 
 const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
