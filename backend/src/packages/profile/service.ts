@@ -13,8 +13,6 @@ import { ProfileStore } from "./lib/store";
 import { ProfileRestate } from "./restate";
 import type * as ProfileSchema from "./schema";
 
-const resumeCreation = Restate.client(ProfileRestate.ResumeCreation);
-
 export interface Interface {
   /** The user's candidate facts and preferences. */
   readonly getProfile: (
@@ -45,7 +43,7 @@ export interface Interface {
    */
   readonly deleteResume: (
     input: ProfileSchema.ResumeRef,
-  ) => Effect.Effect<ProfileSchema.DeleteResumeOutput, ProfileSchema.ResumeNotFound>;
+  ) => Effect.Effect<void, ProfileSchema.ResumeNotFound>;
 }
 
 /** Profiles and their resumes. */
@@ -57,8 +55,10 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* ProfileStore.Service;
-    // Captured once: Transport is ingress here, a journaled call inside a Restate handler.
-    const transport = yield* Restate.Transport;
+    // Bound to the process transport (ingress): calls are never journaled, even inside a handler.
+    const resumeCreation = Restate.Client.orDie(
+      yield* Restate.makeClient(ProfileRestate.ResumeCreation),
+    );
 
     return Service.of({
       getProfile: Effect.fn("Profile.getProfile")(({ userId }) => store.findProfile(userId)),
@@ -66,12 +66,7 @@ export const layer = Layer.effect(
         store.saveProfile(userId, profile),
       ),
       createResume: Effect.fn("Profile.createResume")(({ requestId, ...input }) =>
-        resumeCreation
-          .createResume(input, { idempotencyKey: requestId })
-          .pipe(
-            Effect.catchTag("RestateClientError", Effect.die),
-            Effect.provideService(Restate.Transport, transport),
-          ),
+        resumeCreation.createResume(input, { idempotencyKey: requestId }),
       ),
       getResume: Effect.fn("Profile.getResume")(({ userId, resumeId }) =>
         store.findResume(userId, resumeId),

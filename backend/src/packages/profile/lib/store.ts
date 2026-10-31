@@ -7,65 +7,60 @@ import {
 } from "drizzle-orm/effect-core";
 import { Context, Effect, Layer } from "effect";
 
-import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
+import { EffectDatabase } from "#packages/db/effect-database";
 import { profiles, resumeVersions, resumes } from "#packages/db/schema";
 import type { StructuredResume } from "#packages/structured-resume";
 
 import {
-  type createResumeInputSchema,
+  type CreateResumeInput,
   type Profile,
+  ProfileNotFound,
   type Resume,
+  ResumeAlreadyExists,
+  ResumeNotFound,
   type ResumeSummary,
 } from "../schema";
 
-/** A new resume and its original version, before the version is processed. */
-type ProcessingResume = Omit<typeof createResumeInputSchema.Type, "userId" | "source">;
-
-type ResumeCreationResult =
-  | { kind: "processing-required" }
-  | { kind: "already-ready" }
-  | { kind: "conflict" };
-
+/**
+ * Profile and resume persistence. Database failures are defects; methods fail only with the
+ * domain errors in `../schema`.
+ */
 export interface Interface {
-  /** The user's stored profile; undefined before the user's first profile write or resume. */
-  readonly findProfile: (userId: string) => Effect.Effect<Profile | undefined, DatabaseError>;
+  /** The user's stored profile; absent before the user's first profile write or resume. */
+  readonly findProfile: (userId: string) => Effect.Effect<Profile, ProfileNotFound>;
   /** Replaces the user's profile, inserting it on first use. */
-  readonly saveProfile: (userId: string, profile: Profile) => Effect.Effect<Profile, DatabaseError>;
-  /** The user's profile ID, inserting the profile on first use. */
-  readonly ensureProfile: (userId: string) => Effect.Effect<string, DatabaseError>;
+  readonly saveProfile: (userId: string, profile: Profile) => Effect.Effect<Profile>;
   /**
-   * Creates a resume and its original version, or recovers the same creation invocation.
-   * Distinguishes unfinished processing from an already-ready receipt; other creations conflict.
+   * Creates the user's profile on first use, a resume and its processing original version, or
+   * recovers the same creation invocation. Reports whether the original version still needs
+   * processing; a different creation for a taken resume ID fails.
    */
   readonly beginResumeCreation: (
-    profileId: string,
-    resume: ProcessingResume,
+    userId: string,
+    resume: Pick<CreateResumeInput, "resumeId" | "title">,
     creationInvocationId: string,
-  ) => Effect.Effect<ResumeCreationResult, DatabaseError>;
+  ) => Effect.Effect<"processing-required" | "already-ready", ResumeAlreadyExists>;
   /** Stores a processing resume version's Markdown and structured resume; marks it ready. */
   readonly completeResumeVersion: (
     resumeVersionId: string,
     markdown: string,
     structured: StructuredResume,
-  ) => Effect.Effect<void, DatabaseError>;
-  /** One owned resume that is not deleted. */
-  readonly findResume: (
-    userId: string,
-    resumeId: string,
-  ) => Effect.Effect<Resume | undefined, DatabaseError>;
-  /** Visible resumes owned by the user, oldest first, without content. */
-  readonly listResumes: (userId: string) => Effect.Effect<ResumeSummary[], DatabaseError>;
+  ) => Effect.Effect<void>;
+  /** One of the user's resumes that is not deleted. */
+  readonly findResume: (userId: string, resumeId: string) => Effect.Effect<Resume, ResumeNotFound>;
+  /** The user's resumes that are not deleted, oldest first, without content. */
+  readonly listResumes: (userId: string) => Effect.Effect<ReadonlyArray<ResumeSummary>>;
   /**
-   * Soft-deletes one owned resume; repeated deletion succeeds without changing its timestamp. Its
-   * matches stop being read; the user's job list and triage are kept.
+   * Soft-deletes one of the user's resumes; repeated deletion succeeds without changing its
+   * timestamp. Its matches stop being read; the user's job list and triage are kept.
    */
   readonly softDeleteResume: (
     userId: string,
     resumeId: string,
-  ) => Effect.Effect<boolean, DatabaseError>;
+  ) => Effect.Effect<void, ResumeNotFound>;
 }
 
-/** Profile and resume persistence; creation identity and original versions stay atomic. */
+/** Creation identity and original versions stay atomic. */
 export class Service extends Context.Service<Service, Interface>()(
   "resume-match/profile/ProfileStore",
 ) {}
@@ -110,7 +105,9 @@ export const layer = Layer.effect(
         const [row] = yield* db
           .select(profileColumns)
           .from(profiles)
-          .where(eq(profiles.userId, userId));
+          .where(eq(profiles.userId, userId))
+          .pipe(Effect.orDie);
+        if (!row) return yield* new ProfileNotFound({ userId });
         return row;
       }),
       saveProfile: Effect.fn("ProfileStore.saveProfile")(function* (userId, profile) {
@@ -127,29 +124,27 @@ export const layer = Layer.effect(
         if (!row)
           return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
         return row;
-      }),
-      ensureProfile: Effect.fn("ProfileStore.ensureProfile")(function* (userId) {
-        // A no-op update makes RETURNING yield the existing row on conflict.
-        const [row] = yield* db
-          .insert(profiles)
-          .values({ userId })
-          .onConflictDoUpdate({ target: profiles.userId, set: { userId } })
-          .returning({ id: profiles.id });
-        if (!row)
-          return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
-        return row.id;
-      }),
+      }, Effect.orDie),
       beginResumeCreation: Effect.fn("ProfileStore.beginResumeCreation")(function* (
-        profileId,
+        userId,
         { resumeId, title },
         creationInvocationId,
       ) {
-        return yield* db
+        const result = yield* db
           .transaction((tx) =>
             Effect.gen(function* (): Effect.fn.Return<
-              ResumeCreationResult,
+              "processing-required" | "already-ready" | "conflict",
               EffectDrizzleQueryError | EffectTransactionRollbackError
             > {
+              // A no-op update makes RETURNING yield the existing profile on conflict.
+              const [profile] = yield* tx
+                .insert(profiles)
+                .values({ userId })
+                .onConflictDoUpdate({ target: profiles.userId, set: { userId } })
+                .returning({ id: profiles.id });
+              if (!profile)
+                return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
+              const profileId = profile.id;
               const inserted = yield* tx
                 .insert(resumes)
                 .values({ id: resumeId, profileId, title, creationInvocationId })
@@ -170,10 +165,8 @@ export const layer = Layer.effect(
                       isNull(resumeVersions.parentId),
                     ),
                   );
-                if (!existing) return { kind: "conflict" };
-                return {
-                  kind: existing.status === "ready" ? "already-ready" : "processing-required",
-                };
+                if (!existing) return "conflict";
+                return existing.status === "ready" ? "already-ready" : "processing-required";
               }
               const versions = yield* tx
                 .insert(resumeVersions)
@@ -181,25 +174,30 @@ export const layer = Layer.effect(
                 .onConflictDoNothing()
                 .returning({ id: resumeVersions.id });
               if (!versions.length) return yield* tx.rollback();
-              return { kind: "processing-required" };
+              return "processing-required";
             }),
           )
           .pipe(
             Effect.catchTag("EffectTransactionRollbackError", () =>
-              Effect.succeed({ kind: "conflict" } as const),
+              Effect.succeed("conflict" as const),
             ),
+            Effect.orDie,
           );
+        if (result === "conflict") return yield* new ResumeAlreadyExists({ resumeId });
+        return result;
       }),
-      completeResumeVersion: Effect.fn("ProfileStore.completeResumeVersion")(
-        function* (resumeVersionId, markdown, structured) {
-          yield* db
-            .update(resumeVersions)
-            .set({ status: "ready" as const, markdown, structured })
-            .where(
-              and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")),
-            );
-        },
-      ),
+      completeResumeVersion: Effect.fn("ProfileStore.completeResumeVersion")(function* (
+        resumeVersionId,
+        markdown,
+        structured,
+      ) {
+        yield* db
+          .update(resumeVersions)
+          .set({ status: "ready" as const, markdown, structured })
+          .where(
+            and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")),
+          );
+      }, Effect.orDie),
       findResume: Effect.fn("ProfileStore.findResume")(function* (userId, resumeId) {
         const [row] = yield* db
           .select({
@@ -209,8 +207,9 @@ export const layer = Layer.effect(
           })
           .from(resumes)
           .innerJoin(resumeVersions, originalVersion)
-          .where(and(eq(resumes.id, resumeId), ownedBy(userId)));
-        if (!row) return undefined;
+          .where(and(eq(resumes.id, resumeId), ownedBy(userId)))
+          .pipe(Effect.orDie);
+        if (!row) return yield* new ResumeNotFound({ resumeId });
         const { markdown, structured, createdAt, ...rest } = row;
         const summary = { ...rest, createdAt: createdAt.toISOString() };
         if (summary.status === "processing") return { ...summary, status: "processing" as const };
@@ -229,14 +228,15 @@ export const layer = Layer.effect(
           .where(ownedBy(userId))
           .orderBy(asc(resumes.createdAt), asc(resumes.id));
         return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
-      }),
+      }, Effect.orDie),
       softDeleteResume: Effect.fn("ProfileStore.softDeleteResume")(function* (userId, resumeId) {
         const deleted = yield* db
           .update(resumes)
           .set({ deletedAt: sql`coalesce(${resumes.deletedAt}, now())` })
           .where(and(eq(resumes.id, resumeId), inArray(resumes.profileId, profileIdsOf(userId))))
-          .returning({ id: resumes.id });
-        return deleted.length > 0;
+          .returning({ id: resumes.id })
+          .pipe(Effect.orDie);
+        if (!deleted.length) return yield* new ResumeNotFound({ resumeId });
       }),
     });
   }),

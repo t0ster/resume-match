@@ -94,12 +94,6 @@ export const listResumesInputSchema = getProfileInputSchema;
 /** Input of resume listing. */
 export type ListResumesInput = typeof listResumesInputSchema.Type;
 
-/** Acknowledges deletion; also returned when the resume was already deleted. */
-export const deleteResumeOutputSchema = createResumeOutputSchema;
-
-/** Output of resume deletion. */
-export type DeleteResumeOutput = typeof deleteResumeOutputSchema.Type;
-
 /** One resume without its Markdown or structured resume. */
 const resumeSummarySchema = Schema.Struct({
   id: Schema.NonEmptyString,

@@ -59,7 +59,6 @@ import {
   profileSchema,
   resumeSchema,
   createResumeOutputSchema,
-  deleteResumeOutputSchema,
   listResumesOutputSchema,
   type Resume,
   type GetResumeInput,
@@ -67,7 +66,6 @@ import {
   type ResumeSummary,
   type CreateResumeInput,
   type CreateResumeOutput,
-  type DeleteResumeOutput,
   type GetProfileInput,
   type ListResumesInput,
   type Profile,
@@ -145,7 +143,6 @@ export type {
   ResumeSummary,
   CreateResumeInput,
   CreateResumeOutput,
-  DeleteResumeOutput,
   GetProfileInput,
   ListResumesInput,
   Profile,
@@ -187,7 +184,7 @@ export interface ApiClient {
      * Soft-deletes a resume; repeats succeed, absent and not-owned both return not_found. Its
      * matches leave the job list; jobs, triage and labels remain.
      */
-    deleteResume(input: ResumeRef): Promise<ApiResult<DeleteResumeOutput>>;
+    deleteResume(input: ResumeRef): Promise<ApiResult<void>>;
   };
   jobProcessing: {
     /** Temporary, for debugging: lists the 100 latest stored jobs, newest posting first. */
@@ -306,7 +303,7 @@ export function createApiClient({ baseUrl }: { baseUrl: string }): ApiClient {
         request("/profile/createResume", { requestId, input }, createResumeOutputSchema),
       getResume: (input) => request("/profile/getResume", input, resumeSchema),
       listResumes: (input) => request("/profile/listResumes", input, listResumesOutputSchema),
-      deleteResume: (input) => request("/profile/deleteResume", input, deleteResumeOutputSchema),
+      deleteResume: (input) => request("/profile/deleteResume", input, Schema.Void),
     },
     jobProcessing: {
       listLatestJobs: () =>

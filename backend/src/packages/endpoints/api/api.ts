@@ -53,7 +53,6 @@ import {
 import {
   createResumeInputSchema,
   createResumeOutputSchema,
-  deleteResumeOutputSchema,
   getProfileInputSchema,
   getResumeInputSchema,
   listResumesInputSchema,
@@ -105,7 +104,6 @@ export class ProfileApi extends HttpApiGroup.make("profile")
     }),
     HttpApiEndpoint.post("deleteResume", "/deleteResume", {
       payload: resumeRefSchema,
-      success: deleteResumeOutputSchema,
       error: ResumeNotFound,
     }),
   )
