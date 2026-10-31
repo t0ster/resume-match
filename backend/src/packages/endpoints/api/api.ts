@@ -5,13 +5,7 @@
  *
  * @packageDocumentation
  */
-import {
-  HttpApi,
-  HttpApiEndpoint,
-  HttpApiError,
-  HttpApiGroup,
-  HttpApiMiddleware,
-} from "effect/http-api";
+import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
 import {
   createLabelInputSchema,
@@ -66,15 +60,6 @@ import {
   resumeSchema,
   updateProfileInputSchema,
 } from "#packages/profile/schema";
-
-/**
- * Infrastructure failures, raised as defects by services: 503 when retrying may succeed,
- * otherwise 500. Responses are empty, so SQL and private input never reach callers.
- */
-export class InfrastructureFailures extends HttpApiMiddleware.Service<InfrastructureFailures>()(
-  "resume-match/endpoints/api/InfrastructureFailures",
-  { error: [HttpApiError.ServiceUnavailable, HttpApiError.InternalServerError] },
-) {}
 
 /** Profiles and their resumes. Resume versions stay internal. */
 export class ProfileApi extends HttpApiGroup.make("profile")
@@ -192,6 +177,5 @@ export class HandjobApi extends HttpApiGroup.make("handjob")
   .prefix("/handjob") {}
 
 /** The backend HTTP API: serve it with `apiServerLayer`, call it through `HttpApiClient`. */
-export class BackendApi extends HttpApi.make("backend")
-  .add(ProfileApi, JobProcessingApi, HandjobApi)
-  .middleware(InfrastructureFailures) {}
+// shortcut: serves profile only; add JobProcessingApi and HandjobApi with their services.
+export class BackendApi extends HttpApi.make("backend").add(ProfileApi) {}
