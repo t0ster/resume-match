@@ -19,7 +19,7 @@ import {
   setJobStage,
   setJobStarred,
   setJobHidden,
-} from "#lib/job-actions.functions"
+} from "#pages/app/api/job-actions.functions.ts"
 import {
   jobActionMutationKey,
   jobEntriesQueryOptions,

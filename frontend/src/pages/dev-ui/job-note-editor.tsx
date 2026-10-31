@@ -7,7 +7,7 @@ import type { JobListEntry } from "@repo/backend/handjob/schema"
 import { Button } from "#components/ui/button"
 import { Field, FieldLabel } from "#components/ui/field"
 import { Textarea } from "#components/ui/textarea"
-import { setJobNote } from "#lib/job-actions.functions"
+import { setJobNote } from "#pages/app/api/job-actions.functions.ts"
 import {
   jobActionMutationKey,
   jobEntriesQueryOptions,

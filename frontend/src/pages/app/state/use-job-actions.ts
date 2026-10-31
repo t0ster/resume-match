@@ -11,7 +11,7 @@ import {
   setJobSeen,
   setJobStage,
   setJobStarred,
-} from "#lib/job-actions.functions"
+} from "#pages/app/api/job-actions.functions.ts"
 import { jobActionMutationKey, jobListQueryOptions } from "../api/app.queries"
 import type { JobListItem } from "../model/types"
 
