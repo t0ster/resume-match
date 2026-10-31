@@ -36,7 +36,7 @@ In a browser:
 1. Open `/todos` directly: server HTML contains the seeded list; hydration sends no list RPC.
 2. Add, complete/reopen, and delete: changes appear before the RPC response.
 3. Hold two requests and complete them in reverse order; fail one. Only its change rolls back, and pending indicators clear.
-4. Retry failed operations. Drop any mutation response *after* the server commits, then retry: same key and result, no duplicate execution. Complete/reopen between update attempts: retry must not undo the newer change.
+4. Retry failed operations. Drop any mutation response _after_ the server commits, then retry: same key and result, no duplicate execution. Complete/reopen between update attempts: retry must not undo the newer change.
 5. Refresh or open another browser context: confirmed state is shared. Restart the server: seeds return.
 6. Navigate away during a mutation and back: the operation still settles. Existing Query-backed pages still work.
 7. Delete a created todo, then replay its creation and delete with their original keys: responses match the originals, but the list stays empty for that ID. A new creation key cannot reuse the deleted ID.

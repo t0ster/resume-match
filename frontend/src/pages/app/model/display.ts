@@ -1,6 +1,6 @@
 /** Display names for contract values. */
 import { stageSchema } from "@repo/backend/handjob/schema"
-import type { Stage } from "@repo/backend/api/client"
+import type { Stage } from "@repo/backend/handjob/schema"
 import type {
   JobDetailFacts,
   LocationType,

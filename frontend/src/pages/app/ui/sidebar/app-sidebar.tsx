@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import type { Stage } from "@repo/backend/api/client"
+import type { Stage } from "@repo/backend/handjob/schema"
 import {
   BriefcaseBusiness,
   CircleCheckBig,

@@ -8,9 +8,9 @@ import type {
   JobListMatch,
   GetJobOutput,
   Match,
-  ResumeSummary,
   Stage,
-} from "@repo/backend/api/client"
+} from "@repo/backend/handjob/schema"
+import type { ResumeSummary } from "@repo/backend/profile/schema"
 
 /** Saved label shape used by the main app; no membership writes implied. */
 export type SavedLabel = Pick<Label, "id" | "name" | "color">

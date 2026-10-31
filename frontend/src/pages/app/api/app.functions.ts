@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start"
-import { Schema, Struct } from "effect"
+import { Effect, Schema, Struct } from "effect"
 import {
   createLabelInputSchema,
   getMatchInputSchema,
-} from "@repo/backend/api/client"
-import { backendApi, unwrap } from "#lib/backend-api"
+} from "@repo/backend/handjob/schema"
+import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
   toJobListItem,
@@ -15,7 +15,9 @@ import type { JobDetail } from "#pages/app/model/types.ts"
 
 /** Reads the server-selected profile's labels; browser input cannot choose an owner. */
 export const listLabels = createServerFn({ method: "GET" }).handler(async () =>
-  unwrap(await backendApi().handjob.listLabels({ userId: profileUserId }))
+  callBackend((api) =>
+    api.handjob.listLabels({ payload: { userId: profileUserId } })
+  )
 )
 
 /** Creates a label for the server-selected profile, never a browser-supplied user. */
@@ -26,23 +28,27 @@ export const createLabel = createServerFn({ method: "POST" })
     )
   )
   .handler(async ({ data }) =>
-    unwrap(
-      await backendApi().handjob.createLabel({ ...data, userId: profileUserId })
+    callBackend((api) =>
+      api.handjob.createLabel({ payload: { ...data, userId: profileUserId } })
     )
   )
 
 /** The development user's resumes that are not deleted, oldest first. */
 export const listResumes = createServerFn({ method: "GET" }).handler(async () =>
-  unwrap(await backendApi().profile.listResumes({ userId: profileUserId })).map(
-    toResumePickerItem
-  )
+  (
+    await callBackend((api) =>
+      api.profile.listResumes({ payload: { userId: profileUserId } })
+    )
+  ).map(toResumePickerItem)
 )
 
 /** The development user's job list with every resume's matches, newest posting first. */
 export const listJobItems = createServerFn({ method: "GET" }).handler(
   async () =>
-    unwrap(
-      await backendApi().handjob.listJobEntries({ userId: profileUserId })
+    (
+      await callBackend((api) =>
+        api.handjob.listJobEntries({ payload: { userId: profileUserId } })
+      )
     ).map(toJobListItem)
 )
 
@@ -58,20 +64,25 @@ export const getJobDetail = createServerFn({ method: "GET" })
         .mapFields(Struct.mapPick(["resumeId"], Schema.optional))
     )
   )
-  .handler(async ({ data }): Promise<JobDetail | null> => {
-    const handjob = backendApi().handjob
-    const { resumeId, jobId } = data
-    const [job, match] = await Promise.all([
-      handjob.getJob({ userId: profileUserId, jobId }),
-      resumeId === undefined
-        ? undefined
-        : handjob.getMatch({ userId: profileUserId, resumeId, jobId }),
-    ])
-    if (job.status === "error" && job.error.code === "not_found") return null
-    const inspected =
-      match === undefined ||
-      (match.status === "error" && match.error.code === "not_found")
-        ? null
-        : unwrap(match)
-    return toJobDetail(unwrap(job), inspected)
-  })
+  .handler(({ data: { resumeId, jobId } }): Promise<JobDetail | null> =>
+    callBackend(({ handjob }) =>
+      Effect.all(
+        [
+          handjob.getJob({ payload: { userId: profileUserId, jobId } }),
+          resumeId === undefined
+            ? Effect.succeed(null)
+            : handjob
+                .getMatch({
+                  payload: { userId: profileUserId, resumeId, jobId },
+                })
+                .pipe(
+                  Effect.catchTag("MatchNotFound", () => Effect.succeed(null))
+                ),
+        ],
+        { concurrency: "unbounded" }
+      ).pipe(
+        Effect.map(([job, match]) => toJobDetail(job, match)),
+        Effect.catchTag("JobNotInJobList", () => Effect.succeed(null))
+      )
+    )
+  )

@@ -4,7 +4,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
-import type { SetJobSeenInput, Label } from "@repo/backend/api/client"
+import type { SetJobSeenInput, Label } from "@repo/backend/handjob/schema"
 import {
   setJobHidden,
   setJobLabel,

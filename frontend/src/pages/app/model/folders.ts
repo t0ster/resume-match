@@ -1,4 +1,4 @@
-import type { Stage } from "@repo/backend/api/client"
+import type { Stage } from "@repo/backend/handjob/schema"
 import { stageLabels, stages } from "./display"
 import type { JobListItem, SavedLabel } from "./types"
 

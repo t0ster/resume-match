@@ -1,9 +1,6 @@
 /** Builds the page's own shapes from backend contracts; runs in server functions. */
-import type {
-  JobListEntry,
-  JobListMatch,
-  ResumeSummary,
-} from "@repo/backend/api/client"
+import type { JobListEntry, JobListMatch } from "@repo/backend/handjob/schema"
+import type { ResumeSummary } from "@repo/backend/profile/schema"
 import type {
   JobListItem,
   MatchCounts,

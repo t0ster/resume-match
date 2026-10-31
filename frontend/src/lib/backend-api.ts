@@ -1,19 +1,25 @@
 import { setResponseHeader } from "@tanstack/react-start/server"
-import { createApiClient, type ApiResult } from "@repo/backend/api/client"
+import { Effect, ManagedRuntime } from "effect"
+import { BackendApiClient } from "@repo/backend/api/client"
 
-/**
- * Server-only backend client for server functions; the origin never reaches the browser.
- * Marks the response private and uncached: backend data belongs to one user.
- */
-export function backendApi() {
-  setResponseHeader("Cache-Control", "private, no-store")
-  return createApiClient({
+const runtime = ManagedRuntime.make(
+  BackendApiClient.layer({
     baseUrl: process.env.BACKEND_API_URL ?? "http://127.0.0.1:47382",
   })
-}
+)
 
-/** Backend data, or an Error with the client's message; never includes response bodies. */
-export function unwrap<T>(result: ApiResult<T>): T {
-  if (result.status === "error") throw new Error(result.error.message)
-  return result.data
+/**
+ * Calls the backend from a server function; the origin never reaches the browser. Marks the
+ * response private and uncached: backend data belongs to one user. Rejects with the call's
+ * failure; handle expected domain errors inside `call`.
+ */
+export function callBackend<TSuccess, TError>(
+  call: (api: BackendApiClient.Interface) => Effect.Effect<TSuccess, TError>
+): Promise<TSuccess> {
+  setResponseHeader("Cache-Control", "private, no-store")
+  return runtime.runPromise(
+    Effect.gen(function* () {
+      return yield* call(yield* BackendApiClient.Service)
+    })
+  )
 }

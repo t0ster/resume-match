@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { stageSchema } from "@repo/backend/handjob/schema"
-import type { Stage } from "@repo/backend/api/client"
+import type { Stage } from "@repo/backend/handjob/schema"
 import { Button } from "#components/ui/button"
 import {
   Select,

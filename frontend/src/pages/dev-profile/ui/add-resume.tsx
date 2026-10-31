@@ -4,7 +4,7 @@ import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { FileText, Plus, Upload } from "lucide-react"
 import { cn } from "cn"
-import type { CreateResumeInput } from "@repo/backend/api/client"
+import type { CreateResumeInput } from "@repo/backend/profile/schema"
 import { Button } from "#components/ui/button"
 import {
   Card,

@@ -7,8 +7,8 @@ import {
   setJobStarredInputSchema,
   setJobHiddenInputSchema,
   setJobNoteInputSchema,
-} from "@repo/backend/api/client"
-import { backendApi, unwrap } from "#lib/backend-api"
+} from "@repo/backend/handjob/schema"
+import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
 /** Sets shared label membership using the server-owned development identity. */
@@ -19,8 +19,8 @@ export const setJobLabel = createServerFn({ method: "POST" })
     )
   )
   .handler(async ({ data }) =>
-    unwrap(
-      await backendApi().handjob.setJobLabel({ ...data, userId: profileUserId })
+    callBackend((api) =>
+      api.handjob.setJobLabel({ payload: { ...data, userId: profileUserId } })
     )
   )
 
@@ -32,8 +32,8 @@ export const setJobSeen = createServerFn({ method: "POST" })
     )
   )
   .handler(async ({ data }) =>
-    unwrap(
-      await backendApi().handjob.setJobSeen({ ...data, userId: profileUserId })
+    callBackend((api) =>
+      api.handjob.setJobSeen({ payload: { ...data, userId: profileUserId } })
     )
   )
 
@@ -45,8 +45,8 @@ export const setJobStage = createServerFn({ method: "POST" })
     )
   )
   .handler(async ({ data }) =>
-    unwrap(
-      await backendApi().handjob.setJobStage({ ...data, userId: profileUserId })
+    callBackend((api) =>
+      api.handjob.setJobStage({ payload: { ...data, userId: profileUserId } })
     )
   )
 
@@ -58,10 +58,12 @@ export const setJobStarred = createServerFn({ method: "POST" })
     )
   )
   .handler(async ({ data }) =>
-    unwrap(
-      await backendApi().handjob.setJobStarred({
-        ...data,
-        userId: profileUserId,
+    callBackend((api) =>
+      api.handjob.setJobStarred({
+        payload: {
+          ...data,
+          userId: profileUserId,
+        },
       })
     )
   )
@@ -74,10 +76,12 @@ export const setJobHidden = createServerFn({ method: "POST" })
     )
   )
   .handler(async ({ data }) =>
-    unwrap(
-      await backendApi().handjob.setJobHidden({
-        ...data,
-        userId: profileUserId,
+    callBackend((api) =>
+      api.handjob.setJobHidden({
+        payload: {
+          ...data,
+          userId: profileUserId,
+        },
       })
     )
   )
@@ -90,7 +94,7 @@ export const setJobNote = createServerFn({ method: "POST" })
     )
   )
   .handler(async ({ data }) =>
-    unwrap(
-      await backendApi().handjob.setJobNote({ ...data, userId: profileUserId })
+    callBackend((api) =>
+      api.handjob.setJobNote({ payload: { ...data, userId: profileUserId } })
     )
   )

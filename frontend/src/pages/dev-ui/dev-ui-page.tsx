@@ -8,7 +8,8 @@ import {
 } from "@tanstack/react-query"
 import { cn } from "cn"
 import { BriefcaseBusiness, LoaderCircle } from "lucide-react"
-import type { Match, JobSummary } from "@repo/backend/api/client"
+import type { Match } from "@repo/backend/handjob/schema"
+import type { JobSummary } from "@repo/backend/job-processing/schema"
 import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import {

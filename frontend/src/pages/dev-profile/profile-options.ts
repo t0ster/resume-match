@@ -1,4 +1,4 @@
-import type { Profile } from "@repo/backend/api/client"
+import type { Profile } from "@repo/backend/profile/schema"
 
 const countryNames = new Intl.DisplayNames(["en"], { type: "region" })
 
