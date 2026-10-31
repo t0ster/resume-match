@@ -11,12 +11,12 @@ import { Layer } from "effect";
 
 import { settings } from "#lib/config";
 import { Profile } from "#packages/profile";
+import { ResumeCreation, ResumeProcessing } from "#packages/profile/restate";
 
 // Closing the endpoint ends invocation attempts before the database pool closes.
-export const restateServerLayer = Restate.layerServer(
-  [Profile.ResumeCreation, Profile.ResumeProcessing],
-  { port: settings.restateEndpointPort },
-).pipe(Layer.provide([Profile.resumeCreationLayer, Profile.resumeProcessingLayer]));
+export const restateServerLayer = Restate.layerServer([ResumeCreation, ResumeProcessing], {
+  port: settings.restateEndpointPort,
+}).pipe(Layer.provide([Profile.resumeCreationLayer, Profile.resumeProcessingLayer]));
 
 /** Runs the endpoint until interrupted. */
 export const restateServer = Layer.launch(restateServerLayer);

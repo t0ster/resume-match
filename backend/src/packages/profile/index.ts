@@ -29,7 +29,6 @@ import {
   type UpdateProfileInput,
 } from "./schema";
 
-export { ResumeCreation, ResumeProcessing } from "./restate";
 export { resumeCreationLayer, resumeProcessingLayer } from "./lib/restate";
 
 /** Profiles and their resumes. */
