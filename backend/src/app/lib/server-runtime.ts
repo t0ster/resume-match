@@ -2,15 +2,15 @@ import { Restate } from "@t0ster/restate-effect";
 import { Cause, Effect, Exit, Layer, type Scope } from "effect";
 
 import { settings } from "#lib/config";
-import { EffectDatabase } from "#packages/db/effect-database";
+import { Database } from "#packages/db/service";
 
 const processResources = Restate.layerIngress({ url: settings.restateIngressUrl.href }).pipe(
-  Layer.provideMerge(EffectDatabase.layer),
+  Layer.provideMerge(Database.layer),
 );
 
 /** Own server scopes and the native database pool through startup failure and SIGINT/SIGTERM. */
 export async function runBackendServer(
-  server: Effect.Effect<unknown, unknown, Scope.Scope | EffectDatabase.Service | Restate.Transport>,
+  server: Effect.Effect<unknown, unknown, Scope.Scope | Database.Service | Restate.Transport>,
 ): Promise<void> {
   const controller = new AbortController();
   const stop = () => controller.abort();

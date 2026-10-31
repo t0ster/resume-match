@@ -8,7 +8,7 @@ import { Clock, Effect, Result, Schema } from "effect";
 
 import { RestateCall, isAttemptEnd, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
-import { databaseFailureSchema } from "#packages/db/effect-database";
+import { databaseFailureSchema } from "#packages/db/service";
 import { matchResumeToJob } from "#packages/matching-core";
 
 import { matchJobInputSchema } from "../schema";

@@ -12,7 +12,7 @@ import { Effect, Schema, Struct } from "effect";
 import { type RestateCall, typedHandler, typedService } from "#lib/restate-effect";
 import { classify } from "#packages/classify";
 import { jobClassifierResultsSchema } from "#packages/classify/schema";
-import { databaseFailureSchema } from "#packages/db/effect-database";
+import { databaseFailureSchema } from "#packages/db/service";
 import { extractStructuredJob } from "#packages/structured-job";
 import { jobSchema } from "#packages/structured-job/schema";
 

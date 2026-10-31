@@ -32,7 +32,7 @@ import {
   typedObjectHandler,
   typedService,
 } from "#lib/restate-effect";
-import { type DatabaseError, databaseFailureSchema } from "#packages/db/effect-database";
+import { type DatabaseError, databaseFailureSchema } from "#packages/db/service";
 
 import {
   JobNotPrepared,

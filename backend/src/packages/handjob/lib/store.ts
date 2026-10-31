@@ -4,7 +4,6 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 
 import { NotFoundError } from "#lib/errors";
-import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
 import {
   jobs,
   labels,
@@ -15,6 +14,7 @@ import {
   resumeVersions,
   resumes,
 } from "#packages/db/schema";
+import { type DatabaseError, Database } from "#packages/db/service";
 import type { CriterionAssessment } from "#packages/matching-core/schema";
 import type { StructuredJob } from "#packages/structured-job/schema";
 
@@ -96,7 +96,7 @@ export class Service extends Context.Service<Service, Interface>()(
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const db = yield* EffectDatabase.Service;
+    const db = yield* Database.Service;
 
     const labelColumns = { id: labels.id, name: labels.name, color: labels.color };
 

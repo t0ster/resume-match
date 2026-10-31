@@ -2,7 +2,7 @@ import type * as restate from "@restatedev/restate-sdk";
 import { Effect } from "effect";
 
 import { type FailureSchema, runStep } from "#lib/restate-effect";
-import { isRetryableDatabaseError } from "#packages/db/effect-database";
+import { isRetryableDatabaseError } from "#packages/db/service";
 
 import type { ImportStepError } from "./errors";
 

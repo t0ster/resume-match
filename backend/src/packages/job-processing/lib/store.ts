@@ -6,7 +6,6 @@ import { Context, Effect, Layer, Struct } from "effect";
 
 import { resumeJobClassifierResultsSchema } from "#packages/classify/schema";
 import type { jobClassifierResultsSchema } from "#packages/classify/schema";
-import { type DatabaseError, EffectDatabase } from "#packages/db/effect-database";
 import {
   jobs,
   profiles,
@@ -15,6 +14,7 @@ import {
   resumeVersions,
   resumes,
 } from "#packages/db/schema";
+import { type DatabaseError, Database } from "#packages/db/service";
 import type { FetchedJob } from "#packages/job-sources";
 import type { CriterionAssessment } from "#packages/matching-core/schema";
 import type { StructuredJob } from "#packages/structured-job/schema";
@@ -136,7 +136,7 @@ export class Service extends Context.Service<Service, Interface>()(
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const db = yield* EffectDatabase.Service;
+    const db = yield* Database.Service;
     /** Jobs returned by {@link listLatestJobs}. */
     const latestJobsLimit = 100;
 

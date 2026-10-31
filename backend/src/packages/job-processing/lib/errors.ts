@@ -8,7 +8,7 @@ import {
   ModelUnavailable,
 } from "#lib/llm";
 import { failureSchemaFor } from "#lib/restate-effect";
-import { type DatabaseError, databaseFailureSchema } from "#packages/db/effect-database";
+import { type DatabaseError, databaseFailureSchema } from "#packages/db/service";
 import {
   JobPageNotFound,
   JobPageRequestRejected,

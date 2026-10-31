@@ -7,8 +7,8 @@ import {
 } from "drizzle-orm/effect-core";
 import { Context, Effect, Layer } from "effect";
 
-import { EffectDatabase } from "#packages/db/effect-database";
 import { profiles, resumeVersions, resumes } from "#packages/db/schema";
+import { Database } from "#packages/db/service";
 import type { StructuredResume } from "#packages/structured-resume";
 
 import {
@@ -68,7 +68,7 @@ export class Service extends Context.Service<Service, Interface>()(
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const db = yield* EffectDatabase.Service;
+    const db = yield* Database.Service;
     /** Stored profile columns returned by profile reads and writes. */
     const profileColumns = {
       country: profiles.country,

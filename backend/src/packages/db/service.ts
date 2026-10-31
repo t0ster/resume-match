@@ -1,4 +1,4 @@
-export * as EffectDatabase from "./effect-database";
+export * as Database from "./service";
 
 import * as PgClient from "@effect/sql-pg/PgClient";
 import { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
@@ -38,9 +38,7 @@ export function isRetryableDatabaseError(error: DatabaseError): boolean {
  */
 export type Interface = EffectPgDatabase;
 
-export class Service extends Context.Service<Service, Interface>()(
-  "resume-match/db/EffectDatabase",
-) {}
+export class Service extends Context.Service<Service, Interface>()("resume-match/db/Database") {}
 
 export const layer = Layer.effect(Service, makeWithDefaults()).pipe(
   Layer.provide(PgClient.layer({ url: settings.databaseUrl })),
