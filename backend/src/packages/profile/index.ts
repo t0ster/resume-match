@@ -29,32 +29,33 @@ import {
   type UpdateProfileInput,
 } from "./schema";
 
-export { resumeCreationLayer, resumeProcessingLayer } from "./lib/restate";
+export interface Interface {
+  /** The user's candidate facts and preferences. */
+  readonly getProfile: (input: GetProfileInput) => Effect.Effect<Profile, ProfileNotFound>;
+  /** Replaces the user's candidate facts and preferences; returns the stored profile. */
+  readonly updateProfile: (input: UpdateProfileInput) => Effect.Effect<Profile>;
+  /**
+   * Creates a resume and returns while it is processed. Retries of one logical request reuse
+   * `input.requestId` and receive the first result; a different request for a taken ID conflicts.
+   */
+  readonly createResume: (
+    input: CreateResumeInput,
+  ) => Effect.Effect<CreateResumeOutput, ResumeAlreadyExists>;
+  /** One of the user's resumes that is not deleted. */
+  readonly getResume: (input: ResumeRef) => Effect.Effect<Resume, ResumeNotFound>;
+  /** The user's resumes that are not deleted, oldest first; empty for unknown users. */
+  readonly listResumes: (input: ListResumesInput) => Effect.Effect<ReadonlyArray<ResumeSummary>>;
+  /**
+   * Soft-deletes one of the user's resumes; repeats succeed. Its matches leave the job list;
+   * jobs, triage and labels remain.
+   */
+  readonly deleteResume: (input: ResumeRef) => Effect.Effect<DeleteResumeOutput, ResumeNotFound>;
+}
 
 /** Profiles and their resumes. */
-export class Service extends Context.Service<
-  Service,
-  {
-    /** The user's candidate facts and preferences. */
-    getProfile(input: GetProfileInput): Effect.Effect<Profile, ProfileNotFound>;
-    /** Replaces the user's candidate facts and preferences; returns the stored profile. */
-    updateProfile(input: UpdateProfileInput): Effect.Effect<Profile>;
-    /**
-     * Creates a resume and returns while it is processed. Retries of one logical request reuse
-     * `input.requestId` and receive the first result; a different request for a taken ID conflicts.
-     */
-    createResume(input: CreateResumeInput): Effect.Effect<CreateResumeOutput, ResumeAlreadyExists>;
-    /** One of the user's resumes that is not deleted. */
-    getResume(input: ResumeRef): Effect.Effect<Resume, ResumeNotFound>;
-    /** The user's resumes that are not deleted, oldest first; empty for unknown users. */
-    listResumes(input: ListResumesInput): Effect.Effect<ReadonlyArray<ResumeSummary>>;
-    /**
-     * Soft-deletes one of the user's resumes; repeats succeed. Its matches leave the job list;
-     * jobs, triage and labels remain.
-     */
-    deleteResume(input: ResumeRef): Effect.Effect<DeleteResumeOutput, ResumeNotFound>;
-  }
->()("resume-match/profile/ProfileService") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "resume-match/profile/ProfileService",
+) {}
 
 const resumeCreation = Restate.client(ResumeCreation);
 

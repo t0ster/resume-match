@@ -26,51 +26,49 @@ type ResumeCreationResult =
   | { kind: "already-ready" }
   | { kind: "conflict" };
 
+export interface Interface {
+  /** The user's stored profile; undefined before the user's first profile write or resume. */
+  readonly findProfile: (userId: string) => Effect.Effect<Profile | undefined, DatabaseError>;
+  /** Replaces the user's profile, inserting it on first use. */
+  readonly saveProfile: (userId: string, profile: Profile) => Effect.Effect<Profile, DatabaseError>;
+  /** The user's profile ID, inserting the profile on first use. */
+  readonly ensureProfile: (userId: string) => Effect.Effect<string, DatabaseError>;
+  /**
+   * Creates a resume and its original version, or recovers the same creation invocation.
+   * Distinguishes unfinished processing from an already-ready receipt; other creations conflict.
+   */
+  readonly beginResumeCreation: (
+    profileId: string,
+    resume: ProcessingResume,
+    creationInvocationId: string,
+  ) => Effect.Effect<ResumeCreationResult, DatabaseError>;
+  /** Stores a processing resume version's Markdown and structured resume; marks it ready. */
+  readonly completeResumeVersion: (
+    resumeVersionId: string,
+    markdown: string,
+    structured: StructuredResume,
+  ) => Effect.Effect<void, DatabaseError>;
+  /** One owned resume that is not deleted. */
+  readonly findResume: (
+    userId: string,
+    resumeId: string,
+  ) => Effect.Effect<Resume | undefined, DatabaseError>;
+  /** Visible resumes owned by the user, oldest first, without content. */
+  readonly listResumes: (userId: string) => Effect.Effect<ResumeSummary[], DatabaseError>;
+  /**
+   * Soft-deletes one owned resume; repeated deletion succeeds without changing its timestamp. Its
+   * matches stop being read; the user's job list and triage are kept.
+   */
+  readonly softDeleteResume: (
+    userId: string,
+    resumeId: string,
+  ) => Effect.Effect<boolean, DatabaseError>;
+}
+
 /** Profile and resume persistence; creation identity and original versions stay atomic. */
-export class Service extends Context.Service<
-  Service,
-  {
-    /** The user's stored profile; undefined before the user's first profile write or resume. */
-    readonly findProfile: (userId: string) => Effect.Effect<Profile | undefined, DatabaseError>;
-    /** Replaces the user's profile, inserting it on first use. */
-    readonly saveProfile: (
-      userId: string,
-      profile: Profile,
-    ) => Effect.Effect<Profile, DatabaseError>;
-    /** The user's profile ID, inserting the profile on first use. */
-    readonly ensureProfile: (userId: string) => Effect.Effect<string, DatabaseError>;
-    /**
-     * Creates a resume and its original version, or recovers the same creation invocation.
-     * Distinguishes unfinished processing from an already-ready receipt; other creations conflict.
-     */
-    readonly beginResumeCreation: (
-      profileId: string,
-      resume: ProcessingResume,
-      creationInvocationId: string,
-    ) => Effect.Effect<ResumeCreationResult, DatabaseError>;
-    /** Stores a processing resume version's Markdown and structured resume; marks it ready. */
-    readonly completeResumeVersion: (
-      resumeVersionId: string,
-      markdown: string,
-      structured: StructuredResume,
-    ) => Effect.Effect<void, DatabaseError>;
-    /** One owned resume that is not deleted. */
-    readonly findResume: (
-      userId: string,
-      resumeId: string,
-    ) => Effect.Effect<Resume | undefined, DatabaseError>;
-    /** Visible resumes owned by the user, oldest first, without content. */
-    readonly listResumes: (userId: string) => Effect.Effect<ResumeSummary[], DatabaseError>;
-    /**
-     * Soft-deletes one owned resume; repeated deletion succeeds without changing its timestamp. Its
-     * matches stop being read; the user's job list and triage are kept.
-     */
-    readonly softDeleteResume: (
-      userId: string,
-      resumeId: string,
-    ) => Effect.Effect<boolean, DatabaseError>;
-  }
->()("resume-match/profile/ProfileStore") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "resume-match/profile/ProfileStore",
+) {}
 
 export const layer = Layer.effect(
   Service,
