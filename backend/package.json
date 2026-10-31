@@ -45,13 +45,13 @@
   "dependencies": {
     "@ai-sdk/openai": "^4.0.94",
     "@ai-sdk/typesafe-ai": "^3.0.20",
-    "@effect/platform-bun": "4.0.6",
-    "@effect/sql-pg": "4.0.6",
-    "@restatedev/restate-sdk": "^1.17.3",
-    "@restatedev/restate-sdk-clients": "^1.17.3",
+    "@effect/platform-bun": "4.1.1",
+    "@effect/sql-pg": "4.1.1",
+    "@restatedev/restate-sdk": "^1.18.0",
+    "@restatedev/restate-sdk-clients": "^1.18.0",
     "ai": "^7.0.141",
     "drizzle-orm": "1.0.0-rc.5",
-    "effect": "^4.0.6",
+    "effect": "^4.1.1",
     "node-html-markdown": "^2.0.0",
     "node-html-parser": "^9.0.4",
     "yaml": "^2.9.1"

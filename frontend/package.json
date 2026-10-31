@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
-    "@effect/atom-react": "^4.0.6",
+    "@effect/atom-react": "^4.1.1",
     "@fontsource-variable/inter": "^5.3.0",
     "@repo/backend": "workspace:*",
     "@tailwindcss/vite": "^4",
@@ -28,7 +28,7 @@
     "@tanstack/router-core": "1.171.38",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
-    "effect": "^4.0.6",
+    "effect": "^4.1.1",
     "lucide-react": "^1.60.0",
     "next-themes": "^0.4.6",
     "react": "^19.3.0",
