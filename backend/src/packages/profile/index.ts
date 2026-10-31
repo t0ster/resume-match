@@ -31,6 +31,7 @@ import {
 
 export { ResumeCreation, ResumeProcessing } from "./restate";
 export { resumeCreationLayer, resumeProcessingLayer } from "./lib/restate";
+export { ProfileStore } from "./lib/store";
 
 /** Profiles and their resumes. */
 export class Service extends Context.Service<

@@ -1,69 +1,22 @@
 /**
- * Restate endpoint: serves every Restate service on `RESTATE_ENDPOINT_PORT`. Run with
- * `SERVE_RESTATE=true bun run serve` (or `bun run restate:serve` for Restate only); register it with the Restate CLI
- * (`restate deployments register --force http://127.0.0.1:9093`), again after adding, removing or
- * renaming services or handlers.
+ * Restate endpoint: serves the Restate contracts on `RESTATE_ENDPOINT_PORT`. Run with
+ * `SERVE_RESTATE=true bun run serve` (or `bun run restate:serve` for Restate only); register it
+ * with the Restate CLI (`restate deployments register --force http://127.0.0.1:9093`), again
+ * after adding, removing or renaming services or handlers.
  *
  * @packageDocumentation
  */
-import { createServer } from "node:http2";
-
-import * as restate from "@restatedev/restate-sdk";
-import { Effect } from "effect";
+import { Restate } from "@bravetoaster/restate-effect";
+import { Layer } from "effect";
 
 import { settings } from "#lib/config";
-import {
-  jobFetching,
-  jobImportBatch,
-  jobImports,
-  jobMatching,
-  jobPreparation,
-  jobUrlPreparation,
-  userJobMatching,
-} from "#packages/job-processing";
-import { resumeProcessing, profileService } from "#packages/profile";
+import { Profile } from "#packages/profile";
 
-/** Scoped HTTP/2 endpoint; closing sessions ends attempts before database pools close. */
-export const restateServer = Effect.gen(function* () {
-  const services = yield* Effect.all([
-    profileService.bind,
-    resumeProcessing.bind,
-    jobImports.bind,
-    jobImportBatch.bind,
-    jobFetching.bind,
-    jobPreparation.bind,
-    jobUrlPreparation.bind,
-    jobMatching.bind,
-    userJobMatching.bind,
-  ]);
-  const server = yield* Effect.acquireRelease(
-    Effect.sync(() => {
-      const server = createServer(
-        restate.createEndpointHandler({
-          services,
-        }),
-      );
-      const sessions = new Set<import("node:http2").ServerHttp2Session>();
-      server.on("session", (session) => {
-        sessions.add(session);
-        session.once("close", () => sessions.delete(session));
-      });
-      return { server, sessions };
-    }),
-    ({ server, sessions }) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((resolve) => {
-            server.close(() => resolve());
-            for (const session of sessions) session.destroy();
-          }),
-      ),
-  );
-  yield* Effect.callback<void, Error>((resume) => {
-    const onError = () => resume(Effect.fail(new Error("Restate endpoint failed to listen")));
-    server.server.once("error", onError);
-    server.server.listen(settings.restateEndpointPort, () => resume(Effect.void));
-    return Effect.sync(() => server.server.removeListener("error", onError));
-  });
-  return yield* Effect.never;
-});
+// Closing the endpoint ends invocation attempts before the database pool closes.
+export const restateServerLayer = Restate.layerServer(
+  [Profile.ResumeCreation, Profile.ResumeProcessing],
+  { port: settings.restateEndpointPort },
+).pipe(Layer.provide([Profile.resumeCreationLayer, Profile.resumeProcessingLayer]));
+
+/** Runs the endpoint until interrupted. */
+export const restateServer = Layer.launch(restateServerLayer);
