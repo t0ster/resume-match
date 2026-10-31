@@ -46,7 +46,10 @@ const jobImportBatch = Restate.client(JobImportBatch);
 const jobImports = Restate.client(JobImports);
 const userJobMatching = Restate.client(UserJobMatching);
 
-/** Steps: a defect fails the step at once, and its caller dies too. */
+/**
+ * A defect fails the invocation at once: steps' callers die too, and ingress callers get an error
+ * instead of waiting while Restate retries. Database steps get three attempts, as import steps do.
+ */
 const stepOptions = { onDefect: "fail" } as const;
 
 /**
@@ -97,7 +100,7 @@ const computeResumeJobResults = ({
 /** Fails with {@link JobNotPrepared} unless the job is stored with its structured job. */
 const ensureJobPrepared = Effect.fn("JobProcessing.ensureJobPrepared")(function* (jobId: string) {
   const store = yield* JobProcessingStore.Service;
-  const prepared = yield* Restate.run("is-job-structured", store.isJobStructured(jobId), {
+  const prepared = yield* importStep("is-job-structured", store.isJobStructured(jobId), {
     success: Schema.Boolean,
     error: Schema.Never,
   });
@@ -109,7 +112,7 @@ const ensureMatchReady = Effect.fn("UserJobMatching.ensureMatchReady")(function*
   input: MatchJobInput,
 ) {
   const store = yield* JobProcessingStore.Service;
-  const version = yield* Restate.run(
+  const version = yield* importStep(
     "find-owned-resume-version",
     store.findOwnedResumeVersion(input),
     {
@@ -166,7 +169,7 @@ const jobMatchingHandlers = JobMatching.toLayer(
         Restate.onError(() =>
           Effect.gen(function* () {
             const store = yield* JobProcessingStore.Service;
-            yield* Restate.run("mark-match-failed", store.markMatchFailed(resumeVersionId, jobId), {
+            yield* importStep("mark-match-failed", store.markMatchFailed(resumeVersionId, jobId), {
               success: Schema.Void,
               error: Schema.Never,
             });
@@ -212,7 +215,7 @@ const runPlan = Effect.fn("JobImportBatch.runPlan")(function* (
   plan: ImportBatchPlan,
 ) {
   const store = yield* JobProcessingStore.Service;
-  const readyResumeVersionIds = yield* Restate.run(
+  const readyResumeVersionIds = yield* importStep(
     "list-ready-resumes",
     store.listReadyResumeVersionIds(userId),
     { success: Schema.Array(Schema.String), error: Schema.Never },
@@ -248,7 +251,7 @@ const jobImportBatchHandlers = JobImportBatch.toLayer(
       );
     },
   },
-  { onDefect: "fail" },
+  stepOptions,
 );
 
 /** The user's batches as `JobImports` state stores them, newest submission first. */
@@ -297,35 +300,41 @@ const jobImportsHandlers = JobImports.toLayer({
     }),
 });
 
-const userJobMatchingHandlers = UserJobMatching.toLayer({
-  start: (input) =>
-    Effect.gen(function* () {
-      yield* ensureMatchReady(input);
-      yield* userJobMatching.matchJob(input, { discard: true });
-    }),
-  matchJob: (input) =>
-    Effect.gen(function* () {
-      const resumeVersionId = yield* ensureMatchReady(input);
-      yield* computeResumeJobResults({
-        jobId: input.jobId,
-        resumeVersionIds: [resumeVersionId],
-        recompute: true,
-      });
-    }),
-});
+const userJobMatchingHandlers = UserJobMatching.toLayer(
+  {
+    start: (input) =>
+      Effect.gen(function* () {
+        yield* ensureMatchReady(input);
+        yield* userJobMatching.matchJob(input, { discard: true });
+      }),
+    matchJob: (input) =>
+      Effect.gen(function* () {
+        const resumeVersionId = yield* ensureMatchReady(input);
+        yield* computeResumeJobResults({
+          jobId: input.jobId,
+          resumeVersionIds: [resumeVersionId],
+          recompute: true,
+        });
+      }),
+  },
+  stepOptions,
+);
 
-const jobUrlPreparationHandlers = JobUrlPreparation.toLayer({
-  prepareJob: ({ url }) =>
-    Effect.gen(function* () {
-      const jobId = yield* jobFetching.findOrFetchJob(url);
-      const [structured] = yield* Restate.all([
-        Restate.result(jobPreparation.structureJob(jobId)),
-        computeJobClassifierResults(jobId),
-      ]);
-      if (Result.isFailure(structured)) return yield* Effect.fail(structured.failure);
-      return { jobId };
-    }),
-});
+const jobUrlPreparationHandlers = JobUrlPreparation.toLayer(
+  {
+    prepareJob: ({ url }) =>
+      Effect.gen(function* () {
+        const jobId = yield* jobFetching.findOrFetchJob(url);
+        const [structured] = yield* Restate.all([
+          Restate.result(jobPreparation.structureJob(jobId)),
+          computeJobClassifierResults(jobId),
+        ]);
+        if (Result.isFailure(structured)) return yield* Effect.fail(structured.failure);
+        return { jobId };
+      }),
+  },
+  stepOptions,
+);
 
 export const JobProcessingRestateHandlers = Layer.mergeAll(
   jobFetchingHandlers,

@@ -1,4 +1,4 @@
-/** One durable import step with the import pipeline's retry decisions. */
+/** One durable step with the import pipeline's retry decisions. */
 import { Restate } from "@t0ster/restate-effect";
 import type { Effect, Schema } from "effect";
 
