@@ -28,8 +28,7 @@ import {
 } from "#packages/job-scraper";
 import { JobConversionFailed } from "#packages/job-sources";
 import { ResumeNotFound, ResumeNotReady } from "#packages/profile/schema";
-import { StructuredJobEvidenceNotFound } from "#packages/structured-job";
-import { jobSchema } from "#packages/structured-job/schema";
+import { jobSchema, StructuredJobEvidenceNotFound } from "#packages/structured-job/schema";
 
 import {
   importBatchIdSchema,

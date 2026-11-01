@@ -8,7 +8,7 @@
 import { Effect, Result, Schema } from "effect";
 
 import { type CrawledJob, jobPageId, jobPageToMarkdown } from "#packages/job-scraper";
-import { type Job, jobSchema } from "#packages/structured-job";
+import { type Job, jobSchema } from "#packages/structured-job/schema";
 
 import * as djinni from "./lib/djinni";
 import {

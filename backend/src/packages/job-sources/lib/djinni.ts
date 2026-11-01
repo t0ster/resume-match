@@ -1,6 +1,6 @@
 import type { MarkdownWithMeta } from "#lib/markdown";
 import type { DjinniJobMeta } from "#packages/job-scraper";
-import type { jobSchema } from "#packages/structured-job";
+import type { jobSchema } from "#packages/structured-job/schema";
 
 const lower = <T extends string>(value: T) => value.toLowerCase() as Lowercase<T>;
 

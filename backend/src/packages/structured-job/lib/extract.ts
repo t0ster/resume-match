@@ -3,17 +3,7 @@ import { Effect, Schema } from "effect";
 
 import { type ModelError, modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
 
-import { jobCriterionSchema, type StructuredJob, StructuredJobEvidenceNotFound } from "./schema";
-
-export {
-  jobCriterionSchema,
-  jobSalarySchema,
-  jobSchema,
-  salaryPeriodSchema,
-  structuredJobSchema,
-  StructuredJobEvidenceNotFound,
-} from "./schema";
-export type { Job, JobCriterion, JobSalary, SalaryPeriod, StructuredJob } from "./schema";
+import { jobCriterionSchema, type StructuredJob, StructuredJobEvidenceNotFound } from "../schema";
 
 /** LLM structured output: inline evidence quotes, without generated IDs. */
 const jobCriterionsOutputSchema = Schema.Struct({
@@ -33,7 +23,7 @@ const jobCriterionsOutputSchema = Schema.Struct({
  * One model call, without SDK retries: callers own retrying. Times out after 120 seconds,
  * aborting the request.
  */
-export const extractStructuredJob = Effect.fn("StructuredJob.extractStructuredJob")(function* (
+export const extractStructuredJob = Effect.fn("StructuredJob.extract")(function* (
   jobMarkdown: string,
 ): Effect.fn.Return<StructuredJob, ModelError | StructuredJobEvidenceNotFound> {
   if (!jobMarkdown.trim()) return { criterions: [], evidence: {} };

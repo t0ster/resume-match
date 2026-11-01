@@ -3,10 +3,11 @@ import type { ApiProvider, CallApiContextParams, ProviderResponse } from "prompt
 
 import { evalErrorMessage } from "#lib/eval";
 
-import { extractStructuredJob, type StructuredJob } from "../index";
+import type { StructuredJob } from "../schema";
+import { StructuredJob as StructuredJobService } from "../service";
 
 /**
- * promptfoo provider: runs extractStructuredJob on `vars.job` (Markdown body). `output` is a readable criterion list for the judge and the results table; the full
+ * promptfoo provider: runs StructuredJob.extract on `vars.job` (Markdown body). `output` is a readable criterion list for the judge and the results table; the full
  * `StructuredJob` is in `metadata.structuredJob`.
  */
 export default class StructuredJobProvider implements ApiProvider {
@@ -18,7 +19,11 @@ export default class StructuredJobProvider implements ApiProvider {
       return { error: "vars.job must be a string" };
     }
     try {
-      const structuredJob = await Effect.runPromise(extractStructuredJob(job));
+      const structuredJob = await Effect.runPromise(
+        StructuredJobService.Service.use((service) => service.extract(job)).pipe(
+          Effect.provide(StructuredJobService.layer),
+        ),
+      );
       return { output: formatCriterions(structuredJob), metadata: { structuredJob } };
     } catch (error) {
       return { error: evalErrorMessage(error) };

@@ -7,7 +7,7 @@ import { Effect } from "effect";
 
 import { classify } from "#packages/classify";
 import type { JobClassifierId } from "#packages/classify/schema";
-import { extractStructuredJob } from "#packages/structured-job";
+import { StructuredJob } from "#packages/structured-job/service";
 
 import type { ComputeResultError, StructureJobError } from "../restate";
 import { JobProcessingStore } from "./store";
@@ -21,13 +21,13 @@ import { JobProcessingStore } from "./store";
 /** Extracts and stores the job's structured job from its stored Job Markdown, unless stored. */
 export const structureJob = Effect.fn("JobPreparation.structureJob")(function* (
   jobId: string,
-): Effect.fn.Return<void, StructureJobError, JobProcessingStore.Service> {
+): Effect.fn.Return<void, StructureJobError, JobProcessingStore.Service | StructuredJob.Service> {
   const { markdown, structured } = yield* (yield* JobProcessingStore.Service).findJobPreparation(
     jobId,
   );
   if (structured) return;
   yield* (yield* JobProcessingStore.Service).saveJobPreparation(jobId, {
-    structured: yield* extractStructuredJob(markdown),
+    structured: yield* (yield* StructuredJob.Service).extract(markdown),
     classifierResults: {},
   });
 });
