@@ -1,8 +1,9 @@
 export * as HandjobStore from "./store";
 
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { Context, DateTime, Effect, Layer } from "effect";
+import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
+import type { UserId } from "#lib/auth";
 import {
   jobs,
   labels,
@@ -14,8 +15,20 @@ import {
   resumes,
 } from "#packages/db/schema";
 import { Database, isDatabaseError } from "#packages/db/service";
-import type { CriterionAssessment } from "#packages/matching-core/schema";
-import type { StructuredJob } from "#packages/structured-job/schema";
+import { type Assessment, criterionAssessmentSchema } from "#packages/matching-core/schema";
+import {
+  type ProfileId,
+  profileIdSchema,
+  type ResumeId,
+  resumeIdSchema,
+} from "#packages/profile/schema";
+import {
+  type JobCriterion,
+  type JobId,
+  jobIdSchema,
+  structuredJobSchema,
+} from "#packages/structured-job/schema";
+import { structuredResumeSchema } from "#packages/structured-resume/schema";
 
 import {
   type Label,
@@ -38,6 +51,7 @@ import {
   type JobListMatch,
   JobNotInJobList,
   LabelNotFound,
+  labelSchema,
   type Match,
   MatchNotFound,
 } from "../schema";
@@ -52,18 +66,18 @@ export interface Interface {
   /** Creates a label under the caller's profile, creating that profile on first use atomically. */
   readonly createLabel: (input: CreateLabelInput) => Effect.Effect<Label>;
   /** Full job and the user's note; jobs outside the user's job list are indistinguishable from missing ones. */
-  readonly findJob: (userId: string, jobId: string) => Effect.Effect<GetJobOutput, JobNotInJobList>;
+  readonly findJob: (userId: UserId, jobId: JobId) => Effect.Effect<GetJobOutput, JobNotInJobList>;
   /**
    * The user's job list, newest posting first, then by job ID; empty for unknown users. Each entry
    * holds the matches of the user's resumes that are not deleted, oldest resume first. Labels are
    * limited to the profile's labels, oldest added first.
    */
-  readonly findJobEntries: (userId: string) => Effect.Effect<ReadonlyArray<JobListEntry>>;
+  readonly findJobEntries: (userId: UserId) => Effect.Effect<ReadonlyArray<JobListEntry>>;
   /** A match of one of the user's resumes that is not deleted. */
   readonly findMatch: (
-    userId: string,
-    resumeId: string,
-    jobId: string,
+    userId: UserId,
+    resumeId: ResumeId,
+    jobId: JobId,
   ) => Effect.Effect<Match, MatchNotFound>;
   /** Atomically edits one owned label on locked profile jobs; repeats retain membership timestamps. */
   readonly saveJobLabel: (
@@ -114,8 +128,10 @@ export const layer = Layer.effect(
      * Untraced: runs once per match row, so a span each would flood traces.
      */
     const summarizeJobMatch = Effect.fnUntraced(function* (
-      assessments: readonly CriterionAssessment[] | null,
-      structuredJob: StructuredJob | null,
+      assessments: readonly { criterionId: string; assessment: Assessment }[] | null,
+      structuredJob: {
+        criterions: readonly { id: string; importance: JobCriterion["importance"] }[];
+      } | null,
     ): Effect.fn.Return<JobListMatch["summary"]> {
       if (assessments === null) return null;
       if (structuredJob === null) {
@@ -168,7 +184,7 @@ export const layer = Layer.effect(
       save: (
         tx: JobActionTransaction,
         entries: ReturnType<typeof entriesOf>,
-        profileId: string,
+        profileId: ProfileId,
       ) => Effect.Effect<T, E>,
     ) {
       const jobIds = [...new Set(input.jobIds)];
@@ -180,7 +196,8 @@ export const layer = Layer.effect(
               .from(profiles)
               .where(eq(profiles.userId, input.userId));
             if (!profile) return yield* new JobNotInJobList();
-            const entries = entriesOf(profile.id, jobIds);
+            const profileId = yield* decodeProfileId(profile.id);
+            const entries = entriesOf(profileId, jobIds);
             const locked = yield* tx
               .select({ jobId: profileJobs.jobId })
               .from(profileJobs)
@@ -188,14 +205,14 @@ export const layer = Layer.effect(
               .orderBy(asc(profileJobs.jobId))
               .for("update");
             if (locked.length !== jobIds.length) return yield* new JobNotInJobList();
-            return yield* save(tx, entries, profile.id);
+            return yield* save(tx, entries, profileId);
           }),
         )
         .pipe(Effect.catchIf(isDatabaseError, Effect.die));
     }
 
     /** The profile's job list entries for these jobs. */
-    function entriesOf(profileId: string, jobIds: string[]) {
+    function entriesOf(profileId: ProfileId, jobIds: ReadonlyArray<JobId>) {
       return and(eq(profileJobs.profileId, profileId), inArray(profileJobs.jobId, jobIds));
     }
 
@@ -207,12 +224,14 @@ export const layer = Layer.effect(
           .innerJoin(profiles, eq(profiles.id, labels.profileId))
           .where(eq(profiles.userId, userId))
           .orderBy(asc(labels.createdAt), asc(labels.id));
-        // Casts: storage generates UUID IDs and stores only label colors; the column types are looser.
-        return rows.map((row): Label => ({
-          id: row.id as Label["id"],
-          name: row.name,
-          color: (row.color ?? "zinc") as Label["color"],
-        }));
+        // Cast: storage stores only label colors; the column type is looser.
+        return yield* Effect.forEach(rows, (row) =>
+          Effect.map(decodeLabelId(row.id), (id): Label => ({
+            id,
+            name: row.name,
+            color: (row.color ?? "zinc") as Label["color"],
+          })),
+        );
       }, Effect.orDie),
       createLabel: Effect.fn("createLabel")(function* ({ userId, name, color }) {
         const row = yield* db.transaction((tx) =>
@@ -232,8 +251,7 @@ export const layer = Layer.effect(
           }),
         );
         if (!row) return yield* Effect.die(new Error("Label insert returned no row"));
-        // Cast: storage generates UUID IDs; the column type is a plain string.
-        return { id: row.id as Label["id"], name: row.name, color } satisfies Label;
+        return { id: yield* decodeLabelId(row.id), name: row.name, color } satisfies Label;
       }, Effect.orDie),
       findJob: Effect.fn("findJob")(function* (userId, jobId) {
         const [row] = yield* db
@@ -265,6 +283,8 @@ export const layer = Layer.effect(
         const { classifierResults, ...job } = row.job;
         return {
           ...job,
+          id: yield* decodeJobId(job.id),
+          structured: job.structured && (yield* decodeStructuredJob(job.structured)),
           url: new URL(job.url),
           datePosted: DateTime.fromDateUnsafe(job.datePosted),
           lastFetchedAt: DateTime.fromDateUnsafe(job.lastFetchedAt),
@@ -362,19 +382,23 @@ export const layer = Layer.effect(
             const matches = yield* Effect.forEach(
               matchesByJob.get(job.id) ?? [],
               (match): Effect.Effect<JobListMatch> =>
-                summarizeJobMatch(match.criterionAssessments, match.structuredJob).pipe(
-                  Effect.map((summary) => ({
-                    resumeId: match.resumeId,
+                Effect.gen(function* () {
+                  return {
+                    resumeId: yield* decodeResumeId(match.resumeId),
                     status: match.status,
                     asOf: match.asOf,
-                    summary,
+                    summary: yield* summarizeJobMatch(
+                      match.criterionAssessments,
+                      match.structuredJob,
+                    ),
                     classifiers: match.classifiers ?? {},
-                  })),
-                ),
+                  };
+                }),
             );
             return {
               job: {
                 ...jobFacts,
+                id: yield* decodeJobId(jobFacts.id),
                 url: new URL(jobFacts.url),
                 datePosted: DateTime.fromDateUnsafe(jobFacts.datePosted),
                 lastFetchedAt: DateTime.fromDateUnsafe(jobFacts.lastFetchedAt),
@@ -387,7 +411,9 @@ export const layer = Layer.effect(
               starredAt: nullableDateTime(triage.starredAt),
               appliedAt: nullableDateTime(triage.appliedAt),
               note: triage.note,
-              labelIds: labelIdsByJob.get(job.id)?.map(({ labelId }) => labelId) ?? [],
+              labelIds: yield* Effect.forEach(labelIdsByJob.get(job.id) ?? [], ({ labelId }) =>
+                decodeLabelId(labelId),
+              ),
               matches,
             };
           }),
@@ -417,21 +443,26 @@ export const layer = Layer.effect(
           )
           .pipe(Effect.orDie);
         if (!row) return yield* new MatchNotFound({ resumeId, jobId });
+        const criterionAssessments =
+          row.criterionAssessments && (yield* decodeCriterionAssessments(row.criterionAssessments));
+        const structuredJob = row.structuredJob && (yield* decodeStructuredJob(row.structuredJob));
+        const structuredResume =
+          row.structuredResume && (yield* decodeStructuredResume(row.structuredResume));
         const citedResumeLines = new Set(
-          row.criterionAssessments?.flatMap((assessment) => assessment.resumeEvidenceIds),
+          criterionAssessments?.flatMap((assessment) => assessment.resumeEvidenceIds),
         );
         return {
           status: row.status,
           asOf: row.asOf,
-          criterionAssessments: row.criterionAssessments,
-          criterions: row.structuredJob
+          criterionAssessments,
+          criterions: structuredJob
             ? Object.fromEntries(
-                row.structuredJob.criterions.map(({ id, ...criterion }) => [id, criterion]),
+                structuredJob.criterions.map(({ id, ...criterion }) => [id, criterion]),
               )
             : null,
-          jobEvidence: row.structuredJob?.evidence ?? {},
+          jobEvidence: structuredJob?.evidence ?? {},
           resumeEvidence: Object.fromEntries(
-            (row.structuredResume?.lines ?? [])
+            (structuredResume?.lines ?? [])
               .filter((line) => citedResumeLines.has(line.id))
               .map(({ id, text }) => [id, { text }]),
           ),
@@ -468,10 +499,12 @@ export const layer = Layer.effect(
               .where(and(memberships, eq(labels.profileId, profileId)))
               .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
             const byJob = Map.groupBy(rows, (row) => row.jobId);
-            return jobIds.map((jobId) => ({
-              jobId,
-              labelIds: byJob.get(jobId)?.map((row) => row.labelId) ?? [],
-            }));
+            return yield* Effect.forEach(jobIds, (jobId) =>
+              Effect.map(
+                Effect.forEach(byJob.get(jobId) ?? [], (row) => decodeLabelId(row.labelId)),
+                (labelIds) => ({ jobId, labelIds }),
+              ),
+            );
           }),
         );
       }),
@@ -483,10 +516,12 @@ export const layer = Layer.effect(
               .set({ seenAt: input.seen ? sql`coalesce(${profileJobs.seenAt}, now())` : null })
               .where(entries)
               .returning({ jobId: profileJobs.jobId, seenAt: profileJobs.seenAt });
-            return rows.map((row) => ({
-              jobId: row.jobId,
-              seenAt: nullableDateTime(row.seenAt),
-            }));
+            return yield* Effect.forEach(rows, (row) =>
+              Effect.map(decodeJobId(row.jobId), (jobId) => ({
+                jobId,
+                seenAt: nullableDateTime(row.seenAt),
+              })),
+            );
           }),
         );
       }),
@@ -513,12 +548,15 @@ export const layer = Layer.effect(
                 appliedAt: profileJobs.appliedAt,
                 seenAt: profileJobs.seenAt,
               });
-            return rows.map((row) => ({
-              ...row,
-              stageChangedAt: nullableDateTime(row.stageChangedAt),
-              appliedAt: nullableDateTime(row.appliedAt),
-              seenAt: nullableDateTime(row.seenAt),
-            }));
+            return yield* Effect.forEach(rows, (row) =>
+              Effect.map(decodeJobId(row.jobId), (jobId) => ({
+                ...row,
+                jobId,
+                stageChangedAt: nullableDateTime(row.stageChangedAt),
+                appliedAt: nullableDateTime(row.appliedAt),
+                seenAt: nullableDateTime(row.seenAt),
+              })),
+            );
           }),
         );
       }),
@@ -532,10 +570,12 @@ export const layer = Layer.effect(
               })
               .where(entries)
               .returning({ jobId: profileJobs.jobId, starredAt: profileJobs.starredAt });
-            return rows.map((row) => ({
-              jobId: row.jobId,
-              starredAt: nullableDateTime(row.starredAt),
-            }));
+            return yield* Effect.forEach(rows, (row) =>
+              Effect.map(decodeJobId(row.jobId), (jobId) => ({
+                jobId,
+                starredAt: nullableDateTime(row.starredAt),
+              })),
+            );
           }),
         );
       }),
@@ -554,11 +594,13 @@ export const layer = Layer.effect(
                 hiddenAt: profileJobs.hiddenAt,
                 seenAt: profileJobs.seenAt,
               });
-            return rows.map((row) => ({
-              jobId: row.jobId,
-              hiddenAt: nullableDateTime(row.hiddenAt),
-              seenAt: nullableDateTime(row.seenAt),
-            }));
+            return yield* Effect.forEach(rows, (row) =>
+              Effect.map(decodeJobId(row.jobId), (jobId) => ({
+                jobId,
+                hiddenAt: nullableDateTime(row.hiddenAt),
+                seenAt: nullableDateTime(row.seenAt),
+              })),
+            );
           }),
         );
       }),
@@ -571,7 +613,7 @@ export const layer = Layer.effect(
               .where(entries)
               .returning({ jobId: profileJobs.jobId, note: profileJobs.note });
             if (!row) return yield* Effect.die(new Error("Job note update returned no row"));
-            return row;
+            return { ...row, jobId: yield* decodeJobId(row.jobId) };
           }),
         );
       }),
@@ -583,3 +625,19 @@ export const layer = Layer.effect(
 function nullableDateTime(date: Date | null): DateTime.Utc | null {
   return date === null ? null : DateTime.fromDateUnsafe(date);
 }
+
+// Stored data is decoded with its owners' schemas; bad stored data is a defect. JSON columns
+// holding IDs are decoded whole (#16).
+const decodeJobId = (id: string) => Schema.decodeUnknownEffect(jobIdSchema)(id).pipe(Effect.orDie);
+const decodeProfileId = (id: string) =>
+  Schema.decodeUnknownEffect(profileIdSchema)(id).pipe(Effect.orDie);
+const decodeResumeId = (id: string) =>
+  Schema.decodeUnknownEffect(resumeIdSchema)(id).pipe(Effect.orDie);
+const decodeLabelId = (id: string) =>
+  Schema.decodeUnknownEffect(labelSchema.fields.id)(id).pipe(Effect.orDie);
+const decodeStructuredJob = (value: unknown) =>
+  Schema.decodeUnknownEffect(structuredJobSchema)(value).pipe(Effect.orDie);
+const decodeStructuredResume = (value: unknown) =>
+  Schema.decodeUnknownEffect(structuredResumeSchema)(value).pipe(Effect.orDie);
+const decodeCriterionAssessments = (value: unknown) =>
+  Schema.decodeUnknownEffect(Schema.Array(criterionAssessmentSchema))(value).pipe(Effect.orDie);

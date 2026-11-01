@@ -16,6 +16,7 @@ export * as JobProcessingRestate from "./restate";
 import { Restate } from "@t0ster/restate-effect";
 import { Schema, Struct } from "effect";
 
+import { userIdSchema } from "#lib/auth";
 import { ModelOutputInvalid, ModelRefused, ModelRequestRejected, ModelUnavailable } from "#lib/llm";
 import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
 import {
@@ -27,8 +28,8 @@ import {
   UnsupportedJobSite,
 } from "#packages/job-scraper/schema";
 import { JobConversionFailed } from "#packages/job-sources/schema";
-import { ResumeNotFound, ResumeNotReady } from "#packages/profile/schema";
-import { jobSchema, StructuredJobEvidenceNotFound } from "#packages/structured-job/schema";
+import { ResumeNotFound, ResumeNotReady, resumeVersionIdSchema } from "#packages/profile/schema";
+import { jobIdSchema, StructuredJobEvidenceNotFound } from "#packages/structured-job/schema";
 
 import {
   importBatchIdSchema,
@@ -40,8 +41,6 @@ import {
   matchJobInputSchema,
   prepareJobInputSchema,
 } from "./schema";
-
-const jobIdSchema = jobSchema.fields.id;
 
 /** Failures of finding or fetching a job by URL. */
 export const findJobError = Schema.Union([
@@ -138,7 +137,7 @@ export const JobMatching = Restate.service(
      */
     matchResume: Restate.handler({
       input: Schema.Struct({
-        resumeVersionId: Schema.NonEmptyString,
+        resumeVersionId: resumeVersionIdSchema,
         jobId: jobIdSchema,
         recompute: Schema.Boolean,
       }),
@@ -148,7 +147,7 @@ export const JobMatching = Restate.service(
     /** Computes and stores one match classifier result, unless stored or `recompute`. */
     classifyMatch: Restate.handler({
       input: Schema.Struct({
-        resumeVersionId: Schema.NonEmptyString,
+        resumeVersionId: resumeVersionIdSchema,
         jobId: jobIdSchema,
         classifier: matchClassifierIdSchema,
         recompute: Schema.Boolean,
@@ -171,7 +170,7 @@ export const JobImportBatch = Restate.service(
   {
     /** Imports the batch's URLs and matches the ready resumes; reports to {@link JobImports}. */
     run: Restate.handler({
-      input: Schema.Struct({ userId: Schema.String, batch: importBatchSchema }),
+      input: Schema.Struct({ userId: userIdSchema, batch: importBatchSchema }),
       success: Schema.Void,
     }),
   },

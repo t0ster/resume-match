@@ -73,10 +73,10 @@ export function toJobDetail(job: GetJobOutput, match: Match | null): JobDetail {
     if (!Object.hasOwn(match.criterions, id))
       throw new Error("Job detail assessment references an unknown criterion")
   }
-  // getJob preserves array order even for numeric criterion IDs, which object keys reorder.
+  // Structured-job order; assessment order (also job order) when the job has no structured job.
   const ids = job.structured
     ? job.structured.criterions.map((criterion) => criterion.id)
-    : Object.keys(match.criterions)
+    : [...assessments.keys()]
   if (
     new Set(ids).size !== ids.length ||
     ids.length !== Object.keys(match.criterions).length

@@ -29,9 +29,23 @@ export const jobSalarySchema = Schema.Union([
 /** Job salary inferred from `jobSalarySchema`. */
 export type JobSalary = typeof jobSalarySchema.Type;
 
+/** Stable source-supplied job ID, e.g. "djinni:853571"; decoded from `jobPageId` by `identifyJob`. */
+export const jobIdSchema = Schema.NonEmptyString.pipe(Schema.brand("JobId"));
+
+/** Stable source-supplied job ID. */
+export type JobId = typeof jobIdSchema.Type;
+
+/** Criterion ID: a UUID generated at extraction, stable across matches of the job. */
+export const criterionIdSchema = Schema.String.check(Schema.isUUID()).pipe(
+  Schema.brand("CriterionId"),
+);
+
+/** Criterion ID inferred from `criterionIdSchema`. */
+export type CriterionId = typeof criterionIdSchema.Type;
+
 /** One job requirement, independently assessable against a candidate. */
 export const jobCriterionSchema = Schema.Struct({
-  id: Schema.NonEmptyString,
+  id: criterionIdSchema,
   /** One specific requirement, e.g. "4+ years of full-stack development". */
   description: Schema.String,
   importance: Schema.Literals(["required", "preferred"]),
@@ -87,8 +101,7 @@ export const locationTypeSchema = Schema.Literals(["telecommute", "onsite", "hyb
  * published. Vocabularies are shared with profiles.
  */
 export const jobSchema = Schema.Struct({
-  /** Stable source-supplied job ID, e.g. "djinni:853571". */
-  id: Schema.NonEmptyString,
+  id: jobIdSchema,
   title: Schema.NonEmptyString,
   company: Schema.NonEmptyString,
   /** Job posting page. */

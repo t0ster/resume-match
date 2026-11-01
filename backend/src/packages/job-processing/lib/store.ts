@@ -2,8 +2,9 @@ export * as JobProcessingStore from "./store";
 
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Context, DateTime, Effect, Layer } from "effect";
+import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
+import type { UserId } from "#lib/auth";
 import type {
   JobClassifierResults,
   MatchClassifierId,
@@ -19,9 +20,18 @@ import {
 } from "#packages/db/schema";
 import { Database } from "#packages/db/service";
 import type { FetchedJob } from "#packages/job-sources/schema";
-import type { CriterionAssessment } from "#packages/matching-core/schema";
-import type { StructuredJob } from "#packages/structured-job/schema";
-import type { StructuredResume } from "#packages/structured-resume/schema";
+import {
+  type CriterionAssessment,
+  criterionAssessmentSchema,
+} from "#packages/matching-core/schema";
+import { type ResumeVersionId, resumeVersionIdSchema } from "#packages/profile/schema";
+import {
+  type JobId,
+  jobIdSchema,
+  type StructuredJob,
+  structuredJobSchema,
+} from "#packages/structured-job/schema";
+import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
 
 import { type JobSummary, type MatchJobInput } from "../schema";
 
@@ -56,7 +66,7 @@ export interface Interface {
    * Snapshot of the versions of the user's ready, non-deleted resumes, oldest resume first;
    * processing resumes are skipped.
    */
-  readonly listReadyResumeVersionIds: (userId: string) => Effect.Effect<string[]>;
+  readonly listReadyResumeVersionIds: (userId: UserId) => Effect.Effect<ResumeVersionId[]>;
   /**
    * One owned resume's version and its status; absent, deleted and not-owned resumes all return
    * undefined.
@@ -64,14 +74,14 @@ export interface Interface {
   readonly findOwnedResumeVersion: (
     input: Pick<MatchJobInput, "userId" | "resumeId">,
   ) => Effect.Effect<
-    { resumeVersionId: string; status: "processing" | "ready" | "failed" } | undefined
+    { resumeVersionId: ResumeVersionId; status: "processing" | "ready" | "failed" } | undefined
   >;
   /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
   readonly findReadyResumeVersion: (
-    resumeVersionId: string,
+    resumeVersionId: ResumeVersionId,
   ) => Effect.Effect<{ markdown: string; structured: StructuredResume } | undefined>;
   /** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
-  readonly isJobStored: (jobId: string) => Effect.Effect<boolean>;
+  readonly isJobStored: (jobId: JobId) => Effect.Effect<boolean>;
   /**
    * Inserts a fetched job. A job already stored keeps its description and what was computed from
    * it, so existing matches stay consistent; only its fetch time and online state are refreshed.
@@ -79,28 +89,31 @@ export interface Interface {
   readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<void>;
   /** A stored job's Job Markdown and its preparation results so far; throws when the job is absent. */
   readonly findJobPreparation: (
-    jobId: string,
+    jobId: JobId,
   ) => Effect.Effect<JobPreparation & { markdown: string }>;
   /** Whether the job is stored with its structured job: prepared for matching. */
-  readonly isJobStructured: (jobId: string) => Effect.Effect<boolean>;
+  readonly isJobStructured: (jobId: JobId) => Effect.Effect<boolean>;
   /**
    * Stores preparation results that are still absent, atomically: a stored structured job and
    * stored classifier results win over these, so concurrent losers must read the stored winners.
    */
   readonly saveJobPreparation: (
-    jobId: string,
+    jobId: JobId,
     preparation: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
   ) => Effect.Effect<void>;
   /** The version's stored match for the job; undefined when none is stored. */
-  readonly findMatch: (resumeVersionId: string, jobId: string) => Effect.Effect<Match | undefined>;
+  readonly findMatch: (
+    resumeVersionId: ResumeVersionId,
+    jobId: JobId,
+  ) => Effect.Effect<Match | undefined>;
   /**
    * Marks matching as started: stores the version's match for the job as processing, or makes a
    * failed match processing again. Stored criterion assessments keep the match ready, unless
    * `recompute`, which removes them; match classifier results are kept.
    */
   readonly startMatching: (
-    resumeVersionId: string,
-    jobId: string,
+    resumeVersionId: ResumeVersionId,
+    jobId: JobId,
     options: { recompute: boolean },
   ) => Effect.Effect<void>;
   /**
@@ -108,22 +121,25 @@ export interface Interface {
    * stored ones win.
    */
   readonly storeCriterionAssessments: (
-    resumeVersionId: string,
-    jobId: string,
+    resumeVersionId: ResumeVersionId,
+    jobId: JobId,
     assessments: DatedCriterionAssessments,
   ) => Effect.Effect<void>;
   /**
    * Marks matching as ended without criterion assessments: failed, unless assessments are stored,
    * which keep the match ready.
    */
-  readonly markMatchingFailed: (resumeVersionId: string, jobId: string) => Effect.Effect<void>;
+  readonly markMatchingFailed: (
+    resumeVersionId: ResumeVersionId,
+    jobId: JobId,
+  ) => Effect.Effect<void>;
   /**
    * Stores one match classifier result, storing the match as processing when absent; the
    * assessment status is otherwise kept. A stored result wins, unless `replace`.
    */
   readonly storeClassifierResult: <K extends MatchClassifierId>(
-    resumeVersionId: string,
-    jobId: string,
+    resumeVersionId: ResumeVersionId,
+    jobId: JobId,
     classifier: K,
     result: NonNullable<MatchClassifierResults[K]>,
     options: { replace: boolean },
@@ -153,7 +169,7 @@ export const layer = Layer.effect(
      * they are stored, failed when matching ends without them. Stored assessments keep the match
      * ready until recompute starts; triage is kept.
      */
-    const matchKey = (resumeVersionId: string, jobId: string) =>
+    const matchKey = (resumeVersionId: ResumeVersionId, jobId: JobId) =>
       and(
         eq(resumeVersionJobs.resumeVersionId, resumeVersionId),
         eq(resumeVersionJobs.jobId, jobId),
@@ -169,8 +185,8 @@ export const layer = Layer.effect(
      * existing triage is kept.
      */
     function writeMatch(
-      resumeVersionId: string,
-      jobId: string,
+      resumeVersionId: ResumeVersionId,
+      jobId: JobId,
       write: (tx: Transaction) => Effect.Effect<unknown, EffectDrizzleQueryError>,
     ) {
       return db.transaction((tx) =>
@@ -203,7 +219,13 @@ export const layer = Layer.effect(
           .from(jobs)
           .orderBy(desc(jobs.datePosted), jobs.id)
           .limit(latestJobsLimit);
-        return rows.map((row) => ({ ...row, datePosted: DateTime.fromDateUnsafe(row.datePosted) }));
+        return yield* Effect.forEach(rows, (row) =>
+          Effect.map(decodeJobId(row.id), (id) => ({
+            ...row,
+            id,
+            datePosted: DateTime.fromDateUnsafe(row.datePosted),
+          })),
+        );
       }, Effect.orDie),
       listReadyResumeVersionIds: Effect.fn("listReadyResumeVersionIds")(function* (userId) {
         const rows = yield* db
@@ -219,7 +241,7 @@ export const layer = Layer.effect(
             ),
           )
           .orderBy(asc(resumes.createdAt), asc(resumes.id));
-        return rows.map(({ id }) => id);
+        return yield* Effect.forEach(rows, ({ id }) => decodeResumeVersionId(id));
       }, Effect.orDie),
       findOwnedResumeVersion: Effect.fn("findOwnedResumeVersion")(function* ({ userId, resumeId }) {
         const [row] = yield* db
@@ -230,7 +252,8 @@ export const layer = Layer.effect(
           .where(
             and(eq(resumes.id, resumeId), eq(profiles.userId, userId), isNull(resumes.deletedAt)),
           );
-        return row;
+        if (!row) return undefined;
+        return { ...row, resumeVersionId: yield* decodeResumeVersionId(row.resumeVersionId) };
       }, Effect.orDie),
       findReadyResumeVersion: Effect.fn("findReadyResumeVersion")(function* (resumeVersionId) {
         const [row] = yield* db
@@ -245,7 +268,10 @@ export const layer = Layer.effect(
             ),
           );
         if (!row?.markdown || !row.structured) return undefined;
-        return { markdown: row.markdown, structured: row.structured };
+        return {
+          markdown: row.markdown,
+          structured: yield* decodeStructuredResume(row.structured),
+        };
       }, Effect.orDie),
       isJobStored: Effect.fn("isJobStored")(function* (jobId) {
         const rows = yield* db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId));
@@ -284,7 +310,11 @@ export const layer = Layer.effect(
           .from(jobs)
           .where(eq(jobs.id, jobId));
         if (!row) return yield* Effect.die(new Error(`Job ${jobId} is not stored`));
-        return { ...row, classifierResults: row.classifierResults ?? {} };
+        return {
+          ...row,
+          structured: row.structured && (yield* decodeStructuredJob(row.structured)),
+          classifierResults: row.classifierResults ?? {},
+        };
       }, Effect.orDie),
       isJobStructured: Effect.fn("isJobStructured")(function* (jobId) {
         const rows = yield* db
@@ -324,7 +354,10 @@ export const layer = Layer.effect(
         return {
           ...(criterionAssessments !== null &&
             asOf !== null && {
-              assessments: { asOf, criterionAssessments },
+              assessments: {
+                asOf,
+                criterionAssessments: yield* decodeCriterionAssessments(criterionAssessments),
+              },
             }),
           classifierResults: classifierResults ?? {},
         };
@@ -379,8 +412,8 @@ export const layer = Layer.effect(
       storeClassifierResult: Effect.fn("storeClassifierResult")(function* <
         K extends MatchClassifierId,
       >(
-        resumeVersionId: string,
-        jobId: string,
+        resumeVersionId: ResumeVersionId,
+        jobId: JobId,
         classifier: K,
         result: NonNullable<MatchClassifierResults[K]>,
         { replace }: { replace: boolean },
@@ -412,3 +445,15 @@ export const layer = Layer.effect(
     });
   }),
 );
+
+// Stored data is decoded with its owners' schemas; bad stored data is a defect. JSON columns
+// holding IDs are decoded whole (#16).
+const decodeJobId = (id: string) => Schema.decodeUnknownEffect(jobIdSchema)(id).pipe(Effect.orDie);
+const decodeResumeVersionId = (id: string) =>
+  Schema.decodeUnknownEffect(resumeVersionIdSchema)(id).pipe(Effect.orDie);
+const decodeStructuredJob = (value: unknown) =>
+  Schema.decodeUnknownEffect(structuredJobSchema)(value).pipe(Effect.orDie);
+const decodeStructuredResume = (value: unknown) =>
+  Schema.decodeUnknownEffect(structuredResumeSchema)(value).pipe(Effect.orDie);
+const decodeCriterionAssessments = (value: unknown) =>
+  Schema.decodeUnknownEffect(Schema.Array(criterionAssessmentSchema))(value).pipe(Effect.orDie);

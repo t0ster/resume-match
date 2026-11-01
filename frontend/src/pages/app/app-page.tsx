@@ -215,7 +215,7 @@ function ScopedJobList({
   ) => {
     if (writing() || ids.length === 0 || ids.length > 500) return
     const targets = new Set(ids)
-    const leaving = new Set(
+    const leaving = new Set<string>(
       ready?.items
         .filter(
           (item) => targets.has(item.id) && !inFolder(preview(item), folder)

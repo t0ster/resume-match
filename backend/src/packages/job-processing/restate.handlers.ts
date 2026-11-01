@@ -6,11 +6,18 @@
 import { Restate } from "@t0ster/restate-effect";
 import { Array, Effect, Layer, Result, Schema } from "effect";
 
+import { type UserId, userIdSchema } from "#lib/auth";
 import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import { JobSources } from "#packages/job-sources/service";
 import { MatchingCore } from "#packages/matching-core/service";
-import { ResumeNotFound, ResumeNotReady } from "#packages/profile/schema";
+import {
+  ResumeNotFound,
+  ResumeNotReady,
+  type ResumeVersionId,
+  resumeVersionIdSchema,
+} from "#packages/profile/schema";
+import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 import { StructuredJob } from "#packages/structured-job/service";
 
 import {
@@ -65,7 +72,7 @@ const handlerOptions = {
  * Computes every absent job classifier result, each its own `JobPreparation` call with its own
  * retries. Expected failures are not reported, so a later call computes what is still absent.
  */
-const computeJobClassifierResults = (jobId: string) =>
+const computeJobClassifierResults = (jobId: JobId) =>
   Restate.all(
     jobClassifierIdSchema.literals.map((classifier) =>
       Restate.result(jobPreparation.classifyJob({ jobId, classifier })),
@@ -83,8 +90,8 @@ const computeMatches = ({
   resumeVersionIds,
   recompute = false,
 }: {
-  jobId: string;
-  resumeVersionIds: ReadonlyArray<string>;
+  jobId: JobId;
+  resumeVersionIds: ReadonlyArray<ResumeVersionId>;
   recompute?: boolean;
 }) =>
   Restate.all(
@@ -108,7 +115,7 @@ const computeMatches = ({
   );
 
 /** Fails with {@link JobNotPrepared} unless the job is stored with its structured job. */
-const ensureJobPrepared = Effect.fn("ensureJobPrepared")(function* (jobId: string) {
+const ensureJobPrepared = Effect.fn("ensureJobPrepared")(function* (jobId: JobId) {
   const store = yield* JobProcessingStore.Service;
   const prepared = yield* Restate.run("is-job-structured", store.isJobStructured(jobId), {
     success: Schema.Boolean,
@@ -126,7 +133,7 @@ const ensureMatchReady = Effect.fn("ensureMatchReady")(function* (input: MatchJo
     {
       success: Schema.UndefinedOr(
         Schema.Struct({
-          resumeVersionId: Schema.String,
+          resumeVersionId: resumeVersionIdSchema,
           status: Schema.Literals(["processing", "ready", "failed"]),
         }),
       ),
@@ -143,7 +150,7 @@ const jobFetchingHandlers = JobFetching.toLayer(
   {
     findOrFetchJob: (url) =>
       importStep("find-or-fetch-job", findOrFetchStoredJob(url), {
-        success: Schema.String,
+        success: jobIdSchema,
         error: findJobError,
       }),
   },
@@ -201,7 +208,7 @@ const jobMatchingHandlers = JobMatching.toLayer(
 /** Starts a step; its outcome never fails, and a defect stops the batch. */
 const runStep = (
   step: ImportBatchStep,
-  readyResumeVersionIds: ReadonlyArray<string>,
+  readyResumeVersionIds: ReadonlyArray<ResumeVersionId>,
 ): Restate.Durable<SettledImportBatchStep, never, Restate.Invocation> => {
   switch (step.kind) {
     case "find-job":
@@ -222,12 +229,12 @@ const runStep = (
 };
 
 /** Runs each step the plan returns, concurrently, and publishes the progress it reports. */
-const runPlan = Effect.fn("runPlan")(function* (userId: string, plan: ImportBatchPlan) {
+const runPlan = Effect.fn("runPlan")(function* (userId: UserId, plan: ImportBatchPlan) {
   const store = yield* JobProcessingStore.Service;
   const readyResumeVersionIds = yield* Restate.run(
     "list-ready-resumes",
     store.listReadyResumeVersionIds(userId),
-    { success: Schema.Array(Schema.String), error: Schema.Never },
+    { success: Schema.Array(resumeVersionIdSchema), error: Schema.Never },
   );
   const pending = new Map<ImportBatchStep, Restate.Fiber<SettledImportBatchStep, never>>();
   const apply = Effect.fn(function* ({ steps, progress }: ImportBatchPlanUpdate) {
@@ -263,6 +270,12 @@ const jobImportBatchHandlers = JobImportBatch.toLayer(
   handlerOptions,
 );
 
+/** The `JobImports` key: the user ID; a key that is not one is a defect. */
+const currentUserId = Restate.key.pipe(
+  Effect.flatMap(Schema.decodeEffect(userIdSchema)),
+  Effect.orDie,
+);
+
 /** The user's batches as `JobImports` state stores them, newest submission first. */
 const getBatches = Effect.map(
   Restate.state.get("batches", listImportsOutputSchema),
@@ -287,7 +300,7 @@ const jobImportsHandlers = JobImports.toLayer(
           })),
         };
         yield* setBatches([batch, ...batches]);
-        yield* jobImportBatch.run({ userId: yield* Restate.key, batch }, { discard: true });
+        yield* jobImportBatch.run({ userId: yield* currentUserId, batch }, { discard: true });
         return { batchId };
       }),
     listImports: () => getBatches,

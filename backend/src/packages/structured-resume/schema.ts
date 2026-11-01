@@ -10,9 +10,9 @@ import { yearMonthSchema } from "#lib/dates";
 export type ResumeLineId = typeof resumeLineIdSchema.Type;
 
 /** Resume line ID schema: "L" followed by a positive integer without leading zeros. */
-export const resumeLineIdSchema = Schema.TemplateLiteral(["L", Schema.Number]).check(
-  Schema.isPattern(/^L[1-9]\d*$/),
-);
+export const resumeLineIdSchema = Schema.TemplateLiteral(["L", Schema.Number])
+  .check(Schema.isPattern(/^L[1-9]\d*$/))
+  .pipe(Schema.brand("ResumeLineId"));
 
 /** One line of the resume body, verbatim; the unit the matcher cites as resume evidence. */
 export type ResumeLine = typeof resumeLineSchema.Type;

@@ -5,7 +5,7 @@
 import { Schema } from "effect";
 
 import { yearMonthSchema } from "#lib/dates";
-import type { StructuredJob } from "#packages/structured-job/schema";
+import { criterionIdSchema, type StructuredJob } from "#packages/structured-job/schema";
 import { resumeLineIdSchema, type StructuredResume } from "#packages/structured-resume/schema";
 
 /** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
@@ -17,7 +17,7 @@ export type Assessment = typeof assessmentSchema.Type;
 /** Assessment of one job criterion against a candidate resume. Missing evidence is `unknown`, not `not_met`. */
 export const criterionAssessmentSchema = Schema.Struct({
   /** Criterion ID in the matched structured job. */
-  criterionId: Schema.NonEmptyString,
+  criterionId: criterionIdSchema,
   assessment: assessmentSchema,
   /** Line IDs in the matched structured resume; empty when nothing in the resume relates. */
   resumeEvidenceIds: Schema.Array(resumeLineIdSchema),

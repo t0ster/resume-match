@@ -5,20 +5,26 @@ import {
   type EffectDrizzleQueryError,
   EffectTransactionRollbackError,
 } from "drizzle-orm/effect-core";
-import { Context, DateTime, Effect, Layer } from "effect";
+import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
+import type { UserId } from "#lib/auth";
 import { profiles, resumeVersions, resumes } from "#packages/db/schema";
 import { Database } from "#packages/db/service";
-import type { StructuredResume } from "#packages/structured-resume/schema";
+import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
 
 import {
   type CreateResumeInput,
+  originalVersionId,
   type Profile,
   ProfileNotFound,
+  profileIdSchema,
   type Resume,
   ResumeAlreadyExists,
+  type ResumeId,
+  resumeIdSchema,
   ResumeNotFound,
   type ResumeSummary,
+  type ResumeVersionId,
 } from "../schema";
 
 /**
@@ -27,38 +33,41 @@ import {
  */
 export interface Interface {
   /** The user's stored profile; absent before the user's first profile write or resume. */
-  readonly findProfile: (userId: string) => Effect.Effect<Profile, ProfileNotFound>;
+  readonly findProfile: (userId: UserId) => Effect.Effect<Profile, ProfileNotFound>;
   /** Replaces the user's profile, inserting it on first use. */
-  readonly saveProfile: (userId: string, profile: Profile) => Effect.Effect<Profile>;
+  readonly saveProfile: (userId: UserId, profile: Profile) => Effect.Effect<Profile>;
   /**
    * Creates the user's profile on first use, a resume and its processing original version, or
    * recovers the same creation invocation. Reports whether the original version still needs
    * processing; a different creation for a taken resume ID fails.
    */
   readonly beginResumeCreation: (
-    userId: string,
+    userId: UserId,
     resume: Pick<CreateResumeInput, "resumeId" | "title">,
     creationInvocationId: string,
   ) => Effect.Effect<"processing-required" | "already-processed", ResumeAlreadyExists>;
   /** Marks a processing resume version failed: processing ended without a result. */
-  readonly failResumeVersion: (resumeVersionId: string) => Effect.Effect<void>;
+  readonly failResumeVersion: (resumeVersionId: ResumeVersionId) => Effect.Effect<void>;
   /** Stores a processing resume version's Markdown and structured resume; marks it ready. */
   readonly completeResumeVersion: (
-    resumeVersionId: string,
+    resumeVersionId: ResumeVersionId,
     markdown: string,
     structured: StructuredResume,
   ) => Effect.Effect<void>;
   /** One of the user's resumes that is not deleted. */
-  readonly findResume: (userId: string, resumeId: string) => Effect.Effect<Resume, ResumeNotFound>;
+  readonly findResume: (
+    userId: UserId,
+    resumeId: ResumeId,
+  ) => Effect.Effect<Resume, ResumeNotFound>;
   /** The user's resumes that are not deleted, oldest first, without content. */
-  readonly listResumes: (userId: string) => Effect.Effect<ReadonlyArray<ResumeSummary>>;
+  readonly listResumes: (userId: UserId) => Effect.Effect<ReadonlyArray<ResumeSummary>>;
   /**
    * Soft-deletes one of the user's resumes; repeated deletion succeeds without changing its
    * timestamp. Its matches stop being read; the user's job list and triage are kept.
    */
   readonly softDeleteResume: (
-    userId: string,
-    resumeId: string,
+    userId: UserId,
+    resumeId: ResumeId,
   ) => Effect.Effect<void, ResumeNotFound>;
 }
 
@@ -80,7 +89,7 @@ export const layer = Layer.effect(
     };
 
     /** IDs of the user's profile; a subquery, so absent users match nothing. */
-    function profileIdsOf(userId: string) {
+    function profileIdsOf(userId: UserId) {
       return db.select({ id: profiles.id }).from(profiles).where(eq(profiles.userId, userId));
     }
 
@@ -99,7 +108,7 @@ export const layer = Layer.effect(
     );
 
     /** The user's resumes that are not deleted. */
-    const ownedBy = (userId: string) =>
+    const ownedBy = (userId: UserId) =>
       and(inArray(resumes.profileId, profileIdsOf(userId)), isNull(resumes.deletedAt));
 
     return Service.of({
@@ -146,7 +155,7 @@ export const layer = Layer.effect(
                 .returning({ id: profiles.id });
               if (!profile)
                 return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
-              const profileId = profile.id;
+              const profileId = yield* decodeProfileId(profile.id);
               const inserted = yield* tx
                 .insert(resumes)
                 .values({ id: resumeId, profileId, title, creationInvocationId })
@@ -163,7 +172,7 @@ export const layer = Layer.effect(
                       eq(resumes.id, resumeId),
                       eq(resumes.profileId, profileId),
                       eq(resumes.creationInvocationId, creationInvocationId),
-                      eq(resumeVersions.id, resumeId),
+                      eq(resumeVersions.id, originalVersionId(resumeId)),
                       isNull(resumeVersions.parentId),
                     ),
                   );
@@ -174,7 +183,12 @@ export const layer = Layer.effect(
               }
               const versions = yield* tx
                 .insert(resumeVersions)
-                .values({ id: resumeId, resumeId, parentId: null, status: "processing" })
+                .values({
+                  id: originalVersionId(resumeId),
+                  resumeId,
+                  parentId: null,
+                  status: "processing",
+                })
                 .onConflictDoNothing()
                 .returning({ id: resumeVersions.id });
               if (!versions.length) return yield* tx.rollback();
@@ -223,7 +237,11 @@ export const layer = Layer.effect(
           .pipe(Effect.orDie);
         if (!row) return yield* new ResumeNotFound({ resumeId });
         const { markdown, structured, createdAt, ...rest } = row;
-        const summary = { ...rest, createdAt: DateTime.fromDateUnsafe(createdAt) };
+        const summary = {
+          ...rest,
+          id: yield* decodeResumeId(rest.id),
+          createdAt: DateTime.fromDateUnsafe(createdAt),
+        };
         if (summary.status === "processing") return { ...summary, status: "processing" as const };
         if (summary.status === "failed") return { ...summary, status: "failed" as const };
         if (markdown === null || structured === null) {
@@ -231,7 +249,12 @@ export const layer = Layer.effect(
             new Error(`Ready resume ${summary.id} has no Markdown or structured resume`),
           );
         }
-        return { ...summary, status: "ready" as const, markdown, structured };
+        return {
+          ...summary,
+          status: "ready" as const,
+          markdown,
+          structured: yield* decodeStructuredResume(structured),
+        };
       }),
       listResumes: Effect.fn("listResumes")(function* (userId) {
         const rows = yield* db
@@ -240,7 +263,13 @@ export const layer = Layer.effect(
           .innerJoin(resumeVersions, originalVersion)
           .where(ownedBy(userId))
           .orderBy(asc(resumes.createdAt), asc(resumes.id));
-        return rows.map((row) => ({ ...row, createdAt: DateTime.fromDateUnsafe(row.createdAt) }));
+        return yield* Effect.forEach(rows, (row) =>
+          Effect.map(decodeResumeId(row.id), (id) => ({
+            ...row,
+            id,
+            createdAt: DateTime.fromDateUnsafe(row.createdAt),
+          })),
+        );
       }, Effect.orDie),
       softDeleteResume: Effect.fn("softDeleteResume")(function* (userId, resumeId) {
         const deleted = yield* db
@@ -254,3 +283,12 @@ export const layer = Layer.effect(
     });
   }),
 );
+
+// Stored data is decoded with the owners' schemas; bad stored data is a defect. The structured
+// resume holds line IDs, so it is decoded whole (#16).
+const decodeProfileId = (id: string) =>
+  Schema.decodeUnknownEffect(profileIdSchema)(id).pipe(Effect.orDie);
+const decodeResumeId = (id: string) =>
+  Schema.decodeUnknownEffect(resumeIdSchema)(id).pipe(Effect.orDie);
+const decodeStructuredResume = (value: unknown) =>
+  Schema.decodeUnknownEffect(structuredResumeSchema)(value).pipe(Effect.orDie);

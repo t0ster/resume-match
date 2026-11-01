@@ -88,7 +88,9 @@ export type RowScores = Partial<
 export type JobSalary = NonNullable<JobListItem["salary"]>
 export type LocationType = JobListItem["locationTypes"][number]
 
-type MatchCriterion = NonNullable<Match["criterions"]>[string]
+type MatchCriterion = NonNullable<
+  Match["criterions"]
+>[CriterionAssessment["criterionId"]]
 type CriterionAssessment = NonNullable<Match["criterionAssessments"]>[number]
 
 /** One criterion with its assessment and joined evidence; unresolved resume lines remain visible. */
@@ -104,7 +106,9 @@ export type CriterionResult = Pick<
     jobQuotes: Match["jobEvidence"][string]["quote"][]
     resumeLines: {
       id: CriterionAssessment["resumeEvidenceIds"][number]
-      text: Match["resumeEvidence"][string]["text"] | null
+      text:
+        | Match["resumeEvidence"][CriterionAssessment["resumeEvidenceIds"][number]]["text"]
+        | null
     }[]
   }
 

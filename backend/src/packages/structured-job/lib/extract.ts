@@ -3,7 +3,12 @@ import { Effect, Schema } from "effect";
 
 import { type ModelError, modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
 
-import { jobCriterionSchema, type StructuredJob, StructuredJobEvidenceNotFound } from "../schema";
+import {
+  criterionIdSchema,
+  jobCriterionSchema,
+  type StructuredJob,
+  StructuredJobEvidenceNotFound,
+} from "../schema";
 
 /** LLM structured output: inline evidence quotes, without generated IDs. */
 const jobCriterionsOutputSchema = Schema.Struct({
@@ -40,7 +45,7 @@ export const extractStructuredJob = Effect.fn("StructuredJob.extract")(function*
   const evidence: Record<string, StructuredJob["evidence"][string]> = {};
   const evidenceIdsByQuote = new Map<string, string>();
   const criterions = output.criterions.map((criterion) => ({
-    id: crypto.randomUUID(),
+    id: criterionIdSchema.make(crypto.randomUUID()),
     description: criterion.description,
     importance: criterion.importance,
     evidenceIds: [

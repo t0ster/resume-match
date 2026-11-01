@@ -5,6 +5,8 @@
  */
 import { Result } from "effect";
 
+import type { JobId } from "#packages/structured-job/schema";
+
 import type { FindJobError, ImportStepError, StructureJobError } from "../restate";
 import type { ImportBatch } from "../schema";
 
@@ -27,11 +29,11 @@ const importFailureMessages = {
 /** Finds or fetches the job at one item's URL. */
 type FindJobStep = { kind: "find-job"; index: number; url: URL };
 /** Extracts a job's structured job. */
-type StructureJobStep = { kind: "structure-job"; jobId: string };
+type StructureJobStep = { kind: "structure-job"; jobId: JobId };
 /** Computes a job's absent job classifier results. */
-type ClassifyJobStep = { kind: "classify-job"; jobId: string };
+type ClassifyJobStep = { kind: "classify-job"; jobId: JobId };
 /** Computes the results of the batch's ready resumes against a job with its structured job. */
-type MatchJobStep = { kind: "match-job"; jobId: string };
+type MatchJobStep = { kind: "match-job"; jobId: JobId };
 
 /** One step of the plan; each runs once, and each object is the identity of its run. */
 export type ImportBatchStep = FindJobStep | StructureJobStep | ClassifyJobStep | MatchJobStep;
@@ -41,7 +43,7 @@ export type ImportBatchStep = FindJobStep | StructureJobStep | ClassifyJobStep |
  * later import computes what is still absent.
  */
 export type SettledImportBatchStep =
-  | { step: FindJobStep; result: Result.Result<string, FindJobError> }
+  | { step: FindJobStep; result: Result.Result<JobId, FindJobError> }
   | { step: StructureJobStep; result: Result.Result<void, StructureJobError> }
   | { step: ClassifyJobStep | MatchJobStep };
 
@@ -70,7 +72,7 @@ interface BatchJob {
  */
 export class ImportBatchPlan {
   #progress: ImportBatch;
-  readonly #jobs = new Map<string, BatchJob>();
+  readonly #jobs = new Map<JobId, BatchJob>();
   readonly #outstanding = new Set<ImportBatchStep>();
   #started = false;
 
@@ -117,7 +119,7 @@ export class ImportBatchPlan {
     return this.#progress;
   }
 
-  #jobFound({ index }: FindJobStep, result: Result.Result<string, FindJobError>) {
+  #jobFound({ index }: FindJobStep, result: Result.Result<JobId, FindJobError>) {
     if (Result.isFailure(result)) {
       this.#setItems([index], {
         status: "failed",

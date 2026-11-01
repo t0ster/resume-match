@@ -4,7 +4,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
-import type { SetJobSeenInput, Label } from "@repo/backend/handjob/schema"
+import type { Label, SetJobLabelInput } from "@repo/backend/handjob/schema"
 import {
   setJobHidden,
   setJobLabel,
@@ -19,13 +19,15 @@ type ActionFields = Pick<
   JobListItem,
   "stage" | "seen" | "starred" | "hidden" | "labelIds"
 >
-type JobActionInput = Pick<SetJobSeenInput, "jobIds">
+type JobActionInput = { readonly jobIds: readonly string[] }
 
 // One cache lifecycle for job setters; backend operations and responses remain separate.
 function useJobListMutation<TInput extends JobActionInput, TOutput>(
   save: (input: TInput) => Promise<TOutput>,
   optimistic: (item: JobListItem, input: TInput) => Partial<ActionFields>,
-  persisted: (output: TOutput) => Array<{ id: string } & Partial<ActionFields>>
+  persisted: (
+    output: TOutput
+  ) => Array<{ id: JobListItem["id"] } & Partial<ActionFields>>
 ) {
   const client = useQueryClient()
   const queryKey = jobListQueryOptions.queryKey
@@ -93,21 +95,21 @@ function useJobListMutation<TInput extends JobActionInput, TOutput>(
 /** UI commands over an explicit set of jobs; note editing is separate and single-job only. */
 export interface JobActions {
   setLabel: (
-    jobIds: string[],
+    jobIds: JobListItem["id"][],
     labelId: Label["id"],
     present: boolean
   ) => Promise<void>
-  setStage: (jobIds: string[], stage: JobListItem["stage"]) => void
-  setSeen: (jobIds: string[], seen: boolean) => void
-  setStarred: (jobIds: string[], starred: boolean) => void
-  setHidden: (jobIds: string[], hidden: boolean) => void
+  setStage: (jobIds: JobListItem["id"][], stage: JobListItem["stage"]) => void
+  setSeen: (jobIds: JobListItem["id"][], seen: boolean) => void
+  setStarred: (jobIds: JobListItem["id"][], starred: boolean) => void
+  setHidden: (jobIds: JobListItem["id"][], hidden: boolean) => void
   pending: boolean
 }
 
 /** Optimistic job setters; controls prevent overlapping user writes while opening can mark a new job seen. */
 export function useJobActions(): JobActions {
   const label = useJobListMutation(
-    (data: Parameters<typeof setJobLabel>[0]["data"]) => setJobLabel({ data }),
+    (data: Omit<SetJobLabelInput, "userId">) => setJobLabel({ data }),
     (item, input) => ({
       labelIds: input.present
         ? [...new Set([...item.labelIds, input.labelId])]

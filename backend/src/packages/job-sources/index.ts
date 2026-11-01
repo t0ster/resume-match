@@ -5,9 +5,10 @@
  *
  * @packageDocumentation
  */
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 
 import { jobPageId } from "#packages/job-scraper";
+import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
 import type { IdentifyJobError } from "./schema";
 
@@ -17,6 +18,7 @@ import type { IdentifyJobError } from "./schema";
  */
 export const identifyJob = Effect.fn("JobSources.identifyJob")(function* (
   url: URL,
-): Effect.fn.Return<string, IdentifyJobError> {
-  return yield* jobPageId(url);
+): Effect.fn.Return<JobId, IdentifyJobError> {
+  // A site's page ID that is not a job ID is a scraper defect.
+  return yield* Schema.decodeEffect(jobIdSchema)(yield* jobPageId(url)).pipe(Effect.orDie);
 });

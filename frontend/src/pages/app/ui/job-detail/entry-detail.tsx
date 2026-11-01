@@ -188,7 +188,7 @@ function DetailContent({
   writing,
 }: {
   state: JobDetailState
-  jobId: string
+  jobId: JobListItem["id"]
   writing: boolean
 }) {
   switch (state.kind) {

@@ -6,6 +6,7 @@ import { Effect } from "effect";
 
 import { identifyJob } from "#packages/job-sources";
 import { JobSources } from "#packages/job-sources/service";
+import type { JobId } from "#packages/structured-job/schema";
 
 import type { FindJobError } from "../restate";
 import { JobProcessingStore } from "./store";
@@ -17,7 +18,7 @@ import { JobProcessingStore } from "./store";
  */
 export const findOrFetchStoredJob = Effect.fn("findOrFetchStoredJob")(function* (
   url: URL,
-): Effect.fn.Return<string, FindJobError, JobProcessingStore.Service | JobSources.Service> {
+): Effect.fn.Return<JobId, FindJobError, JobProcessingStore.Service | JobSources.Service> {
   const jobId = yield* identifyJob(url);
   if (yield* (yield* JobProcessingStore.Service).isJobStored(jobId)) return jobId;
   const fetched = yield* (yield* JobSources.Service).fetchJob(url);

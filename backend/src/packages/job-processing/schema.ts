@@ -4,7 +4,9 @@
  */
 import { Schema, Struct } from "effect";
 
-import { jobSchema } from "#packages/structured-job/schema";
+import { userIdSchema } from "#lib/auth";
+import { resumeIdSchema } from "#packages/profile/schema";
+import { jobIdSchema, jobSchema } from "#packages/structured-job/schema";
 
 /** One stored job as a job picker lists it. */
 export const jobSummarySchema = jobSchema.mapFields(
@@ -25,7 +27,6 @@ export const importBatchIdSchema = Schema.String.check(Schema.isUUID()).pipe(
 /** Identifies one import batch, not an individual execution attempt. */
 export type ImportBatchId = typeof importBatchIdSchema.Type;
 
-const jobIdSchema = jobSchema.fields.id;
 const importUrlSchema = Schema.URLFromString.check(
   Schema.makeFilter((url) => url.protocol === "http:" || url.protocol === "https:", {
     expected: "an http(s) URL",
@@ -47,7 +48,7 @@ const jobOutcomeSchema = Schema.Union([
  * non-deleted resumes when it starts. Processing resumes require a later import.
  */
 export const importUrlsInputSchema = Schema.Struct({
-  userId: Schema.NonEmptyString,
+  userId: userIdSchema,
   batchId: importBatchIdSchema,
   urls: Schema.Array(importUrlSchema).check(Schema.isMinLength(1)),
 });
@@ -77,7 +78,7 @@ export const importBatchSchema = Schema.Struct({
 export type ImportBatch = typeof importBatchSchema.Type;
 
 /** List visible imports for an authenticated user. */
-export const listImportsInputSchema = Schema.Struct({ userId: Schema.NonEmptyString });
+export const listImportsInputSchema = Schema.Struct({ userId: userIdSchema });
 
 /** Input of import listing, scoped to the owning user. */
 export type ListImportsInput = typeof listImportsInputSchema.Type;
@@ -90,8 +91,8 @@ export const listImportsOutputSchema = Schema.Array(importBatchSchema);
  * The authenticated server supplies the user ID.
  */
 export const matchJobInputSchema = Schema.Struct({
-  userId: Schema.NonEmptyString,
-  resumeId: Schema.NonEmptyString,
+  userId: userIdSchema,
+  resumeId: resumeIdSchema,
   jobId: jobIdSchema,
 });
 
@@ -114,6 +115,6 @@ export type PrepareJobInput = typeof prepareJobInputSchema.Type;
 /** The job is not stored with its structured job, so it cannot be matched yet. */
 export class JobNotPrepared extends Schema.TaggedError<JobNotPrepared>()(
   "JobNotPrepared",
-  { jobId: Schema.String },
+  { jobId: jobIdSchema },
   { httpApiStatus: 412 },
 ) {}

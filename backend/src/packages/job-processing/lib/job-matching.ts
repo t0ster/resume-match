@@ -9,7 +9,8 @@ import type { MatchClassifierId } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import type { CriterionAssessment } from "#packages/matching-core/schema";
 import { MatchingCore } from "#packages/matching-core/service";
-import type { StructuredJob } from "#packages/structured-job/schema";
+import type { ResumeVersionId } from "#packages/profile/schema";
+import type { JobId, StructuredJob } from "#packages/structured-job/schema";
 
 import type { ComputeResultError } from "../restate";
 import { JobProcessingStore } from "./store";
@@ -28,8 +29,8 @@ import { JobProcessingStore } from "./store";
  * job must have its structured job. Marks processing only after loading the resume.
  */
 export const matchResume = Effect.fn("matchResume")(function* (
-  resumeVersionId: string,
-  jobId: string,
+  resumeVersionId: ResumeVersionId,
+  jobId: JobId,
   recompute: boolean,
 ): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service | MatchingCore.Service> {
   const store = yield* JobProcessingStore.Service;
@@ -64,8 +65,8 @@ export const matchResume = Effect.fn("matchResume")(function* (
  * which keeps its results; triage is untouched.
  */
 export const classifyMatch = Effect.fn("classifyMatch")(function* (
-  resumeVersionId: string,
-  jobId: string,
+  resumeVersionId: ResumeVersionId,
+  jobId: JobId,
   classifier: MatchClassifierId,
   recompute: boolean,
 ): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service | Classify.Service> {
@@ -91,7 +92,7 @@ export const classifyMatch = Effect.fn("classifyMatch")(function* (
 function assertAssessesCriterions(
   assessments: readonly CriterionAssessment[],
   criterions: StructuredJob["criterions"],
-  jobId: string,
+  jobId: JobId,
 ): void {
   const assessed = assessments.map(({ criterionId }) => criterionId).join(" ");
   if (assessed !== criterions.map(({ id }) => id).join(" ")) {

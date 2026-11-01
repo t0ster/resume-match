@@ -9,7 +9,12 @@ import {
   modelSettings,
 } from "#lib/llm";
 
-import { type ResumeLine, type StructuredResume, statedRoleSchema } from "../schema";
+import {
+  type ResumeLine,
+  resumeLineIdSchema,
+  type StructuredResume,
+  statedRoleSchema,
+} from "../schema";
 
 /**
  * Prepares one resume's Markdown for matching. Markdown is split into numbered lines in code;
@@ -27,7 +32,10 @@ export const extractStructuredResume = Effect.fn("StructuredResume.extract")(fun
     .flatMap((line) =>
       line.length > 300 ? Array.from(segmenter.segment(line), ({ segment }) => segment) : [line],
     );
-  const lines: ResumeLine[] = texts.map((text, index) => ({ id: `L${index + 1}`, text }));
+  const lines: ResumeLine[] = texts.map((text, index) => ({
+    id: resumeLineIdSchema.make(`L${index + 1}`),
+    text,
+  }));
   if (!lines.length) {
     return { lines, roles: [] };
   }

@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start"
 import { Effect, Schema, Struct } from "effect"
+import { getMatchInputSchema } from "@repo/backend/handjob/schema"
 import { matchJobInputSchema } from "@repo/backend/job-processing/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
@@ -11,7 +12,11 @@ export const listLatestJobs = createServerFn({ method: "GET" }).handler(
 
 /** The development user's match of a resume and job; null until first matched. */
 export const getMatch = createServerFn({ method: "GET" })
-  .validator((data: { resumeId: string; jobId: string }) => data)
+  .validator(
+    Schema.toStandardSchemaV1(
+      getMatchInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
   .handler(async ({ data }) =>
     callBackend((api) =>
       api.handjob

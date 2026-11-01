@@ -12,11 +12,18 @@ import { StructuredResume } from "#packages/structured-resume/service";
 
 import { ProfileStore } from "./lib/store";
 import { ProfileRestate } from "./restate";
-import { ResumeAlreadyExists } from "./schema";
+import { originalVersionId, ResumeAlreadyExists, resumeIdSchema } from "./schema";
 
 const journalRetention = "0 seconds";
 
 const resumeProcessing = Restate.client(ProfileRestate.ResumeProcessing);
+
+/** The original version `ResumeProcessing` processes: its key is the resume ID. */
+const currentOriginalVersionId = Restate.key.pipe(
+  Effect.flatMap(Schema.decodeEffect(resumeIdSchema)),
+  Effect.map(originalVersionId),
+  Effect.orDie,
+);
 
 const resumeCreationHandlers = ProfileRestate.ResumeCreation.toLayer(
   {
@@ -54,7 +61,7 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
         const store = yield* ProfileStore.Service;
         const pdfToMarkdown = yield* PdfToMarkdown.Service;
         const structuredResume = yield* StructuredResume.Service;
-        const resumeId = yield* Restate.key;
+        const resumeVersionId = yield* currentOriginalVersionId;
         // Model failures stay defects: each step gets three attempts, then the invocation fails and
         // `Restate.onError` marks the version failed.
         const markdown =
@@ -67,7 +74,7 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
               );
         // A PDF without text, e.g. a scan, converts to blank Markdown: nothing to extract or match.
         if (!markdown.trim()) {
-          yield* Restate.run("fail-resume", store.failResumeVersion(resumeId), {
+          yield* Restate.run("fail-resume", store.failResumeVersion(resumeVersionId), {
             success: Schema.Void,
             error: Schema.Never,
           });
@@ -80,7 +87,7 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
         );
         yield* Restate.run(
           "complete-resume",
-          store.completeResumeVersion(resumeId, markdown, structured),
+          store.completeResumeVersion(resumeVersionId, markdown, structured),
           { success: Schema.Void, error: Schema.Never },
         );
       }).pipe(
@@ -90,10 +97,14 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
         Restate.onError(() =>
           Effect.gen(function* () {
             const store = yield* ProfileStore.Service;
-            yield* Restate.run("fail-resume", store.failResumeVersion(yield* Restate.key), {
-              success: Schema.Void,
-              error: Schema.Never,
-            });
+            yield* Restate.run(
+              "fail-resume",
+              store.failResumeVersion(yield* currentOriginalVersionId),
+              {
+                success: Schema.Void,
+                error: Schema.Never,
+              },
+            );
           }).pipe(Effect.orDie),
         ),
       ),

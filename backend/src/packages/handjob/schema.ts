@@ -4,17 +4,22 @@
  */
 import { Schema, Struct } from "effect";
 
+import { userIdSchema } from "#lib/auth";
 import { yearMonthSchema } from "#lib/dates";
 import {
   jobClassifierResultsSchema,
   matchClassifierResultsSchema,
 } from "#packages/classify/schema";
 import { assessmentSchema, criterionAssessmentSchema } from "#packages/matching-core/schema";
+import { resumeIdSchema } from "#packages/profile/schema";
 import {
+  criterionIdSchema,
   jobCriterionSchema,
+  jobIdSchema,
   jobSchema,
   structuredJobSchema,
 } from "#packages/structured-job/schema";
+import { resumeLineIdSchema } from "#packages/structured-resume/schema";
 
 /** Supported label colors, shared by create validation and UI color choices. */
 export const labelColorSchema = Schema.Literals([
@@ -38,7 +43,7 @@ export const labelSchema = Schema.Struct({
 export type Label = typeof labelSchema.Type;
 
 /** Label reads use the trusted caller's user identity, not a resume. */
-export const listLabelsInputSchema = Schema.Struct({ userId: Schema.NonEmptyString });
+export const listLabelsInputSchema = Schema.Struct({ userId: userIdSchema });
 
 /** Input of profile-scoped label listing. */
 export type ListLabelsInput = typeof listLabelsInputSchema.Type;
@@ -56,7 +61,7 @@ export type CreateLabelInput = typeof createLabelInputSchema.Type;
 export const listLabelsOutputSchema = Schema.Array(labelSchema);
 
 /** The user's job list. */
-export const listJobEntriesInputSchema = Schema.Struct({ userId: Schema.NonEmptyString });
+export const listJobEntriesInputSchema = Schema.Struct({ userId: userIdSchema });
 
 /** Input of listJobEntries. */
 export type ListJobEntriesInput = typeof listJobEntriesInputSchema.Type;
@@ -92,7 +97,7 @@ export type MatchStatus = typeof matchStatusSchema.Type;
 
 /** One resume's match against a job in the job list, with its match classifier results. */
 export const jobListMatchSchema = Schema.Struct({
-  resumeId: Schema.NonEmptyString,
+  resumeId: resumeIdSchema,
   status: matchStatusSchema,
   /** Month of the retained assessments; null until first matched. */
   asOf: Schema.NullOr(yearMonthSchema),
@@ -125,7 +130,7 @@ export const jobListEntrySchema = Schema.Struct({
   starredAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   appliedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   note: Schema.NullOr(Schema.String),
-  labelIds: Schema.Array(Schema.NonEmptyString),
+  labelIds: Schema.Array(labelSchema.fields.id),
   /**
    * One per resume that is not deleted and has a match, oldest resume first; empty when none,
    * and the job is still listed.
@@ -144,9 +149,9 @@ export type ListJobEntriesOutput = typeof listJobEntriesOutputSchema.Type;
 
 /** Input of getMatch: one of the user's resumes and one job. */
 export const getMatchInputSchema = Schema.Struct({
-  userId: Schema.NonEmptyString,
-  resumeId: Schema.NonEmptyString,
-  jobId: jobSchema.fields.id,
+  userId: userIdSchema,
+  resumeId: resumeIdSchema,
+  jobId: jobIdSchema,
 });
 
 /** Match lookup input scoped to one user's resume. */
@@ -291,12 +296,12 @@ export const matchSchema = Schema.Struct({
   criterionAssessments: Schema.NullOr(Schema.Array(criterionAssessmentSchema)),
   /** The job's structured job criterions; null until extracted. */
   criterions: Schema.NullOr(
-    Schema.Record(Schema.String, jobCriterionSchema.mapFields(Struct.omit(["id"]))),
+    Schema.Record(criterionIdSchema, jobCriterionSchema.mapFields(Struct.omit(["id"]))),
   ),
   /** Job Markdown quotes keyed by the evidence IDs used by criterions. */
   jobEvidence: structuredJobSchema.fields.evidence,
   /** Cited resume lines keyed by line ID; missing entries indicate unresolved references. */
-  resumeEvidence: Schema.Record(Schema.String, Schema.Struct({ text: Schema.String })),
+  resumeEvidence: Schema.Record(resumeLineIdSchema, Schema.Struct({ text: Schema.String })),
 });
 
 /** A match of one resume against one job. */
@@ -312,13 +317,13 @@ export class JobNotInJobList extends Schema.TaggedError<JobNotInJobList>()(
 /** The label is absent or not the user's; these cases are indistinguishable. */
 export class LabelNotFound extends Schema.TaggedError<LabelNotFound>()(
   "LabelNotFound",
-  { labelId: Schema.String },
+  { labelId: labelSchema.fields.id },
   { httpApiStatus: 404 },
 ) {}
 
 /** The job was never matched against the resume, or the resume is deleted or not the user's. */
 export class MatchNotFound extends Schema.TaggedError<MatchNotFound>()(
   "MatchNotFound",
-  { resumeId: Schema.String, jobId: Schema.String },
+  { resumeId: resumeIdSchema, jobId: jobIdSchema },
   { httpApiStatus: 404 },
 ) {}
