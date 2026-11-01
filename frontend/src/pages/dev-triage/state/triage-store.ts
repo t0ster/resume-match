@@ -1,3 +1,4 @@
+import type { DateTime } from "effect"
 import type { JobListEntry } from "../model/types"
 import { preserveLaterTriageChanges, revertChange } from "./triage-changes"
 import type { TriageChange } from "./triage-changes"
@@ -18,10 +19,10 @@ export type TriageStoreCommand =
       resumeId: string
       jobIds: Array<string>
       change: TriageChange
-      now: string
+      now: DateTime.Utc
       undoable: boolean
     }
-  | { type: "undo"; id: string; now: string }
+  | { type: "undo"; id: string; now: DateTime.Utc }
   | { type: "forget"; id: string }
 
 const entryKey = (resumeId: string, jobId: string) => `${resumeId}|${jobId}`

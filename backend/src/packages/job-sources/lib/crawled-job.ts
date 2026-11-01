@@ -1,6 +1,6 @@
 import { Effect, Result, Schema } from "effect";
 
-import type { CrawledJob } from "#packages/job-scraper/schema";
+import { type CrawledJob, djinniJobMetaSchema } from "#packages/job-scraper/schema";
 import { type Job, jobSchema } from "#packages/structured-job/schema";
 
 import { JobConversionFailed } from "../schema";
@@ -28,5 +28,13 @@ function sourceJob(crawled: CrawledJob): typeof jobSchema.Encoded {
   switch (crawled.source) {
     case "djinni":
       return djinni.documentToJob(crawled);
+  }
+}
+
+/** The crawled job's source metadata in its encoded, JSON-safe form, as `jobs.meta` stores it. */
+export function crawledJobMetadata(crawled: CrawledJob): Record<string, unknown> {
+  switch (crawled.source) {
+    case "djinni":
+      return Schema.encodeSync(djinniJobMetaSchema)(crawled.metadata);
   }
 }

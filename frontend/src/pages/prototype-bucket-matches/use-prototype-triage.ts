@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import { useState } from "react"
 import { folderCount, inFolder } from "../dev-triage/model/folders"
 import { sampleLabels } from "../dev-triage/state/sample-data"
@@ -37,10 +38,19 @@ const initialEntries: Array<JobListEntry> = prototypeJobs.map((job) => ({
         : job.id === "pixelworks"
           ? "interviewing"
           : null,
-    stageChangedAt: job.id === "fans-api" ? null : "2026-10-24T08:00:00Z",
+    stageChangedAt:
+      job.id === "fans-api"
+        ? null
+        : DateTime.makeUnsafe("2026-10-24T08:00:00Z"),
     hiddenAt: null,
-    starredAt: job.id === "northstar" ? "2026-10-24T08:00:00Z" : null,
-    appliedAt: job.id === "fans-api" ? null : "2026-10-24T08:00:00Z",
+    starredAt:
+      job.id === "northstar"
+        ? DateTime.makeUnsafe("2026-10-24T08:00:00Z")
+        : null,
+    appliedAt:
+      job.id === "fans-api"
+        ? null
+        : DateTime.makeUnsafe("2026-10-24T08:00:00Z"),
     note:
       job.id === "northstar"
         ? "Recruiter call next week. Ask about the team's on-call rotation."
@@ -137,7 +147,7 @@ export function usePrototypeTriage(): PrototypeTriage {
     .sort((a, b) =>
       sort === "best-match"
         ? b.matchScore - a.matchScore
-        : b.job.datePosted.localeCompare(a.job.datePosted)
+        : DateTime.Order(b.job.datePosted, a.job.datePosted)
     )
   const openEntry = jobList.find((entry) => entry.job.id === openJobId)
   const openIndex = visible.findIndex((entry) => entry.job.id === openJobId)

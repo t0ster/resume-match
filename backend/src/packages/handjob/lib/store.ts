@@ -1,7 +1,7 @@
 export * as HandjobStore from "./store";
 
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { Context, Effect, Layer } from "effect";
+import { Context, DateTime, Effect, Layer } from "effect";
 
 import {
   jobs,
@@ -266,8 +266,8 @@ export const layer = Layer.effect(
         return {
           ...job,
           url: new URL(job.url),
-          datePosted: job.datePosted.toISOString(),
-          lastFetchedAt: job.lastFetchedAt.toISOString(),
+          datePosted: DateTime.fromDateUnsafe(job.datePosted),
+          lastFetchedAt: DateTime.fromDateUnsafe(job.lastFetchedAt),
           note: row.note,
           jobClassifiers: classifierResults ?? {},
         };
@@ -376,16 +376,16 @@ export const layer = Layer.effect(
               job: {
                 ...jobFacts,
                 url: new URL(jobFacts.url),
-                datePosted: jobFacts.datePosted.toISOString(),
-                lastFetchedAt: jobFacts.lastFetchedAt.toISOString(),
+                datePosted: DateTime.fromDateUnsafe(jobFacts.datePosted),
+                lastFetchedAt: DateTime.fromDateUnsafe(jobFacts.lastFetchedAt),
               },
               jobClassifiers: classifierResults ?? {},
-              seenAt: triage.seenAt?.toISOString() ?? null,
+              seenAt: nullableDateTime(triage.seenAt),
               stage: triage.stage,
-              stageChangedAt: triage.stageChangedAt?.toISOString() ?? null,
-              hiddenAt: triage.hiddenAt?.toISOString() ?? null,
-              starredAt: triage.starredAt?.toISOString() ?? null,
-              appliedAt: triage.appliedAt?.toISOString() ?? null,
+              stageChangedAt: nullableDateTime(triage.stageChangedAt),
+              hiddenAt: nullableDateTime(triage.hiddenAt),
+              starredAt: nullableDateTime(triage.starredAt),
+              appliedAt: nullableDateTime(triage.appliedAt),
               note: triage.note,
               labelIds: labelIdsByJob.get(job.id)?.map(({ labelId }) => labelId) ?? [],
               matches,
@@ -485,7 +485,7 @@ export const layer = Layer.effect(
               .returning({ jobId: profileJobs.jobId, seenAt: profileJobs.seenAt });
             return rows.map((row) => ({
               jobId: row.jobId,
-              seenAt: row.seenAt?.toISOString() ?? null,
+              seenAt: nullableDateTime(row.seenAt),
             }));
           }),
         );
@@ -515,9 +515,9 @@ export const layer = Layer.effect(
               });
             return rows.map((row) => ({
               ...row,
-              stageChangedAt: row.stageChangedAt?.toISOString() ?? null,
-              appliedAt: row.appliedAt?.toISOString() ?? null,
-              seenAt: row.seenAt?.toISOString() ?? null,
+              stageChangedAt: nullableDateTime(row.stageChangedAt),
+              appliedAt: nullableDateTime(row.appliedAt),
+              seenAt: nullableDateTime(row.seenAt),
             }));
           }),
         );
@@ -534,7 +534,7 @@ export const layer = Layer.effect(
               .returning({ jobId: profileJobs.jobId, starredAt: profileJobs.starredAt });
             return rows.map((row) => ({
               jobId: row.jobId,
-              starredAt: row.starredAt?.toISOString() ?? null,
+              starredAt: nullableDateTime(row.starredAt),
             }));
           }),
         );
@@ -556,8 +556,8 @@ export const layer = Layer.effect(
               });
             return rows.map((row) => ({
               jobId: row.jobId,
-              hiddenAt: row.hiddenAt?.toISOString() ?? null,
-              seenAt: row.seenAt?.toISOString() ?? null,
+              hiddenAt: nullableDateTime(row.hiddenAt),
+              seenAt: nullableDateTime(row.seenAt),
             }));
           }),
         );
@@ -578,3 +578,8 @@ export const layer = Layer.effect(
     });
   }),
 );
+
+/** A nullable `timestamptz` column as the contracts' nullable `DateTime.Utc`. */
+function nullableDateTime(date: Date | null): DateTime.Utc | null {
+  return date === null ? null : DateTime.fromDateUnsafe(date);
+}

@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import type {
   Assessment,
   Job,
@@ -191,8 +192,8 @@ export const prototypeJobs: Array<
     title: "Senior Full-Stack Engineer (Python + TypeScript)",
     company: "Fans API",
     url: "https://example.com",
-    datePosted: "2026-10-24T17:58:00Z",
-    lastFetchedAt: "2026-10-25T08:00:00Z",
+    datePosted: DateTime.makeUnsafe("2026-10-24T17:58:00Z"),
+    lastFetchedAt: DateTime.makeUnsafe("2026-10-25T08:00:00Z"),
     offline: false,
     markdown:
       "# Senior Full-Stack Engineer\n\nBuild a creator analytics product with Python, FastAPI, TypeScript and React. Own features from API design to production delivery.\n\n## Requirements\n\n- 3+ years shipping Python / FastAPI services\n- Comfortable owning production TypeScript applications\n- REST API design and PostgreSQL schema experience\n- Mentoring and technical discussions are a plus\n\nRemote worldwide. Full-time. Published compensation is in the source's highest salary band.",
@@ -209,8 +210,8 @@ export const prototypeJobs: Array<
     title: "Senior Backend Engineer",
     company: "Northstar",
     url: "https://example.com",
-    datePosted: "2026-10-23T09:00:00Z",
-    lastFetchedAt: "2026-10-25T08:00:00Z",
+    datePosted: DateTime.makeUnsafe("2026-10-23T09:00:00Z"),
+    lastFetchedAt: DateTime.makeUnsafe("2026-10-25T08:00:00Z"),
     offline: false,
     markdown:
       "# Senior Backend Engineer\n\nHelp Northstar develop reliable Python services and data APIs. Work with product engineers on PostgreSQL schemas, performance and production reliability.\n\n## Requirements\n\n- 3+ years shipping Python / FastAPI services\n- REST API design and PostgreSQL schema experience\n- TypeScript experience is preferred\n- Mentoring and technical discussion experience is a plus\n\nRemote in Europe. Contract. $5,000–$6,500 per month.",
@@ -233,8 +234,8 @@ export const prototypeJobs: Array<
     title: "Full-Stack Product Engineer",
     company: "Pixelworks",
     url: "https://example.com",
-    datePosted: "2026-10-22T09:00:00Z",
-    lastFetchedAt: "2026-10-25T08:00:00Z",
+    datePosted: DateTime.makeUnsafe("2026-10-22T09:00:00Z"),
+    lastFetchedAt: DateTime.makeUnsafe("2026-10-25T08:00:00Z"),
     offline: false,
     markdown:
       "# Full-Stack Product Engineer\n\nBuild product features across our Python API and TypeScript application. Collaborate with designers and engineers from idea through deployment.\n\n## Requirements\n\n- 3+ years shipping Python / FastAPI services\n- Production TypeScript application ownership\n- REST APIs and PostgreSQL\n- Mentoring and design discussions are a plus\n\nRemote worldwide. Full-time. $4,500–$6,000 per month.",

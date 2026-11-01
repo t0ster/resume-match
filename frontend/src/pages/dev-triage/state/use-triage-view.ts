@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import { useState } from "react"
 import { matchScore } from "../model/match-summary"
 import { folderCount, inFolder } from "../model/folders"
@@ -40,7 +41,7 @@ export function useTriageView(store: TriageStore) {
     .sort((a, b) =>
       sort === "best-match"
         ? matchScore(b) - matchScore(a)
-        : b.job.datePosted.localeCompare(a.job.datePosted)
+        : DateTime.Order(b.job.datePosted, a.job.datePosted)
     )
   /** The open entry; may have left the folder (e.g. after undo). */
   const openEntry = jobList.find((entry) => entry.job.id === openJobId)

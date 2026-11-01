@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import { useReducer, useState } from "react"
 import type {
   JobListEntry,
@@ -41,11 +42,10 @@ export function useTriageStore(data: {
         jobIds,
         change,
         undoable,
-        now: new Date().toISOString(),
+        now: DateTime.nowUnsafe(),
       })
       return {
-        undo: () =>
-          dispatch({ type: "undo", id, now: new Date().toISOString() }),
+        undo: () => dispatch({ type: "undo", id, now: DateTime.nowUnsafe() }),
         forget: () => dispatch({ type: "forget", id }),
       }
     },

@@ -104,10 +104,10 @@ export const djinniJobMetaSchema = Schema.Struct({
   testTask: Schema.optional(Schema.Literal(true)),
   category: Schema.optional(Schema.String),
   industry: Schema.optional(Schema.String),
-  /** UTC; fetch time when an offline page omits its JobPosting JSON-LD. */
-  datePosted: Schema.String,
-  /** When the crawler last fetched the job page, UTC, e.g. "2026-10-16T01:31:32Z". */
-  lastFetchedAt: Schema.String,
+  /** Fetch time when an offline page omits its JobPosting JSON-LD. */
+  datePosted: Schema.DateTimeUtcFromString,
+  /** When the crawler last fetched the job page. */
+  lastFetchedAt: Schema.DateTimeUtcFromString,
 });
 
 /** Djinni job page frontmatter inferred from `djinniJobMetaSchema`. */

@@ -118,12 +118,12 @@ export const jobListEntrySchema = Schema.Struct({
   job: jobListJobSchema,
   /** Job classifier results; empty until any are stored. */
   jobClassifiers: jobClassifierResultsSchema,
-  seenAt: Schema.NullOr(Schema.String),
+  seenAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   stage: Schema.NullOr(stageSchema),
-  stageChangedAt: Schema.NullOr(Schema.String),
-  hiddenAt: Schema.NullOr(Schema.String),
-  starredAt: Schema.NullOr(Schema.String),
-  appliedAt: Schema.NullOr(Schema.String),
+  stageChangedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  hiddenAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  starredAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  appliedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   note: Schema.NullOr(Schema.String),
   labelIds: Schema.Array(Schema.NonEmptyString),
   /**
@@ -133,7 +133,7 @@ export const jobListEntrySchema = Schema.Struct({
   matches: Schema.Array(jobListMatchSchema),
 });
 
-/** One job in the user's job list; timestamps are ISO UTC strings. */
+/** One job in the user's job list; timestamps are `DateTime.Utc`. */
 export type JobListEntry = typeof jobListEntrySchema.Type;
 
 /** Successful response body: the complete job list, empty when no jobs exist. */
@@ -189,7 +189,7 @@ export type SetJobSeenInput = typeof setJobSeenInputSchema.Type;
 /** Persisted seen time for every unique requested job, including unchanged jobs. */
 export const setJobSeenOutputSchema = Schema.Array(jobTriageSchema(["seenAt"]));
 
-/** Output of setJobSeen; timestamp strings are ISO UTC. */
+/** Output of setJobSeen; timestamps are `DateTime.Utc`. */
 export type SetJobSeenOutput = typeof setJobSeenOutputSchema.Type;
 
 /** Add or remove one profile-owned label on 1–500 profile jobs; duplicates are ignored. */

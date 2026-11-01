@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import { Star, WifiOff } from "lucide-react"
 import type { ReactNode } from "react"
 import { cn } from "cn"
@@ -95,7 +96,7 @@ export function JobRow({
             </span>
           </button>
           <time
-            dateTime={job.datePosted}
+            dateTime={DateTime.formatIso(job.datePosted)}
             className={cn(
               "shrink-0 text-xs tabular-nums",
               unseen ? "font-semibold text-foreground" : "text-muted-foreground"

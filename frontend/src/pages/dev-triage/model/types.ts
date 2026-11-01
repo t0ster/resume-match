@@ -3,6 +3,7 @@
  * `structured-job`, `matching-core`, `handjob` and `profile` contracts and the
  * `resume_version_jobs` and `labels` tables. Fields this page does not use are left out.
  */
+import type { DateTime } from "effect"
 
 /** Pipeline stage of a job for a resume; declaration order is board order. */
 export const stages = [
@@ -79,8 +80,8 @@ export interface Job {
   title: string
   company: string
   url: string
-  datePosted: string
-  lastFetchedAt: string
+  datePosted: DateTime.Utc
+  lastFetchedAt: DateTime.Utc
   /** Posting was inactive as of `lastFetchedAt`. */
   offline: boolean
   markdown: string
@@ -103,14 +104,14 @@ export interface Match {
 
 /** The user's handling of one job for one resume. */
 export interface Triage {
-  seenAt: string | null
+  seenAt: DateTime.Utc | null
   /** Null while untriaged (in the inbox). */
   stage: Stage | null
-  stageChangedAt: string | null
+  stageChangedAt: DateTime.Utc | null
   /** "Don't show again"; kept so the job never resurfaces. */
-  hiddenAt: string | null
-  starredAt: string | null
-  appliedAt: string | null
+  hiddenAt: DateTime.Utc | null
+  starredAt: DateTime.Utc | null
+  appliedAt: DateTime.Utc | null
   note: string | null
   labelIds: Array<string>
 }

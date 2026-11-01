@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useIsMutating, useQuery } from "@tanstack/react-query"
 import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
+import { DateTime } from "effect"
 import type { JobListEntry } from "@repo/backend/handjob/schema"
 import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
@@ -13,9 +14,9 @@ import {
 import { JobActionControls } from "#pages/dev-ui/job-action-controls"
 import { JobNoteEditor } from "#pages/dev-ui/job-note-editor"
 
-/** "2026-10-14T10:42:36Z" as e.g. "14 Oct 2026", UTC. */
-function dateLabel(iso: string) {
-  return new Date(iso).toLocaleDateString("en-GB", {
+/** e.g. "14 Oct 2026", UTC. */
+function dateLabel(dateTime: DateTime.Utc) {
+  return DateTime.toDate(dateTime).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",

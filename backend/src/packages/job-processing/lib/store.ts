@@ -2,7 +2,7 @@ export * as JobProcessingStore from "./store";
 
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Context, Effect, Layer } from "effect";
+import { Context, DateTime, Effect, Layer } from "effect";
 
 import type {
   JobClassifierResults,
@@ -203,7 +203,7 @@ export const layer = Layer.effect(
           .from(jobs)
           .orderBy(desc(jobs.datePosted), jobs.id)
           .limit(latestJobsLimit);
-        return rows.map((row) => ({ ...row, datePosted: row.datePosted.toISOString() }));
+        return rows.map((row) => ({ ...row, datePosted: DateTime.fromDateUnsafe(row.datePosted) }));
       }, Effect.orDie),
       listReadyResumeVersionIds: Effect.fn("listReadyResumeVersionIds")(function* (userId) {
         const rows = yield* db
@@ -252,7 +252,10 @@ export const layer = Layer.effect(
         return rows.length > 0;
       }, Effect.orDie),
       saveFetchedJob: Effect.fn("saveFetchedJob")(function* ({ job, sourceMetadata }) {
-        const fetchState = { lastFetchedAt: new Date(job.lastFetchedAt), offline: job.offline };
+        const fetchState = {
+          lastFetchedAt: DateTime.toDateUtc(job.lastFetchedAt),
+          offline: job.offline,
+        };
         yield* db
           .insert(jobs)
           .values({
@@ -260,7 +263,7 @@ export const layer = Layer.effect(
             title: job.title,
             company: job.company,
             url: job.url.href,
-            datePosted: new Date(job.datePosted),
+            datePosted: DateTime.toDateUtc(job.datePosted),
             markdown: job.markdown,
             salary: job.salary,
             employmentType: job.employmentType,

@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import type { JobSalary, SalaryPeriod } from "./types"
 
 const countryNames = new Intl.DisplayNames(["en"], { type: "region" })
@@ -36,8 +37,8 @@ export function salaryLabel(salary: JobSalary): string {
 }
 
 /** Gmail-style date: time today, "Oct 9" this year, otherwise a full date. */
-export function shortDate(iso: string, now: Date): string {
-  const date = new Date(iso)
+export function shortDate(dateTime: DateTime.Utc, now: Date): string {
+  const date = DateTime.toDate(dateTime)
   if (date.toDateString() === now.toDateString())
     return date.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })
   if (date.getFullYear() === now.getFullYear())
@@ -49,8 +50,8 @@ export function shortDate(iso: string, now: Date): string {
   })
 }
 
-export function longDate(iso: string): string {
-  return new Date(iso).toLocaleString("en", {
+export function longDate(dateTime: DateTime.Utc): string {
+  return DateTime.toDate(dateTime).toLocaleString("en", {
     dateStyle: "medium",
     timeStyle: "short",
   })

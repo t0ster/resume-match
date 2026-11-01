@@ -11,7 +11,7 @@ import { Context, Effect, Layer } from "effect";
 
 import { JobScraper } from "#packages/job-scraper/service";
 
-import { crawledJobToJob } from "./lib/crawled-job";
+import { crawledJobMetadata, crawledJobToJob } from "./lib/crawled-job";
 import type * as JobSourcesSchema from "./schema";
 
 export interface Interface {
@@ -36,7 +36,7 @@ export const layer = Layer.effect(
       fetchJob: Effect.fn("JobSources.fetchJob")(function* (url) {
         const crawled = yield* jobScraper.jobPageToMarkdown(url);
         const job = yield* crawledJobToJob(url, crawled);
-        return { job, sourceMetadata: { ...crawled.metadata } };
+        return { job, sourceMetadata: crawledJobMetadata(crawled) };
       }),
     });
   }),

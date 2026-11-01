@@ -98,8 +98,7 @@ export type ListResumesInput = typeof listResumesInputSchema.Type;
 const resumeSummarySchema = Schema.Struct({
   id: Schema.NonEmptyString,
   title: titleSchema,
-  /** ISO 8601 UTC creation time. */
-  createdAt: Schema.String,
+  createdAt: Schema.DateTimeUtcFromString,
   /**
    * Its version's status: processing until its Markdown and structured resume are stored, then
    * ready; failed when processing ended without them, e.g. a PDF without text.

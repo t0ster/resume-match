@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query"
 import { cn } from "cn"
 import { BriefcaseBusiness, LoaderCircle } from "lucide-react"
+import { DateTime } from "effect"
 import type { Match } from "@repo/backend/handjob/schema"
 import type { JobSummary } from "@repo/backend/job-processing/schema"
 import { Button } from "#components/ui/button"
@@ -63,7 +64,7 @@ function monthLabel(month: string) {
 
 /** The current month as "YYYY-MM", UTC, as the backend matches. */
 function currentMonth() {
-  return new Date().toISOString().slice(0, 7)
+  return DateTime.formatIso(DateTime.nowUnsafe()).slice(0, 7)
 }
 
 /**

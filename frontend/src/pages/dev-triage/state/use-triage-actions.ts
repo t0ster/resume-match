@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import { toast } from "sonner"
 import { stageLabels } from "../model/display"
 import { inFolder } from "../model/folders"
@@ -35,7 +36,7 @@ export function useTriageActions(store: TriageStore, view: TriageView) {
     apply: TriageChange,
     message?: string
   ) => {
-    const now = new Date().toISOString()
+    const now = DateTime.nowUnsafe()
     const leaving = (triage: Triage) => !inFolder(apply(triage, now), folder)
     if (
       openEntry &&

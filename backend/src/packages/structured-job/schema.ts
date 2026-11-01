@@ -93,10 +93,9 @@ export const jobSchema = Schema.Struct({
   company: Schema.NonEmptyString,
   /** Job posting page. */
   url: Schema.URLFromString,
-  /** ISO UTC, e.g. "2026-10-14T10:42:36Z". */
-  datePosted: Schema.String,
-  /** When the posting page was last fetched, ISO UTC; generation time for synthetic jobs. */
-  lastFetchedAt: Schema.String,
+  datePosted: Schema.DateTimeUtcFromString,
+  /** When the posting page was last fetched; generation time for synthetic jobs. */
+  lastFetchedAt: Schema.DateTimeUtcFromString,
   /** Posting was inactive as of `lastFetchedAt`. */
   offline: Schema.Boolean,
   /** Job Markdown, without frontmatter. */

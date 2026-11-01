@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import type {
   Assessment,
   CriterionAssessment,
@@ -11,9 +12,8 @@ import type {
 
 /** In-memory sample data until a triage API exists. */
 
-const now = Date.now()
-const hour = 60 * 60 * 1000
-const ago = (hours: number) => new Date(now - hours * hour).toISOString()
+const now = DateTime.nowUnsafe()
+const ago = (hours: number) => DateTime.subtract(now, { hours })
 
 export const sampleLabels: Array<Label> = [
   { id: "label-dream", name: "Dream company", color: "violet" },
@@ -449,7 +449,7 @@ const sampleJobs: Array<Job> = [
 ]
 
 /** The month matches are as of: the current one, as the backend matches. */
-const asOf = new Date(now).toISOString().slice(0, 7)
+const asOf = DateTime.formatIso(now).slice(0, 7)
 
 /** Triage fields, and the match's criterion assessments: null while matching. */
 type EntrySeed = Partial<Triage> & {

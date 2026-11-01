@@ -1,4 +1,4 @@
-import { Effect, Result, Schema, type Types } from "effect";
+import { DateTime, Effect, Result, Schema, type Types } from "effect";
 import { HttpClient } from "effect/http";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { type HTMLElement, parse } from "node-html-parser";
@@ -333,7 +333,7 @@ export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (
 > {
   const id = yield* jobPageId(url);
   const page = yield* fetchDjinniPage(url);
-  const lastFetchedAt = Temporal.Now.instant().toString({ smallestUnit: "second" });
+  const lastFetchedAt = yield* DateTime.now;
   return yield* readPage(url, () => readJobPage(page, url, id, lastFetchedAt));
 });
 
@@ -342,7 +342,7 @@ function readJobPage(
   page: HTMLElement,
   url: URL,
   id: string,
-  lastFetchedAt: string,
+  lastFetchedAt: DateTime.Utc,
 ): MarkdownWithMeta<DjinniJobMeta> {
   const description = page.querySelector(".job-post__description");
   if (!description) throw new UnrecognizedContent("No description");
@@ -506,11 +506,10 @@ function isKyivDateTime(text: string): boolean {
 }
 
 /** Djinni dates are Kyiv local time without an offset; DST-aware conversion to UTC. */
-function kyivToUtc(localDateTime: string): string {
-  return Temporal.PlainDateTime.from(localDateTime)
-    .toZonedDateTime("Europe/Kyiv")
-    .toInstant()
-    .toString({ smallestUnit: "second" });
+function kyivToUtc(localDateTime: string): DateTime.Utc {
+  return DateTime.makeUnsafe(
+    Temporal.PlainDateTime.from(localDateTime).toZonedDateTime("Europe/Kyiv").epochMilliseconds,
+  );
 }
 
 function textOf(element: HTMLElement | null | undefined): string {

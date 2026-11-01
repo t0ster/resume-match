@@ -4,7 +4,7 @@
  * retries never interrupt another; a defect fails the invocation at once, and its caller dies too.
  */
 import { Restate } from "@t0ster/restate-effect";
-import { Array, DateTime, Effect, Layer, Result, Schema } from "effect";
+import { Array, Effect, Layer, Result, Schema } from "effect";
 
 import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
@@ -279,7 +279,7 @@ const jobImportsHandlers = JobImports.toLayer(
         if (batches.some((batch) => batch.id === batchId)) return { batchId };
         const batch: ImportBatch = {
           id: batchId,
-          submittedAt: DateTime.formatIso(yield* Restate.now),
+          submittedAt: yield* Restate.now,
           status: "running",
           items: [...new Map(urls.map((url) => [url.href, url])).values()].map((url) => ({
             url,

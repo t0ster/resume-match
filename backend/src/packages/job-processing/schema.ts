@@ -67,8 +67,8 @@ export type ImportUrlsOutput = typeof importUrlsOutputSchema.Type;
  */
 export const importBatchSchema = Schema.Struct({
   id: importBatchIdSchema,
-  /** When the batch was submitted, ISO 8601 UTC. */
-  submittedAt: Schema.String,
+  /** When the batch was submitted. */
+  submittedAt: Schema.DateTimeUtcFromString,
   status: Schema.Literals(["running", "completed", "failed"]),
   items: Schema.Array(Schema.Struct({ url: importUrlSchema, job: jobOutcomeSchema })),
 });

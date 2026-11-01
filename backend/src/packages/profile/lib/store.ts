@@ -5,7 +5,7 @@ import {
   type EffectDrizzleQueryError,
   EffectTransactionRollbackError,
 } from "drizzle-orm/effect-core";
-import { Context, Effect, Layer } from "effect";
+import { Context, DateTime, Effect, Layer } from "effect";
 
 import { profiles, resumeVersions, resumes } from "#packages/db/schema";
 import { Database } from "#packages/db/service";
@@ -223,7 +223,7 @@ export const layer = Layer.effect(
           .pipe(Effect.orDie);
         if (!row) return yield* new ResumeNotFound({ resumeId });
         const { markdown, structured, createdAt, ...rest } = row;
-        const summary = { ...rest, createdAt: createdAt.toISOString() };
+        const summary = { ...rest, createdAt: DateTime.fromDateUnsafe(createdAt) };
         if (summary.status === "processing") return { ...summary, status: "processing" as const };
         if (summary.status === "failed") return { ...summary, status: "failed" as const };
         if (markdown === null || structured === null) {
@@ -240,7 +240,7 @@ export const layer = Layer.effect(
           .innerJoin(resumeVersions, originalVersion)
           .where(ownedBy(userId))
           .orderBy(asc(resumes.createdAt), asc(resumes.id));
-        return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+        return rows.map((row) => ({ ...row, createdAt: DateTime.fromDateUnsafe(row.createdAt) }));
       }, Effect.orDie),
       softDeleteResume: Effect.fn("softDeleteResume")(function* (userId, resumeId) {
         const deleted = yield* db

@@ -3,7 +3,7 @@
  * result, persisted by the store, which owns the assessment status. `JobMatching` runs each
  * operation as one durable step; it records failure only after matching's retries have ended.
  */
-import { Clock, Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import type { MatchClassifierId } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
@@ -49,7 +49,7 @@ export const matchResume = Effect.fn("matchResume")(function* (
   const resume = yield* store.findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
   yield* store.startMatching(resumeVersionId, jobId, { recompute });
-  const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
+  const asOf = DateTime.formatIso(yield* DateTime.now).slice(0, 7);
   const criterionAssessments = yield* (yield* MatchingCore.Service).assessCriterions({
     resume: resume.structured,
     job: structured,

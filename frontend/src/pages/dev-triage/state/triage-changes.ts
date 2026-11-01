@@ -1,7 +1,8 @@
+import { type DateTime, Equal } from "effect"
 import type { Stage, Triage } from "../model/types"
 
 /** A pure change to one triage, given the current time. */
-export type TriageChange = (triage: Triage, now: string) => Triage
+export type TriageChange = (triage: Triage, now: DateTime.Utc) => Triage
 
 export const triageChanges = {
   seen:
@@ -80,7 +81,10 @@ export function revertChange(before: Triage, after: Triage): TriageChange {
   return (current) => {
     const next = { ...current }
     for (const field of scalarFields) {
-      if (before[field] !== after[field] && current[field] === after[field])
+      if (
+        !Equal.equals(before[field], after[field]) &&
+        Equal.equals(current[field], after[field])
+      )
         copyField(next, before, field)
     }
     next.labelIds = [
@@ -97,7 +101,9 @@ export function preserveLaterTriageChanges(
   before: Triage,
   after: Triage
 ): TriageChange {
-  const fields = scalarFields.filter((field) => before[field] !== after[field])
+  const fields = scalarFields.filter(
+    (field) => !Equal.equals(before[field], after[field])
+  )
   const labels = new Set([
     ...before.labelIds.filter((id) => !after.labelIds.includes(id)),
     ...after.labelIds.filter((id) => !before.labelIds.includes(id)),

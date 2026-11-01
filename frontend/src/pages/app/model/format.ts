@@ -1,3 +1,5 @@
+import { DateTime } from "effect"
+
 import type { JobSalary } from "./types"
 
 const countryNames = new Intl.DisplayNames(["en"], { type: "region" })
@@ -44,17 +46,17 @@ const utcDateFormat = new Intl.DateTimeFormat("en", {
 })
 
 /** e.g. "Oct 14, 2026" in UTC; identical on server and client. */
-export function utcDate(iso: string): string {
-  return utcDateFormat.format(new Date(iso))
+export function utcDate(dateTime: DateTime.Utc): string {
+  return utcDateFormat.format(DateTime.toDate(dateTime))
 }
 
 /**
  * Gmail-style date in the reader's time zone: time today, "Oct 9" this year, otherwise a full
  * date. Without `now` (server render and hydration), the UTC date.
  */
-export function shortDate(iso: string, now: Date | null): string {
-  if (!now) return utcDate(iso)
-  const date = new Date(iso)
+export function shortDate(dateTime: DateTime.Utc, now: Date | null): string {
+  if (!now) return utcDate(dateTime)
+  const date = DateTime.toDate(dateTime)
   if (date.toDateString() === now.toDateString())
     return date.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })
   if (date.getFullYear() === now.getFullYear())
@@ -67,8 +69,8 @@ export function shortDate(iso: string, now: Date | null): string {
 }
 
 /** Date and time in the reader's time zone; render only on the client. */
-export function longDate(iso: string): string {
-  return new Date(iso).toLocaleString("en", {
+export function longDate(dateTime: DateTime.Utc): string {
+  return DateTime.toDate(dateTime).toLocaleString("en", {
     dateStyle: "medium",
     timeStyle: "short",
   })

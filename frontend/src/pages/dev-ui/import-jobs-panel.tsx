@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
+import { DateTime } from "effect"
 import type { ImportBatch } from "@repo/backend/job-processing/schema"
 import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
@@ -150,9 +151,9 @@ export function ImportJobsPanel() {
   )
 }
 
-/** An ISO timestamp as e.g. "23 Oct, 02:41", in the viewer's time zone. */
-function submittedLabel(iso: string) {
-  return new Date(iso).toLocaleString("en-GB", {
+/** e.g. "23 Oct, 02:41", in the viewer's time zone. */
+function submittedLabel(dateTime: DateTime.Utc) {
+  return DateTime.toDate(dateTime).toLocaleString("en-GB", {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -190,7 +191,7 @@ function ImportBatchRow({ batch }: { batch: ImportBatch }) {
           {count(jobs, "failed") > 0 && ` · ${count(jobs, "failed")} failed`}
         </span>
         <time
-          dateTime={batch.submittedAt}
+          dateTime={DateTime.formatIso(batch.submittedAt)}
           className="text-xs text-muted-foreground"
         >
           {submittedLabel(batch.submittedAt)}

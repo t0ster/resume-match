@@ -1,3 +1,5 @@
+import { DateTime } from "effect";
+
 import type { MarkdownWithMeta } from "#lib/markdown";
 import type { DjinniJobMeta } from "#packages/job-scraper/schema";
 import type { jobSchema } from "#packages/structured-job/schema";
@@ -18,8 +20,8 @@ export function documentToJob({
     title: metadata.title,
     company: metadata.company,
     url: metadata.url,
-    datePosted: metadata.datePosted,
-    lastFetchedAt: metadata.lastFetchedAt,
+    datePosted: DateTime.formatIso(metadata.datePosted),
+    lastFetchedAt: DateTime.formatIso(metadata.lastFetchedAt),
     offline: metadata.offline ?? false,
     markdown,
     salary: salary

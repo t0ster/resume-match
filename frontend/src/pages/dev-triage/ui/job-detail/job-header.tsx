@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import {
   Banknote,
   BriefcaseBusiness,
@@ -83,7 +84,9 @@ export function JobHeader({
           </Fact>
         )}
         <Fact icon={<CalendarDays />} term="Posted">
-          <time dateTime={job.datePosted}>{longDate(job.datePosted)}</time>
+          <time dateTime={DateTime.formatIso(job.datePosted)}>
+            {longDate(job.datePosted)}
+          </time>
         </Fact>
       </dl>
 
