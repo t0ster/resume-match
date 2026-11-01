@@ -52,6 +52,16 @@ export const structuredJobSchema = Schema.Struct({
 /** Structured job inferred from `structuredJobSchema`. */
 export type StructuredJob = typeof structuredJobSchema.Type;
 
+/** An extracted evidence quote is blank or not an exact substring of the Job Markdown. */
+export class StructuredJobEvidenceNotFound extends Schema.TaggedError<StructuredJobEvidenceNotFound>()(
+  "StructuredJobEvidenceNotFound",
+  { quote: Schema.String },
+) {
+  override get message() {
+    return "Structured job evidence not found in Job Markdown";
+  }
+}
+
 /** ISO 3166-1 alpha-2 country code, e.g. "UA"; shared with profiles. */
 export const countryCodeSchema = Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/));
 

@@ -3,27 +3,19 @@ import { Effect } from "effect";
 import type { ModelError } from "#lib/llm";
 
 import type {
+  ClassifierInput,
   AspectRating,
   JobProfessionalismAspect,
   JobProfessionalismExtendedResult,
 } from "../schema";
 import { decideWithJev } from "./jev";
 
-export interface JobProfessionalismExtendedInput {
-  /** Job Markdown; nonempty after trimming. */
-  jobMarkdown: string;
-}
-
 /** Rates Job Markdown on seven Jev aspects and returns their equal-weight average. */
 export const rateJobProfessionalismExtended = Effect.fn("rateJobProfessionalismExtended")(
   function* (
-    input: JobProfessionalismExtendedInput,
+    input: ClassifierInput<"job-professionalism-extended">,
   ): Effect.fn.Return<JobProfessionalismExtendedResult, ModelError> {
     const body = input.jobMarkdown.trim();
-    if (!body)
-      return yield* Effect.die(
-        new Error("Job professionalism rating requires nonempty Job Markdown"),
-      );
     const result = yield* decideWithJev(
       "job-professionalism-extended",
       { jobDescription: body },

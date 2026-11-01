@@ -3,7 +3,12 @@ import { Effect, Schema } from "effect";
 
 import { type ModelError, modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
 import type { StructuredJob } from "#packages/structured-job";
-import { resolveTimeline, type StructuredResume } from "#packages/structured-resume";
+import {
+  type ResumeLineId,
+  resolveTimeline,
+  type StructuredResume,
+} from "#packages/structured-resume";
+import { resumeLineIdSchema } from "#packages/structured-resume/schema";
 
 import { assessmentSchema, type CriterionAssessment } from "./schema";
 
@@ -14,10 +19,13 @@ export type { Assessment, CriterionAssessment } from "./schema";
  * `evidence` holds resume line IDs (L1, L2, ...). Reuses one JSON Schema definition for every
  * criterion rather than duplicating it.
  */
-function matchOutputSchema(criterionRefs: readonly string[], evidenceRefs: readonly string[]) {
+function matchOutputSchema(
+  criterionRefs: readonly string[],
+  evidenceRefs: readonly ResumeLineId[],
+) {
   const evidence = evidenceRefs.length
     ? Schema.Array(Schema.Literals(evidenceRefs))
-    : Schema.Array(Schema.String).check(Schema.isMaxLength(0));
+    : Schema.Array(resumeLineIdSchema).check(Schema.isMaxLength(0));
   const criterionAssessment = Schema.Struct({
     assessment: assessmentSchema,
     evidence,
@@ -41,7 +49,7 @@ export const matchResumeToJob = Effect.fn("MatchingCore.matchResumeToJob")(funct
   const timeline = resolveTimeline(resume.roles, asOf);
   if (!job.criterions.length) return [];
 
-  const resumeLineIds = new Set<string>(resume.lines.map(({ id }) => id));
+  const resumeLineIds = new Set<ResumeLineId>(resume.lines.map(({ id }) => id));
   // Job UUIDs use short refs; resume lines already have stable short ids.
   const criterionRefs = new Map(job.criterions.map(({ id }, index) => [id, `C${index + 1}`]));
 

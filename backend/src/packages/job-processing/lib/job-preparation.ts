@@ -40,7 +40,7 @@ export const classifyJob = Effect.fn("JobPreparation.classifyJob")(function* (
   const { markdown, classifierResults } =
     yield* (yield* JobProcessingStore.Service).findJobPreparation(jobId);
   if (classifierResults[classifier]) return;
-  const { classifier: _, ...result } = yield* classify({ classifier, jobMarkdown: markdown });
+  const result = yield* classify({ classifier, jobMarkdown: markdown });
   yield* (yield* JobProcessingStore.Service).saveJobPreparation(jobId, {
     classifierResults: { [classifier]: result },
   });

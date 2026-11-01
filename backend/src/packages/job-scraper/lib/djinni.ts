@@ -1,4 +1,4 @@
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result, Schema, type Types } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { type HTMLElement, parse } from "node-html-parser";
@@ -6,103 +6,23 @@ import { type HTMLElement, parse } from "node-html-parser";
 import type { MarkdownWithMeta } from "#lib/markdown";
 
 import {
+  type CompanyType,
+  type DjinniJobMeta,
+  type DjinniSalary,
+  employmentTypeSchema,
   JobPageNotFound,
   JobPageUnavailable,
   JobPageRequestRejected,
   JobPageUnreadable,
+  type LanguageLevel,
+  type LocationType,
   NotAJobListUrl,
   NotAJobPageUrl,
-} from "./errors";
+  salaryPeriodSchema,
+} from "../schema";
 
 /** Page content that is missing or not recognized; becomes {@link JobPageUnreadable}. */
 class UnrecognizedContent extends Error {}
-
-/** schema.org JobPosting `employmentType` values, as published in the page's JSON-LD. */
-const employmentTypeSchema = Schema.Literals([
-  "FULL_TIME",
-  "PART_TIME",
-  "CONTRACTOR",
-  "TEMPORARY",
-  "INTERN",
-  "VOLUNTEER",
-  "PER_DIEM",
-  "OTHER",
-]);
-
-/** schema.org `unitText` values for salary periods, as published in the page's JSON-LD. */
-const salaryPeriodSchema = Schema.Literals(["HOUR", "DAY", "WEEK", "MONTH", "YEAR"]);
-
-/**
- * Published salary range (`consideredMax`: "Considering up to"), or, when unpublished, Djinni's
- * level relative to other Djinni jobs (1 below average … 4 top range).
- */
-type DjinniSalary =
-  | {
-      min: number;
-      max: number;
-      consideredMax?: number;
-      currency: string;
-      period: typeof salaryPeriodSchema.Type;
-    }
-  | { level: 1 | 2 | 3 | 4; maxLevel: 4 };
-
-/** Work arrangement; same vocabulary as resume `locationTypes`. */
-type LocationType = "TELECOMMUTE" | "ONSITE" | "HYBRID";
-
-/** CEFR level, or native speaker; same vocabulary as resume `languages`. */
-type LanguageLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | "NATIVE";
-
-type CompanyType =
-  | "PRODUCT"
-  | "OUTSOURCE"
-  | "OUTSTAFF"
-  | "MIXED"
-  | "STARTUP"
-  | "AGENCY"
-  | "IN_HOUSE"
-  | "PUBLIC_SECTOR";
-
-/** YAML frontmatter of a Djinni job page. */
-export interface DjinniJobMeta {
-  /** Stable source listing ID, independent of the URL slug, e.g. "djinni:853571". */
-  id: string;
-  source: "djinni";
-  url: string;
-  title: string;
-  /** Posting was inactive at fetch time; absent in older crawled documents. */
-  offline?: boolean;
-  company: string;
-  companyProfileUrl?: string;
-  companyWebsite?: string;
-  salary?: DjinniSalary;
-  employmentType?: typeof employmentTypeSchema.Type;
-  locationTypes?: LocationType[];
-  /** Where candidates are considered: ISO 3166-1 alpha-2 codes, or "EUROPE", "EU", "WORLDWIDE". */
-  candidateCountries?: string[];
-  /** Office locations: ISO 3166-1 alpha-2 country and cities, e.g. { country: "UA", cities: ["Lviv"] }. */
-  offices?: Array<{ country: string; cities: string[] }>;
-  /** Required level per ISO 639-1 code, e.g. { en: "B2", uk: "NATIVE" }. */
-  languages?: Record<string, LanguageLevel>;
-  experienceMonths?: number;
-  /** Less experience the employer still considers ("Considering with 3 years"); 0 = no experience. */
-  consideredExperienceMonths?: number;
-  /** Djinni specializations, e.g. ["Fullstack", "Node.js"]; the first matches `category`. */
-  specializations?: string[];
-  /** Required experience in months per skill, e.g. { "C#": 60 }. */
-  skillExperienceMonths?: Record<string, number>;
-  /** Required skills without a stated duration. */
-  requiredSkills?: string[];
-  /** Required experience in months per domain, e.g. { Fintech: 48 }. */
-  domainExperienceMonths?: Record<string, number>;
-  companyType?: CompanyType;
-  testTask?: true;
-  category?: string;
-  industry?: string;
-  /** UTC; fetch time when an offline page omits its JobPosting JSON-LD. */
-  datePosted: string;
-  /** When the crawler last fetched the job page, UTC, e.g. "2026-10-16T01:31:32Z". */
-  lastFetchedAt: string;
-}
 
 /** Fields used from the page's schema.org JobPosting JSON-LD. */
 const jobPostingSchema = Schema.Struct({
@@ -198,16 +118,18 @@ function languageRequirement(language: string, level: string): [string, Language
   throw new UnrecognizedContent(`Unknown language level "${level}"`);
 }
 
-/** Fields Djinni shows in the job page sidebar. */
-type SidebarFields = Pick<
-  DjinniJobMeta,
-  | "locationTypes"
-  | "candidateCountries"
-  | "offices"
-  | "consideredExperienceMonths"
-  | "specializations"
-  | "companyType"
-  | "testTask"
+/** Fields Djinni shows in the job page sidebar, filled in while parsing. */
+type SidebarFields = Types.Mutable<
+  Pick<
+    DjinniJobMeta,
+    | "locationTypes"
+    | "candidateCountries"
+    | "offices"
+    | "consideredExperienceMonths"
+    | "specializations"
+    | "companyType"
+    | "testTask"
+  >
 > & { consideredMaxSalary?: number };
 
 /**
@@ -261,9 +183,11 @@ function parseSidebar(items: HTMLElement[]): SidebarFields {
 }
 
 /** Fields Djinni shows in the requirement sections (`h2` headings) below the description. */
-type RequirementFields = Pick<
-  DjinniJobMeta,
-  "languages" | "skillExperienceMonths" | "requiredSkills" | "domainExperienceMonths"
+type RequirementFields = Types.Mutable<
+  Pick<
+    DjinniJobMeta,
+    "languages" | "skillExperienceMonths" | "requiredSkills" | "domainExperienceMonths"
+  >
 >;
 
 /** Parses the requirement sections. Every non-empty section heading must be recognized. */

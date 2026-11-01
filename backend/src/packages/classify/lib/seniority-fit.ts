@@ -2,27 +2,15 @@ import { Effect } from "effect";
 
 import type { ModelError } from "#lib/llm";
 
-import type { SeniorityFitResult } from "../schema";
+import type { ClassifierInput, SeniorityFitResult } from "../schema";
 import { decideWithJev } from "./jev";
-
-/** Resume and job Markdown; metadata is not assessed. */
-export interface SeniorityFitInput {
-  /** Job Markdown; nonempty after trimming. */
-  jobMarkdown: string;
-  /** Resume Markdown; nonempty after trimming. */
-  resume: string;
-}
 
 /** Scores how well the seniority in resume Markdown fits that in Job Markdown; two-sided. */
 export const scoreSeniorityFit = Effect.fn("scoreSeniorityFit")(function* (
-  input: SeniorityFitInput,
+  input: ClassifierInput<"seniority-fit">,
 ): Effect.fn.Return<SeniorityFitResult, ModelError> {
-  const resume = input.resume.trim();
+  const resume = input.resumeMarkdown.trim();
   const jobDescription = input.jobMarkdown.trim();
-  if (!resume)
-    return yield* Effect.die(new Error("Seniority fit scoring requires a nonempty resume body"));
-  if (!jobDescription)
-    return yield* Effect.die(new Error("Seniority fit scoring requires nonempty Job Markdown"));
   const result = yield* decideWithJev(
     "seniority-fit",
     { resume, jobDescription },

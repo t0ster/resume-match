@@ -4,6 +4,10 @@
  */
 import { Schema } from "effect";
 
+import { yearMonthSchema } from "#lib/dates";
+import type { StructuredJob } from "#packages/structured-job/schema";
+import { resumeLineIdSchema, type StructuredResume } from "#packages/structured-resume/schema";
+
 /** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
 export const assessmentSchema = Schema.Literals(["met", "not_met", "unknown"]);
 
@@ -16,7 +20,7 @@ export const criterionAssessmentSchema = Schema.Struct({
   criterionId: Schema.NonEmptyString,
   assessment: assessmentSchema,
   /** Line IDs in the matched structured resume; empty when nothing in the resume relates. */
-  resumeEvidenceIds: Schema.Array(Schema.String),
+  resumeEvidenceIds: Schema.Array(resumeLineIdSchema),
   /** Short justification grounded in the cited evidence. */
   reason: Schema.String,
   /** Question to ask the candidate when `assessment` is "unknown". */
@@ -25,3 +29,11 @@ export const criterionAssessmentSchema = Schema.Struct({
 
 /** Criterion assessment inferred from `criterionAssessmentSchema`. */
 export type CriterionAssessment = typeof criterionAssessmentSchema.Type;
+
+/** A structured resume and a structured job to match, as of a month. */
+export interface AssessCriterionsInput {
+  readonly resume: StructuredResume;
+  readonly job: StructuredJob;
+  /** The month the resume's timeline is resolved as of, "YYYY-MM"; usually the current month. */
+  readonly asOf: typeof yearMonthSchema.Type;
+}

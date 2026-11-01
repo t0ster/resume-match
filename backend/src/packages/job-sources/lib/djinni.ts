@@ -4,11 +4,14 @@ import type { jobSchema } from "#packages/structured-job";
 
 const lower = <T extends string>(value: T) => value.toLowerCase() as Lowercase<T>;
 
-/** Converts a Djinni job document (Markdown and Djinni frontmatter) to a job; see `JobSource`. */
-export function documentToJob(document: MarkdownWithMeta): typeof jobSchema.Encoded {
-  const { markdown } = document;
-  // SAFETY: Djinni frontmatter has DjinniJobMeta's shape; callers decode the result with jobSchema.
-  const metadata = document.metadata as unknown as DjinniJobMeta;
+/**
+ * Converts typed Djinni metadata and Markdown to an encoded job with its offline state and without
+ * a structured job; the caller decodes it with `jobSchema`.
+ */
+export function documentToJob({
+  markdown,
+  metadata,
+}: MarkdownWithMeta<DjinniJobMeta>): typeof jobSchema.Encoded {
   const { salary } = metadata;
   return {
     id: metadata.id,

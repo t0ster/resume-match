@@ -5,38 +5,13 @@
  * @packageDocumentation
  */
 import { generateText, Output } from "ai";
-import { Schema } from "effect";
+import { Schema, type Types } from "effect";
 
 import { modelOutputSchema, modelSettings } from "#lib/llm";
-import type { MarkdownWithMeta } from "#lib/markdown";
 
-/** Caller-supplied candidate metadata; source-specific fields are preserved. */
-export type CandidateMetadata = Record<string, unknown>;
+import type { CandidateProfile, ExtractCandidateProfileInput } from "./schema";
 
-export interface CandidateProfile {
-  /** Caller-supplied candidate metadata such as country or languages. */
-  metadata: CandidateMetadata;
-  experience: Array<{
-    id: string;
-    employer: string;
-    title: string;
-    startDate: string; // "YYYY-MM" or "YYYY", per datePrecision
-    endDate: string | null; // null = current role
-    datePrecision: "year" | "month";
-    evidenceIds: string[];
-  }>;
-  skills: Array<{
-    name: string;
-    experienceIds: string[];
-    evidenceIds: string[];
-  }>;
-  evidence: Record<string, { quote: string }>; // key = evidence id
-}
-
-export interface ExtractCandidateProfileInput {
-  /** Resume Markdown and separate candidate metadata. */
-  resume: MarkdownWithMeta<CandidateMetadata>;
-}
+export type { CandidateMetadata, CandidateProfile, ExtractCandidateProfileInput } from "./schema";
 
 const dateSchema = Schema.String.check(Schema.isPattern(/^\d{4}(-(0[1-9]|1[0-2]))?$/));
 const evidenceSchema = Schema.Array(Schema.Struct({ quote: Schema.NonEmptyString })).check(
@@ -45,7 +20,7 @@ const evidenceSchema = Schema.Array(Schema.Struct({ quote: Schema.NonEmptyString
 const skillSchema = Schema.Struct({ name: Schema.NonEmptyString, evidence: evidenceSchema });
 
 /** LLM structured output: inline evidence quotes, role skills nested under their role, without generated IDs. */
-export const candidateProfileOutputSchema = Schema.Struct({
+const candidateProfileOutputSchema = Schema.Struct({
   experience: Schema.Array(
     Schema.Struct({
       employer: Schema.NonEmptyString,
@@ -59,9 +34,6 @@ export const candidateProfileOutputSchema = Schema.Struct({
   ),
   unlinkedSkills: Schema.Array(skillSchema),
 });
-
-/** Candidate profile output inferred from the LLM structured output schema. */
-export type CandidateProfileOutput = typeof candidateProfileOutputSchema.Type;
 
 /**
  * Extracts a candidate profile from one resume, preserving metadata. The LLM sees
@@ -104,7 +76,7 @@ never join separate passages into one quote.`,
     }
   }
 
-  const evidence: CandidateProfile["evidence"] = {};
+  const evidence: Types.Mutable<CandidateProfile["evidence"]> = {};
   const evidenceIdsByQuote = new Map<string, string>();
   const evidenceIdsFor = (quotes: ReadonlyArray<{ quote: string }>) => [
     ...new Set(

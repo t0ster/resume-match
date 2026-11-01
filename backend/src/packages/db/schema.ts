@@ -125,7 +125,7 @@ interface CriterionAssessment {
   criterionId: string;
   assessment: Assessment;
   /** Resume line ids ("L1", ...); empty when nothing in the resume relates. */
-  resumeEvidenceIds: readonly string[];
+  resumeEvidenceIds: readonly ResumeLineId[];
   /** Short justification grounded in the cited evidence. */
   reason: string;
   /** Question to ask the candidate when `assessment` is "unknown". */

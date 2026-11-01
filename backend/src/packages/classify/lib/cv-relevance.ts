@@ -2,27 +2,15 @@ import { Effect } from "effect";
 
 import type { ModelError } from "#lib/llm";
 
-import type { CvRelevanceResult } from "../schema";
+import type { ClassifierInput, CvRelevanceResult } from "../schema";
 import { decideWithJev } from "./jev";
-
-/** Resume and job Markdown; metadata is not assessed. */
-export interface CvRelevanceInput {
-  /** Job Markdown; nonempty after trimming. */
-  jobMarkdown: string;
-  /** Resume Markdown; nonempty after trimming. */
-  resume: string;
-}
 
 /** Scores documented relevance of resume Markdown to Job Markdown. */
 export const scoreCvRelevance = Effect.fn("scoreCvRelevance")(function* (
-  input: CvRelevanceInput,
+  input: ClassifierInput<"cv-relevance">,
 ): Effect.fn.Return<CvRelevanceResult, ModelError> {
-  const resume = input.resume.trim();
+  const resume = input.resumeMarkdown.trim();
   const jobDescription = input.jobMarkdown.trim();
-  if (!resume)
-    return yield* Effect.die(new Error("CV relevance scoring requires a nonempty resume body"));
-  if (!jobDescription)
-    return yield* Effect.die(new Error("CV relevance scoring requires nonempty Job Markdown"));
   const result = yield* decideWithJev(
     "cv-relevance",
     { resume, jobDescription },

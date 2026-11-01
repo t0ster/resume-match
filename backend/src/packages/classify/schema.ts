@@ -1,5 +1,5 @@
 /**
- * Side-effect-free schemas for stored classifier results.
+ * Side-effect-free schemas for classifier inputs and stored classifier results.
  * @packageDocumentation
  */
 import { Schema, Struct } from "effect";
@@ -64,6 +64,11 @@ export type MatchClassifierId = typeof matchClassifierIdSchema.Type;
 /** Any job or match classifier. */
 export type ClassifierId = JobClassifierId | MatchClassifierId;
 
+/** One classifier's result, without its ID. */
+export type ClassifierResult<K extends ClassifierId> = NonNullable<
+  (JobClassifierResults & MatchClassifierResults)[K]
+>;
+
 /** One holistic professionalism judgment, 0–1. */
 export type JobProfessionalismResult = NonNullable<JobClassifierResults["job-professionalism"]>;
 
@@ -83,3 +88,49 @@ export type CvRelevanceResult = NonNullable<MatchClassifierResults["cv-relevance
 
 /** Documented seniority fit, 0–1; low when far off in either direction. */
 export type SeniorityFitResult = NonNullable<MatchClassifierResults["seniority-fit"]>;
+
+/** Markdown, checked nonempty after trimming but passed on as given. */
+const markdownSchema = Schema.String.check(
+  Schema.makeFilter((markdown) => markdown.trim().length > 0 || "Expected nonempty Markdown"),
+);
+
+/** Fields a job classifier reads. */
+const jobFields = { jobMarkdown: markdownSchema };
+
+/** Fields a match classifier reads; resume metadata is not assessed. */
+const matchFields = { ...jobFields, resumeMarkdown: markdownSchema };
+
+/** One classifier run, tagged by `classifier`; its Markdown is nonempty after trimming. */
+export const classifierInputSchema = Schema.Union([
+  Schema.Struct({ classifier: Schema.tag("job-professionalism"), ...jobFields }),
+  Schema.Struct({ classifier: Schema.tag("job-professionalism-extended"), ...jobFields }),
+  Schema.Struct({ classifier: Schema.tag("cv-relevance"), ...matchFields }),
+  Schema.Struct({ classifier: Schema.tag("seniority-fit"), ...matchFields }),
+]).pipe(Schema.toTaggedUnion("classifier"));
+
+type ClassifierFields = { [P in JobClassifierId]: Schema.Struct<typeof jobFields>["Type"] } & {
+  [P in MatchClassifierId]: Schema.Struct<typeof matchFields>["Type"];
+};
+
+/**
+ * One run of classifier K; a discriminated union when K is a union. Built per kind, not from the
+ * schema cases, so generic callers keep K.
+ */
+export type ClassifierInput<K extends ClassifierId = ClassifierId> = {
+  [P in K]: { readonly classifier: P } & ClassifierFields[P];
+}[K];
+
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+// Compile-time check: the schema has exactly one case per classifier, typed as its
+// `ClassifierInput`. The schema validates without transforming, so `classify` passes the original
+// input on.
+({
+  "job-professionalism": true,
+  "job-professionalism-extended": true,
+  "cv-relevance": true,
+  "seniority-fit": true,
+  cases: true,
+}) satisfies {
+  [P in ClassifierId]: Same<(typeof classifierInputSchema.cases)[P]["Type"], ClassifierInput<P>>;
+} & { cases: Same<keyof typeof classifierInputSchema.cases, ClassifierId> };

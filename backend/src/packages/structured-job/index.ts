@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect";
 
 import { type ModelError, modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
 
-import { jobCriterionSchema, type StructuredJob } from "./schema";
+import { jobCriterionSchema, type StructuredJob, StructuredJobEvidenceNotFound } from "./schema";
 
 export {
   jobCriterionSchema,
@@ -11,6 +11,7 @@ export {
   jobSchema,
   salaryPeriodSchema,
   structuredJobSchema,
+  StructuredJobEvidenceNotFound,
 } from "./schema";
 export type { Job, JobCriterion, JobSalary, SalaryPeriod, StructuredJob } from "./schema";
 
@@ -26,16 +27,6 @@ const jobCriterionsOutputSchema = Schema.Struct({
     }),
   ),
 });
-
-/** An extracted evidence quote is blank or not an exact substring of the Job Markdown. */
-export class StructuredJobEvidenceNotFound extends Schema.TaggedError<StructuredJobEvidenceNotFound>()(
-  "StructuredJobEvidenceNotFound",
-  { quote: Schema.String },
-) {
-  override get message() {
-    return "Structured job evidence not found in Job Markdown";
-  }
-}
 
 /**
  * Extracts job criterions from Job Markdown; every evidence quote is an exact substring of it.

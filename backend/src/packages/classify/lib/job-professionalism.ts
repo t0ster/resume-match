@@ -2,23 +2,14 @@ import { Effect } from "effect";
 
 import type { ModelError } from "#lib/llm";
 
-import type { JobProfessionalismResult } from "../schema";
+import type { ClassifierInput, JobProfessionalismResult } from "../schema";
 import { decideWithJev } from "./jev";
-
-export interface JobProfessionalismInput {
-  /** Job Markdown; nonempty after trimming. */
-  jobMarkdown: string;
-}
 
 /** Scores Job Markdown with one holistic Jev judgment. */
 export const scoreJobProfessionalism = Effect.fn("scoreJobProfessionalism")(function* (
-  input: JobProfessionalismInput,
+  input: ClassifierInput<"job-professionalism">,
 ): Effect.fn.Return<JobProfessionalismResult, ModelError> {
   const body = input.jobMarkdown.trim();
-  if (!body)
-    return yield* Effect.die(
-      new Error("Job professionalism rating requires nonempty Job Markdown"),
-    );
   const result = yield* decideWithJev(
     "job-professionalism",
     { jobDescription: body },

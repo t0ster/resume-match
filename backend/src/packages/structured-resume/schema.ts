@@ -4,43 +4,70 @@
  */
 import { Schema } from "effect";
 
+import { yearMonthSchema } from "#lib/dates";
+
 /** Id of one resume segment: "L" + its 1-based position after splitting ("L1", "L2", ...). */
 export type ResumeLineId = typeof resumeLineIdSchema.Type;
 
-const resumeLineIdSchema = Schema.TemplateLiteral(["L", Schema.Number]);
+/** Resume line ID schema: "L" followed by a positive integer without leading zeros. */
+export const resumeLineIdSchema = Schema.TemplateLiteral(["L", Schema.Number]).check(
+  Schema.isPattern(/^L[1-9]\d*$/),
+);
 
 /** One line of the resume body, verbatim; the unit the matcher cites as resume evidence. */
 export type ResumeLine = typeof resumeLineSchema.Type;
 
 const resumeLineSchema = Schema.Struct({ id: resumeLineIdSchema, text: Schema.String });
 
-/** One role (job) as the resume states it, located by the lines that state it. */
-export type StatedRole = typeof statedRoleSchema.Type;
+const yearSchema = Schema.String.check(Schema.isPattern(/^\d{4}$/));
 
-const statedRoleSchema = Schema.Struct({
+const roleLineFields = {
   /** Line with the role title, often a heading. */
   titleLineId: resumeLineIdSchema,
   /** Line with the role's date range; equals `titleLineId` when both are on one line. */
   dateLineId: resumeLineIdSchema,
-  /** YYYY-MM for month precision, YYYY for year precision. */
-  startDate: Schema.String,
-  /** Same format as `startDate`; null when the resume states the role is current. */
-  endDate: Schema.NullOr(Schema.String),
-  /** Precision of both dates. */
-  datePrecision: Schema.Literals(["year", "month"]),
-});
+};
 
-/** One role with effective month bounds as of a reference month; see {@link resolveTimeline}. */
+/** Precision of a stated role's dates. */
+const datePrecisionSchema = Schema.Literals(["year", "month"]);
+
+/**
+ * One role (job) as the resume states it, located by the lines that state it; both dates are
+ * YYYY-MM for month precision and YYYY for year precision. `endDate` is null when the resume states
+ * the role is current. Date order is checked by the extractor.
+ */
+export const statedRoleSchema = Schema.Union([
+  Schema.Struct({
+    ...roleLineFields,
+    datePrecision: Schema.Literal("month"),
+    startDate: yearMonthSchema,
+    endDate: Schema.NullOr(yearMonthSchema),
+  }),
+  Schema.Struct({
+    ...roleLineFields,
+    datePrecision: Schema.Literal("year"),
+    startDate: yearSchema,
+    endDate: Schema.NullOr(yearSchema),
+  }),
+]);
+
+/** Stated role inferred from `statedRoleSchema`. */
+export type StatedRole = typeof statedRoleSchema.Type;
+
+/**
+ * One role with effective month bounds as of a reference month; see
+ * {@link ./timeline.ts | resolveTimeline}.
+ */
 export type ResumeRole = typeof resumeRoleSchema.Type;
 
 const resumeRoleSchema = Schema.Struct({
-  ...statedRoleSchema.fields,
+  ...roleLineFields,
   /** Effective start month, YYYY-MM; January for year-only dates. */
-  startDate: Schema.String,
+  startDate: yearMonthSchema,
   /** Effective end month, YYYY-MM, bounded by the reference month. */
-  endDate: Schema.String,
+  endDate: yearMonthSchema,
   /** Precision of the source dates; resolved bounds remain YYYY-MM even for year precision. */
-  datePrecision: statedRoleSchema.fields.datePrecision,
+  datePrecision: datePrecisionSchema,
   /** Inclusive calendar months between the effective bounds; approximate for year precision. */
   months: Schema.Number,
 });
@@ -56,7 +83,8 @@ const resumeTimelineSchema = Schema.Struct({
 
 /**
  * A resume prepared for matching: numbered body lines and roles as stated. Independent of the
- * current date, so it never goes stale; durations come from {@link resolveTimeline}.
+ * current date, so it never goes stale; durations come from
+ * {@link ./timeline.ts | resolveTimeline}.
  */
 export const structuredResumeSchema = Schema.Struct({
   /** Every non-empty body line in order; over-long lines are split into sentences. */

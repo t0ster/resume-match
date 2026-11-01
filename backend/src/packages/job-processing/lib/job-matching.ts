@@ -73,10 +73,10 @@ export const classifyMatch = Effect.fn("JobProcessing.classifyMatch")(function* 
   const resume = yield* store.findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
   const { markdown } = yield* store.findJobPreparation(jobId);
-  const { classifier: _, ...result } = yield* classify({
+  const result = yield* classify({
     classifier,
     jobMarkdown: markdown,
-    resume: resume.markdown,
+    resumeMarkdown: resume.markdown,
   });
   yield* store.storeClassifierResult(resumeVersionId, jobId, classifier, result, {
     replace: recompute,
