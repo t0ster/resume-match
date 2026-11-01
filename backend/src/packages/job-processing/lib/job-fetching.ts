@@ -4,7 +4,8 @@
  */
 import { Effect } from "effect";
 
-import { fetchJob, identifyJob } from "#packages/job-sources";
+import { identifyJob } from "#packages/job-sources";
+import { JobSources } from "#packages/job-sources/service";
 
 import type { FindJobError } from "../restate";
 import { JobProcessingStore } from "./store";
@@ -16,10 +17,10 @@ import { JobProcessingStore } from "./store";
  */
 export const findOrFetchStoredJob = Effect.fn("JobFetching.findOrFetchStoredJob")(function* (
   url: URL,
-): Effect.fn.Return<string, FindJobError, JobProcessingStore.Service> {
+): Effect.fn.Return<string, FindJobError, JobProcessingStore.Service | JobSources.Service> {
   const jobId = yield* identifyJob(url);
   if (yield* (yield* JobProcessingStore.Service).isJobStored(jobId)) return jobId;
-  const fetched = yield* fetchJob(url);
+  const fetched = yield* (yield* JobSources.Service).fetchJob(url);
   if (fetched.job.id !== jobId) {
     return yield* Effect.die(
       new Error(`Fetched job ${fetched.job.id} at ${url.href}, not ${jobId}`),

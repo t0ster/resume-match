@@ -6,9 +6,10 @@
  */
 export * as JobScraper from "./service";
 
-import { Context, type Effect, type Layer } from "effect";
-import type { HttpClient } from "effect/http";
+import { Context, Effect, Layer } from "effect";
+import { HttpClient } from "effect/http";
 
+import { jobSite } from "./lib/job-site";
 import type * as JobScraperSchema from "./schema";
 
 export interface Interface {
@@ -27,5 +28,22 @@ export class Service extends Context.Service<Service, Interface>()(
   "resume-match/job-scraper/JobScraper",
 ) {}
 
-// TODO(#20): implement over `./lib/djinni`.
-export declare const layer: Layer.Layer<Service, never, HttpClient.HttpClient>;
+/** Dispatches on the URL's hostname to a site module; site requests use the layer's HTTP client. */
+export const layer = Layer.effect(
+  Service,
+  Effect.gen(function* () {
+    const httpClient = yield* HttpClient.HttpClient;
+    const withHttpClient = Effect.provideService(HttpClient.HttpClient, httpClient);
+
+    return Service.of({
+      jobPageToMarkdown: Effect.fn("JobScraper.jobPageToMarkdown")(function* (url) {
+        const { source, site } = yield* jobSite(url);
+        return { source, ...(yield* site.jobPageToMarkdown(url).pipe(withHttpClient)) };
+      }),
+      listJobUrls: Effect.fn("JobScraper.listJobUrls")(function* (listUrl) {
+        const { site } = yield* jobSite(listUrl);
+        return yield* site.listJobUrls(listUrl).pipe(withHttpClient);
+      }),
+    });
+  }),
+);

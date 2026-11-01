@@ -7,9 +7,11 @@
  */
 export * as JobSources from "./service";
 
-import { Context, type Effect, type Layer } from "effect";
-import type { HttpClient } from "effect/http";
+import { Context, Effect, Layer } from "effect";
 
+import { JobScraper } from "#packages/job-scraper/service";
+
+import { crawledJobToJob } from "./lib/crawled-job";
 import type * as JobSourcesSchema from "./schema";
 
 export interface Interface {
@@ -24,5 +26,18 @@ export class Service extends Context.Service<Service, Interface>()(
   "resume-match/job-sources/JobSources",
 ) {}
 
-// TODO(#20): implement; provides `JobScraper.layer`.
-export declare const layer: Layer.Layer<Service, never, HttpClient.HttpClient>;
+/** Fetches through `JobScraper.layer`, which requires the HTTP client. */
+export const layer = Layer.effect(
+  Service,
+  Effect.gen(function* () {
+    const jobScraper = yield* JobScraper.Service;
+
+    return Service.of({
+      fetchJob: Effect.fn("JobSources.fetchJob")(function* (url) {
+        const crawled = yield* jobScraper.jobPageToMarkdown(url);
+        const job = yield* crawledJobToJob(url, crawled);
+        return { job, sourceMetadata: { ...crawled.metadata } };
+      }),
+    });
+  }),
+).pipe(Layer.provide(JobScraper.layer));

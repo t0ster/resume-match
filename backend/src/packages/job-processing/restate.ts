@@ -25,8 +25,8 @@ import {
   JobPageUnreadable,
   NotAJobPageUrl,
   UnsupportedJobSite,
-} from "#packages/job-scraper";
-import { JobConversionFailed } from "#packages/job-sources";
+} from "#packages/job-scraper/schema";
+import { JobConversionFailed } from "#packages/job-sources/schema";
 import { ResumeNotFound, ResumeNotReady } from "#packages/profile/schema";
 import { jobSchema, StructuredJobEvidenceNotFound } from "#packages/structured-job/schema";
 

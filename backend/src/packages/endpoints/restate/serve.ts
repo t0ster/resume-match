@@ -9,20 +9,21 @@
 import { BunHttpServer } from "@effect/platform-bun";
 import { Restate } from "@t0ster/restate-effect";
 import { Layer } from "effect";
-import { HttpRouter } from "effect/http";
+import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
 import { JobProcessingRestateHandlers } from "#packages/job-processing/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 
-// Each package's handler Layer registers its services with the endpoint. Restate streams both
+// Each package's handler Layer registers its services with the endpoint; job fetching uses the
+// fetch HTTP client. Restate streams both
 // ways over HTTP/2 (experimental in Bun.serve); without disableLogger every invocation attempt
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
 export const restateServerLayer = Layer.mergeAll(
   ProfileRestateHandlers,
   JobProcessingRestateHandlers,
 ).pipe(
-  Layer.provide(Restate.layerHttp),
+  Layer.provide([Restate.layerHttp, FetchHttpClient.layer]),
   (handlers) => HttpRouter.serve(handlers, { disableLogger: true }),
   Layer.provide(BunHttpServer.layer({ port: settings.restateEndpointPort, http2: true })),
 );

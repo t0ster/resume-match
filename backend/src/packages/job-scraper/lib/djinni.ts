@@ -1,5 +1,5 @@
 import { Effect, Result, Schema, type Types } from "effect";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import { HttpClient } from "effect/http";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { type HTMLElement, parse } from "node-html-parser";
 
@@ -240,7 +240,12 @@ export const listJobUrls = Effect.fn("JobScraper.djinni.listJobUrls")(function* 
   listUrl: URL,
 ): Effect.fn.Return<
   URL[],
-  NotAJobListUrl | JobPageNotFound | JobPageUnavailable | JobPageRequestRejected | JobPageUnreadable
+  | NotAJobListUrl
+  | JobPageNotFound
+  | JobPageUnavailable
+  | JobPageRequestRejected
+  | JobPageUnreadable,
+  HttpClient.HttpClient
 > {
   if (listUrl.hostname !== "djinni.co" || !listUrl.pathname.startsWith("/jobs/")) {
     return yield* Effect.fail(new NotAJobListUrl({ url: listUrl.href }));
@@ -319,7 +324,12 @@ export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (
   url: URL,
 ): Effect.fn.Return<
   MarkdownWithMeta<DjinniJobMeta>,
-  NotAJobPageUrl | JobPageNotFound | JobPageUnavailable | JobPageRequestRejected | JobPageUnreadable
+  | NotAJobPageUrl
+  | JobPageNotFound
+  | JobPageUnavailable
+  | JobPageRequestRejected
+  | JobPageUnreadable,
+  HttpClient.HttpClient
 > {
   const id = yield* jobPageId(url);
   const page = yield* fetchDjinniPage(url);
@@ -450,10 +460,17 @@ function jobPageFetchFailure(
     : new JobPageRequestRejected({ url, status, cause });
 }
 
-/** Fetches and parses a Djinni page. Times out after 30 seconds, aborting the request. */
+/**
+ * Fetches and parses a Djinni page with the HTTP client. Times out after 30 seconds, aborting the
+ * request.
+ */
 const fetchDjinniPage = Effect.fn("fetchDjinniPage")(function* (
   url: URL,
-): Effect.fn.Return<HTMLElement, JobPageNotFound | JobPageUnavailable | JobPageRequestRejected> {
+): Effect.fn.Return<
+  HTMLElement,
+  JobPageNotFound | JobPageUnavailable | JobPageRequestRejected,
+  HttpClient.HttpClient
+> {
   const body = yield* Effect.gen(function* () {
     const client = HttpClient.withScope(yield* HttpClient.HttpClient);
     const response = yield* client.get(url);
@@ -473,7 +490,6 @@ const fetchDjinniPage = Effect.fn("fetchDjinniPage")(function* (
         Effect.fail(jobPageFetchFailure(url.href, cause.response?.status, cause)),
       TimeoutError: (cause) => Effect.fail(new JobPageUnavailable({ url: url.href, cause })),
     }),
-    Effect.provide(FetchHttpClient.layer),
   );
   return parse(body);
 });

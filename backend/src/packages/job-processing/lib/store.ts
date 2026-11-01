@@ -18,7 +18,7 @@ import {
   resumes,
 } from "#packages/db/schema";
 import { Database } from "#packages/db/service";
-import type { FetchedJob } from "#packages/job-sources";
+import type { FetchedJob } from "#packages/job-sources/schema";
 import type { CriterionAssessment } from "#packages/matching-core/schema";
 import type { StructuredJob } from "#packages/structured-job/schema";
 import type { StructuredResume } from "#packages/structured-resume/schema";
