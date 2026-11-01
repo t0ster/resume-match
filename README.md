@@ -42,7 +42,7 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `job-sources`: job page URL → source-independent job and the source's metadata (`fetchJob`); no database.
 - `structured-resume`: resume Markdown → numbered lines and stated roles (`StructuredResume.extract`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
-- `matching-core`: structured resume + structured job → criterion assessments (`matchResumeToJob`).
+- `matching-core`: structured resume + structured job → criterion assessments (`MatchingCore.assessCriterions`).
 - `job-processing`: reads the latest jobs (`listLatestJobs`, debugging only).
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown).

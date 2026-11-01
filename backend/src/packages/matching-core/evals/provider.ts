@@ -13,11 +13,12 @@ import { StructuredJob as StructuredJobService } from "#packages/structured-job/
 import type { StructuredResume } from "#packages/structured-resume/schema";
 import { StructuredResume as StructuredResumeService } from "#packages/structured-resume/service";
 
-import { type CriterionAssessment, matchResumeToJob } from "../index";
+import type { CriterionAssessment } from "../schema";
+import { MatchingCore } from "../service";
 
 /** The matcher's answer: one match per job criterion, in job order. */
 export interface ProviderMatch {
-  assessments: CriterionAssessment[];
+  assessments: ReadonlyArray<CriterionAssessment>;
 }
 
 /**
@@ -51,7 +52,9 @@ export default class MatchingProvider implements ApiProvider {
       ]);
       const match: ProviderMatch = {
         assessments: await Effect.runPromise(
-          matchResumeToJob(structuredResume, structuredJob, asOf),
+          MatchingCore.Service.use((service) =>
+            service.assessCriterions({ resume: structuredResume, job: structuredJob, asOf }),
+          ).pipe(Effect.provide(MatchingCore.layer)),
         ),
       };
       return {

@@ -7,8 +7,8 @@ import { Clock, Effect } from "effect";
 
 import type { MatchClassifierId } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
-import { matchResumeToJob } from "#packages/matching-core";
 import type { CriterionAssessment } from "#packages/matching-core/schema";
+import { MatchingCore } from "#packages/matching-core/service";
 import type { StructuredJob } from "#packages/structured-job/schema";
 
 import type { ComputeResultError } from "../restate";
@@ -31,7 +31,7 @@ export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
   resumeVersionId: string,
   jobId: string,
   recompute: boolean,
-): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service> {
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service | MatchingCore.Service> {
   const store = yield* JobProcessingStore.Service;
   const { structured } = yield* store.findJobPreparation(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
@@ -50,7 +50,11 @@ export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
   if (!resume) return;
   yield* store.startMatching(resumeVersionId, jobId, { recompute });
   const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
-  const criterionAssessments = yield* matchResumeToJob(resume.structured, structured, asOf);
+  const criterionAssessments = yield* (yield* MatchingCore.Service).assessCriterions({
+    resume: resume.structured,
+    job: structured,
+    asOf,
+  });
   yield* store.storeCriterionAssessments(resumeVersionId, jobId, { asOf, criterionAssessments });
 });
 

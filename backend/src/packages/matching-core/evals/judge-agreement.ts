@@ -6,7 +6,7 @@ import { judgeModelSettings, modelOutputSchema } from "#lib/llm";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 import type { StructuredJob } from "#packages/structured-job/schema";
 
-import type { CriterionAssessment } from "../index";
+import type { CriterionAssessment } from "../schema";
 import { type ProviderMatch, providerMatch } from "./provider";
 
 const LABELS = ["met", "not_met", "unknown"] as const;

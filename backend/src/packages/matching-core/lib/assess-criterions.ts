@@ -2,14 +2,11 @@ import { generateText, Output } from "ai";
 import { Effect, Schema } from "effect";
 
 import { type ModelError, modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
-import type { StructuredJob } from "#packages/structured-job/schema";
-import type { ResumeLineId, StructuredResume } from "#packages/structured-resume/schema";
+import type { ResumeLineId } from "#packages/structured-resume/schema";
 import { resumeLineIdSchema } from "#packages/structured-resume/schema";
 import { resolveTimeline } from "#packages/structured-resume/timeline";
 
-import { assessmentSchema, type CriterionAssessment } from "./schema";
-
-export type { Assessment, CriterionAssessment } from "./schema";
+import { type AssessCriterionsInput, assessmentSchema, type CriterionAssessment } from "../schema";
 
 /**
  * One answer per criterion ref (C1, C2, ...), citing only the supplied resume line IDs; its
@@ -38,11 +35,11 @@ function matchOutputSchema(
  * assessment per criterion, in job order. One model call with a five-minute timeout that aborts
  * the request; SDK retries are disabled.
  */
-export const matchResumeToJob = Effect.fn("MatchingCore.matchResumeToJob")(function* (
-  resume: StructuredResume,
-  job: StructuredJob,
-  asOf: string,
-): Effect.fn.Return<CriterionAssessment[], ModelError> {
+export const assessCriterions = Effect.fn("MatchingCore.assessCriterions")(function* ({
+  resume,
+  job,
+  asOf,
+}: AssessCriterionsInput): Effect.fn.Return<CriterionAssessment[], ModelError> {
   const timeline = resolveTimeline(resume.roles, asOf);
   if (!job.criterions.length) return [];
 

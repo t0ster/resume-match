@@ -8,6 +8,7 @@ import { Array, DateTime, Effect, Layer, Result, Schema } from "effect";
 
 import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
+import { MatchingCore } from "#packages/matching-core/service";
 import { ResumeNotFound, ResumeNotReady } from "#packages/profile/schema";
 import { StructuredJob } from "#packages/structured-job/service";
 
@@ -359,4 +360,11 @@ export const JobProcessingRestateHandlers = Layer.mergeAll(
   jobImportsHandlers,
   userJobMatchingHandlers,
   jobUrlPreparationHandlers,
-).pipe(Layer.provide([JobProcessingStore.layer, StructuredJob.layer, Classify.layer]));
+).pipe(
+  Layer.provide([
+    JobProcessingStore.layer,
+    StructuredJob.layer,
+    Classify.layer,
+    MatchingCore.layer,
+  ]),
+);
