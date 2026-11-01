@@ -4,8 +4,7 @@
   "license": "MIT",
   "type": "module",
   "imports": {
-    "#packages/classify": "./src/packages/classify/index.ts",
-    "#packages/job-scraper": "./src/packages/job-scraper/index.ts",
+      "#packages/job-scraper": "./src/packages/job-scraper/index.ts",
     "#packages/job-sources": "./src/packages/job-sources/index.ts",
     "#packages/matching-core": "./src/packages/matching-core/index.ts",
         "#packages/structured-resume-v0": "./src/packages/structured-resume-v0/index.ts",

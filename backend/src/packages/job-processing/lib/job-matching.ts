@@ -5,8 +5,8 @@
  */
 import { Clock, Effect } from "effect";
 
-import { classify } from "#packages/classify";
 import type { MatchClassifierId } from "#packages/classify/schema";
+import { Classify } from "#packages/classify/service";
 import { matchResumeToJob } from "#packages/matching-core";
 import type { CriterionAssessment } from "#packages/matching-core/schema";
 import type { StructuredJob } from "#packages/structured-job/schema";
@@ -64,7 +64,7 @@ export const classifyMatch = Effect.fn("JobProcessing.classifyMatch")(function* 
   jobId: string,
   classifier: MatchClassifierId,
   recompute: boolean,
-): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service> {
+): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service | Classify.Service> {
   const store = yield* JobProcessingStore.Service;
   if (!recompute) {
     const stored = yield* store.findMatch(resumeVersionId, jobId);
@@ -73,7 +73,7 @@ export const classifyMatch = Effect.fn("JobProcessing.classifyMatch")(function* 
   const resume = yield* store.findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
   const { markdown } = yield* store.findJobPreparation(jobId);
-  const result = yield* classify({
+  const result = yield* (yield* Classify.Service).classify({
     classifier,
     jobMarkdown: markdown,
     resumeMarkdown: resume.markdown,

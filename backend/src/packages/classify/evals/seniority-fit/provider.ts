@@ -4,7 +4,7 @@ import type { ApiProvider, CallApiContextParams, ProviderResponse } from "prompt
 import { evalErrorMessage } from "#lib/eval";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 
-import { classify } from "../../index";
+import { Classify } from "../../service";
 
 /** promptfoo provider: scores seniority fit of `vars.resume` to `vars.job`; `output` is the 0–1 score. */
 export default class SeniorityFitProvider implements ApiProvider {
@@ -17,11 +17,13 @@ export default class SeniorityFitProvider implements ApiProvider {
     }
     try {
       const { score } = await Effect.runPromise(
-        classify({
-          classifier: "seniority-fit",
-          resumeMarkdown: parseMarkdownWithMeta(resume).markdown,
-          jobMarkdown: parseMarkdownWithMeta(job).markdown,
-        }),
+        Classify.Service.use((service) =>
+          service.classify({
+            classifier: "seniority-fit",
+            resumeMarkdown: parseMarkdownWithMeta(resume).markdown,
+            jobMarkdown: parseMarkdownWithMeta(job).markdown,
+          }),
+        ).pipe(Effect.provide(Classify.layer)),
       );
       return { output: score };
     } catch (error) {
