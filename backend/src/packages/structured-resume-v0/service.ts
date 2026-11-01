@@ -5,10 +5,11 @@
  */
 export * as StructuredResumeV0 from "./service";
 
-import { Context, type Effect, type Layer } from "effect";
+import { Context, type Effect, Layer } from "effect";
 
 import type { ModelError } from "#lib/llm";
 
+import { extractCandidateProfile } from "./lib/extract";
 import type * as StructuredResumeV0Schema from "./schema";
 
 export interface Interface {
@@ -30,5 +31,4 @@ export class Service extends Context.Service<Service, Interface>()(
   "resume-match/structured-resume-v0/StructuredResumeV0",
 ) {}
 
-// TODO(#20): implement.
-export declare const layer: Layer.Layer<Service>;
+export const layer = Layer.succeed(Service, Service.of({ extract: extractCandidateProfile }));
