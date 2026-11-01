@@ -1,15 +1,16 @@
 /**
  * Computing a resume version's match for a job: its criterion assessments and each match classifier
  * result, persisted by the store, which owns the assessment status. `JobMatching` runs each
- * operation as one durable step.
+ * operation as one durable step; it records failure only after matching's retries have ended.
  */
 import { Clock, Effect } from "effect";
 
 import { classify } from "#packages/classify";
 import { matchResumeToJob } from "#packages/matching-core";
+import type { CriterionAssessment } from "#packages/matching-core/schema";
+import type { StructuredJob } from "#packages/structured-job/schema";
 
 import type { ComputeResultError } from "../restate";
-import { classifyJobListEntry, matchJobListEntry } from "./job-list-entry";
 import { JobProcessingStore, type MatchClassifierId } from "./store";
 
 /*
@@ -21,31 +22,41 @@ import { JobProcessingStore, type MatchClassifierId } from "./store";
 
 /**
  * Matches a ready resume against the job's stored structured job as of the current UTC month and
- * stores its criterion assessments, unless stored: stored assessments keep their month. Skips a
- * resume no longer ready, such as a deleted one; the job must have its structured job.
+ * stores its criterion assessments, unless stored: stored assessments keep their month and are
+ * checked against the structured job. Skips a resume no longer ready, such as a deleted one; the
+ * job must have its structured job. Marks processing only after loading the resume.
  */
 export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
   resumeVersionId: string,
   jobId: string,
   recompute: boolean,
 ): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service> {
-  const { structured } = yield* (yield* JobProcessingStore.Service).findJobPreparation(jobId);
+  const store = yield* JobProcessingStore.Service;
+  const { structured } = yield* store.findJobPreparation(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
-  yield* matchJobListEntry(resumeVersionId, jobId, {
-    structuredJob: structured,
-    recompute,
-    assessCriterions: (resume) =>
-      Effect.gen(function* () {
-        const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
-        const criterionAssessments = yield* matchResumeToJob(resume, structured, asOf);
-        return { asOf, criterionAssessments };
-      }),
-  });
+  if (!recompute) {
+    const stored = yield* store.findMatch(resumeVersionId, jobId);
+    if (stored?.assessments) {
+      assertAssessesCriterions(
+        stored.assessments.criterionAssessments,
+        structured.criterions,
+        jobId,
+      );
+      return;
+    }
+  }
+  const resume = yield* store.findReadyResumeVersion(resumeVersionId);
+  if (!resume) return;
+  yield* store.startMatching(resumeVersionId, jobId, { recompute });
+  const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
+  const criterionAssessments = yield* matchResumeToJob(resume.structured, structured, asOf);
+  yield* store.storeCriterionAssessments(resumeVersionId, jobId, { asOf, criterionAssessments });
 });
 
 /**
  * Computes and stores one match classifier result from the resume's and the job's stored
- * Markdown, unless stored; adds the job to the profile's job list. Skips a version no longer ready.
+ * Markdown, unless stored; adds the job to the profile's job list. Skips a version no longer ready,
+ * which keeps its results; triage is untouched.
  */
 export const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(function* (
   resumeVersionId: string,
@@ -53,18 +64,34 @@ export const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(fu
   classifier: MatchClassifierId,
   recompute: boolean,
 ): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service> {
-  yield* classifyJobListEntry(resumeVersionId, jobId, {
+  const store = yield* JobProcessingStore.Service;
+  if (!recompute) {
+    const stored = yield* store.findMatch(resumeVersionId, jobId);
+    if (stored?.classifierResults[classifier]) return;
+  }
+  const resume = yield* store.findReadyResumeVersion(resumeVersionId);
+  if (!resume) return;
+  const { markdown } = yield* store.findJobPreparation(jobId);
+  const { classifier: _, ...result } = yield* classify({
     classifier,
-    recompute,
-    computeResult: (resumeMarkdown) =>
-      Effect.gen(function* () {
-        const { markdown } = yield* (yield* JobProcessingStore.Service).findJobPreparation(jobId);
-        const { classifier: _, ...result } = yield* classify({
-          classifier,
-          jobMarkdown: markdown,
-          resume: resumeMarkdown,
-        });
-        return result;
-      }),
+    jobMarkdown: markdown,
+    resume: resume.markdown,
+  });
+  yield* store.storeClassifierResult(resumeVersionId, jobId, classifier, result, {
+    replace: recompute,
   });
 });
+
+/** Stored criterion assessments cover exactly the structured job's criterions, or a defect. */
+function assertAssessesCriterions(
+  assessments: readonly CriterionAssessment[],
+  criterions: StructuredJob["criterions"],
+  jobId: string,
+): void {
+  const assessed = assessments.map(({ criterionId }) => criterionId).join(" ");
+  if (assessed !== criterions.map(({ id }) => id).join(" ")) {
+    throw new Error(
+      `Stored criterion assessments for job ${jobId} do not cover its structured job criterions`,
+    );
+  }
+}
