@@ -6,7 +6,7 @@
 import { Restate } from "@t0ster/restate-effect";
 import { Effect, Layer, Schema } from "effect";
 
-import { pdfToMarkdown } from "#packages/pdf-to-markdown";
+import { PdfToMarkdown } from "#packages/pdf-to-markdown/service";
 import { extractStructuredResume } from "#packages/structured-resume";
 import { structuredResumeSchema } from "#packages/structured-resume/schema";
 
@@ -52,13 +52,15 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
     run: ({ source }) =>
       Effect.gen(function* () {
         const store = yield* ProfileStore.Service;
+        const pdfToMarkdown = yield* PdfToMarkdown.Service;
         const resumeId = yield* Restate.key;
+        // Model failures stay defects, so Restate retries these steps until they succeed.
         const markdown =
           "markdown" in source
             ? source.markdown
             : yield* Restate.run(
                 "pdf-to-markdown",
-                Effect.promise(() => pdfToMarkdown(Uint8Array.fromBase64(source.pdfBase64))),
+                pdfToMarkdown.convert(Uint8Array.fromBase64(source.pdfBase64)).pipe(Effect.orDie),
                 { success: Schema.String, error: Schema.Never },
               );
         const structured = yield* Restate.run(
@@ -74,7 +76,7 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
       }),
   },
   { journalRetention },
-).pipe(Layer.provide(ProfileStore.layer));
+).pipe(Layer.provide([ProfileStore.layer, PdfToMarkdown.layer]));
 
 export const ProfileRestateHandlers = Layer.mergeAll(
   resumeCreationHandlers,

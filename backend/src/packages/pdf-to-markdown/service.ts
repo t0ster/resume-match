@@ -4,9 +4,10 @@
  */
 export * as PdfToMarkdown from "./service";
 
-import { Context, type Effect, type Layer } from "effect";
+import { generateText } from "ai";
+import { Context, Effect, Layer } from "effect";
 
-import type { ModelError } from "#lib/llm";
+import { type ModelError, modelFailure, modelSettings } from "#lib/llm";
 
 export interface Interface {
   /**
@@ -21,5 +22,32 @@ export class Service extends Context.Service<Service, Interface>()(
   "resume-match/pdf-to-markdown/PdfToMarkdown",
 ) {}
 
-// TODO(#20): implement.
-export declare const layer: Layer.Layer<Service>;
+/** Times out after five minutes, aborting the request. */
+export const layer = Layer.succeed(
+  Service,
+  Service.of({
+    convert: Effect.fn("PdfToMarkdown.convert")((pdf) =>
+      Effect.tryPromise({
+        try: (signal) =>
+          generateText({
+            ...modelSettings(),
+            abortSignal: signal,
+            maxRetries: 0,
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "file", data: pdf, mediaType: "application/pdf" },
+                  {
+                    type: "text",
+                    text: "Convert this PDF to Markdown. Keep the original wording verbatim; do not summarize, translate, or add content. Preserve headings, lists, tables and links. Reply with the Markdown only, without code fences.",
+                  },
+                ],
+              },
+            ],
+          }).then(({ text }) => text),
+        catch: (cause) => cause,
+      }).pipe(Effect.timeout("300 seconds"), Effect.catch(modelFailure("pdf-to-markdown:convert"))),
+    ),
+  }),
+);
