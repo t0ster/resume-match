@@ -5,7 +5,7 @@ import type { AssertionValueFunctionContext, GradingResult } from "promptfoo";
 import { judgeModelSettings, modelOutputSchema } from "#lib/llm";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 import type { StructuredJob } from "#packages/structured-job";
-import type { StructuredResume } from "#packages/structured-resume";
+import type { StructuredResume } from "#packages/structured-resume/schema";
 
 import { type ProviderMatch, providerMatch } from "./provider";
 

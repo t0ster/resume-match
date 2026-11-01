@@ -3,12 +3,9 @@ import { Effect, Schema } from "effect";
 
 import { type ModelError, modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
 import type { StructuredJob } from "#packages/structured-job";
-import {
-  type ResumeLineId,
-  resolveTimeline,
-  type StructuredResume,
-} from "#packages/structured-resume";
+import type { ResumeLineId, StructuredResume } from "#packages/structured-resume/schema";
 import { resumeLineIdSchema } from "#packages/structured-resume/schema";
+import { resolveTimeline } from "#packages/structured-resume/timeline";
 
 import { assessmentSchema, type CriterionAssessment } from "./schema";
 

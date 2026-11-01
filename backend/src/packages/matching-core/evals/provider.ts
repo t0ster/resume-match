@@ -9,7 +9,8 @@ import type {
 import { evalErrorMessage } from "#lib/eval";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 import { extractStructuredJob, type StructuredJob } from "#packages/structured-job";
-import { extractStructuredResume, type StructuredResume } from "#packages/structured-resume";
+import type { StructuredResume } from "#packages/structured-resume/schema";
+import { StructuredResume as StructuredResumeService } from "#packages/structured-resume/service";
 
 import { type CriterionAssessment, matchResumeToJob } from "../index";
 
@@ -37,7 +38,11 @@ export default class MatchingProvider implements ApiProvider {
       const resumeDocument = parseMarkdownWithMeta(resume);
       const [structuredJob, structuredResume] = await Promise.all([
         Effect.runPromise(extractStructuredJob(jobDocument.markdown)),
-        extractStructuredResume(resumeDocument.markdown),
+        Effect.runPromise(
+          StructuredResumeService.Service.use((service) =>
+            service.extract(resumeDocument.markdown),
+          ).pipe(Effect.provide(StructuredResumeService.layer)),
+        ),
       ]);
       const match: ProviderMatch = {
         assessments: await Effect.runPromise(

@@ -9,7 +9,7 @@ import { Context, Effect, Layer } from "effect";
 
 import { profiles, resumeVersions, resumes } from "#packages/db/schema";
 import { Database } from "#packages/db/service";
-import type { StructuredResume } from "#packages/structured-resume";
+import type { StructuredResume } from "#packages/structured-resume/schema";
 
 import {
   type CreateResumeInput,
