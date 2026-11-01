@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
-description: matching (job + resume → criterion matches)
+description: matching (job + resume → criterion assessments)
 
 # promptfoo requires a prompt; the provider ignores it and reads vars directly.
 prompts:

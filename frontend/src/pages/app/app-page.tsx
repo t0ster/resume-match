@@ -94,7 +94,7 @@ function AppContent() {
   const scope = selectScope(resumes.data, requestedId)
   return (
     // Remounts per scope, so search and checks never carry over; the open job stays if in scope.
-    <ResumeJobs
+    <ScopedJobList
       key={JSON.stringify([scope.kind, scopeResumeId(scope)])}
       resumes={resumes.data}
       resumesRefreshFailure={
@@ -121,7 +121,7 @@ function AppContent() {
   )
 }
 
-function ResumeJobs({
+function ScopedJobList({
   resumes,
   resumesRefreshFailure,
   scope,

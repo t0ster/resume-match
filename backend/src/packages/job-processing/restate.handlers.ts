@@ -68,11 +68,12 @@ const computeJobClassifierResults = (jobId: string) =>
   ).pipe(Restate.asVoid);
 
 /**
- * Computes every absent result of each resume version against a prepared job: the match and each
- * match classifier result, each its own `JobMatching` call. With `recompute`, stored results are
- * replaced. Fails with {@link MatchingIncomplete} when any result could not be computed.
+ * Computes every absent result of each resume version's match for a prepared job: its criterion
+ * assessments and each match classifier result, each its own `JobMatching` call. With `recompute`,
+ * stored results are replaced. Fails with {@link MatchingIncomplete} when any result could not be
+ * computed.
  */
-const computeResumeJobResults = ({
+const computeMatches = ({
   jobId,
   resumeVersionIds,
   recompute = false,
@@ -169,14 +170,18 @@ const jobMatchingHandlers = JobMatching.toLayer(
         success: Schema.Void,
         error: computeResultError,
       }).pipe(
-        // Matching ended for good without a match: a declared failure or a defect.
+        // Matching ended for good without criterion assessments: a declared failure or a defect.
         Restate.onError(() =>
           Effect.gen(function* () {
             const store = yield* JobProcessingStore.Service;
-            yield* Restate.run("mark-match-failed", store.markMatchFailed(resumeVersionId, jobId), {
-              success: Schema.Void,
-              error: Schema.Never,
-            });
+            yield* Restate.run(
+              "mark-match-failed",
+              store.markMatchingFailed(resumeVersionId, jobId),
+              {
+                success: Schema.Void,
+                error: Schema.Never,
+              },
+            );
           }).pipe(Effect.orDie),
         ),
       ),
@@ -208,7 +213,7 @@ const runStep = (
       return computeJobClassifierResults(step.jobId).pipe(Restate.map(() => ({ step })));
     case "match-job":
       return Restate.result(
-        computeResumeJobResults({ jobId: step.jobId, resumeVersionIds: readyResumeVersionIds }),
+        computeMatches({ jobId: step.jobId, resumeVersionIds: readyResumeVersionIds }),
       ).pipe(Restate.map(() => ({ step })));
   }
 };
@@ -317,7 +322,7 @@ const userJobMatchingHandlers = UserJobMatching.toLayer(
     matchJob: (input) =>
       Effect.gen(function* () {
         const resumeVersionId = yield* ensureMatchReady(input);
-        yield* computeResumeJobResults({
+        yield* computeMatches({
           jobId: input.jobId,
           resumeVersionIds: [resumeVersionId],
           recompute: true,

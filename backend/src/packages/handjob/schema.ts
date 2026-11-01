@@ -81,12 +81,13 @@ export const stageSchema = Schema.Literals([
 export type Stage = typeof stageSchema.Type;
 
 /**
- * Status of a match: processing from when matching starts, ready once the match is stored, failed
- * when matching ended without one. A later import or job matching retries a failed match.
+ * The match's assessment status: processing from when matching starts, ready once its criterion
+ * assessments are stored, failed when matching ended without them. A later import or job matching
+ * retries a failed match.
  */
 export const matchStatusSchema = Schema.Literals(["processing", "ready", "failed"]);
 
-/** Status of a match. */
+/** The match's assessment status. */
 export type MatchStatus = typeof matchStatusSchema.Type;
 
 /** One resume's match against a job in the job list, with its resume–job classifier results. */
@@ -292,7 +293,7 @@ export const matchSchema = Schema.Struct({
   criterions: Schema.NullOr(
     Schema.Record(Schema.String, jobCriterionSchema.mapFields(Struct.omit(["id"]))),
   ),
-  /** Job description quotes keyed by the evidence IDs used by criterions. */
+  /** Job Markdown quotes keyed by the evidence IDs used by criterions. */
   jobEvidence: structuredJobSchema.fields.evidence,
   /** Cited resume lines keyed by line ID; missing entries indicate unresolved references. */
   resumeEvidence: Schema.Record(Schema.String, Schema.Struct({ text: Schema.String })),

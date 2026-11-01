@@ -1,6 +1,6 @@
 # resume-match
 
-LLM pipeline that matches resumes to job descriptions: PDF/URL → Markdown → structured resume and job criteria → per-criterion match with evidence.
+LLM pipeline that matches resumes to jobs: PDF/URL → Markdown → structured resume and structured job → criterion assessments with evidence.
 
 ## Setup
 
@@ -42,8 +42,8 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `job-sources`: job page URL → source-independent job and the source's metadata (`fetchJob`); no database.
 - `structured-resume`: resume Markdown → numbered lines and stated roles (`extractStructuredResume`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
-- `matching-core`: structured resume + job → per-criterion match (`matchResumeToJob`).
-- `job-processing`: reads stored matches of users' resumes (`getMatch`) and the latest jobs (`listLatestJobs`, debugging only).
+- `matching-core`: structured resume + structured job → criterion assessments (`matchResumeToJob`).
+- `job-processing`: reads the latest jobs (`listLatestJobs`, debugging only).
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown).
 - `handjob`: the user's job list with shared triage, and each resume's matches.

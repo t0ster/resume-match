@@ -26,7 +26,7 @@ export const jobsQueryOptions = queryOptions({
 })
 
 /**
- * A resume–job match; null until first matched. Polled while processing, and briefly after
+ * A match; null until first matched. Polled while processing, and briefly after
  * matchStartedAt (epoch ms) since matching starts asynchronously.
  */
 export function matchQueryOptions(

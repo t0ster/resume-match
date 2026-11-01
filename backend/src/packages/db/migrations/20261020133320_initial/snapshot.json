@@ -1027,7 +1027,7 @@
     {
       "schema": "public",
       "table": "resume_version_jobs",
-      "name": "match_status",
+      "name": "assessment_status",
       "type": "text",
       "typeSchema": null,
       "notNull": true,
@@ -1053,7 +1053,7 @@
     {
       "schema": "public",
       "table": "resume_version_jobs",
-      "name": "matched_as_of",
+      "name": "assessed_as_of",
       "type": "text",
       "typeSchema": null,
       "notNull": false,

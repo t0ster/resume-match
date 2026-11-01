@@ -319,8 +319,8 @@ export const layer = Layer.effect(
                   .select({
                     jobId: resumeVersionJobs.jobId,
                     resumeId: resumes.id,
-                    status: resumeVersionJobs.matchStatus,
-                    asOf: resumeVersionJobs.matchedAsOf,
+                    status: resumeVersionJobs.assessmentStatus,
+                    asOf: resumeVersionJobs.assessedAsOf,
                     criterionAssessments: resumeVersionJobs.criterionAssessments,
                     classifiers: resumeVersionJobs.classifierResults,
                     structuredJob: jobs.structured,
@@ -396,8 +396,8 @@ export const layer = Layer.effect(
       findMatch: Effect.fn("HandjobStore.findMatch")(function* (userId, resumeId, jobId) {
         const [row] = yield* db
           .select({
-            status: resumeVersionJobs.matchStatus,
-            asOf: resumeVersionJobs.matchedAsOf,
+            status: resumeVersionJobs.assessmentStatus,
+            asOf: resumeVersionJobs.assessedAsOf,
             criterionAssessments: resumeVersionJobs.criterionAssessments,
             structuredJob: jobs.structured,
             structuredResume: resumeVersions.structured,

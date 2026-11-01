@@ -58,7 +58,7 @@ export const findJobError = Schema.Union([
   JobConversionFailed,
 ]);
 
-/** Failures of computing a classifier result or a match: model calls. */
+/** Failures of computing a classifier result or criterion assessments: model calls. */
 export const computeResultError = Schema.Union([
   ModelUnavailable,
   ModelRequestRejected,
@@ -74,7 +74,7 @@ export const structureJobError = Schema.Union([
 
 /** Failures of finding or fetching a job by URL. */
 export type FindJobError = typeof findJobError.Type;
-/** Failures of computing a classifier result or a match. */
+/** Failures of computing a classifier result or criterion assessments. */
 export type ComputeResultError = typeof computeResultError.Type;
 /** Failures of computing a structured job. */
 export type StructureJobError = typeof structureJobError.Type;
@@ -136,9 +136,9 @@ export const JobMatching = Restate.service(
   "JobMatching",
   {
     /**
-     * Matches a ready resume version against the job's structured job and stores the match,
-     * unless stored or `recompute`. The match is processing meanwhile, and failed when matching
-     * ends without storing one.
+     * Matches a ready resume version against the job's structured job and stores the criterion
+     * assessments, unless stored or `recompute`. The match is processing meanwhile, and failed
+     * when matching ends without storing them.
      */
     matchResume: Restate.handler({
       input: Schema.Struct({
@@ -214,8 +214,8 @@ export const JobImports = Restate.object("JobImports", {
 });
 
 /**
- * Matches one prepared job against one of the user's ready resumes on request: the match and
- * every match classifier result, recomputing stored ones, unlike an import batch.
+ * Matches one prepared job against one of the user's ready resumes on request: its criterion
+ * assessments and every match classifier result, recomputing stored ones, unlike an import batch.
  */
 export const UserJobMatching = Restate.service("UserJobMatching", {
   /** Checks the resume and the job, then starts `matchJob` without waiting. */

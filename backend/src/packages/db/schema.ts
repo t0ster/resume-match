@@ -39,9 +39,10 @@ type LanguageLevel = "a1" | "a2" | "b1" | "b2" | "c1" | "c2" | "native";
 /** Lifecycle of a background-computed result: processing until stored, then ready. */
 type ProcessingStatus = "processing" | "ready";
 
-/** A resume–job match: processing from when matching starts, then ready once the match is stored,
- * or failed when matching ended without one; a retry starts processing again. Ready is final. */
-type MatchStatus = "processing" | "ready" | "failed";
+/** Assessment status: processing from when matching starts, ready once the criterion assessments
+ * are stored, or failed when matching ended without them; a retry starts processing again. Ready is
+ * final. */
+type AssessmentStatus = "processing" | "ready" | "failed";
 
 /** Resume line id: "L" + 1-based position. */
 type ResumeLineId = `L${number}`;
@@ -214,7 +215,7 @@ export const jobs = pgTable("jobs", {
   lastFetchedAt: timestamp("last_fetched_at", { withTimezone: true }).notNull(),
   /** Posting was inactive/removed as of `last_fetched_at` (e.g. Djinni "no longer active" banner). */
   offline: boolean("offline").notNull().default(false),
-  /** Job description body, Markdown (no frontmatter). */
+  /** Job Markdown, without frontmatter. */
   markdown: text("markdown").notNull(),
   /** NULL when not stated. */
   salary: jsonb("salary").$type<SalaryColumn>(),
@@ -264,7 +265,7 @@ export const profileJobs = pgTable(
 
 // ---------- resume version jobs (matches) ----------
 
-/** A resume version's resume-match match against one job, with resume–job classifier results. */
+/** One match per row: a resume version's criterion assessments and classifier results for a job. */
 export const resumeVersionJobs = pgTable(
   "resume_version_jobs",
   {
@@ -274,12 +275,12 @@ export const resumeVersionJobs = pgTable(
     jobId: text("job_id")
       .notNull()
       .references(() => jobs.id, { onDelete: "cascade" }),
-    /** See {@link MatchStatus}. */
-    matchStatus: text("match_status").$type<MatchStatus>().notNull(),
+    /** See {@link AssessmentStatus}. */
+    assessmentStatus: text("assessment_status").$type<AssessmentStatus>().notNull(),
     /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL until first matched. */
     criterionAssessments: jsonb("criterion_assessments").$type<readonly CriterionAssessment[]>(),
     /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL until first matched. */
-    matchedAsOf: text("matched_as_of"),
+    assessedAsOf: text("assessed_as_of"),
     /** resume-match resume–job classifier results by classifier id; shapes owned by `classify`. */
     classifierResults: jsonb("classifier_results").$type<ResumeJobClassifierResultsColumn>(),
     createdAt: createdAt(),

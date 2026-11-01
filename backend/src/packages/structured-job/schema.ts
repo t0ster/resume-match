@@ -52,10 +52,10 @@ export const structuredJobSchema = Schema.Struct({
 /** Structured job inferred from `structuredJobSchema`. */
 export type StructuredJob = typeof structuredJobSchema.Type;
 
-/** ISO 3166-1 alpha-2 country code, e.g. "UA"; shared with resumes. */
+/** ISO 3166-1 alpha-2 country code, e.g. "UA"; shared with profiles. */
 export const countryCodeSchema = Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/));
 
-/** schema.org JobPosting `employmentType`, snake_case; shared with resumes. */
+/** schema.org JobPosting `employmentType`, snake_case; shared with profile preferences. */
 export const employmentTypeSchema = Schema.Literals([
   "full_time",
   "part_time",
@@ -67,14 +67,14 @@ export const employmentTypeSchema = Schema.Literals([
   "other",
 ]);
 
-/** Work arrangement; "telecommute" is remote; shared with resumes. */
+/** Work arrangement; "telecommute" is remote; shared with profile preferences. */
 export const locationTypeSchema = Schema.Literals(["telecommute", "onsite", "hybrid"]);
 
 /**
- * Parses a source-independent job: posting facts, description Markdown and, once extracted, its
+ * Parses a source-independent job: posting facts, Job Markdown and, once extracted, its
  * structured job. Each job source converts its own vocabulary to these; source-specific fields
  * stay with the source. Enum values are snake_case (schema.org `employmentType`); ISO codes stay as
- * published. Vocabularies are shared with resumes.
+ * published. Vocabularies are shared with profiles.
  */
 export const jobSchema = Schema.Struct({
   /** Stable source-supplied job ID, e.g. "djinni:853571". */
@@ -89,7 +89,7 @@ export const jobSchema = Schema.Struct({
   lastFetchedAt: Schema.String,
   /** Posting was inactive as of `lastFetchedAt`. */
   offline: Schema.Boolean,
-  /** Job description body, Markdown without frontmatter. */
+  /** Job Markdown, without frontmatter. */
   markdown: Schema.String,
   /** Null when not stated. */
   salary: Schema.NullOr(jobSalarySchema),

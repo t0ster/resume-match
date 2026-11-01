@@ -63,8 +63,8 @@ export function toJobScores(
 }
 
 /**
- * A stored match is never replaced and its status stays ready, so processing and failed carry no
- * summary and ready always does; any other combination is a backend defect.
+ * A ready match always has criterion assessments, so a summary; processing and failed ones never
+ * do, since a recompute clears them. Any other combination is a backend defect.
  */
 function toMatchState({ status, asOf, summary }: JobListMatch): MatchState {
   if (status === "ready" && asOf !== null && summary !== null)

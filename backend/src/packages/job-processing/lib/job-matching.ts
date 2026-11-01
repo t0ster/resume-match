@@ -1,7 +1,7 @@
 /**
- * Computing a resume version's results for a job: the match and each match classifier result,
- * persisted by the store, which owns the match status. `JobMatching` runs each operation as one
- * durable step.
+ * Computing a resume version's match for a job: its criterion assessments and each match classifier
+ * result, persisted by the store, which owns the assessment status. `JobMatching` runs each
+ * operation as one durable step.
  */
 import { Clock, Effect } from "effect";
 
@@ -21,8 +21,8 @@ import { JobProcessingStore, type MatchClassifierId } from "./store";
 
 /**
  * Matches a ready resume against the job's stored structured job as of the current UTC month and
- * stores the match, unless one is stored: a stored match keeps its month. Skips a resume no longer
- * ready, such as a deleted one; the job must have its structured job.
+ * stores its criterion assessments, unless stored: stored assessments keep their month. Skips a
+ * resume no longer ready, such as a deleted one; the job must have its structured job.
  */
 export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
   resumeVersionId: string,
@@ -34,7 +34,7 @@ export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
   yield* matchJobListEntry(resumeVersionId, jobId, {
     structuredJob: structured,
     recompute,
-    computeMatch: (resume) =>
+    assessCriterions: (resume) =>
       Effect.gen(function* () {
         const asOf = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 7);
         const criterionAssessments = yield* matchResumeToJob(resume, structured, asOf);

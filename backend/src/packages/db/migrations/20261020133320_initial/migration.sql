@@ -59,9 +59,9 @@ CREATE TABLE "profiles" (
 CREATE TABLE "resume_version_jobs" (
 	"resume_version_id" text,
 	"job_id" text,
-	"match_status" text NOT NULL,
+	"assessment_status" text NOT NULL,
 	"criterion_assessments" jsonb,
-	"matched_as_of" text,
+	"assessed_as_of" text,
 	"classifier_results" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "resume_version_jobs_pkey" PRIMARY KEY("resume_version_id","job_id")

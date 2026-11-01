@@ -1,7 +1,7 @@
 /**
  * Triage view model. Page-local, but aligned with the backend: names and shapes follow the
  * `structured-job`, `matching-core`, `handjob` and `profile` contracts and the
- * `resume_jobs` and `labels` tables. Fields this page does not use are left out.
+ * `resume_version_jobs` and `labels` tables. Fields this page does not use are left out.
  */
 
 /** Pipeline stage of a job for a resume; declaration order is board order. */

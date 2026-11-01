@@ -28,9 +28,6 @@ type JobPreparation = {
   classifierResults: typeof jobClassifierResultsSchema.Type;
 };
 
-/** A match: criterion assessments with the month ("YYYY-MM") they are as of; stored whole or absent. */
-export type Match = { asOf: string; criterionAssessments: readonly CriterionAssessment[] };
-
 /** Match classifier results; each is its own result and absent until computed. */
 const matchClassifierResultsSchema = resumeJobClassifierResultsSchema;
 /** Persisted match classifier results, keyed by classifier. */
@@ -42,9 +39,21 @@ export type MatchClassifierId = keyof MatchClassifierResults;
 /** Every match classifier. */
 export const matchClassifierIds = Struct.keys(matchClassifierResultsSchema.fields);
 
-/** A resume version's stored results for one job: its match and match classifier results. */
-interface ResumeJobResults {
-  match?: Match;
+/**
+ * A match's criterion assessments and the month ("YYYY-MM") they are as of; stored
+ * whole or absent.
+ */
+export type DatedCriterionAssessments = {
+  asOf: string;
+  criterionAssessments: readonly CriterionAssessment[];
+};
+
+/**
+ * A stored match: a resume version's criterion assessments against one job, once stored, and its
+ * match classifier results.
+ */
+interface Match {
+  assessments?: DatedCriterionAssessments;
   classifierResults: MatchClassifierResults;
 }
 
@@ -88,30 +97,35 @@ export interface Interface {
     jobId: string,
     preparation: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
   ) => Effect.Effect<void>;
-  /** The version's stored results for the job; undefined when none are stored. */
-  readonly findResumeJobResults: (
-    resumeVersionId: string,
-    jobId: string,
-  ) => Effect.Effect<ResumeJobResults | undefined>;
+  /** The version's stored match for the job; undefined when none is stored. */
+  readonly findMatch: (resumeVersionId: string, jobId: string) => Effect.Effect<Match | undefined>;
   /**
-   * Marks matching as started: stores the version's results for the job as processing, or makes a
-   * failed entry processing again. A stored match stays ready, unless `recompute`, which removes it.
+   * Marks matching as started: stores the version's match for the job as processing, or makes a
+   * failed match processing again. Stored criterion assessments keep the match ready, unless
+   * `recompute`, which removes them; match classifier results are kept.
    */
-  readonly startMatch: (
+  readonly startMatching: (
     resumeVersionId: string,
     jobId: string,
     options: { recompute: boolean },
   ) => Effect.Effect<void>;
-  /** Stores the match and makes the entry ready, unless a match is stored: the stored one wins. */
-  readonly storeMatch: (
+  /**
+   * Stores the criterion assessments and makes the match ready, unless assessments are stored: the
+   * stored ones win.
+   */
+  readonly storeCriterionAssessments: (
     resumeVersionId: string,
     jobId: string,
-    match: Match,
+    assessments: DatedCriterionAssessments,
   ) => Effect.Effect<void>;
-  /** Marks matching as ended without a match: failed, unless a match is stored, which stays ready. */
-  readonly markMatchFailed: (resumeVersionId: string, jobId: string) => Effect.Effect<void>;
   /**
-   * Stores one match classifier result, storing the version's results as processing when absent; the match status is otherwise kept. A stored result wins, unless `replace`.
+   * Marks matching as ended without criterion assessments: failed, unless assessments are stored,
+   * which keep the match ready.
+   */
+  readonly markMatchingFailed: (resumeVersionId: string, jobId: string) => Effect.Effect<void>;
+  /**
+   * Stores one match classifier result, storing the match as processing when absent; the
+   * assessment status is otherwise kept. A stored result wins, unless `replace`.
    */
   readonly storeClassifierResult: <K extends MatchClassifierId>(
     resumeVersionId: string,
@@ -141,25 +155,26 @@ export const layer = Layer.effect(
     );
 
     /*
-     * These writes own match status: processing before a match, ready once stored, failed when
-     * matching ends without one. A stored match stays ready until recompute starts; triage is kept.
+     * These writes own the assessment status: processing before criterion assessments, ready once
+     * they are stored, failed when matching ends without them. Stored assessments keep the match
+     * ready until recompute starts; triage is kept.
      */
-    const entryKey = (resumeVersionId: string, jobId: string) =>
+    const matchKey = (resumeVersionId: string, jobId: string) =>
       and(
         eq(resumeVersionJobs.resumeVersionId, resumeVersionId),
         eq(resumeVersionJobs.jobId, jobId),
       );
 
-    /** No match is stored on the entry. */
-    const unmatched = sql`${resumeVersionJobs.criterionAssessments} is null`;
+    /** No criterion assessments are stored on the match. */
+    const assessmentsAbsent = sql`${resumeVersionJobs.criterionAssessments} is null`;
 
     type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
     /**
-     * Writes a version's results for a job in one transaction that also adds the job to the owning
-     * profile's job list; existing triage is kept.
+     * Writes a match in one transaction that also adds the job to the owning profile's job list;
+     * existing triage is kept.
      */
-    function writeResults(
+    function writeMatch(
       resumeVersionId: string,
       jobId: string,
       write: (tx: Transaction) => Effect.Effect<unknown, EffectDrizzleQueryError>,
@@ -302,18 +317,15 @@ export const layer = Layer.effect(
           })
           .where(eq(jobs.id, jobId));
       }, Effect.orDie),
-      findResumeJobResults: Effect.fn("JobListEntry.findResumeJobResults")(function* (
-        resumeVersionId,
-        jobId,
-      ) {
+      findMatch: Effect.fn("JobProcessingStore.findMatch")(function* (resumeVersionId, jobId) {
         const [row] = yield* db
           .select({
-            asOf: resumeVersionJobs.matchedAsOf,
+            asOf: resumeVersionJobs.assessedAsOf,
             criterionAssessments: resumeVersionJobs.criterionAssessments,
             classifierResults: resumeVersionJobs.classifierResults,
           })
           .from(resumeVersionJobs)
-          .where(entryKey(resumeVersionId, jobId));
+          .where(matchKey(resumeVersionId, jobId));
         if (!row) return undefined;
         const { asOf, criterionAssessments, classifierResults } = row;
         if (criterionAssessments !== null && asOf === null) {
@@ -322,62 +334,61 @@ export const layer = Layer.effect(
         return {
           ...(criterionAssessments !== null &&
             asOf !== null && {
-              match: { asOf, criterionAssessments },
+              assessments: { asOf, criterionAssessments },
             }),
           classifierResults: classifierResults ?? {},
         };
       }, Effect.orDie),
-      startMatch: Effect.fn("JobProcessingStore.startMatch")(function* (
+      startMatching: Effect.fn("JobProcessingStore.startMatching")(function* (
         resumeVersionId,
         jobId,
         { recompute },
       ) {
-        return yield* writeResults(resumeVersionId, jobId, (tx) =>
+        return yield* writeMatch(resumeVersionId, jobId, (tx) =>
           tx
             .insert(resumeVersionJobs)
-            .values({ resumeVersionId, jobId, matchStatus: "processing" })
+            .values({ resumeVersionId, jobId, assessmentStatus: "processing" })
             .onConflictDoUpdate({
               target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
               set: recompute
-                ? { matchStatus: "processing", matchedAsOf: null, criterionAssessments: null }
-                : { matchStatus: "processing" },
-              ...(!recompute && { setWhere: unmatched }),
+                ? { assessmentStatus: "processing", assessedAsOf: null, criterionAssessments: null }
+                : { assessmentStatus: "processing" },
+              ...(!recompute && { setWhere: assessmentsAbsent }),
             }),
         );
       }, Effect.orDie),
-      storeMatch: Effect.fn("JobProcessingStore.storeMatch")(function* (
+      storeCriterionAssessments: Effect.fn("JobProcessingStore.storeCriterionAssessments")(
+        function* (resumeVersionId, jobId, assessments) {
+          const stored = {
+            assessmentStatus: "ready" as const,
+            assessedAsOf: assessments.asOf,
+            criterionAssessments: assessments.criterionAssessments,
+          };
+          return yield* writeMatch(resumeVersionId, jobId, (tx) =>
+            tx
+              .insert(resumeVersionJobs)
+              .values({ resumeVersionId, jobId, ...stored })
+              .onConflictDoUpdate({
+                target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
+                set: stored,
+                setWhere: assessmentsAbsent,
+              }),
+          );
+        },
+        Effect.orDie,
+      ),
+      markMatchingFailed: Effect.fn("JobProcessingStore.markMatchingFailed")(function* (
         resumeVersionId,
         jobId,
-        match,
       ) {
-        const stored = {
-          matchStatus: "ready" as const,
-          matchedAsOf: match.asOf,
-          criterionAssessments: match.criterionAssessments,
-        };
-        return yield* writeResults(resumeVersionId, jobId, (tx) =>
+        return yield* writeMatch(resumeVersionId, jobId, (tx) =>
           tx
             .insert(resumeVersionJobs)
-            .values({ resumeVersionId, jobId, ...stored })
+            .values({ resumeVersionId, jobId, assessmentStatus: "failed" })
             .onConflictDoUpdate({
               target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-              set: stored,
-              setWhere: unmatched,
-            }),
-        );
-      }, Effect.orDie),
-      markMatchFailed: Effect.fn("JobProcessingStore.markMatchFailed")(function* (
-        resumeVersionId,
-        jobId,
-      ) {
-        return yield* writeResults(resumeVersionId, jobId, (tx) =>
-          tx
-            .insert(resumeVersionJobs)
-            .values({ resumeVersionId, jobId, matchStatus: "failed" })
-            .onConflictDoUpdate({
-              target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-              set: { matchStatus: "failed" },
-              setWhere: unmatched,
+              set: { assessmentStatus: "failed" },
+              setWhere: assessmentsAbsent,
             }),
         );
       }, Effect.orDie),
@@ -392,13 +403,15 @@ export const layer = Layer.effect(
       ) {
         const stored = sql`coalesce(${resumeVersionJobs.classifierResults}, '{}'::jsonb)`;
         const computed = sql`excluded.classifier_results`;
-        return yield* writeResults(resumeVersionId, jobId, (tx) =>
+        return yield* writeMatch(resumeVersionId, jobId, (tx) =>
           tx
             .insert(resumeVersionJobs)
             .values({
               resumeVersionId,
               jobId,
-              matchStatus: "processing",
+              // Processing until the paired matching settles it: for a ready resume, matchResume
+              // always ends ready or failed.
+              assessmentStatus: "processing",
               classifierResults: { [classifier]: result },
             })
             .onConflictDoUpdate({

@@ -53,13 +53,13 @@ export type JobListItem = Pick<
 }
 
 /**
- * What the page can say about a match. A stored match is never replaced, so "matched" never
- * coexists with matching running again.
+ * What the page can say about a match's criterion assessments. A ready match always has them;
+ * processing and failed ones never do, since a recompute clears them.
  */
 export type MatchState =
-  /** No match stored; matching is running. */
+  /** No criterion assessments; matching is running. */
   | { kind: "matching" }
-  /** No match stored; matching ended without one. */
+  /** No criterion assessments; matching ended without them. */
   | { kind: "failed" }
   | {
       kind: "matched"

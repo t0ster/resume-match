@@ -52,12 +52,12 @@ A job's criterions, each with its own description and the job Markdown quotes it
 The jobs considered for one profile, each with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage.
 
 **Job list entry**:
-One job in the job list: its triage and one match per resume that has one (none when the job's resumes were deleted). A match status is processing while matching runs or before any match, ready once a match is stored, failed when matching ended without one.
+One job in the job list: its triage and one match per resume that has one (none when the job's resumes were deleted), each with its assessment status.
 
 ### Matching
 
 **Match**:
-A resume version's criterion assessments against one job, as of a month, with its resume–job classifier results; stored whole or absent. Shown per resume.
+A resume version's criterion assessments against one job, as of a month, with its resume–job classifier results. The criterion assessments are stored whole or absent; each resume–job classifier result is stored on its own. Its assessment status is processing while the criterion assessments are computed, ready once they are stored, and failed when computing ended without them. Shown per resume.
 _Avoid_: Fit, screening result
 
 **Criterion assessment**:
