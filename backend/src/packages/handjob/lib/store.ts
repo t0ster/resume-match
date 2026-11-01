@@ -200,7 +200,7 @@ export const layer = Layer.effect(
     }
 
     return Service.of({
-      listLabels: Effect.fn("HandjobStore.listLabels")(function* ({ userId }) {
+      listLabels: Effect.fn("listLabels")(function* ({ userId }) {
         const rows = yield* db
           .select(labelColumns)
           .from(labels)
@@ -214,7 +214,7 @@ export const layer = Layer.effect(
           color: (row.color ?? "zinc") as Label["color"],
         }));
       }, Effect.orDie),
-      createLabel: Effect.fn("HandjobStore.createLabel")(function* ({ userId, name, color }) {
+      createLabel: Effect.fn("createLabel")(function* ({ userId, name, color }) {
         const row = yield* db.transaction((tx) =>
           Effect.gen(function* () {
             const [profile] = yield* tx
@@ -235,7 +235,7 @@ export const layer = Layer.effect(
         // Cast: storage generates UUID IDs; the column type is a plain string.
         return { id: row.id as Label["id"], name: row.name, color } satisfies Label;
       }, Effect.orDie),
-      findJob: Effect.fn("HandjobStore.findJob")(function* (userId, jobId) {
+      findJob: Effect.fn("findJob")(function* (userId, jobId) {
         const [row] = yield* db
           .select({
             job: {
@@ -272,7 +272,7 @@ export const layer = Layer.effect(
           jobClassifiers: classifierResults ?? {},
         };
       }),
-      findJobEntries: Effect.fn("HandjobStore.findJobEntries")(function* (userId) {
+      findJobEntries: Effect.fn("findJobEntries")(function* (userId) {
         // Repeatable read: entries, matches and labels come from one snapshot.
         const snapshot = yield* db
           .transaction(
@@ -393,7 +393,7 @@ export const layer = Layer.effect(
           }),
         );
       }),
-      findMatch: Effect.fn("HandjobStore.findMatch")(function* (userId, resumeId, jobId) {
+      findMatch: Effect.fn("findMatch")(function* (userId, resumeId, jobId) {
         const [row] = yield* db
           .select({
             status: resumeVersionJobs.assessmentStatus,
@@ -437,7 +437,7 @@ export const layer = Layer.effect(
           ),
         };
       }),
-      saveJobLabel: Effect.fn("HandjobStore.saveJobLabel")(function* (input) {
+      saveJobLabel: Effect.fn("saveJobLabel")(function* (input) {
         return yield* withJobEntries(input, (tx, _entries, profileId) =>
           Effect.gen(function* () {
             const [label] = yield* tx
@@ -475,7 +475,7 @@ export const layer = Layer.effect(
           }),
         );
       }),
-      saveJobSeen: Effect.fn("HandjobStore.saveJobSeen")(function* (input) {
+      saveJobSeen: Effect.fn("saveJobSeen")(function* (input) {
         return yield* withJobEntries(input, (tx, entries) =>
           Effect.gen(function* () {
             const rows = yield* tx
@@ -490,7 +490,7 @@ export const layer = Layer.effect(
           }),
         );
       }),
-      saveJobStage: Effect.fn("HandjobStore.saveJobStage")(function* (input) {
+      saveJobStage: Effect.fn("saveJobStage")(function* (input) {
         return yield* withJobEntries(input, (tx, entries) =>
           Effect.gen(function* () {
             const changed = sql`${profileJobs.stage} is distinct from ${input.stage}`;
@@ -522,7 +522,7 @@ export const layer = Layer.effect(
           }),
         );
       }),
-      saveJobStarred: Effect.fn("HandjobStore.saveJobStarred")(function* (input) {
+      saveJobStarred: Effect.fn("saveJobStarred")(function* (input) {
         return yield* withJobEntries(input, (tx, entries) =>
           Effect.gen(function* () {
             const rows = yield* tx
@@ -539,7 +539,7 @@ export const layer = Layer.effect(
           }),
         );
       }),
-      saveJobHidden: Effect.fn("HandjobStore.saveJobHidden")(function* (input) {
+      saveJobHidden: Effect.fn("saveJobHidden")(function* (input) {
         return yield* withJobEntries(input, (tx, entries) =>
           Effect.gen(function* () {
             const rows = yield* tx
@@ -562,7 +562,7 @@ export const layer = Layer.effect(
           }),
         );
       }),
-      saveJobNote: Effect.fn("HandjobStore.saveJobNote")(function* (input) {
+      saveJobNote: Effect.fn("saveJobNote")(function* (input) {
         return yield* withJobEntries({ ...input, jobIds: [input.jobId] }, (tx, entries) =>
           Effect.gen(function* () {
             const [row] = yield* tx

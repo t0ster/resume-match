@@ -19,7 +19,7 @@ import { JobProcessingStore } from "./store";
  */
 
 /** Extracts and stores the job's structured job from its stored Job Markdown, unless stored. */
-export const structureJob = Effect.fn("JobPreparation.structureJob")(function* (
+export const structureJob = Effect.fn("structureJob")(function* (
   jobId: string,
 ): Effect.fn.Return<void, StructureJobError, JobProcessingStore.Service | StructuredJob.Service> {
   const { markdown, structured } = yield* (yield* JobProcessingStore.Service).findJobPreparation(
@@ -33,7 +33,7 @@ export const structureJob = Effect.fn("JobPreparation.structureJob")(function* (
 });
 
 /** Computes and stores one job classifier result from the stored Job Markdown, unless stored. */
-export const classifyJob = Effect.fn("JobPreparation.classifyJob")(function* (
+export const classifyJob = Effect.fn("classifyJob")(function* (
   jobId: string,
   classifier: JobClassifierId,
 ): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service | Classify.Service> {

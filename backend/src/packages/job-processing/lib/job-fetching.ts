@@ -15,7 +15,7 @@ import { JobProcessingStore } from "./store";
  * A stored job is never fetched again: its Job Markdown stays the input of its results. One
  * durable step.
  */
-export const findOrFetchStoredJob = Effect.fn("JobFetching.findOrFetchStoredJob")(function* (
+export const findOrFetchStoredJob = Effect.fn("findOrFetchStoredJob")(function* (
   url: URL,
 ): Effect.fn.Return<string, FindJobError, JobProcessingStore.Service | JobSources.Service> {
   const jobId = yield* identifyJob(url);

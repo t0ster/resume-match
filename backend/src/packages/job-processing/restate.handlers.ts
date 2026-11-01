@@ -108,7 +108,7 @@ const computeMatches = ({
   );
 
 /** Fails with {@link JobNotPrepared} unless the job is stored with its structured job. */
-const ensureJobPrepared = Effect.fn("JobProcessing.ensureJobPrepared")(function* (jobId: string) {
+const ensureJobPrepared = Effect.fn("ensureJobPrepared")(function* (jobId: string) {
   const store = yield* JobProcessingStore.Service;
   const prepared = yield* Restate.run("is-job-structured", store.isJobStructured(jobId), {
     success: Schema.Boolean,
@@ -118,9 +118,7 @@ const ensureJobPrepared = Effect.fn("JobProcessing.ensureJobPrepared")(function*
 });
 
 /** Checks the user's resume and the job before matching; the resume's version to match. */
-const ensureMatchReady = Effect.fn("UserJobMatching.ensureMatchReady")(function* (
-  input: MatchJobInput,
-) {
+const ensureMatchReady = Effect.fn("ensureMatchReady")(function* (input: MatchJobInput) {
   const store = yield* JobProcessingStore.Service;
   const version = yield* Restate.run(
     "find-owned-resume-version",
@@ -224,10 +222,7 @@ const runStep = (
 };
 
 /** Runs each step the plan returns, concurrently, and publishes the progress it reports. */
-const runPlan = Effect.fn("JobImportBatch.runPlan")(function* (
-  userId: string,
-  plan: ImportBatchPlan,
-) {
+const runPlan = Effect.fn("runPlan")(function* (userId: string, plan: ImportBatchPlan) {
   const store = yield* JobProcessingStore.Service;
   const readyResumeVersionIds = yield* Restate.run(
     "list-ready-resumes",

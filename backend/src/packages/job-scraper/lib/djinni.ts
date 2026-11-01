@@ -236,7 +236,7 @@ function parseRequirementSections(page: HTMLElement): RequirementFields {
  * Collects job page URLs from a Djinni job list (e.g. https://djinni.co/jobs/ or a search
  * such as https://djinni.co/jobs/?primary_keyword=Fullstack), following pagination to the last page.
  */
-export const listJobUrls = Effect.fn("JobScraper.djinni.listJobUrls")(function* (
+export const listJobUrls = Effect.fn("listJobUrls")(function* (
   listUrl: URL,
 ): Effect.fn.Return<
   URL[],
@@ -308,7 +308,7 @@ function resolveLink(href: string, pageUrl: URL): URL {
  * The stable job ID a djinni.co job page URL addresses, e.g. "djinni:853571" for
  * https://djinni.co/jobs/853571-some-slug/; independent of the slug, query and fragment.
  */
-export const jobPageId = Effect.fn("JobScraper.djinni.jobPageId")(function* (
+export const jobPageId = Effect.fn("jobPageId")(function* (
   url: URL,
 ): Effect.fn.Return<string, NotAJobPageUrl> {
   const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];

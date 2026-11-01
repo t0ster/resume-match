@@ -103,7 +103,7 @@ export const layer = Layer.effect(
       and(inArray(resumes.profileId, profileIdsOf(userId)), isNull(resumes.deletedAt));
 
     return Service.of({
-      findProfile: Effect.fn("ProfileStore.findProfile")(function* (userId) {
+      findProfile: Effect.fn("findProfile")(function* (userId) {
         const [row] = yield* db
           .select(profileColumns)
           .from(profiles)
@@ -112,7 +112,7 @@ export const layer = Layer.effect(
         if (!row) return yield* new ProfileNotFound({ userId });
         return row;
       }),
-      saveProfile: Effect.fn("ProfileStore.saveProfile")(function* (userId, profile) {
+      saveProfile: Effect.fn("saveProfile")(function* (userId, profile) {
         const columns = {
           ...profile,
           employmentTypes: [...profile.employmentTypes],
@@ -127,7 +127,7 @@ export const layer = Layer.effect(
           return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
         return row;
       }, Effect.orDie),
-      beginResumeCreation: Effect.fn("ProfileStore.beginResumeCreation")(function* (
+      beginResumeCreation: Effect.fn("beginResumeCreation")(function* (
         userId,
         { resumeId, title },
         creationInvocationId,
@@ -190,7 +190,7 @@ export const layer = Layer.effect(
         if (result === "conflict") return yield* new ResumeAlreadyExists({ resumeId });
         return result;
       }),
-      failResumeVersion: Effect.fn("ProfileStore.failResumeVersion")(function* (resumeVersionId) {
+      failResumeVersion: Effect.fn("failResumeVersion")(function* (resumeVersionId) {
         yield* db
           .update(resumeVersions)
           .set({ status: "failed" as const })
@@ -198,7 +198,7 @@ export const layer = Layer.effect(
             and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")),
           );
       }, Effect.orDie),
-      completeResumeVersion: Effect.fn("ProfileStore.completeResumeVersion")(function* (
+      completeResumeVersion: Effect.fn("completeResumeVersion")(function* (
         resumeVersionId,
         markdown,
         structured,
@@ -210,7 +210,7 @@ export const layer = Layer.effect(
             and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")),
           );
       }, Effect.orDie),
-      findResume: Effect.fn("ProfileStore.findResume")(function* (userId, resumeId) {
+      findResume: Effect.fn("findResume")(function* (userId, resumeId) {
         const [row] = yield* db
           .select({
             ...resumeSummaryColumns,
@@ -233,7 +233,7 @@ export const layer = Layer.effect(
         }
         return { ...summary, status: "ready" as const, markdown, structured };
       }),
-      listResumes: Effect.fn("ProfileStore.listResumes")(function* (userId) {
+      listResumes: Effect.fn("listResumes")(function* (userId) {
         const rows = yield* db
           .select(resumeSummaryColumns)
           .from(resumes)
@@ -242,7 +242,7 @@ export const layer = Layer.effect(
           .orderBy(asc(resumes.createdAt), asc(resumes.id));
         return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
       }, Effect.orDie),
-      softDeleteResume: Effect.fn("ProfileStore.softDeleteResume")(function* (userId, resumeId) {
+      softDeleteResume: Effect.fn("softDeleteResume")(function* (userId, resumeId) {
         const deleted = yield* db
           .update(resumes)
           .set({ deletedAt: sql`coalesce(${resumes.deletedAt}, now())` })

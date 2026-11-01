@@ -12,6 +12,15 @@ Always read `LLMS.md` in the Effect dependency checkout before writing any Effec
 
 Before changing package exports, read `backend/src/packages/README.md`. Import public root files directly; prefer focused entry points over barrel re-exports in `index.ts`.
 
+## Span names
+
+Project convention, not an Effect requirement: a package's named `Effect.fn` spans tell public operations from implementation steps.
+
+- **Public operations** — functions reachable through a package entry point (a root file), including service methods and re-exported implementations wherever they are defined — are named `<Package>.<operation>`: the owning package's PascalCase name, never an internal subsystem or store name (`JobProcessing.matchJob`, not `JobMatching.matchJob`).
+- **Private functions** use their bare function name: `lib/` code, including internal services such as stores and functions exported only between internal files, and local helpers in entry-point files (`runPlan` in `restate.handlers.ts`).
+- A public wrapper and the same-named private implementation keep separate spans: `Handjob.createLabel` calls the store's `createLabel`.
+- Infrastructure-generated names, such as Restate service and handler spans, stay as generated.
+
 ## Derive, don't restate
 
 When a value set, shape or type already has an owner, derive from it instead of retyping it.

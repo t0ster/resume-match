@@ -27,7 +27,7 @@ import { JobProcessingStore } from "./store";
  * checked against the structured job. Skips a resume no longer ready, such as a deleted one; the
  * job must have its structured job. Marks processing only after loading the resume.
  */
-export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
+export const matchResume = Effect.fn("matchResume")(function* (
   resumeVersionId: string,
   jobId: string,
   recompute: boolean,
@@ -63,7 +63,7 @@ export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
  * Markdown, unless stored; adds the job to the profile's job list. Skips a version no longer ready,
  * which keeps its results; triage is untouched.
  */
-export const classifyMatch = Effect.fn("JobProcessing.classifyMatch")(function* (
+export const classifyMatch = Effect.fn("classifyMatch")(function* (
   resumeVersionId: string,
   jobId: string,
   classifier: MatchClassifierId,
