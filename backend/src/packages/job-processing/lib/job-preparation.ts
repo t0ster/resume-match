@@ -3,20 +3,14 @@
  * result, each complete or absent. A job is prepared once its structured job is stored; job
  * classifier results do not affect that. `JobPreparation` runs each operation as one durable step.
  */
-import { Effect, Struct } from "effect";
+import { Effect } from "effect";
 
 import { classify } from "#packages/classify";
-import { jobClassifierResultsSchema } from "#packages/classify/schema";
+import type { JobClassifierId } from "#packages/classify/schema";
 import { extractStructuredJob } from "#packages/structured-job";
 
 import type { ComputeResultError, StructureJobError } from "../restate";
 import { JobProcessingStore } from "./store";
-
-/** Classifiers whose results are stored on a job: they read only its Job Markdown. */
-type JobClassifierId = keyof typeof jobClassifierResultsSchema.Type;
-
-/** Every job classifier. */
-export const jobClassifierIds = Struct.keys(jobClassifierResultsSchema.fields);
 
 /*
  * Each operation below computes one job preparation result and is one durable step: it reads what

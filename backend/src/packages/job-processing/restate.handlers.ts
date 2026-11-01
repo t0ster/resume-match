@@ -6,6 +6,7 @@
 import { Restate } from "@t0ster/restate-effect";
 import { Array, DateTime, Effect, Layer, Result, Schema } from "effect";
 
+import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
 import { ResumeNotFound, ResumeNotReady } from "#packages/profile/schema";
 
 import {
@@ -16,9 +17,9 @@ import {
 } from "./lib/import-batch-plan";
 import { importStep } from "./lib/import-step";
 import { findOrFetchStoredJob } from "./lib/job-fetching";
-import { classifyResumeJob, matchResume } from "./lib/job-matching";
-import { classifyJob, jobClassifierIds, structureJob } from "./lib/job-preparation";
-import { JobProcessingStore, matchClassifierIds } from "./lib/store";
+import { classifyMatch, matchResume } from "./lib/job-matching";
+import { classifyJob, structureJob } from "./lib/job-preparation";
+import { JobProcessingStore } from "./lib/store";
 import {
   computeResultError,
   findJobError,
@@ -62,7 +63,7 @@ const handlerOptions = {
  */
 const computeJobClassifierResults = (jobId: string) =>
   Restate.all(
-    jobClassifierIds.map((classifier) =>
+    jobClassifierIdSchema.literals.map((classifier) =>
       Restate.result(jobPreparation.classifyJob({ jobId, classifier })),
     ),
   ).pipe(Restate.asVoid);
@@ -85,9 +86,9 @@ const computeMatches = ({
   Restate.all(
     resumeVersionIds.flatMap((resumeVersionId) => [
       Restate.result(jobMatching.matchResume({ resumeVersionId, jobId, recompute })),
-      ...matchClassifierIds.map((classifier) =>
+      ...matchClassifierIdSchema.literals.map((classifier) =>
         Restate.result(
-          jobMatching.classifyResumeJob({ resumeVersionId, jobId, classifier, recompute }),
+          jobMatching.classifyMatch({ resumeVersionId, jobId, classifier, recompute }),
         ),
       ),
     ]),
@@ -185,10 +186,10 @@ const jobMatchingHandlers = JobMatching.toLayer(
           }).pipe(Effect.orDie),
         ),
       ),
-    classifyResumeJob: ({ resumeVersionId, jobId, classifier, recompute }) =>
+    classifyMatch: ({ resumeVersionId, jobId, classifier, recompute }) =>
       importStep(
         `classify-${classifier}`,
-        classifyResumeJob(resumeVersionId, jobId, classifier, recompute),
+        classifyMatch(resumeVersionId, jobId, classifier, recompute),
         { success: Schema.Void, error: computeResultError },
       ),
   },

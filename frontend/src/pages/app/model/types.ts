@@ -117,13 +117,13 @@ export type ProfessionalismAspects = {
   ]: number
 }
 
-/** Posting facts, note and job-only scores shown regardless of the match's state. */
+/** Posting facts, note and job classifier scores shown regardless of the match's state. */
 export type JobDetailFacts = Pick<
   GetJobOutput,
   "url" | "lastFetchedAt" | "employmentType" | "candidateCountries" | "note"
 > & {
   jobMarkdown: GetJobOutput["markdown"]
-  /** Job-only scores; resume–job scores come from the inspected resume's list match. */
+  /** Job classifier scores; match classifier scores come from the inspected resume's list match. */
   scores: Pick<RowScores, "jobProfessionalism">
   professionalismAspects: ProfessionalismAspects | null
 }

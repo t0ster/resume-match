@@ -7,7 +7,7 @@ import { Schema, Struct } from "effect";
 import { yearMonthSchema } from "#lib/dates";
 import {
   jobClassifierResultsSchema,
-  resumeJobClassifierResultsSchema,
+  matchClassifierResultsSchema,
 } from "#packages/classify/schema";
 import { assessmentSchema, criterionAssessmentSchema } from "#packages/matching-core/schema";
 import {
@@ -90,7 +90,7 @@ export const matchStatusSchema = Schema.Literals(["processing", "ready", "failed
 /** The match's assessment status. */
 export type MatchStatus = typeof matchStatusSchema.Type;
 
-/** One resume's match against a job in the job list, with its resume–job classifier results. */
+/** One resume's match against a job in the job list, with its match classifier results. */
 export const jobListMatchSchema = Schema.Struct({
   resumeId: Schema.NonEmptyString,
   status: matchStatusSchema,
@@ -106,8 +106,8 @@ export const jobListMatchSchema = Schema.Struct({
       ),
     ),
   ),
-  /** Resume–job classifier results; empty until any are stored. */
-  classifiers: resumeJobClassifierResultsSchema,
+  /** Match classifier results; empty until any are stored. */
+  classifiers: matchClassifierResultsSchema,
 });
 
 /** One resume's match in a job list entry. */
@@ -116,7 +116,7 @@ export type JobListMatch = typeof jobListMatchSchema.Type;
 /** One job's posting facts, the user's triage and each active resume's match. */
 export const jobListEntrySchema = Schema.Struct({
   job: jobListJobSchema,
-  /** Job-only classifier results; empty until any are stored. */
+  /** Job classifier results; empty until any are stored. */
   jobClassifiers: jobClassifierResultsSchema,
   seenAt: Schema.NullOr(Schema.String),
   stage: Schema.NullOr(stageSchema),
@@ -270,7 +270,7 @@ export const setJobNoteOutputSchema = jobTriageSchema(["note"]);
 /** Output of setJobNote, a single object rather than a bulk response. */
 export type SetJobNoteOutput = typeof setJobNoteOutputSchema.Type;
 
-/** Full job with the user's note and job-only classifiers. */
+/** Full job with the user's note and job classifiers. */
 export const getJobOutputSchema = Schema.Struct({
   ...jobSchema.fields,
   ...Struct.pick(jobListEntrySchema.fields, ["note", "jobClassifiers"]),

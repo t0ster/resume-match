@@ -57,8 +57,12 @@ One job in the job list: its triage and one match per resume that has one (none 
 ### Matching
 
 **Match**:
-A resume version's criterion assessments against one job, as of a month, with its resume–job classifier results. The criterion assessments are stored whole or absent; each resume–job classifier result is stored on its own. Its assessment status is processing while the criterion assessments are computed, ready once they are stored, and failed when computing ended without them. Shown per resume.
+A resume version's criterion assessments against one job, as of a month, with its match classifier results. The criterion assessments are stored whole or absent; each match classifier result is stored on its own. Its assessment status is processing while the criterion assessments are computed, ready once they are stored, and failed when computing ended without them. Shown per resume.
 _Avoid_: Fit, screening result
+
+**Classifier**:
+A model judgment scored 0–1. A job classifier reads only the job Markdown and is stored with the job; a match classifier reads the resume and the job Markdown and is stored with the match.
+_Avoid_: Resume–job classifier
 
 **Criterion assessment**:
 One job criterion judged against a resume: met, not met or unknown, with the resume lines it rests on and why.

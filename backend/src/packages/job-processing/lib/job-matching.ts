@@ -6,12 +6,13 @@
 import { Clock, Effect } from "effect";
 
 import { classify } from "#packages/classify";
+import type { MatchClassifierId } from "#packages/classify/schema";
 import { matchResumeToJob } from "#packages/matching-core";
 import type { CriterionAssessment } from "#packages/matching-core/schema";
 import type { StructuredJob } from "#packages/structured-job/schema";
 
 import type { ComputeResultError } from "../restate";
-import { JobProcessingStore, type MatchClassifierId } from "./store";
+import { JobProcessingStore } from "./store";
 
 /*
  * Each operation below computes one logical result and is one durable step: it reads what is
@@ -58,7 +59,7 @@ export const matchResume = Effect.fn("JobProcessing.matchResume")(function* (
  * Markdown, unless stored; adds the job to the profile's job list. Skips a version no longer ready,
  * which keeps its results; triage is untouched.
  */
-export const classifyResumeJob = Effect.fn("JobProcessing.classifyResumeJob")(function* (
+export const classifyMatch = Effect.fn("JobProcessing.classifyMatch")(function* (
   resumeVersionId: string,
   jobId: string,
   classifier: MatchClassifierId,

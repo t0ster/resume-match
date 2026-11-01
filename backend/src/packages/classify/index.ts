@@ -1,5 +1,6 @@
 /**
- * Jev classifiers of Job Markdown and candidate–job relevance; every result has a 0–1 score.
+ * Jev job classifiers of Job Markdown and match classifiers of a resume against a job; every
+ * result has a 0–1 score.
  * Metadata is not assessed; empty Markdown bodies are defects. Expected failures are
  * {@link ModelError}s.
  *
@@ -24,14 +25,20 @@ export type { CvRelevanceInput } from "./lib/cv-relevance";
 export type { SeniorityFitInput } from "./lib/seniority-fit";
 export type {
   ClassifierId,
-  ClassifierResult,
   CvRelevanceResult,
   JobProfessionalismExtendedResult,
   JobProfessionalismResult,
   SeniorityFitResult,
 } from "./schema";
 
-import type { ClassifierId, ClassifierResult, ClassifierResults } from "./schema";
+import type { ClassifierId, JobClassifierResults, MatchClassifierResults } from "./schema";
+
+type ClassifierResults = JobClassifierResults & MatchClassifierResults;
+
+/** Result tagged with its classifier ID; a discriminated union when K is a union. */
+export type ClassifierResult<K extends ClassifierId = ClassifierId> = {
+  [P in K]: { classifier: P } & NonNullable<ClassifierResults[P]>;
+}[K];
 
 /** Inputs by classifier ID; result shapes are owned by the schemas. */
 interface ClassifierInputs {

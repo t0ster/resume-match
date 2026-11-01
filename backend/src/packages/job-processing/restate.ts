@@ -17,10 +17,7 @@ import { Restate } from "@t0ster/restate-effect";
 import { Schema, Struct } from "effect";
 
 import { ModelOutputInvalid, ModelRefused, ModelRequestRejected, ModelUnavailable } from "#lib/llm";
-import {
-  jobClassifierResultsSchema,
-  resumeJobClassifierResultsSchema,
-} from "#packages/classify/schema";
+import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
 import {
   JobPageNotFound,
   JobPageRequestRejected,
@@ -122,7 +119,7 @@ export const JobPreparation = Restate.service(
     classifyJob: Restate.handler({
       input: Schema.Struct({
         jobId: jobIdSchema,
-        classifier: Schema.Literals(Struct.keys(jobClassifierResultsSchema.fields)),
+        classifier: jobClassifierIdSchema,
       }),
       success: Schema.Void,
       error: computeResultError,
@@ -150,11 +147,11 @@ export const JobMatching = Restate.service(
       error: computeResultError,
     }),
     /** Computes and stores one match classifier result, unless stored or `recompute`. */
-    classifyResumeJob: Restate.handler({
+    classifyMatch: Restate.handler({
       input: Schema.Struct({
         resumeVersionId: Schema.NonEmptyString,
         jobId: jobIdSchema,
-        classifier: Schema.Literals(Struct.keys(resumeJobClassifierResultsSchema.fields)),
+        classifier: matchClassifierIdSchema,
         recompute: Schema.Boolean,
       }),
       success: Schema.Void,

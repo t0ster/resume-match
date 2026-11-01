@@ -52,8 +52,8 @@ function toResumeMatchItem(match: JobListMatch): ResumeMatchItem {
 }
 
 /**
- * Completed job-only scores; absent results are not represented as zero. Job professionalism is
- * the extended classifier's equal-weight aspect average.
+ * Completed job classifier scores; absent results are not represented as zero. Job
+ * professionalism is the extended classifier's equal-weight aspect average.
  */
 export function toJobScores(
   classifiers: JobListEntry["jobClassifiers"]

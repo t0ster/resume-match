@@ -2,10 +2,13 @@ export * as JobProcessingStore from "./store";
 
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Context, Effect, Layer, Struct } from "effect";
+import { Context, Effect, Layer } from "effect";
 
-import { resumeJobClassifierResultsSchema } from "#packages/classify/schema";
-import type { jobClassifierResultsSchema } from "#packages/classify/schema";
+import type {
+  JobClassifierResults,
+  MatchClassifierId,
+  MatchClassifierResults,
+} from "#packages/classify/schema";
 import {
   jobs,
   profiles,
@@ -25,19 +28,8 @@ import { type JobSummary, type MatchJobInput } from "../schema";
 /** A job's preparation results so far; each is complete or absent. */
 type JobPreparation = {
   structured: StructuredJob | null;
-  classifierResults: typeof jobClassifierResultsSchema.Type;
+  classifierResults: JobClassifierResults;
 };
-
-/** Match classifier results; each is its own result and absent until computed. */
-const matchClassifierResultsSchema = resumeJobClassifierResultsSchema;
-/** Persisted match classifier results, keyed by classifier. */
-export type MatchClassifierResults = typeof matchClassifierResultsSchema.Type;
-
-/** Classifiers whose results are stored with a version's match: they read both Markdowns. */
-export type MatchClassifierId = keyof MatchClassifierResults;
-
-/** Every match classifier. */
-export const matchClassifierIds = Struct.keys(matchClassifierResultsSchema.fields);
 
 /**
  * A match's criterion assessments and the month ("YYYY-MM") they are as of; stored

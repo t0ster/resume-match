@@ -46,7 +46,7 @@ export interface Interface {
   readonly setJobNote: (
     input: HandjobSchema.SetJobNoteInput,
   ) => Effect.Effect<HandjobSchema.SetJobNoteOutput, HandjobSchema.JobNotInJobList>;
-  /** One job of the user's job list with the user's note and job-only classifiers. */
+  /** One job of the user's job list with the user's note and job classifiers. */
   readonly getJob: (
     input: HandjobSchema.GetJobInput,
   ) => Effect.Effect<HandjobSchema.GetJobOutput, HandjobSchema.JobNotInJobList>;

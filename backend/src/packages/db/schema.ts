@@ -92,7 +92,7 @@ interface ClassifierScore {
   score: number;
 }
 
-/** Job-only classifier results by classifier ID; absent keys mean no result. */
+/** Job classifier results by classifier ID; absent keys mean no result. */
 interface JobClassifierResultsColumn {
   "job-professionalism"?: ClassifierScore;
   "job-professionalism-extended"?: ClassifierScore & {
@@ -108,8 +108,8 @@ interface JobClassifierResultsColumn {
   };
 }
 
-/** Resume–job classifier results by classifier ID; absent keys mean no result. */
-interface ResumeJobClassifierResultsColumn {
+/** Match classifier results by classifier ID; absent keys mean no result. */
+interface MatchClassifierResultsColumn {
   "cv-relevance"?: ClassifierScore;
   "seniority-fit"?: ClassifierScore;
 }
@@ -229,7 +229,7 @@ export const jobs = pgTable("jobs", {
   meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
   /** resume-match `StructuredJob`: criterions and evidence; NULL = not computed yet. */
   structured: jsonb("structured").$type<StructuredJobColumn>(),
-  /** Job-only classifier results by classifier id, shared across resumes; shapes owned by `classify`. */
+  /** Job classifier results by classifier id, shared across resumes; shapes owned by `classify`. */
   classifierResults: jsonb("classifier_results").$type<JobClassifierResultsColumn>(),
   createdAt: createdAt(),
 });
@@ -281,8 +281,8 @@ export const resumeVersionJobs = pgTable(
     criterionAssessments: jsonb("criterion_assessments").$type<readonly CriterionAssessment[]>(),
     /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL until first matched. */
     assessedAsOf: text("assessed_as_of"),
-    /** resume-match resume–job classifier results by classifier id; shapes owned by `classify`. */
-    classifierResults: jsonb("classifier_results").$type<ResumeJobClassifierResultsColumn>(),
+    /** resume-match match classifier results by classifier id; shapes owned by `classify`. */
+    classifierResults: jsonb("classifier_results").$type<MatchClassifierResultsColumn>(),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.resumeVersionId, t.jobId] })],

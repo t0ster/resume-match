@@ -86,7 +86,7 @@ const metricLabel =
   "text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase"
 
 /**
- * Job-only classifier scores and the seven professionalism aspects;
+ * Job classifier scores and the seven professionalism aspects;
  * absent results are left out.
  */
 export function ClassifierFacts({

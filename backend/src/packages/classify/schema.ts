@@ -21,39 +21,55 @@ const jobProfessionalismExtendedResultSchema = Schema.Struct({
   }),
 });
 
-/** Stored results by classifier ID; absent keys mean no result, not a zero score. */
-export const classifierResultsSchema = Schema.Struct({
+/**
+ * Job classifier results by ID; the classifiers read only the Job Markdown and are stored with the
+ * job.
+ */
+export const jobClassifierResultsSchema = Schema.Struct({
   "job-professionalism": Schema.optionalKey(classifierScoreSchema),
   "job-professionalism-extended": Schema.optionalKey(jobProfessionalismExtendedResultSchema),
+});
+
+/** Job classifier results; absent keys mean no result, not a zero score. */
+export type JobClassifierResults = typeof jobClassifierResultsSchema.Type;
+
+/**
+ * Match classifier results by ID; the classifiers read both Markdowns and are stored with the
+ * match.
+ */
+export const matchClassifierResultsSchema = Schema.Struct({
   "cv-relevance": Schema.optionalKey(classifierScoreSchema),
   "seniority-fit": Schema.optionalKey(classifierScoreSchema),
 });
 
-/** Job-only classifier results: they read only the Job Markdown and are stored on the job. */
-export const jobClassifierResultsSchema = classifierResultsSchema.mapFields(
-  Struct.pick(["job-professionalism", "job-professionalism-extended"]),
+/** Match classifier results; absent keys mean no result, not a zero score. */
+export type MatchClassifierResults = typeof matchClassifierResultsSchema.Type;
+
+/** A classifier that reads only the Job Markdown. */
+export const jobClassifierIdSchema = Schema.Literals(
+  Struct.keys(jobClassifierResultsSchema.fields),
 );
 
-/** Resume–job classifier results: they read both Markdowns and are stored with a match. */
-export const resumeJobClassifierResultsSchema = classifierResultsSchema.mapFields(
-  Struct.pick(["cv-relevance", "seniority-fit"]),
+/** Job classifier ID inferred from `jobClassifierIdSchema`. */
+export type JobClassifierId = typeof jobClassifierIdSchema.Type;
+
+/** A classifier that reads the resume and Job Markdown. */
+export const matchClassifierIdSchema = Schema.Literals(
+  Struct.keys(matchClassifierResultsSchema.fields),
 );
 
-/** Job-only and resume–job classifier results. */
-export type ClassifierResults = typeof classifierResultsSchema.Type;
+/** Match classifier ID inferred from `matchClassifierIdSchema`. */
+export type MatchClassifierId = typeof matchClassifierIdSchema.Type;
+
+/** Any job or match classifier. */
+export type ClassifierId = JobClassifierId | MatchClassifierId;
 
 /** One holistic professionalism judgment, 0–1. */
-export type JobProfessionalismResult = NonNullable<ClassifierResults["job-professionalism"]>;
-
-/** Documented resume relevance, 0–1; not actual ability or success probability. */
-export type CvRelevanceResult = NonNullable<ClassifierResults["cv-relevance"]>;
-
-/** Documented seniority fit, 0–1; low when far off in either direction. */
-export type SeniorityFitResult = NonNullable<ClassifierResults["seniority-fit"]>;
+export type JobProfessionalismResult = NonNullable<JobClassifierResults["job-professionalism"]>;
 
 /** Seven aspect scores and their equal-weight mean, all 0–1. */
 export type JobProfessionalismExtendedResult = NonNullable<
-  ClassifierResults["job-professionalism-extended"]
+  JobClassifierResults["job-professionalism-extended"]
 >;
 
 /** One dimension of Job Markdown professionalism. */
@@ -62,10 +78,8 @@ export type JobProfessionalismAspect = keyof JobProfessionalismExtendedResult["a
 /** Rubric position scaled from 0 (worst) to 1 (best). */
 export type AspectRating = JobProfessionalismExtendedResult["aspects"][JobProfessionalismAspect];
 
-/** Identifier of a classifier defined by the result schemas. */
-export type ClassifierId = keyof ClassifierResults;
+/** Documented resume relevance, 0–1; not actual ability or success probability. */
+export type CvRelevanceResult = NonNullable<MatchClassifierResults["cv-relevance"]>;
 
-/** Result tagged with its classifier ID; a discriminated union when K is a union. */
-export type ClassifierResult<K extends ClassifierId = ClassifierId> = {
-  [P in K]: { classifier: P } & NonNullable<ClassifierResults[P]>;
-}[K];
+/** Documented seniority fit, 0–1; low when far off in either direction. */
+export type SeniorityFitResult = NonNullable<MatchClassifierResults["seniority-fit"]>;
