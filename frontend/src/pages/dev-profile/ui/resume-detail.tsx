@@ -175,6 +175,12 @@ function ResumeDetailCard({
         <Separator />
         {resume.status === "processing" ? (
           <ResumeLoading label="Getting your resume ready…" />
+        ) : resume.status === "failed" ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            Couldn't process this resume. If it's a scanned PDF, upload a
+            text-based PDF or paste the resume as text; otherwise try again
+            later.
+          </p>
         ) : (
           <ResumeMarkdown markdown={resume.markdown} />
         )}

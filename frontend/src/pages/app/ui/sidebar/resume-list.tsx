@@ -1,4 +1,4 @@
-import { LoaderCircle } from "lucide-react"
+import { CircleAlert, LoaderCircle } from "lucide-react"
 import { cn } from "cn"
 import type { ResumePickerItem } from "../../model/types"
 
@@ -38,7 +38,7 @@ export function ResumeList({
           <ResumeLink
             key={resume.id}
             name={resume.title}
-            processing={resume.status === "processing"}
+            status={resume.status}
             count={countOf?.(resume.id)}
             active={resumeId === resume.id}
             onSelect={() => onChange(resume.id)}
@@ -51,13 +51,14 @@ export function ResumeList({
 
 function ResumeLink({
   name,
-  processing = false,
+  status,
   count,
   active,
   onSelect,
 }: {
   name: string
-  processing?: boolean
+  /** Undefined for All resumes. */
+  status?: ResumePickerItem["status"]
   count: number | undefined
   active: boolean
   onSelect: () => void
@@ -77,10 +78,16 @@ function ResumeLink({
         <span className="flex-1 truncate" title={name}>
           {name}
         </span>
-        {processing && (
+        {status === "processing" && (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <LoaderCircle aria-hidden="true" className="size-3 animate-spin" />
             Processing
+          </span>
+        )}
+        {status === "failed" && (
+          <span className="inline-flex items-center gap-1 text-xs text-red-700 dark:text-red-300">
+            <CircleAlert aria-hidden="true" className="size-3" />
+            Failed
           </span>
         )}
         {count !== undefined && (

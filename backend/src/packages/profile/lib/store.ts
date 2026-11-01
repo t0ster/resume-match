@@ -39,7 +39,9 @@ export interface Interface {
     userId: string,
     resume: Pick<CreateResumeInput, "resumeId" | "title">,
     creationInvocationId: string,
-  ) => Effect.Effect<"processing-required" | "already-ready", ResumeAlreadyExists>;
+  ) => Effect.Effect<"processing-required" | "already-processed", ResumeAlreadyExists>;
+  /** Marks a processing resume version failed: processing ended without a result. */
+  readonly failResumeVersion: (resumeVersionId: string) => Effect.Effect<void>;
   /** Stores a processing resume version's Markdown and structured resume; marks it ready. */
   readonly completeResumeVersion: (
     resumeVersionId: string,
@@ -133,7 +135,7 @@ export const layer = Layer.effect(
         const result = yield* db
           .transaction((tx) =>
             Effect.gen(function* (): Effect.fn.Return<
-              "processing-required" | "already-ready" | "conflict",
+              "processing-required" | "already-processed" | "conflict",
               EffectDrizzleQueryError | EffectTransactionRollbackError
             > {
               // A no-op update makes RETURNING yield the existing profile on conflict.
@@ -166,7 +168,9 @@ export const layer = Layer.effect(
                     ),
                   );
                 if (!existing) return "conflict";
-                return existing.status === "ready" ? "already-ready" : "processing-required";
+                return existing.status === "processing"
+                  ? "processing-required"
+                  : "already-processed";
               }
               const versions = yield* tx
                 .insert(resumeVersions)
@@ -186,6 +190,14 @@ export const layer = Layer.effect(
         if (result === "conflict") return yield* new ResumeAlreadyExists({ resumeId });
         return result;
       }),
+      failResumeVersion: Effect.fn("ProfileStore.failResumeVersion")(function* (resumeVersionId) {
+        yield* db
+          .update(resumeVersions)
+          .set({ status: "failed" as const })
+          .where(
+            and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")),
+          );
+      }, Effect.orDie),
       completeResumeVersion: Effect.fn("ProfileStore.completeResumeVersion")(function* (
         resumeVersionId,
         markdown,
@@ -213,6 +225,7 @@ export const layer = Layer.effect(
         const { markdown, structured, createdAt, ...rest } = row;
         const summary = { ...rest, createdAt: createdAt.toISOString() };
         if (summary.status === "processing") return { ...summary, status: "processing" as const };
+        if (summary.status === "failed") return { ...summary, status: "failed" as const };
         if (markdown === null || structured === null) {
           return yield* Effect.die(
             new Error(`Ready resume ${summary.id} has no Markdown or structured resume`),

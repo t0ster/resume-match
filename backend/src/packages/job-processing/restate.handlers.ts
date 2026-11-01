@@ -129,7 +129,7 @@ const ensureMatchReady = Effect.fn("UserJobMatching.ensureMatchReady")(function*
       success: Schema.UndefinedOr(
         Schema.Struct({
           resumeVersionId: Schema.String,
-          status: Schema.Literals(["processing", "ready"]),
+          status: Schema.Literals(["processing", "ready", "failed"]),
         }),
       ),
       error: Schema.Never,

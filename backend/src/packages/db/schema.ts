@@ -36,8 +36,11 @@ type LocationType = "telecommute" | "onsite" | "hybrid";
 /** CEFR level, or native speaker. */
 type LanguageLevel = "a1" | "a2" | "b1" | "b2" | "c1" | "c2" | "native";
 
-/** Lifecycle of a background-computed result: processing until stored, then ready. */
-type ProcessingStatus = "processing" | "ready";
+/**
+ * Resume version status: processing until its Markdown and structured resume are stored, then
+ * ready; failed when processing ended without them, e.g. a PDF without text.
+ */
+type ResumeVersionStatus = "processing" | "ready" | "failed";
 
 /** Assessment status: processing from when matching starts, ready once the criterion assessments
  * are stored, or failed when matching ended without them; a retry starts processing again. Ready is
@@ -182,8 +185,8 @@ export const resumeVersions = pgTable(
       .references(() => resumes.id, { onDelete: "cascade" }),
     /** Version this one was derived from, of the same resume; NULL for the original version. */
     parentId: text("parent_id"),
-    /** Processing until markdown and structured are stored, then ready. */
-    status: text("status").$type<ProcessingStatus>().notNull(),
+    /** Processing until markdown and structured are stored, then ready; failed without them. */
+    status: text("status").$type<ResumeVersionStatus>().notNull(),
     /** Resume body, Markdown (no frontmatter); null until ready. */
     markdown: text("markdown"),
     /** resume-match `StructuredResume`: numbered lines and stated roles; independent of the date. Null until ready. */

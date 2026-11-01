@@ -63,7 +63,9 @@ export interface Interface {
    */
   readonly findOwnedResumeVersion: (
     input: Pick<MatchJobInput, "userId" | "resumeId">,
-  ) => Effect.Effect<{ resumeVersionId: string; status: "processing" | "ready" } | undefined>;
+  ) => Effect.Effect<
+    { resumeVersionId: string; status: "processing" | "ready" | "failed" } | undefined
+  >;
   /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
   readonly findReadyResumeVersion: (
     resumeVersionId: string,

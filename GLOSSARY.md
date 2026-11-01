@@ -15,7 +15,7 @@ A titled collection of one user's resume versions, e.g. one per kind of role. It
 _Avoid_: Resume bucket, persona, track, resume group
 
 **Resume version**:
-One concrete resume text in a resume, as Markdown, with its structured resume once ready. A version may have a parent version it was derived from, e.g. by auto-tuning or editing; the original version has none. Internal: never shown or exposed in the public API.
+One concrete resume text in a resume, as Markdown, with its structured resume once ready. Its status is processing while its Markdown and structured resume are computed, ready once they are stored, and failed when processing ended without them, e.g. a PDF without text; only ready versions are matched. A version may have a parent version it was derived from, e.g. by auto-tuning or editing; the original version has none. Internal: never shown or exposed in the public API; a resume shows its original version's status.
 _Avoid_: Resume variant, revision, CV
 
 **Original version**:

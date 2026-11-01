@@ -20,6 +20,7 @@ export const workArrangementOptions = [
 export const resumeStatusLabel = {
   processing: "Getting ready",
   ready: "Ready",
+  failed: "Failed",
 } as const
 
 /** Employment types accepted by the profile contract. */

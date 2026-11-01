@@ -4,6 +4,7 @@ import { Link, getRouteApi } from "@tanstack/react-router"
 import {
   CircleAlert,
   FileClock,
+  FileX,
   FileQuestion,
   FileUser,
   Inbox,
@@ -20,6 +21,7 @@ import {
 } from "#pages/app/api/app.queries.ts"
 import { folderEmptyMessage, folderTitle, inFolder } from "./model/folders"
 import type { Folder } from "./model/folders"
+import { resumeFailedMessage } from "./model/resume-status"
 import { bestResumeId, scopeResumeId, selectScope } from "./model/resume-scope"
 import type { ResumeScope } from "./model/resume-scope"
 import type { JobListItem, ResumePickerItem } from "./model/types"
@@ -531,6 +533,12 @@ function JobListStatus({
             icon={<FileClock aria-hidden="true" />}
             title="Resume is still processing"
             description="Its matches appear once the resume is ready."
+          />
+        ) : scope.resume.status === "failed" ? (
+          <StatusMessage
+            icon={<FileX aria-hidden="true" />}
+            title="Resume could not be processed"
+            description={resumeFailedMessage}
           />
         ) : (
           <StatusMessage

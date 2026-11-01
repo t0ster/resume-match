@@ -28,7 +28,7 @@ const resumeCreationHandlers = ProfileRestate.ResumeCreation.toLayer(
           "insert-processing-resume",
           store.beginResumeCreation(userId, resume, invocationId),
           {
-            success: Schema.Literals(["processing-required", "already-ready"]),
+            success: Schema.Literals(["processing-required", "already-processed"]),
             error: ResumeAlreadyExists,
           },
         );
@@ -55,7 +55,8 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
         const pdfToMarkdown = yield* PdfToMarkdown.Service;
         const structuredResume = yield* StructuredResume.Service;
         const resumeId = yield* Restate.key;
-        // Model failures stay defects, so Restate retries these steps until they succeed.
+        // Model failures stay defects: each step gets three attempts, then the invocation fails and
+        // `Restate.onError` marks the version failed.
         const markdown =
           "markdown" in source
             ? source.markdown
@@ -64,6 +65,14 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
                 pdfToMarkdown.convert(Uint8Array.fromBase64(source.pdfBase64)).pipe(Effect.orDie),
                 { success: Schema.String, error: Schema.Never },
               );
+        // A PDF without text, e.g. a scan, converts to blank Markdown: nothing to extract or match.
+        if (!markdown.trim()) {
+          yield* Restate.run("fail-resume", store.failResumeVersion(resumeId), {
+            success: Schema.Void,
+            error: Schema.Never,
+          });
+          return;
+        }
         const structured = yield* Restate.run(
           "extract-structured-resume",
           structuredResume.extract(markdown).pipe(Effect.orDie),
@@ -74,9 +83,27 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
           store.completeResumeVersion(resumeId, markdown, structured),
           { success: Schema.Void, error: Schema.Never },
         );
-      }),
+      }).pipe(
+        // Processing ended for good without a result: the invocation was cancelled or failed.
+        // shortcut: fail-resume shares the step retry budget, so a persistently failing write
+        // leaves the version processing; fine until such writes are seen.
+        Restate.onError(() =>
+          Effect.gen(function* () {
+            const store = yield* ProfileStore.Service;
+            yield* Restate.run("fail-resume", store.failResumeVersion(yield* Restate.key), {
+              success: Schema.Void,
+              error: Schema.Never,
+            });
+          }).pipe(Effect.orDie),
+        ),
+      ),
   },
-  { journalRetention },
+  // Bounded steps, then a defect fails the invocation, so `Restate.onError` marks it failed.
+  {
+    journalRetention,
+    onDefect: "fail",
+    runRetry: { maxAttempts: 3, initialInterval: "2 seconds" },
+  },
 ).pipe(Layer.provide([ProfileStore.layer, PdfToMarkdown.layer, StructuredResume.layer]));
 
 export const ProfileRestateHandlers = Layer.mergeAll(

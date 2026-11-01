@@ -100,13 +100,17 @@ const resumeSummarySchema = Schema.Struct({
   title: titleSchema,
   /** ISO 8601 UTC creation time. */
   createdAt: Schema.String,
-  /** Its version's processing status: processing until its Markdown and structured resume are stored. */
-  status: Schema.Literals(["processing", "ready"]),
+  /**
+   * Its version's status: processing until its Markdown and structured resume are stored, then
+   * ready; failed when processing ended without them, e.g. a PDF without text.
+   */
+  status: Schema.Literals(["processing", "ready", "failed"]),
 });
 
 /** One resume; Markdown and structured resume exist only when ready. */
 export const resumeSchema = Schema.Union([
   Schema.Struct({ ...resumeSummarySchema.fields, status: Schema.Literal("processing") }),
+  Schema.Struct({ ...resumeSummarySchema.fields, status: Schema.Literal("failed") }),
   Schema.Struct({
     ...resumeSummarySchema.fields,
     status: Schema.Literal("ready"),
@@ -115,7 +119,7 @@ export const resumeSchema = Schema.Union([
   }),
 ]);
 
-/** One resume, processing or ready. */
+/** One resume, processing, ready or failed. */
 export type Resume = typeof resumeSchema.Type;
 
 /** The user's visible resumes, oldest first, without content. */
@@ -138,7 +142,7 @@ export class ResumeNotFound extends Schema.TaggedError<ResumeNotFound>()(
   { httpApiStatus: 404 },
 ) {}
 
-/** The resume is still processing, so it cannot be matched yet. */
+/** The resume is not ready, still processing or failed, so it cannot be matched. */
 export class ResumeNotReady extends Schema.TaggedError<ResumeNotReady>()(
   "ResumeNotReady",
   { resumeId: Schema.String },
