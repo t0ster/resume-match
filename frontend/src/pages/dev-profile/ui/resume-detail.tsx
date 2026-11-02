@@ -9,7 +9,7 @@ import { CatchBoundary, useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { LoaderCircle, Trash2 } from "lucide-react"
 import { Button } from "#components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
+import { Card, CardContent, CardHeader } from "#components/ui/card"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,6 +29,7 @@ import {
 } from "#pages/dev-profile/api/profile.queries.ts"
 import { resumeStatusLabel } from "#pages/dev-profile/profile-options.ts"
 import { ResumeMarkdown } from "./resume-markdown"
+import { ResumeTitleEditor } from "./resume-title-editor"
 
 /**
  * Resume detail panel: one resume's title and Markdown, with removal. Loads in its own Suspense and error boundaries (streamed during SSR);
@@ -127,9 +128,11 @@ function ResumeDetailCard({
           <p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
             Resume · {resumeStatusLabel[resume.status]}
           </p>
-          <CardTitle className="break-words normal-case">
-            <h2>{resume.title}</h2>
-          </CardTitle>
+          <ResumeTitleEditor
+            key={resume.id}
+            resumeId={resume.id}
+            title={resume.title}
+          />
         </div>
         <AlertDialog>
           <AlertDialogTrigger

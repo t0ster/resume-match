@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { Effect, Schema, Struct } from "effect"
 import {
   createResumeInputSchema,
+  renameResumeInputSchema,
   resumeRefSchema,
   updateProfileInputSchema,
   type Profile,
@@ -113,5 +114,18 @@ export const deleteResume = createServerFn({ method: "POST" })
       api.profile.deleteResume({
         payload: { userId: profileUserId, resumeId: data.resumeId },
       })
+    )
+  )
+
+/** Changes only the display title of the development user's nondeleted resume. */
+export const renameResume = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      renameResumeInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(async ({ data }) =>
+    callBackend((api) =>
+      api.profile.renameResume({ payload: { ...data, userId: profileUserId } })
     )
   )

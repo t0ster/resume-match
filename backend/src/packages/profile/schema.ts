@@ -105,6 +105,15 @@ export const resumeRefSchema = Schema.Struct({
 /** One of the user's resumes. */
 export type ResumeRef = typeof resumeRefSchema.Type;
 
+/** Renames an owned resume using the same title validation as creation. */
+export const renameResumeInputSchema = Schema.Struct({
+  ...resumeRefSchema.fields,
+  title: createResumeInputSchema.fields.title,
+});
+
+/** Input of renameResume; content and processing state cannot be changed. */
+export type RenameResumeInput = typeof renameResumeInputSchema.Type;
+
 /** Input of getResume, scoped to the owning user. */
 export const getResumeInputSchema = resumeRefSchema;
 

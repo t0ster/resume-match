@@ -53,6 +53,7 @@ import {
   listResumesOutputSchema,
   profileSchema,
   ProfileNotFound,
+  renameResumeInputSchema,
   ResumeAlreadyExists,
   ResumeNotFound,
   ResumeNotReady,
@@ -89,6 +90,10 @@ export class ProfileApi extends HttpApiGroup.make("profile")
     }),
     HttpApiEndpoint.post("deleteResume", "/deleteResume", {
       payload: resumeRefSchema,
+      error: ResumeNotFound,
+    }),
+    HttpApiEndpoint.post("renameResume", "/renameResume", {
+      payload: renameResumeInputSchema,
       error: ResumeNotFound,
     }),
   )

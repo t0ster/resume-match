@@ -30,6 +30,7 @@ const profileHandlers = HttpApiBuilder.group(
       getResume: ({ payload }) => profile.getResume(payload),
       listResumes: ({ payload }) => profile.listResumes(payload),
       deleteResume: ({ payload }) => profile.deleteResume(payload),
+      renameResume: ({ payload }) => profile.renameResume(payload),
     });
   }),
 ).pipe(Layer.provide(Profile.layer));

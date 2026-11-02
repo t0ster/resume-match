@@ -37,6 +37,10 @@ export interface Interface {
   readonly listResumes: (
     input: ProfileSchema.ListResumesInput,
   ) => Effect.Effect<ReadonlyArray<ProfileSchema.ResumeSummary>>;
+  /** Changes only the display title of an owned, nondeleted resume. */
+  readonly renameResume: (
+    input: ProfileSchema.RenameResumeInput,
+  ) => Effect.Effect<void, ProfileSchema.ResumeNotFound>;
   /**
    * Soft-deletes one of the user's resumes; repeats succeed. Its matches leave the job list;
    * jobs, triage and labels remain.
@@ -72,6 +76,7 @@ export const layer = Layer.effect(
         store.findResume(userId, resumeId),
       ),
       listResumes: Effect.fn("Profile.listResumes")(({ userId }) => store.listResumes(userId)),
+      renameResume: Effect.fn("Profile.renameResume")((input) => store.renameResume(input)),
       deleteResume: Effect.fn("Profile.deleteResume")(({ userId, resumeId }) =>
         store.softDeleteResume(userId, resumeId),
       ),

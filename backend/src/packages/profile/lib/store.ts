@@ -18,6 +18,7 @@ import {
   type Profile,
   ProfileNotFound,
   profileIdSchema,
+  type RenameResumeInput,
   type Resume,
   ResumeAlreadyExists,
   type ResumeId,
@@ -61,6 +62,8 @@ export interface Interface {
   ) => Effect.Effect<Resume, ResumeNotFound>;
   /** The user's resumes that are not deleted, oldest first, without content. */
   readonly listResumes: (userId: UserId) => Effect.Effect<ReadonlyArray<ResumeSummary>>;
+  /** Updates only the title; absent, deleted and other-owner resumes are indistinguishable. */
+  readonly renameResume: (input: RenameResumeInput) => Effect.Effect<void, ResumeNotFound>;
   /**
    * Soft-deletes one of the user's resumes; repeated deletion succeeds without changing its
    * timestamp. Its matches stop being read; the user's job list and triage are kept.
@@ -271,6 +274,15 @@ export const layer = Layer.effect(
           })),
         );
       }, Effect.orDie),
+      renameResume: Effect.fn("renameResume")(function* ({ userId, resumeId, title }) {
+        const renamed = yield* db
+          .update(resumes)
+          .set({ title })
+          .where(and(eq(resumes.id, resumeId), ownedBy(userId)))
+          .returning({ id: resumes.id })
+          .pipe(Effect.orDie);
+        if (!renamed.length) return yield* new ResumeNotFound({ resumeId });
+      }),
       softDeleteResume: Effect.fn("softDeleteResume")(function* (userId, resumeId) {
         const deleted = yield* db
           .update(resumes)
