@@ -15,6 +15,7 @@ import { Route as DevTriageRouteImport } from './routes/dev-triage'
 import { Route as DevUiRouteImport } from './routes/dev-ui'
 import { Route as PrototypeBucketMatchesRouteImport } from './routes/prototype-bucket-matches'
 import { Route as TodosRouteImport } from './routes/todos'
+import { Route as TodosV2RouteImport } from './routes/todos-v2'
 import { Route as ApiTodosRpcRouteImport } from './routes/api.todos.rpc'
 
 const IndexRoute = IndexRouteImport.update({
@@ -47,6 +48,11 @@ const TodosRoute = TodosRouteImport.update({
   path: '/todos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TodosV2Route = TodosV2RouteImport.update({
+  id: '/todos-v2',
+  path: '/todos-v2',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTodosRpcRoute = ApiTodosRpcRouteImport.update({
   id: '/api/todos/rpc',
   path: '/api/todos/rpc',
@@ -60,6 +66,7 @@ export interface FileRoutesByFullPath {
   '/dev-ui': typeof DevUiRoute
   '/prototype-bucket-matches': typeof PrototypeBucketMatchesRoute
   '/todos': typeof TodosRoute
+  '/todos-v2': typeof TodosV2Route
   '/api/todos/rpc': typeof ApiTodosRpcRoute
 }
 export interface FileRoutesByTo {
@@ -69,6 +76,7 @@ export interface FileRoutesByTo {
   '/dev-ui': typeof DevUiRoute
   '/prototype-bucket-matches': typeof PrototypeBucketMatchesRoute
   '/todos': typeof TodosRoute
+  '/todos-v2': typeof TodosV2Route
   '/api/todos/rpc': typeof ApiTodosRpcRoute
 }
 export interface FileRoutesById {
@@ -79,6 +87,7 @@ export interface FileRoutesById {
   '/dev-ui': typeof DevUiRoute
   '/prototype-bucket-matches': typeof PrototypeBucketMatchesRoute
   '/todos': typeof TodosRoute
+  '/todos-v2': typeof TodosV2Route
   '/api/todos/rpc': typeof ApiTodosRpcRoute
 }
 export interface FileRouteTypes {
@@ -90,6 +99,7 @@ export interface FileRouteTypes {
     | '/dev-ui'
     | '/prototype-bucket-matches'
     | '/todos'
+    | '/todos-v2'
     | '/api/todos/rpc'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -99,6 +109,7 @@ export interface FileRouteTypes {
     | '/dev-ui'
     | '/prototype-bucket-matches'
     | '/todos'
+    | '/todos-v2'
     | '/api/todos/rpc'
   id:
     | '__root__'
@@ -108,6 +119,7 @@ export interface FileRouteTypes {
     | '/dev-ui'
     | '/prototype-bucket-matches'
     | '/todos'
+    | '/todos-v2'
     | '/api/todos/rpc'
   fileRoutesById: FileRoutesById
 }
@@ -118,6 +130,7 @@ export interface RootRouteChildren {
   DevUiRoute: typeof DevUiRoute
   PrototypeBucketMatchesRoute: typeof PrototypeBucketMatchesRoute
   TodosRoute: typeof TodosRoute
+  TodosV2Route: typeof TodosV2Route
   ApiTodosRpcRoute: typeof ApiTodosRpcRoute
 }
 
@@ -165,6 +178,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TodosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/todos-v2': {
+      id: '/todos-v2'
+      path: '/todos-v2'
+      fullPath: '/todos-v2'
+      preLoaderRoute: typeof TodosV2RouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/todos/rpc': {
       id: '/api/todos/rpc'
       path: '/api/todos/rpc'
@@ -182,6 +202,7 @@ const rootRouteChildren: RootRouteChildren = {
   DevUiRoute: DevUiRoute,
   PrototypeBucketMatchesRoute: PrototypeBucketMatchesRoute,
   TodosRoute: TodosRoute,
+  TodosV2Route: TodosV2Route,
   ApiTodosRpcRoute: ApiTodosRpcRoute,
 }
 export const routeTree = rootRouteImport
