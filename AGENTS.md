@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## Coding standards
+
+Read `CODING_STANDARDS.md` before writing or reviewing TypeScript/Effect code.
+
 ## Agent skills
 
 ### Issue tracker
@@ -38,13 +42,19 @@ Backend code, configuration, `.env` and data live in `backend/`; shared scripts 
 
 Dev servers (`frontend:dev`, `api:serve`, `restate:serve`) run in Herdr tab `run`, one pane each. Read, restart and debug them there with `herdr pane`; reuse those panes for every server run. Restart a pane after `package.json#imports` changes: `bun --watch` misses them.
 
-## Database schema
-
-Schema exports tables only; persistence types stay private.
+## Database migrations
 
 Keep one migration: regenerate `<timestamp>_initial/{migration.sql,snapshot.json}` in place, preserving the folder name and snapshot `id`. Apply dev DB changes with reviewed `ALTER`s, never recreation; back up schema and migration metadata first. Update `drizzle.__drizzle_migrations.hash` to the SQL SHA-256; preserve its `id`, `created_at`, `name` (the folder name), and `applied_at`. RC tracks applied migrations by `name`, not hash or timestamp; verify `db:migrate` is a no-op after reconciliation.
+
+## Landing
+
+Land with `but land <branch> --ff-only` (or `--whole-stack` with the stack's top branch); never raw `git push`.
 
 ## Verification
 
 - Verify changes with type checking, linting, and real code execution.
 - Agent-written programmatic tests are throwaway unless explicitly requested otherwise.
+
+## Decisions
+
+- Unsure: read more code; decide routine details within approved scope. Ask only non-obvious trade-offs or needed authorization, w/ short options; name the issue/task + practical consequence, not just an issue number or jargon.

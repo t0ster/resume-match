@@ -42,3 +42,13 @@ const countsSchema = Schema.Record(orderStatusSchema, Schema.Number);
 const orderSummarySchema = orderSchema.mapFields(Struct.pick(["id", "status"]));
 type Order = typeof orderSchema.Type;
 ```
+
+## Services
+
+- Put the service overview JSDoc on the `Service` class and method docs on its `Interface`.
+- Model-calling packages use `#lib/llm` directly (no injectable model client); HTTP clients stay layer requirements.
+
+## Persistence
+
+- Schema exports tables only; persistence types stay private.
+- ID columns stay unbranded (no domain-brand `$type`, no private brand copies); stores decode returned IDs with the owner's schema, and invalid stored IDs are defects.
