@@ -4,9 +4,9 @@
   "license": "MIT",
   "type": "module",
   "imports": {
-      "#packages/job-scraper": "./src/packages/job-scraper/index.ts",
+    "#packages/job-scraper": "./src/packages/job-scraper/index.ts",
     "#packages/job-sources": "./src/packages/job-sources/index.ts",
-              "#packages/*": "./src/packages/*.ts",
+    "#packages/*": "./src/packages/*.ts",
     "#lib/*": "./src/lib/*.ts"
   },
   "exports": {
