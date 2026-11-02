@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: PDF to Markdown — preserve resume content, omit page footers
+
+# The provider reads the committed PDF; the prompt only labels the row.
+prompts:
+  - synthetic two-page resume
+
+providers:
+  - id: file://provider.ts
+    label: pdf-to-markdown
+
+tests:
+  - description: Preserve both pages and the candidate heading, not pagination footers
+    assert:
+      - type: not-regex
+        metric: no-page-one-footer
+        value: '1[\s*_`\\]*\/[\s*_`\\]*2'
+      - type: not-regex
+        metric: no-page-two-footer
+        value: '2[\s*_`\\]*\/[\s*_`\\]*2'
+      - type: regex
+        metric: candidate-name
+        value: 'Alex\s+Example'
+      - type: regex
+        metric: page-one-body
+        value: 'Built\s+reliable\s+inventory\s+services'
+      - type: regex
+        metric: page-two-body
+        value: 'Developed\s+accessible\s+learning\s+tools'

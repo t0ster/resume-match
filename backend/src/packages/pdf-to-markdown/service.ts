@@ -11,9 +11,8 @@ import { type ModelError, modelFailure, modelSettings } from "#lib/llm";
 
 export interface Interface {
   /**
-   * Converts a PDF document to Markdown, keeping its wording verbatim and its headings, lists,
-   * tables and links; blank when it has no readable text. One model call without retries: callers
-   * own retrying.
+   * Converts a PDF document to Markdown; blank when it has no readable text.
+   * One model call without retries: callers own retrying.
    */
   readonly convert: (pdf: Uint8Array) => Effect.Effect<string, ModelError>;
 }
@@ -41,7 +40,7 @@ export const layer = Layer.succeed(
                   { type: "file", data: pdf, mediaType: "application/pdf" },
                   {
                     type: "text",
-                    text: "Convert this PDF to Markdown. Keep the original wording verbatim; do not summarize, translate, or add content. Preserve headings, lists, tables and links. Reply with the Markdown only, without code fences. If the PDF has no readable text, reply with nothing.",
+                    text: "Convert this PDF to Markdown. Keep substantive document wording verbatim; do not summarize, translate, or add content. Preserve headings, lists, tables, links and identity/contact information. Omit page numbers and repeated layout-only headers and footers, including a repeated candidate name alongside pagination. Preserve the legitimate first-page name, headings and all unique content; do not remove substantive content just because it appears near a page edge. Reply with the Markdown only, without code fences. If the PDF has no readable text, reply with nothing.",
                   },
                 ],
               },
