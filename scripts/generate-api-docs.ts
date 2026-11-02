@@ -257,6 +257,13 @@ async function readPublicSymbols(
         kind: declaration.type === "TsInterfaceDeclaration" ? "interface" : "type",
         signature: slice(declaration.span),
       });
+    } else if (declaration.type === "ClassDeclaration") {
+      symbols.push({
+        ...base,
+        name: declaration.identifier.value,
+        kind: "class",
+        signature: slice(declaration.span),
+      });
     } else if (declaration.type === "VariableDeclaration") {
       for (const variable of declaration.declarations) {
         if (variable.id.type !== "Identifier") {
@@ -302,7 +309,14 @@ async function readPublicSymbols(
       }
     } else if (item.type === "ExportNamedDeclaration") {
       if (!item.source) throw new Error(`API docs needs a source for named re-exports in ${path}`);
-      const target = await publicSymbols(await resolveSource(path, item.source.value), ancestors);
+      const targetPath = await resolveSource(path, item.source.value);
+      // `export * as X from "./self"` names this module's own exports, already documented here.
+      if (
+        targetPath === path &&
+        item.specifiers.every((specifier) => specifier.type === "ExportNamespaceSpecifier")
+      )
+        continue;
+      const target = await publicSymbols(targetPath, ancestors);
       for (const specifier of item.specifiers) {
         if (specifier.type !== "ExportSpecifier") {
           throw new Error(`API docs does not support ${specifier.type} in ${path}`);
