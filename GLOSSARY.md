@@ -49,7 +49,7 @@ _Avoid_: Job description, description Markdown
 A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once and shared by every resume matched against the job.
 
 **Job list**:
-The jobs considered for one profile, each with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage.
+The jobs considered for one profile, each with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains.
 
 **Job list entry**:
 One job in the job list: its triage and one match per resume that has one (none when the job's resumes were deleted), each with its assessment status.
@@ -69,5 +69,13 @@ One job criterion judged against a resume: met, not met or unknown, with the res
 _Avoid_: Criterion match
 
 **Triage**:
-The user's handling of one job, shared by all their resumes: whether it was seen, its stage, star, hidden state, note and labels.
+The user's handling of one job, shared by all their resumes: whether it was seen, its stage, star, whether it is in the trash, note and labels.
 _Avoid_: Fit
+
+**Trash**:
+Where the user puts jobs they no longer want to see; they leave every other folder and stay until restored or deleted. Deleting from the trash is final.
+_Avoid_: Hidden, archive
+
+**Stage**:
+Where a job stands in the user's application pipeline: applied, interviewing, offer, accepted (the user took the offer), rejected (the employer turned the user down) or withdrawn (the user pulled out, including declining an offer). An untriaged job has no stage.
+_Avoid_: Status
