@@ -49,7 +49,7 @@ _Avoid_: Job description, description Markdown
 A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once and shared by every resume matched against the job.
 
 **Job list**:
-The jobs considered for one profile, each with its triage and the matches of the user's resumes. A resume scope shows every job, with only that resume's matches and scores; scopes never change triage.
+The jobs considered for one profile, each with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage.
 
 **Job list entry**:
 One job in the job list: its triage and one match per resume that has one (none when the job's resumes were deleted), each with its assessment status.

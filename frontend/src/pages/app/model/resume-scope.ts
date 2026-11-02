@@ -1,10 +1,10 @@
 import type { JobListItem, ResumeMatchItem, ResumePickerItem } from "./types"
 
-/** Which resumes score the job list; scopes never change triage. */
+/** Which resumes filter and score the job list; scopes never change triage. */
 export type ResumeScope =
   /** Every job, scored by every resume. */
   | { kind: "all" }
-  /** Every job, scored by this resume. */
+  /** Jobs with a match for this resume, scored by it. */
   | { kind: "resume"; resume: ResumePickerItem }
   /** The requested resume is not among the user's resumes. */
   | { kind: "unavailable"; resumeId: string }
@@ -39,6 +39,11 @@ export function scopedMatches(
   return resumeId === undefined
     ? item.matches
     : item.matches.filter((match) => match.resumeId === resumeId)
+}
+
+/** All resumes show every job; one resume shows the jobs it has a match for. */
+export function inScope(item: JobListItem, scope: ResumeScope): boolean {
+  return scope.kind === "all" || scopedMatches(item, scope).length > 0
 }
 
 /** The scope's best match by CV relevance; undefined when no in-scope match has one. */

@@ -33,7 +33,7 @@ const stageIcons: Record<Stage, LucideIcon> = {
   withdrawn: Undo2,
 }
 
-/** Resume scopes, folders and pipeline stages; folder counts count every job in any scope. */
+/** Resume scopes, folders and pipeline stages; folder counts follow the scope. */
 export function AppSidebar({
   resumes,
   resumeId,
@@ -48,7 +48,7 @@ export function AppSidebar({
   /** Undefined for All resumes. */
   resumeId: string | undefined
   onResumeChange: (resumeId: string | undefined) => void
-  /** Jobs a resume has a match for; undefined while no job list is shown. */
+  /** Jobs in a resume scope; undefined while no job list is shown. */
   countOfResume: ((resumeId: string | undefined) => number) | undefined
   folder: Folder
   onFolderChange: (folder: Folder) => void
@@ -80,7 +80,7 @@ export function AppSidebar({
           countOf={countOfResume}
         />
       </div>
-      {/* Resume scopes score every folder below; the rule keeps them from reading as folders. */}
+      {/* Resume scopes filter every folder below; the rule keeps them from reading as folders. */}
       <hr className="mx-5 border-sidebar-border" />
 
       <ul className="space-y-0.5 pr-3">

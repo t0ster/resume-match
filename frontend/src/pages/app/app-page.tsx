@@ -48,9 +48,8 @@ const route = getRouteApi("/")
 
 /**
  * Gmail-like triage of the user's job list: resume scopes, folders by triage state, the job list
- * and a reading pane. `?resume=` selects the resume scope (absent: all resumes); every scope lists
- * every job, and folder, sort and the open job survive scope switches. Triage is shared by every
- * resume.
+ * and a reading pane. `?resume=` selects the resume scope (absent: all resumes); folder, sort
+ * and the open job (when in scope) survive scope switches. Triage is shared by every resume.
  */
 export function AppPage(): React.JSX.Element {
   return (
@@ -96,7 +95,7 @@ function AppContent() {
 
   const scope = selectScope(resumes.data, requestedId)
   return (
-    // Remounts per scope, so search and checks never carry over; the open job stays.
+    // Remounts per scope, so search and checks never carry over; the open job stays if in scope.
     <ScopedJobList
       key={JSON.stringify([scope.kind, scopeResumeId(scope)])}
       resumes={resumes.data}
@@ -153,8 +152,7 @@ function ScopedJobList({
   const labels = useQuery(labelsQueryOptions)
   const ready = jobList.kind === "ready" ? jobList : undefined
   const view = useJobListView({
-    // An unavailable resume shows no jobs, so shortcuts cannot act on hidden ones.
-    jobList: scope.kind === "unavailable" ? [] : (ready?.items ?? []),
+    jobList: ready?.items ?? [],
     scope,
     folder,
     sort,
@@ -191,7 +189,7 @@ function ScopedJobList({
   /** Opens a job inspecting this resume's match, or the best one in the scope. */
   const open = (jobId: string | undefined, inspect?: string) => {
     view.setOpenJobId(jobId)
-    const item = ready?.items.find((entry) => entry.id === jobId)
+    const item = view.scoped.find((entry) => entry.id === jobId)
     setInspectedResumeId(inspect ?? (item && bestResumeId(item, scope)))
     if (item && !item.seen) actions.setSeen([item.id], true)
   }
@@ -397,9 +395,7 @@ function ScopedJobList({
             />
 
             <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:shadow-[0_0_0_1px_var(--border)]">
-              {!ready ||
-              ready.items.length === 0 ||
-              scope.kind === "unavailable" ? (
+              {!ready || view.scoped.length === 0 ? (
                 <JobListStatus
                   state={
                     jobList.kind === "ready"
@@ -486,7 +482,7 @@ function ScopedJobList({
   )
 }
 
-/** Why the job list is not shown: loading, failed, an unavailable resume, or no jobs. */
+/** Why the job list is not shown: loading, failed, or nothing in the scope. */
 function JobListStatus({
   state,
 }: {
@@ -531,20 +527,24 @@ function JobListStatus({
             description="This resume does not exist or was removed. Choose another resume."
           />
         )
-      if (scope.kind === "resume" && scope.resume.status === "processing")
-        return (
+      if (scope.kind === "resume")
+        return scope.resume.status === "processing" ? (
           <StatusMessage
             icon={<FileClock aria-hidden="true" />}
             title="Resume is still processing"
             description="Its matches appear once the resume is ready."
           />
-        )
-      if (scope.kind === "resume" && scope.resume.status === "failed")
-        return (
+        ) : scope.resume.status === "failed" ? (
           <StatusMessage
             icon={<FileX aria-hidden="true" />}
             title="Resume could not be processed"
             description={resumeFailedMessage}
+          />
+        ) : (
+          <StatusMessage
+            icon={<Inbox aria-hidden="true" />}
+            title="No jobs for this resume yet"
+            description="Imported jobs appear here once they are matched against this resume."
           />
         )
       return state.resumes.length === 0 ? (

@@ -171,7 +171,6 @@ export function EntryDetail({
               <MatchFacts
                 detail={state.detail}
                 scores={{ ...inspected?.scores }}
-                matched={item.matches.length > 0}
               />
             )}
           </section>
