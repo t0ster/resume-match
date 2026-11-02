@@ -66,6 +66,17 @@ import {
   resumeSchema,
   updateProfileInputSchema,
 } from "#packages/profile/schema";
+import {
+  createTodoInputSchema,
+  InvalidCursor,
+  listTodosInputSchema,
+  listTodosOutputSchema,
+  setTodoCompletedInputSchema,
+  TodoAlreadyExists,
+  TodoNotFound,
+  todoRefSchema,
+  todoSchema,
+} from "#packages/todos/schema";
 
 /** Profiles and their resumes. Resume versions stay internal. */
 export class ProfileApi extends HttpApiGroup.make("profile")
@@ -199,9 +210,35 @@ export class HandjobApi extends HttpApiGroup.make("handjob")
   )
   .prefix("/handjob") {}
 
+/** The user's todos: keyset pages and repeat-safe mutations on browser-generated IDs. */
+export class TodosApi extends HttpApiGroup.make("todos")
+  .add(
+    HttpApiEndpoint.post("listTodos", "/listTodos", {
+      payload: listTodosInputSchema,
+      success: listTodosOutputSchema,
+      error: InvalidCursor,
+    }),
+    HttpApiEndpoint.post("createTodo", "/createTodo", {
+      payload: createTodoInputSchema,
+      success: todoSchema,
+      error: TodoAlreadyExists,
+    }),
+    HttpApiEndpoint.post("setTodoCompleted", "/setTodoCompleted", {
+      payload: setTodoCompletedInputSchema,
+      success: todoSchema,
+      error: TodoNotFound,
+    }),
+    HttpApiEndpoint.post("deleteTodo", "/deleteTodo", {
+      payload: todoRefSchema,
+      error: TodoNotFound,
+    }),
+  )
+  .prefix("/todos") {}
+
 /** The backend HTTP API: serve it with `apiServerLayer`, call it through `HttpApiClient`. */
 export class BackendApi extends HttpApi.make("backend").add(
   ProfileApi,
   JobProcessingApi,
   HandjobApi,
+  TodosApi,
 ) {}

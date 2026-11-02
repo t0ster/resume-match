@@ -14,7 +14,8 @@
     "./handjob/schema": "./src/packages/handjob/schema.ts",
     "./job-processing/schema": "./src/packages/job-processing/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
-    "./structured-resume/schema": "./src/packages/structured-resume/schema.ts"
+    "./structured-resume/schema": "./src/packages/structured-resume/schema.ts",
+    "./todos/schema": "./src/packages/todos/schema.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

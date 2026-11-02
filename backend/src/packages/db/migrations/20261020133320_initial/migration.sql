@@ -89,7 +89,22 @@ CREATE TABLE "resumes" (
 	"deleted_at" timestamp with time zone
 );
 --> statement-breakpoint
+CREATE TABLE "todos" (
+	"id" uuid,
+	"user_id" text,
+	"title" text NOT NULL,
+	"completed" boolean DEFAULT false NOT NULL,
+	"seq" bigint GENERATED ALWAYS AS IDENTITY (sequence name "todos_seq_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
+	"version" integer DEFAULT 1 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"deleted_at" timestamp with time zone,
+	CONSTRAINT "todos_pkey" PRIMARY KEY("user_id","id")
+);
+--> statement-breakpoint
 CREATE UNIQUE INDEX "resume_versions_one_original_per_resume" ON "resume_versions" ("resume_id") WHERE ("parent_id" is null);--> statement-breakpoint
+CREATE INDEX "todos_live_user_seq_idx" ON "todos" ("user_id","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
+CREATE INDEX "todos_live_user_completed_seq_idx" ON "todos" ("user_id","completed","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
 ALTER TABLE "labels" ADD CONSTRAINT "labels_profile_id_profiles_id_fkey" FOREIGN KEY ("profile_id") REFERENCES "profiles"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "profile_job_labels" ADD CONSTRAINT "profile_job_labels_label_id_labels_id_fkey" FOREIGN KEY ("label_id") REFERENCES "labels"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "profile_job_labels" ADD CONSTRAINT "profile_job_labels_profile_job_fk" FOREIGN KEY ("profile_id","job_id") REFERENCES "profile_jobs"("profile_id","job_id") ON DELETE CASCADE;--> statement-breakpoint

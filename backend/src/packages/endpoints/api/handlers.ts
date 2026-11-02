@@ -15,6 +15,7 @@ import { settings } from "#lib/config";
 import { Handjob } from "#packages/handjob/service";
 import { JobProcessing } from "#packages/job-processing/service";
 import { Profile } from "#packages/profile/service";
+import { Todos } from "#packages/todos/service";
 
 import { BackendApi } from "./api";
 
@@ -74,8 +75,22 @@ const handjobHandlers = HttpApiBuilder.group(
   }),
 ).pipe(Layer.provide(Handjob.layer));
 
+const todosHandlers = HttpApiBuilder.group(
+  BackendApi,
+  "todos",
+  Effect.fn(function* (handlers) {
+    const todos = yield* Todos.Service;
+    return handlers.handleAll({
+      listTodos: ({ payload }) => todos.listTodos(payload),
+      createTodo: ({ payload }) => todos.createTodo(payload),
+      setTodoCompleted: ({ payload }) => todos.setTodoCompleted(payload),
+      deleteTodo: ({ payload }) => todos.deleteTodo(payload),
+    });
+  }),
+).pipe(Layer.provide(Todos.layer));
+
 const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
-  Layer.provide([profileHandlers, jobProcessingHandlers, handjobHandlers]),
+  Layer.provide([profileHandlers, jobProcessingHandlers, handjobHandlers, todosHandlers]),
 );
 
 export const apiServerLayer = HttpRouter.serve(apiRoutes).pipe(
