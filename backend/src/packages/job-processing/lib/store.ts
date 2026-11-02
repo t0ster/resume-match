@@ -45,7 +45,7 @@ type JobPreparation = {
  * A match's criterion assessments and the month ("YYYY-MM") they are as of; stored
  * whole or absent.
  */
-export type DatedCriterionAssessments = {
+type DatedCriterionAssessments = {
   asOf: string;
   criterionAssessments: readonly CriterionAssessment[];
 };
