@@ -155,10 +155,11 @@ module.exports = {
     },
   ],
   options: {
-    // typescript@7 has no JS API yet; parse TS with swc instead.
+    // typescript@7 has no JS API yet; parse TS with swc instead. No `tsConfig`: reading it needs
+    // typescript <7 (silently skipped otherwise) and tsconfig has no `paths`; `#` imports resolve
+    // through package.json `imports`.
     parser: "swc",
     doNotFollow: { path: "node_modules" },
-    tsConfig: { fileName: "tsconfig.json" },
     enhancedResolveOptions: {
       extensions: [".ts", ".tsx", ".js", ".jsx", ".json"],
     },
