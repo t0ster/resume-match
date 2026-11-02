@@ -1,0 +1,11 @@
+{
+  "lander": {
+    "checks": ["bun run check", "bun run format:check"],
+    "push": "origin"
+  },
+  "isolates": {
+    "worktree": {
+      "setup": ["bash scripts/env-setup.sh"]
+    }
+  }
+}
