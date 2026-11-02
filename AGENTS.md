@@ -53,6 +53,7 @@ Land with `but land <branch> --ff-only` (or `--whole-stack` with the stack's top
 ## Verification
 
 - Verify changes with type checking, linting, and real code execution.
+- Use an isolated browser session for verification. Attach to shared Chrome via CDP only when the user explicitly requests it.
 - Agent-written programmatic tests are throwaway unless explicitly requested otherwise.
 
 ## Decisions
