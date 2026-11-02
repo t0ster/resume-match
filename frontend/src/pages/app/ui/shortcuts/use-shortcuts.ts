@@ -37,6 +37,7 @@ export function useShortcuts(handlers: ShortcutHandlers) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (document.querySelector('[role="alertdialog"]')) return
       if (event.key !== "Escape" && isTyping(event.target)) return
       if (!shortcutKeys.has(event.key)) return
       const handler = latest.current[event.key as ShortcutKey]

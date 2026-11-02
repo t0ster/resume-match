@@ -1,12 +1,13 @@
 import {
+  ArchiveRestore,
   ChevronDown,
   FolderInput,
   Mail,
   MailOpen,
   Star,
   Trash2,
-  Undo2,
 } from "lucide-react"
+import { useState } from "react"
 import { cn } from "cn"
 import { Button } from "#components/ui/button"
 import {
@@ -22,6 +23,7 @@ import {
 import { stageLabels, stages } from "../../model/display"
 import type { JobListItem } from "../../model/types"
 import type { JobActions } from "../../state/use-job-actions"
+import { DeleteForeverDialog } from "./delete-forever-dialog"
 import { IconAction } from "./icon-action"
 import { LabelMenu } from "./label-menu"
 
@@ -30,6 +32,7 @@ export function JobActionButtons(
   props: {
     actions: Omit<JobActions, "pending">
     disabled: boolean
+    inTrash: boolean
   } & (
     | { kind: "open-job"; item: JobListItem; onMarkUnseen: () => void }
     | { kind: "checked-jobs"; items: ReadonlyArray<JobListItem> }
@@ -47,6 +50,7 @@ export function JobActionButtons(
   const allTrashed = items.every((item) => item.trashed)
   const allSeen = items.every((item) => item.seen)
   const blocked = disabled || items.length === 0
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   return (
     <div
       role="group"
@@ -105,13 +109,6 @@ export function JobActionButtons(
         <Star className={cn(allStarred && "fill-amber-400 text-amber-500")} />
       </IconAction>
       <IconAction
-        label={allTrashed ? "Restore" : "Move to trash"}
-        disabled={blocked}
-        onClick={() => actions.setTrashed(ids, !allTrashed)}
-      >
-        {allTrashed ? <Undo2 /> : <Trash2 />}
-      </IconAction>
-      <IconAction
         label={single || allSeen ? "Mark as unread" : "Mark as read"}
         disabled={blocked}
         onClick={() => {
@@ -121,6 +118,35 @@ export function JobActionButtons(
       >
         {single || allSeen ? <Mail /> : <MailOpen />}
       </IconAction>
+      <IconAction
+        label={allTrashed ? "Restore" : "Move to trash"}
+        disabled={blocked}
+        onClick={() => actions.setTrashed(ids, !allTrashed)}
+      >
+        {allTrashed ? <ArchiveRestore /> : <Trash2 />}
+      </IconAction>
+      {props.inTrash && items.length > 0 && allTrashed && (
+        <>
+          <IconAction
+            label="Delete forever"
+            className="text-destructive"
+            disabled={blocked}
+            onClick={() => setConfirmingDelete(true)}
+          >
+            <Trash2 />
+          </IconAction>
+          <DeleteForeverDialog
+            open={confirmingDelete}
+            onOpenChange={setConfirmingDelete}
+            title={
+              items.length === 1
+                ? "Delete this job forever?"
+                : `Delete ${items.length} jobs forever?`
+            }
+            onConfirm={() => actions.deleteForever(ids)}
+          />
+        </>
+      )}
     </div>
   )
 }

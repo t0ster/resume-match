@@ -42,6 +42,14 @@ export interface Interface {
   readonly setJobTrashed: (
     input: HandjobSchema.SetJobTrashedInput,
   ) => Effect.Effect<HandjobSchema.SetJobTrashedOutput, HandjobSchema.JobNotInJobList>;
+  /** Deletes trashed jobs for good; other jobs are ignored. */
+  readonly deleteJobs: (
+    input: HandjobSchema.DeleteJobsInput,
+  ) => Effect.Effect<HandjobSchema.DeleteJobsOutput>;
+  /** Deletes every job in the user's trash for good. */
+  readonly emptyTrash: (
+    input: HandjobSchema.EmptyTrashInput,
+  ) => Effect.Effect<HandjobSchema.DeleteJobsOutput>;
   /** Saves the user's note on one job without marking it seen; blank text clears it. */
   readonly setJobNote: (
     input: HandjobSchema.SetJobNoteInput,
@@ -55,7 +63,7 @@ export interface Interface {
     input: HandjobSchema.GetMatchInput,
   ) => Effect.Effect<HandjobSchema.Match, HandjobSchema.MatchNotFound>;
   /**
-   * The user's whole job list, including trashed and offline jobs and jobs without matches, newest
+   * The user's whole job list, including trashed and offline jobs but not deleted ones and jobs without matches, newest
    * posting first, then by job ID; empty for unknown users. Each entry holds the matches of the
    * user's resumes that are not deleted. Does not start matching.
    */
@@ -81,6 +89,8 @@ export const layer = Layer.effect(
       setJobStage: Effect.fn("Handjob.setJobStage")((input) => store.saveJobStage(input)),
       setJobStarred: Effect.fn("Handjob.setJobStarred")((input) => store.saveJobStarred(input)),
       setJobTrashed: Effect.fn("Handjob.setJobTrashed")((input) => store.saveJobTrashed(input)),
+      deleteJobs: Effect.fn("Handjob.deleteJobs")((input) => store.deleteTrashedJobs(input)),
+      emptyTrash: Effect.fn("Handjob.emptyTrash")((input) => store.deleteTrashedJobs(input)),
       setJobNote: Effect.fn("Handjob.setJobNote")((input) => store.saveJobNote(input)),
       getJob: Effect.fn("Handjob.getJob")(({ userId, jobId }) => store.findJob(userId, jobId)),
       getMatch: Effect.fn("Handjob.getMatch")(({ userId, resumeId, jobId }) =>

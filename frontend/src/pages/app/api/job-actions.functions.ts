@@ -6,6 +6,7 @@ import {
   setJobStageInputSchema,
   setJobStarredInputSchema,
   setJobTrashedInputSchema,
+  deleteJobsInputSchema,
   setJobNoteInputSchema,
 } from "@repo/backend/handjob/schema"
 import { callBackend } from "#lib/backend-api"
@@ -85,6 +86,26 @@ export const setJobTrashed = createServerFn({ method: "POST" })
       })
     )
   )
+
+/** Deletes trashed jobs of the development user's job list for good. */
+export const deleteJobs = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      deleteJobsInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(async ({ data }) =>
+    callBackend((api) =>
+      api.handjob.deleteJobs({ payload: { ...data, userId: profileUserId } })
+    )
+  )
+
+/** Deletes every job in the development user's trash for good. */
+export const emptyTrash = createServerFn({ method: "POST" }).handler(async () =>
+  callBackend((api) =>
+    api.handjob.emptyTrash({ payload: { userId: profileUserId } })
+  )
+)
 
 /** Saves the development user's private note on one job. */
 export const setJobNote = createServerFn({ method: "POST" })

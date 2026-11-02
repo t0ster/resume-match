@@ -1,6 +1,6 @@
 export * as HandjobStore from "./store";
 
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
 import type { UserId } from "#lib/auth";
@@ -44,6 +44,9 @@ import {
   type SetJobStarredOutput,
   type SetJobTrashedInput,
   type SetJobTrashedOutput,
+  type DeleteJobsInput,
+  type DeleteJobsOutput,
+  type EmptyTrashInput,
   type SetJobNoteInput,
   type SetJobNoteOutput,
   type GetJobOutput,
@@ -99,6 +102,13 @@ export interface Interface {
   readonly saveJobTrashed: (
     input: SetJobTrashedInput,
   ) => Effect.Effect<SetJobTrashedOutput, JobNotInJobList>;
+  /**
+   * Marks the user's trashed entries deleted, all of them or only `jobIds`; entries outside the
+   * trash or already deleted are ignored. Returns the newly deleted jobs.
+   */
+  readonly deleteTrashedJobs: (
+    input: DeleteJobsInput | EmptyTrashInput,
+  ) => Effect.Effect<DeleteJobsOutput>;
   /** Stores one private note without modifying any timestamps or other fields. */
   readonly saveJobNote: (
     input: SetJobNoteInput,
@@ -211,9 +221,13 @@ export const layer = Layer.effect(
         .pipe(Effect.catchIf(isDatabaseError, Effect.die));
     }
 
-    /** The profile's job list entries for these jobs. */
+    /** The profile's job list entries for these jobs; deleted entries are not in the list. */
     function entriesOf(profileId: ProfileId, jobIds: ReadonlyArray<JobId>) {
-      return and(eq(profileJobs.profileId, profileId), inArray(profileJobs.jobId, jobIds));
+      return and(
+        eq(profileJobs.profileId, profileId),
+        inArray(profileJobs.jobId, jobIds),
+        isNull(profileJobs.deletedAt),
+      );
     }
 
     return Service.of({
@@ -277,7 +291,13 @@ export const layer = Layer.effect(
           .from(profileJobs)
           .innerJoin(profiles, eq(profiles.id, profileJobs.profileId))
           .innerJoin(jobs, eq(jobs.id, profileJobs.jobId))
-          .where(and(eq(profileJobs.jobId, jobId), eq(profiles.userId, userId)))
+          .where(
+            and(
+              eq(profileJobs.jobId, jobId),
+              eq(profiles.userId, userId),
+              isNull(profileJobs.deletedAt),
+            ),
+          )
           .pipe(Effect.orDie);
         if (!row) return yield* new JobNotInJobList();
         const { classifierResults, ...job } = row.job;
@@ -332,7 +352,7 @@ export const layer = Layer.effect(
                   })
                   .from(profileJobs)
                   .innerJoin(jobs, eq(jobs.id, profileJobs.jobId))
-                  .where(eq(profileJobs.profileId, profile.id))
+                  .where(and(eq(profileJobs.profileId, profile.id), isNull(profileJobs.deletedAt)))
                   .orderBy(desc(jobs.datePosted), asc(jobs.id));
 
                 const matchRows = yield* tx
@@ -439,6 +459,18 @@ export const layer = Layer.effect(
               eq(resumeVersionJobs.jobId, jobId),
               eq(profiles.userId, userId),
               isNull(resumes.deletedAt),
+              exists(
+                db
+                  .select({ jobId: profileJobs.jobId })
+                  .from(profileJobs)
+                  .where(
+                    and(
+                      eq(profileJobs.profileId, profiles.id),
+                      eq(profileJobs.jobId, jobId),
+                      isNull(profileJobs.deletedAt),
+                    ),
+                  ),
+              ),
             ),
           )
           .pipe(Effect.orDie);
@@ -603,6 +635,30 @@ export const layer = Layer.effect(
             );
           }),
         );
+      }),
+      deleteTrashedJobs: Effect.fn("deleteTrashedJobs")(function* (input) {
+        const rows = yield* db
+          .update(profileJobs)
+          .set({ deletedAt: sql`coalesce(${profileJobs.deletedAt}, now())` })
+          .where(
+            and(
+              inArray(
+                profileJobs.profileId,
+                db
+                  .select({ id: profiles.id })
+                  .from(profiles)
+                  .where(eq(profiles.userId, input.userId)),
+              ),
+              "jobIds" in input
+                ? inArray(profileJobs.jobId, [...new Set(input.jobIds)])
+                : undefined,
+              isNotNull(profileJobs.trashedAt),
+              isNull(profileJobs.deletedAt),
+            ),
+          )
+          .returning({ jobId: profileJobs.jobId })
+          .pipe(Effect.orDie);
+        return yield* Effect.forEach(rows, (row) => decodeJobId(row.jobId));
       }),
       saveJobNote: Effect.fn("saveJobNote")(function* (input) {
         return yield* withJobEntries({ ...input, jobIds: [input.jobId] }, (tx, entries) =>

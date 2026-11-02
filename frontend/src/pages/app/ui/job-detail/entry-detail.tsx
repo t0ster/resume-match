@@ -42,6 +42,7 @@ export function EntryDetail({
   item,
   actions,
   writing,
+  inTrash,
   onMarkUnseen,
   position,
   onPrevious,
@@ -56,6 +57,7 @@ export function EntryDetail({
   item: JobListItem
   actions: Omit<JobActions, "pending">
   writing: boolean
+  inTrash: boolean
   onMarkUnseen: () => void
   /** Undefined when the open job is not in the current folder. */
   position: { index: number; total: number } | undefined
@@ -91,6 +93,7 @@ export function EntryDetail({
           item={item}
           actions={actions}
           disabled={writing}
+          inTrash={inTrash}
           onMarkUnseen={onMarkUnseen}
         />
         <div className="ml-auto flex items-center gap-0.5">

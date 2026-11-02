@@ -22,6 +22,9 @@ import {
   matchSchema,
   MatchNotFound,
   setJobTrashedInputSchema,
+  deleteJobsInputSchema,
+  deleteJobsOutputSchema,
+  emptyTrashInputSchema,
   setJobTrashedOutputSchema,
   setJobLabelInputSchema,
   setJobLabelOutputSchema,
@@ -158,6 +161,14 @@ export class HandjobApi extends HttpApiGroup.make("handjob")
       payload: setJobTrashedInputSchema,
       success: setJobTrashedOutputSchema,
       error: JobNotInJobList,
+    }),
+    HttpApiEndpoint.post("deleteJobs", "/deleteJobs", {
+      payload: deleteJobsInputSchema,
+      success: deleteJobsOutputSchema,
+    }),
+    HttpApiEndpoint.post("emptyTrash", "/emptyTrash", {
+      payload: emptyTrashInputSchema,
+      success: deleteJobsOutputSchema,
     }),
     HttpApiEndpoint.post("setJobNote", "/setJobNote", {
       payload: setJobNoteInputSchema,

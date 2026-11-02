@@ -289,6 +289,19 @@ function ScopedJobList({
         () => actions.setTrashed(ids, trashed),
         (item) => ({ ...item, trashed })
       ),
+    // Offered only in the Trash folder: deleted jobs leave it like restored ones.
+    deleteForever: (ids) =>
+      act(
+        ids,
+        () => actions.deleteForever(ids),
+        (item) => ({ ...item, trashed: false })
+      ),
+    emptyTrash: () => {
+      if (writing()) return
+      actions.emptyTrash()
+      view.setChecked(new Set())
+      if (openItem?.trashed) open(undefined)
+    },
   }
   const markOpenUnseen = () => {
     if (!openItem || writing()) return
@@ -432,6 +445,11 @@ function ScopedJobList({
                     showStage={
                       folder.kind !== "stage" && folder.kind !== "inbox"
                     }
+                    trashCount={
+                      folder.kind === "trash"
+                        ? ready.items.filter((item) => item.trashed).length
+                        : undefined
+                    }
                   />
                   {openItem ? (
                     <EntryDetail
@@ -447,6 +465,7 @@ function ScopedJobList({
                       key={openItem.id}
                       className="min-w-0 flex-1"
                       item={openItem}
+                      inTrash={folder.kind === "trash"}
                       actions={controls}
                       writing={actions.pending}
                       onMarkUnseen={markOpenUnseen}

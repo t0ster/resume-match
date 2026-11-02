@@ -6,6 +6,8 @@ import {
 import { toast } from "sonner"
 import type { Label, SetJobLabelInput } from "@repo/backend/handjob/schema"
 import {
+  deleteJobs,
+  emptyTrash,
   setJobTrashed,
   setJobLabel,
   setJobSeen,
@@ -77,16 +79,61 @@ function useJobListMutation<TInput extends JobActionInput, TOutput>(
         client.setQueryData(queryKey, (items) =>
           items?.map((item) => ({ ...item, ...context.previous.get(item.id) }))
         )
-      toast.error(
-        "Could not confirm job changes. Refresh to check saved state.",
-        {
-          duration: Infinity,
-          action: {
-            label: "Refresh",
-            onClick: () => void client.invalidateQueries({ queryKey }),
-          },
-        }
+      reportUncertainSave(client)
+    },
+    onSettled: () => client.invalidateQueries({ queryKey }),
+  })
+}
+
+function reportUncertainSave(client: ReturnType<typeof useQueryClient>) {
+  toast.error("Could not confirm job changes. Refresh to check saved state.", {
+    duration: Infinity,
+    action: {
+      label: "Refresh",
+      onClick: () =>
+        void client.invalidateQueries({
+          queryKey: jobListQueryOptions.queryKey,
+        }),
+    },
+  })
+}
+
+/** Deletes jobs for good, removing the chosen entries from the cached list at once. */
+function useJobListRemoval<TInput>(
+  remove: (input: TInput) => Promise<unknown>,
+  removes: (item: JobListItem, input: TInput) => boolean
+) {
+  const client = useQueryClient()
+  const queryKey = jobListQueryOptions.queryKey
+  return useMutation({
+    mutationKey: jobActionMutationKey,
+    mutationFn: remove,
+    retry: false,
+    onMutate: async (input) => {
+      await client.cancelQueries({ queryKey })
+      const removed = client
+        .getQueryData(queryKey)
+        ?.flatMap((item, index) =>
+          removes(item, input) ? [{ item, index }] : []
+        )
+      client.setQueryData(queryKey, (items) =>
+        items?.filter((item) => !removes(item, input))
       )
+      return { removed }
+    },
+    onError: async (_error, _input, context) => {
+      await client.cancelQueries({ queryKey })
+      client.setQueryData(queryKey, (items) => {
+        const restored = [...(items ?? [])]
+        const ids = new Set(restored.map((item) => item.id))
+        for (const { item, index } of context?.removed ?? []) {
+          if (ids.has(item.id)) continue
+          restored.splice(Math.min(index, restored.length), 0, item)
+          ids.add(item.id)
+        }
+        return restored
+      })
+      reportUncertainSave(client)
     },
     onSettled: () => client.invalidateQueries({ queryKey }),
   })
@@ -103,6 +150,8 @@ export interface JobActions {
   setSeen: (jobIds: JobListItem["id"][], seen: boolean) => void
   setStarred: (jobIds: JobListItem["id"][], starred: boolean) => void
   setTrashed: (jobIds: JobListItem["id"][], trashed: boolean) => void
+  deleteForever: (jobIds: JobListItem["id"][]) => void
+  emptyTrash: () => void
   pending: boolean
 }
 
@@ -158,6 +207,14 @@ export function useJobActions(): JobActions {
         seen: item.seenAt !== null,
       }))
   )
+  const deleted = useJobListRemoval(
+    (data: Parameters<typeof deleteJobs>[0]["data"]) => deleteJobs({ data }),
+    (item, input) => item.trashed && input.jobIds.includes(item.id)
+  )
+  const emptied = useJobListRemoval(
+    () => emptyTrash(),
+    (item) => item.trashed
+  )
   const pending = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
   return {
     pending,
@@ -168,5 +225,7 @@ export function useJobActions(): JobActions {
     setStage: (jobIds, value) => stage.mutate({ jobIds, stage: value }),
     setStarred: (jobIds, value) => starred.mutate({ jobIds, starred: value }),
     setTrashed: (jobIds, value) => trashed.mutate({ jobIds, trashed: value }),
+    deleteForever: (jobIds) => deleted.mutate({ jobIds }),
+    emptyTrash: () => emptied.mutate(undefined),
   }
 }

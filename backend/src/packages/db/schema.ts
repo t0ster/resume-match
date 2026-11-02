@@ -244,6 +244,7 @@ export const jobs = pgTable("jobs", {
  * job is first matched for the profile; deleting a resume keeps it.
  * stage NULL     => untriaged (inbox).
  * trashed_at set => in the trash; never hard-delete, or the job resurfaces.
+ * deleted_at set => deleted from the trash; hidden everywhere, kept so imports do not re-add it.
  */
 export const profileJobs = pgTable(
   "profile_jobs",
@@ -258,6 +259,7 @@ export const profileJobs = pgTable(
     stage: text("stage").$type<Stage>(),
     stageChangedAt: timestamp("stage_changed_at", { withTimezone: true }),
     trashedAt: timestamp("trashed_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     starredAt: timestamp("starred_at", { withTimezone: true }),
     appliedAt: timestamp("applied_at", { withTimezone: true }),
     note: text("note"),

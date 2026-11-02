@@ -260,6 +260,27 @@ export const setJobTrashedOutputSchema = Schema.Array(jobTriageSchema(["trashedA
 /** Output of setJobTrashed, including unchanged jobs. */
 export type SetJobTrashedOutput = typeof setJobTrashedOutputSchema.Type;
 
+/**
+ * Delete 1–500 jobs from the trash for good; duplicates, jobs outside the trash and already
+ * deleted jobs are ignored.
+ */
+export const deleteJobsInputSchema = Schema.Struct(jobIdsInputFields);
+
+/** Input of deleteJobs. */
+export type DeleteJobsInput = typeof deleteJobsInputSchema.Type;
+
+/** Delete every job in the user's trash for good. */
+export const emptyTrashInputSchema = listJobEntriesInputSchema;
+
+/** Input of emptyTrash. */
+export type EmptyTrashInput = typeof emptyTrashInputSchema.Type;
+
+/** The jobs this request deleted; repeats return none. */
+export const deleteJobsOutputSchema = Schema.Array(getJobInputSchema.fields.jobId);
+
+/** Output of deleteJobs and emptyTrash. */
+export type DeleteJobsOutput = typeof deleteJobsOutputSchema.Type;
+
 /** Save one job note; blank input clears it, nonblank text is preserved exactly. */
 export const setJobNoteInputSchema = Schema.Struct({
   ...getJobInputSchema.fields,

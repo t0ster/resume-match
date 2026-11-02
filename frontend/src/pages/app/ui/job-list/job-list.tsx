@@ -33,6 +33,7 @@ export function JobList({
   onSortChange,
   emptyMessage,
   showStage,
+  trashCount,
   className,
 }: {
   title: string
@@ -52,6 +53,8 @@ export function JobList({
   emptyMessage: { title: string; description: string }
   /** Show each job's stage; off in folders that imply it. */
   showStage: boolean
+  /** Jobs in the whole trash; set only in the Trash folder. */
+  trashCount?: number
   className?: string
 }) {
   const now = useNow()
@@ -90,6 +93,7 @@ export function JobList({
         }
         sort={sort}
         onSortChange={onSortChange}
+        trashCount={trashCount}
       />
       {items.length === 0 ? (
         <Empty className="m-auto p-8">

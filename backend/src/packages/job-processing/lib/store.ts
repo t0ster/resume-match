@@ -197,6 +197,7 @@ export const layer = Layer.effect(
             .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
             .where(eq(resumeVersions.id, resumeVersionId));
           if (owner) {
+            // shortcut: matching still runs for jobs deleted from the trash when re-imported; skip them in findReadyResumeVersion if that cost shows up.
             yield* tx
               .insert(profileJobs)
               .values({ profileId: owner.profileId, jobId })

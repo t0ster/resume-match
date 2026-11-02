@@ -1,4 +1,6 @@
 import { ArrowDownUp } from "lucide-react"
+import { useState } from "react"
+import { Button } from "#components/ui/button"
 import { Checkbox } from "#components/ui/checkbox"
 import { cn } from "cn"
 import {
@@ -11,6 +13,7 @@ import {
 import type { SortOrder } from "../../state/use-job-list-view"
 import type { JobActions } from "../../state/use-job-actions"
 import type { JobListItem } from "../../model/types"
+import { DeleteForeverDialog } from "../shared/delete-forever-dialog"
 import { JobActionButtons } from "../shared/job-action-buttons"
 
 const sortItems: Array<{ value: SortOrder; label: string }> = [
@@ -18,7 +21,10 @@ const sortItems: Array<{ value: SortOrder; label: string }> = [
   { value: "best-match", label: "Best match" },
 ]
 
-/** List header: check-all, the folder title, the job or checked count and sort order. */
+/**
+ * List header: check-all, the folder title, the job or checked count and sort order; in the
+ * Trash folder, also Empty trash.
+ */
 export function JobListToolbar({
   title,
   total,
@@ -28,6 +34,7 @@ export function JobListToolbar({
   onCheckAll,
   sort,
   onSortChange,
+  trashCount,
 }: {
   title: string
   total: number
@@ -37,11 +44,14 @@ export function JobListToolbar({
   onCheckAll: (checked: boolean) => void
   sort: SortOrder
   onSortChange: (sort: SortOrder) => void
+  /** Jobs in the whole trash; set only in the Trash folder. */
+  trashCount?: number
 }) {
   const checkedCount = checkedItems.length
   const anyChecked = checkedCount > 0
   const allChecked = total > 0 && checkedCount === total
   const someChecked = anyChecked && !allChecked
+  const [confirmingEmpty, setConfirmingEmpty] = useState(false)
 
   return (
     <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3">
@@ -59,6 +69,7 @@ export function JobListToolbar({
         <JobActionButtons
           kind="checked-jobs"
           items={checkedItems}
+          inTrash={trashCount !== undefined}
           actions={actions}
           disabled={writing || checkedCount > 500}
         />
@@ -72,6 +83,28 @@ export function JobListToolbar({
         {title}
       </h1>
       <div className="ml-auto flex items-center gap-3">
+        {trashCount !== undefined && (
+          <>
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={writing || trashCount === 0}
+              onClick={() => setConfirmingEmpty(true)}
+            >
+              Empty trash
+            </Button>
+            <DeleteForeverDialog
+              open={confirmingEmpty}
+              onOpenChange={setConfirmingEmpty}
+              title={
+                trashCount === 1
+                  ? "Delete the job in the trash forever?"
+                  : `Delete all ${trashCount} jobs in the trash forever?`
+              }
+              onConfirm={actions.emptyTrash}
+            />
+          </>
+        )}
         <span
           aria-live="polite"
           className="hidden text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:inline"
