@@ -8,8 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint",
-    "format": "prettier --write \"**/*.{ts,tsx,js,jsx}\"",
-    "check": "prettier --check \"**/*.{ts,tsx,js,jsx}\"",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,css}\"",
+    "check": "prettier --check \"**/*.{ts,tsx,js,jsx,css}\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
