@@ -54,6 +54,7 @@ export function ResumePicker({
               <span className="text-xs text-muted-foreground">
                 Added {utcDate(resume.createdAt)}
                 {resume.status === "processing" && " · Processing"}
+                {resume.status === "failed" && " · Failed"}
               </span>
             </span>
           </SelectItem>
