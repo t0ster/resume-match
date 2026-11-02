@@ -28,7 +28,7 @@ import {
 } from "./lib/import-batch-plan";
 import { importStep } from "./lib/import-step";
 import { findOrFetchStoredJob } from "./lib/job-fetching";
-import { classifyMatch, matchResume } from "./lib/job-matching";
+import { classifyMatch, assessCriterions } from "./lib/job-matching";
 import { classifyJob, structureJob } from "./lib/job-preparation";
 import { JobProcessingStore } from "./lib/store";
 import {
@@ -42,13 +42,13 @@ import {
   JobUrlPreparation,
   MatchingIncomplete,
   structureJobError,
-  UserJobMatching,
+  MatchRecomputation,
 } from "./restate";
 import {
   type ImportBatch,
   JobNotPrepared,
   listImportsOutputSchema,
-  type MatchJobInput,
+  type RecomputeMatchInput,
 } from "./schema";
 
 const jobFetching = Restate.client(JobFetching);
@@ -56,7 +56,7 @@ const jobPreparation = Restate.client(JobPreparation);
 const jobMatching = Restate.client(JobMatching);
 const jobImportBatch = Restate.client(JobImportBatch);
 const jobImports = Restate.client(JobImports);
-const userJobMatching = Restate.client(UserJobMatching);
+const matchRecomputation = Restate.client(MatchRecomputation);
 
 /**
  * Every handler: steps get three attempts, the first retry after two seconds, then a defect fails
@@ -96,7 +96,7 @@ const computeMatches = ({
 }) =>
   Restate.all(
     resumeVersionIds.flatMap((resumeVersionId) => [
-      Restate.result(jobMatching.matchResume({ resumeVersionId, jobId, recompute })),
+      Restate.result(jobMatching.assessCriterions({ resumeVersionId, jobId, recompute })),
       ...matchClassifierIdSchema.literals.map((classifier) =>
         Restate.result(
           jobMatching.classifyMatch({ resumeVersionId, jobId, classifier, recompute }),
@@ -125,7 +125,7 @@ const ensureJobPrepared = Effect.fn("ensureJobPrepared")(function* (jobId: JobId
 });
 
 /** Checks the user's resume and the job before matching; the resume's version to match. */
-const ensureMatchReady = Effect.fn("ensureMatchReady")(function* (input: MatchJobInput) {
+const ensureMatchReady = Effect.fn("ensureMatchReady")(function* (input: RecomputeMatchInput) {
   const store = yield* JobProcessingStore.Service;
   const version = yield* Restate.run(
     "find-owned-resume-version",
@@ -175,8 +175,8 @@ const jobPreparationHandlers = JobPreparation.toLayer(
 
 const jobMatchingHandlers = JobMatching.toLayer(
   {
-    matchResume: ({ resumeVersionId, jobId, recompute }) =>
-      importStep("match-resume", matchResume(resumeVersionId, jobId, recompute), {
+    assessCriterions: ({ resumeVersionId, jobId, recompute }) =>
+      importStep("assess-criterions", assessCriterions(resumeVersionId, jobId, recompute), {
         success: Schema.Void,
         error: computeResultError,
       }).pipe(
@@ -325,14 +325,14 @@ const jobImportsHandlers = JobImports.toLayer(
   handlerOptions,
 );
 
-const userJobMatchingHandlers = UserJobMatching.toLayer(
+const matchRecomputationHandlers = MatchRecomputation.toLayer(
   {
     start: (input) =>
       Effect.gen(function* () {
         yield* ensureMatchReady(input);
-        yield* userJobMatching.matchJob(input, { discard: true });
+        yield* matchRecomputation.run(input, { discard: true });
       }),
-    matchJob: (input) =>
+    run: (input) =>
       Effect.gen(function* () {
         const resumeVersionId = yield* ensureMatchReady(input);
         yield* computeMatches({
@@ -367,7 +367,7 @@ export const JobProcessingRestateHandlers = Layer.mergeAll(
   jobMatchingHandlers,
   jobImportBatchHandlers,
   jobImportsHandlers,
-  userJobMatchingHandlers,
+  matchRecomputationHandlers,
   jobUrlPreparationHandlers,
 ).pipe(
   Layer.provide([

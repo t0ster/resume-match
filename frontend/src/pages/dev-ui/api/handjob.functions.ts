@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import { Effect, Schema, Struct } from "effect"
 import { getMatchInputSchema } from "@repo/backend/handjob/schema"
-import { matchJobInputSchema } from "@repo/backend/job-processing/schema"
+import { recomputeMatchInputSchema } from "@repo/backend/job-processing/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
@@ -37,15 +37,15 @@ export const listJobEntries = createServerFn({ method: "GET" }).handler(
  * Starts matching a prepared job against only the selected resume owned by the development user.
  * The resume must be ready; stored results are computed again.
  */
-export const matchJob = createServerFn({ method: "POST" })
+export const recomputeMatch = createServerFn({ method: "POST" })
   .validator(
     Schema.toStandardSchemaV1(
-      matchJobInputSchema.mapFields(Struct.omit(["userId"]))
+      recomputeMatchInputSchema.mapFields(Struct.omit(["userId"]))
     )
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobProcessing.matchJob({
+      api.jobProcessing.recomputeMatch({
         payload: { ...data, userId: profileUserId },
       })
     )

@@ -41,7 +41,7 @@ import {
   listImportsInputSchema,
   listImportsOutputSchema,
   listLatestJobsOutputSchema,
-  matchJobInputSchema,
+  recomputeMatchInputSchema,
   prepareJobInputSchema,
 } from "#packages/job-processing/schema";
 import {
@@ -108,8 +108,8 @@ export class JobProcessingApi extends HttpApiGroup.make("jobProcessing")
       payload: listImportsInputSchema,
       success: listImportsOutputSchema,
     }),
-    HttpApiEndpoint.post("matchJob", "/matchJob", {
-      payload: matchJobInputSchema,
+    HttpApiEndpoint.post("recomputeMatch", "/recomputeMatch", {
+      payload: recomputeMatchInputSchema,
       error: [ResumeNotFound, ResumeNotReady, JobNotPrepared],
     }),
     HttpApiEndpoint.post("prepareJob", "/prepareJob", {

@@ -32,8 +32,8 @@ export interface Interface {
    * Starts matching a prepared job against one of the user's ready resumes, recomputing stored
    * results; each match's outcome appears in the job list.
    */
-  readonly matchJob: (
-    input: JobProcessingSchema.MatchJobInput,
+  readonly recomputeMatch: (
+    input: JobProcessingSchema.RecomputeMatchInput,
   ) => Effect.Effect<void, ResumeNotFound | ResumeNotReady | JobProcessingSchema.JobNotPrepared>;
   /**
    * Starts preparing the job at a URL, without a user or matching. Retries of one logical request
@@ -54,8 +54,8 @@ export const layer = Layer.effect(
     const jobImports = Restate.Client.orDie(
       yield* Restate.makeClient(JobProcessingRestate.JobImports),
     );
-    const userJobMatching = Restate.Client.orDie(
-      yield* Restate.makeClient(JobProcessingRestate.UserJobMatching),
+    const matchRecomputation = Restate.Client.orDie(
+      yield* Restate.makeClient(JobProcessingRestate.MatchRecomputation),
     );
     const jobUrlPreparation = Restate.Client.orDie(
       yield* Restate.makeClient(JobProcessingRestate.JobUrlPreparation),
@@ -69,7 +69,9 @@ export const layer = Layer.effect(
       listImports: Effect.fn("JobProcessing.listImports")(({ userId }) =>
         jobImports.key(userId).listImports(undefined),
       ),
-      matchJob: Effect.fn("JobProcessing.matchJob")((input) => userJobMatching.start(input)),
+      recomputeMatch: Effect.fn("JobProcessing.recomputeMatch")((input) =>
+        matchRecomputation.start(input),
+      ),
       prepareJob: Effect.fn("JobProcessing.prepareJob")(({ requestId, ...input }) =>
         jobUrlPreparation
           .prepareJob(input, { discard: true, idempotencyKey: requestId })

@@ -6,7 +6,7 @@
  * {@link JobImportBatch} for each; the batch reports its progress back to the user's object. The
  * batch runs one step service call per step: {@link JobFetching}, {@link JobPreparation}, and
  * {@link JobMatching} for each resume's results, so one step's retry never interrupts another.
- * {@link UserJobMatching} matches one job against one resume on request; {@link JobUrlPreparation}
+ * {@link MatchRecomputation} recomputes one match on request; {@link JobUrlPreparation}
  * prepares the job at a URL without a user or matching.
  *
  * Database failures are defects, which Restate retries; declared failures are final.
@@ -38,7 +38,7 @@ import {
   importUrlsOutputSchema,
   JobNotPrepared,
   listImportsOutputSchema,
-  matchJobInputSchema,
+  recomputeMatchInputSchema,
   prepareJobInputSchema,
 } from "./schema";
 
@@ -135,7 +135,7 @@ export const JobMatching = Restate.service(
      * assessments, unless stored or `recompute`. The match is processing meanwhile, and failed
      * when matching ends without storing them.
      */
-    matchResume: Restate.handler({
+    assessCriterions: Restate.handler({
       input: Schema.Struct({
         resumeVersionId: resumeVersionIdSchema,
         jobId: jobIdSchema,
@@ -212,10 +212,10 @@ export const JobImports = Restate.object("JobImports", {
  * Matches one prepared job against one of the user's ready resumes on request: its criterion
  * assessments and every match classifier result, recomputing stored ones, unlike an import batch.
  */
-export const UserJobMatching = Restate.service("UserJobMatching", {
-  /** Checks the resume and the job, then starts `matchJob` without waiting. */
+export const MatchRecomputation = Restate.service("MatchRecomputation", {
+  /** Checks the resume and the job, then starts `run` without waiting. */
   start: Restate.handler({
-    input: matchJobInputSchema,
+    input: recomputeMatchInputSchema,
     success: Schema.Void,
     error: Schema.Union([ResumeNotFound, ResumeNotReady, JobNotPrepared]),
   }),
@@ -223,8 +223,8 @@ export const UserJobMatching = Restate.service("UserJobMatching", {
    * Rechecks the resume and the job, then recomputes every result and returns once each is
    * stored; the last computation wins.
    */
-  matchJob: Restate.handler({
-    input: matchJobInputSchema,
+  run: Restate.handler({
+    input: recomputeMatchInputSchema,
     success: Schema.Void,
     error: Schema.Union([ResumeNotFound, ResumeNotReady, JobNotPrepared, MatchingIncomplete]),
     options: { ingressPrivate: true },

@@ -43,7 +43,7 @@ const jobProcessingHandlers = HttpApiBuilder.group(
       listLatestJobs: () => jobProcessing.listLatestJobs(),
       importUrls: ({ payload }) => jobProcessing.importUrls(payload),
       listImports: ({ payload }) => jobProcessing.listImports(payload),
-      matchJob: ({ payload }) => jobProcessing.matchJob(payload),
+      recomputeMatch: ({ payload }) => jobProcessing.recomputeMatch(payload),
       prepareJob: ({ payload }) => jobProcessing.prepareJob(payload),
     });
   }),

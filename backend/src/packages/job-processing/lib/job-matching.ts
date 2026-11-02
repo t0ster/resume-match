@@ -28,7 +28,7 @@ import { JobProcessingStore } from "./store";
  * checked against the structured job. Skips a resume no longer ready, such as a deleted one; the
  * job must have its structured job. Marks processing only after loading the resume.
  */
-export const matchResume = Effect.fn("matchResume")(function* (
+export const assessCriterions = Effect.fn("assessCriterions")(function* (
   resumeVersionId: ResumeVersionId,
   jobId: JobId,
   recompute: boolean,

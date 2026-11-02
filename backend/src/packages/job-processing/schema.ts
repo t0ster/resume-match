@@ -90,14 +90,14 @@ export const listImportsOutputSchema = Schema.Array(importBatchSchema);
  * Match a prepared job (one with its structured job) against one ready resume owned by the user.
  * The authenticated server supplies the user ID.
  */
-export const matchJobInputSchema = Schema.Struct({
+export const recomputeMatchInputSchema = Schema.Struct({
   userId: userIdSchema,
   resumeId: resumeIdSchema,
   jobId: jobIdSchema,
 });
 
 /** Input of job matching, scoped to the owning user. */
-export type MatchJobInput = typeof matchJobInputSchema.Type;
+export type RecomputeMatchInput = typeof recomputeMatchInputSchema.Type;
 
 /**
  * Prepare the job at a URL, without a user or matching: find or fetch it, then compute its absent

@@ -35,7 +35,7 @@ import {
   jobsQueryOptions,
   jobActionMutationKey,
 } from "#pages/dev-ui/api/handjob.queries.ts"
-import { matchJob } from "#pages/dev-ui/api/handjob.functions.ts"
+import { recomputeMatch } from "#pages/dev-ui/api/handjob.functions.ts"
 import { JobEntriesPanel } from "#pages/dev-ui/job-entries-panel"
 import { ImportJobsPanel } from "#pages/dev-ui/import-jobs-panel"
 import { PrepareJobPanel } from "#pages/dev-ui/prepare-job-panel"
@@ -208,7 +208,7 @@ function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
   const [startedAt, setStartedAt] = useState<number>()
   const match = useQuery(matchQueryOptions(resumeId, job.id, startedAt))
   const matchMutation = useMutation({
-    mutationFn: () => matchJob({ data: { resumeId, jobId: job.id } }),
+    mutationFn: () => recomputeMatch({ data: { resumeId, jobId: job.id } }),
     onSuccess: () => setStartedAt(Date.now()),
   })
 

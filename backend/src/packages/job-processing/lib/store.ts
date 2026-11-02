@@ -33,7 +33,7 @@ import {
 } from "#packages/structured-job/schema";
 import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
 
-import { type JobSummary, type MatchJobInput } from "../schema";
+import { type JobSummary, type RecomputeMatchInput } from "../schema";
 
 /** A job's preparation results so far; each is complete or absent. */
 type JobPreparation = {
@@ -72,7 +72,7 @@ export interface Interface {
    * undefined.
    */
   readonly findOwnedResumeVersion: (
-    input: Pick<MatchJobInput, "userId" | "resumeId">,
+    input: Pick<RecomputeMatchInput, "userId" | "resumeId">,
   ) => Effect.Effect<
     { resumeVersionId: ResumeVersionId; status: "processing" | "ready" | "failed" } | undefined
   >;
@@ -426,7 +426,7 @@ export const layer = Layer.effect(
             .values({
               resumeVersionId,
               jobId,
-              // Processing until the paired matching settles it: for a ready resume, matchResume
+              // Processing until the paired matching settles it: for a ready resume, assessCriterions
               // always ends ready or failed.
               assessmentStatus: "processing",
               classifierResults: { [classifier]: result },

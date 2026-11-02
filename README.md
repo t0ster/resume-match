@@ -90,6 +90,7 @@ POST JSON to service-owned operation paths:
 - `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
 - `/handjob/listJobEntries`: `{ userId }` → `200 JobListEntry[]`: triage per job, with `matches` per resume.
 - `/handjob/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
+- `/job-processing/recomputeMatch`: `{ userId, resumeId, jobId }` → `204`, then recomputes the match in the background; `404` for an absent resume, `412` for a resume not ready or a job not prepared.
 
 Services own input validation. HTTP maps invalid input to `400`, taken resume IDs to `409`,
 and unexpected failures to `500` (Restate HTTP failures to `502`).
