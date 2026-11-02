@@ -18,14 +18,19 @@ import { MatchMeter } from "../shared/match-meter"
 export function MatchFacts({
   detail,
   scores,
+  matched,
 }: {
   detail: JobDetail
   scores: ResumeMatchItem["scores"]
+  /** Whether any resume has a match for the job, inspected or not. */
+  matched: boolean
 }) {
   if (detail.matchStatus === "none")
     return (
       <p className="text-sm text-muted-foreground">
-        No resume has a match for this job.
+        {matched
+          ? "Choose a resume to see its match."
+          : "No resume has a match for this job."}
       </p>
     )
   const meters: { label: string | null; match: MatchState }[] =

@@ -11,8 +11,8 @@ and "Inbox" under another. Users apply to a job once, whichever resume they use.
 
 ## Decision
 
-- Job triage belongs to the user and job; resumes only filter and score the
-  shared job list.
+- Job triage belongs to the user and job; resumes score the shared job list;
+  a resume scope shows every job.
 - Matches belong to a resume version and job.
 - A job stays in the user's list after its last matching resume is deleted;
   its triage is kept.
@@ -28,3 +28,7 @@ and "Inbox" under another. Users apply to a job once, whichever resume they use.
   recovered afterwards.
 - Per-resume pipelines (e.g. testing different people's resumes in one account)
   are no longer supported; one profile represents one job seeker.
+- Resume scopes first filtered the job list to the jobs their resume had a
+  match for, so a new resume showed an empty list (#19). A resume scope now
+  shows every job and only selects which matches are shown and scored; jobs it
+  has no match for appear without a badge.

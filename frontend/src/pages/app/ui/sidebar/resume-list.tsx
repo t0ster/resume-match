@@ -4,7 +4,7 @@ import type { ResumePickerItem } from "../../model/types"
 
 /**
  * Resume scopes: All resumes first, then each resume by title, oldest first, each with its job
- * count. Choosing a scope filters and scores the job list; it never changes triage.
+ * count. Every scope lists every job; choosing one scores the job list and never changes triage.
  */
 export function ResumeList({
   resumes,
@@ -16,7 +16,7 @@ export function ResumeList({
   /** Undefined for All resumes. */
   resumeId: string | undefined
   onChange: (resumeId: string | undefined) => void
-  /** Jobs in a scope (undefined: all resumes); undefined while no job list is shown. */
+  /** Jobs a resume has a match for (undefined: all jobs); undefined while no job list is shown. */
   countOf: ((resumeId: string | undefined) => number) | undefined
 }) {
   return (
