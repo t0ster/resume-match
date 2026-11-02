@@ -13,10 +13,10 @@ import { AppPage } from "#pages/app/app-page"
  */
 function validateSearch(search: Record<string, unknown>): {
   resume?: string
-  criteria?: "B"
+  criteria?: "B" | "C" | "D" | "E"
 } {
   const { resume, criteria } = search
-  // PROTOTYPE: throwaway, see branch prototype/criteria-ui
+  // PROTOTYPE: throwaway, see branch feat/criteria-ui
   const id =
     typeof resume === "string"
       ? resume
@@ -25,7 +25,10 @@ function validateSearch(search: Record<string, unknown>): {
         : undefined
   return {
     ...(id !== undefined && /\S/.test(id) && { resume: id }),
-    ...(criteria === "B" && { criteria: "B" as const }),
+    ...((criteria === "B" ||
+      criteria === "C" ||
+      criteria === "D" ||
+      criteria === "E") && { criteria }),
   }
 }
 
