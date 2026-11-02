@@ -22,7 +22,7 @@ import { Button } from "#components/ui/button"
 import { RefreshFailure } from "../refresh-failure"
 import { IconAction } from "../shared/icon-action"
 import { ClassifierFacts, MatchFacts } from "./entry-facts"
-import { CriteriaSection } from "./criteria-section"
+import { CriteriaPrototype } from "./criteria-prototype/criteria-prototype"
 import { JobHeader } from "./job-header"
 import { JobNoteEditor } from "./job-note-editor"
 import { JobActionButtons } from "../shared/job-action-buttons"
@@ -229,7 +229,7 @@ function DetailContent({
           {state.refreshFailure && (
             <RefreshFailure what="job details" failure={state.refreshFailure} />
           )}
-          <CriteriaSection detail={detail} />
+          <CriteriaPrototype detail={detail} />
           <ClassifierFacts scores={detail.scores} detail={detail} />
           <JobNoteEditor jobId={jobId} note={detail.note} disabled={writing} />
           <section
