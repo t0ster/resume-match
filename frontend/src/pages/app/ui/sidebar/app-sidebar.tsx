@@ -4,13 +4,13 @@ import {
   BriefcaseBusiness,
   CircleCheckBig,
   CircleSlash,
-  EyeOff,
   Handshake,
   Inbox,
   Layers,
   MessagesSquare,
   Send,
   Star,
+  Trash2,
   Undo2,
 } from "lucide-react"
 import { cn } from "cn"
@@ -94,8 +94,8 @@ export function AppSidebar({
           {...link({ kind: "starred" })}
         />
         <FolderLink
-          icon={<EyeOff aria-hidden="true" />}
-          {...link({ kind: "hidden" })}
+          icon={<Trash2 aria-hidden="true" />}
+          {...link({ kind: "trash" })}
         />
       </ul>
 

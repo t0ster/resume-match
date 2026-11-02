@@ -858,7 +858,7 @@
     {
       "schema": "public",
       "table": "profile_jobs",
-      "name": "hidden_at",
+      "name": "trashed_at",
       "type": "timestamp with time zone",
       "typeSchema": null,
       "notNull": false,

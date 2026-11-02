@@ -48,7 +48,7 @@ export type JobListItem = Pick<
   stage: Stage | null
   seen: boolean
   starred: boolean
-  hidden: boolean
+  trashed: boolean
   labelIds: JobListEntry["labelIds"]
 }
 

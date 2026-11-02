@@ -126,7 +126,7 @@ export const jobListEntrySchema = Schema.Struct({
   seenAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   stage: Schema.NullOr(stageSchema),
   stageChangedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
-  hiddenAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  trashedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   starredAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   appliedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   note: Schema.NullOr(Schema.String),
@@ -245,20 +245,20 @@ export const setJobStarredOutputSchema = Schema.Array(jobTriageSchema(["starredA
 /** Output of setJobStarred, including unchanged jobs. */
 export type SetJobStarredOutput = typeof setJobStarredOutputSchema.Type;
 
-/** Hide or restore 1–500 jobs of the user's job list; both actions mark jobs seen. */
-export const setJobHiddenInputSchema = Schema.Struct({
+/** Move 1–500 jobs of the user's job list to the trash or restore them; both actions mark jobs seen. */
+export const setJobTrashedInputSchema = Schema.Struct({
   ...jobIdsInputFields,
-  hidden: Schema.Boolean,
+  trashed: Schema.Boolean,
 });
 
-/** Input of setJobHidden. */
-export type SetJobHiddenInput = typeof setJobHiddenInputSchema.Type;
+/** Input of setJobTrashed. */
+export type SetJobTrashedInput = typeof setJobTrashedInputSchema.Type;
 
-/** Persisted hidden and seen times for every unique requested job. */
-export const setJobHiddenOutputSchema = Schema.Array(jobTriageSchema(["hiddenAt", "seenAt"]));
+/** Persisted trashed and seen times for every unique requested job. */
+export const setJobTrashedOutputSchema = Schema.Array(jobTriageSchema(["trashedAt", "seenAt"]));
 
-/** Output of setJobHidden, including unchanged jobs. */
-export type SetJobHiddenOutput = typeof setJobHiddenOutputSchema.Type;
+/** Output of setJobTrashed, including unchanged jobs. */
+export type SetJobTrashedOutput = typeof setJobTrashedOutputSchema.Type;
 
 /** Save one job note; blank input clears it, nonblank text is preserved exactly. */
 export const setJobNoteInputSchema = Schema.Struct({

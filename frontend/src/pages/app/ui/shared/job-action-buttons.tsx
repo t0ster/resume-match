@@ -1,11 +1,11 @@
 import {
   ChevronDown,
-  Eye,
-  EyeOff,
   FolderInput,
   Mail,
   MailOpen,
   Star,
+  Trash2,
+  Undo2,
 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "#components/ui/button"
@@ -44,7 +44,7 @@ export function JobActionButtons(
     ? firstStage
     : undefined
   const allStarred = items.every((item) => item.starred)
-  const allHidden = items.every((item) => item.hidden)
+  const allTrashed = items.every((item) => item.trashed)
   const allSeen = items.every((item) => item.seen)
   const blocked = disabled || items.length === 0
   return (
@@ -105,11 +105,11 @@ export function JobActionButtons(
         <Star className={cn(allStarred && "fill-amber-400 text-amber-500")} />
       </IconAction>
       <IconAction
-        label={allHidden ? "Unhide" : "Hide"}
+        label={allTrashed ? "Restore" : "Move to trash"}
         disabled={blocked}
-        onClick={() => actions.setHidden(ids, !allHidden)}
+        onClick={() => actions.setTrashed(ids, !allTrashed)}
       >
-        {allHidden ? <Eye /> : <EyeOff />}
+        {allTrashed ? <Undo2 /> : <Trash2 />}
       </IconAction>
       <IconAction
         label={single || allSeen ? "Mark as unread" : "Mark as read"}

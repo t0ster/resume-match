@@ -206,7 +206,7 @@ function JobEntryRow({
   const stateLabels = [
     entry.stage,
     entry.starredAt && "starred",
-    entry.hiddenAt && "hidden",
+    entry.trashedAt && "trashed",
     entry.seenAt ? "seen" : "new",
     entry.labelIds.length > 0 && `${entry.labelIds.length} labels`,
     entry.note && "note",
@@ -217,7 +217,7 @@ function JobEntryRow({
       className={cn(
         "border-b align-top last:border-b-0",
         selected && "bg-muted",
-        entry.hiddenAt && "opacity-60"
+        entry.trashedAt && "opacity-60"
       )}
     >
       <td className="py-2 pr-4">

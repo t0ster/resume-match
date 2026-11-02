@@ -283,11 +283,11 @@ function ScopedJobList({
         () => actions.setStarred(ids, starred),
         (item) => ({ ...item, starred })
       ),
-    setHidden: (ids, hidden) =>
+    setTrashed: (ids, trashed) =>
       act(
         ids,
-        () => actions.setHidden(ids, hidden),
-        (item) => ({ ...item, hidden })
+        () => actions.setTrashed(ids, trashed),
+        (item) => ({ ...item, trashed })
       ),
   }
   const markOpenUnseen = () => {
@@ -306,7 +306,7 @@ function ScopedJobList({
     k: () => step(-1),
     x: view.toggleOpenChecked,
     s: () => openItem && controls.setStarred([openItem.id], !openItem.starred),
-    h: () => openItem && controls.setHidden([openItem.id], !openItem.hidden),
+    h: () => openItem && controls.setTrashed([openItem.id], !openItem.trashed),
     u: markOpenUnseen,
     a: () => openItem && controls.setStage([openItem.id], "applied"),
     "/": () => searchRef.current?.focus(),

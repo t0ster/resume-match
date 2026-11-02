@@ -18,7 +18,7 @@ import {
   setJobSeen,
   setJobStage,
   setJobStarred,
-  setJobHidden,
+  setJobTrashed,
 } from "#pages/app/api/job-actions.functions.ts"
 import {
   jobActionMutationKey,
@@ -62,10 +62,10 @@ export function JobActionControls({
   const starred = useJobActionMutation((value: boolean) =>
     setJobStarred({ data: { jobIds, starred: value } })
   )
-  const hidden = useJobActionMutation((value: boolean) =>
-    setJobHidden({ data: { jobIds, hidden: value } })
+  const trashed = useJobActionMutation((value: boolean) =>
+    setJobTrashed({ data: { jobIds, trashed: value } })
   )
-  const mutations = [seen, stage, starred, hidden]
+  const mutations = [seen, stage, starred, trashed]
   const pending = mutations.some((mutation) => mutation.isPending)
   const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
   const error = mutations.find((mutation) => mutation.error)?.error
@@ -140,15 +140,15 @@ export function JobActionControls({
           size="sm"
           variant="outline"
           disabled={disabled}
-          onClick={() => run(() => hidden.mutate(true))}
+          onClick={() => run(() => trashed.mutate(true))}
         >
-          Hide
+          Move to trash
         </Button>
         <Button
           size="sm"
           variant="outline"
           disabled={disabled}
-          onClick={() => run(() => hidden.mutate(false))}
+          onClick={() => run(() => trashed.mutate(false))}
         >
           Restore
         </Button>

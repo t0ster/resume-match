@@ -21,8 +21,8 @@ import {
   listLabelsOutputSchema,
   matchSchema,
   MatchNotFound,
-  setJobHiddenInputSchema,
-  setJobHiddenOutputSchema,
+  setJobTrashedInputSchema,
+  setJobTrashedOutputSchema,
   setJobLabelInputSchema,
   setJobLabelOutputSchema,
   setJobNoteInputSchema,
@@ -154,9 +154,9 @@ export class HandjobApi extends HttpApiGroup.make("handjob")
       success: setJobStarredOutputSchema,
       error: JobNotInJobList,
     }),
-    HttpApiEndpoint.post("setJobHidden", "/setJobHidden", {
-      payload: setJobHiddenInputSchema,
-      success: setJobHiddenOutputSchema,
+    HttpApiEndpoint.post("setJobTrashed", "/setJobTrashed", {
+      payload: setJobTrashedInputSchema,
+      success: setJobTrashedOutputSchema,
       error: JobNotInJobList,
     }),
     HttpApiEndpoint.post("setJobNote", "/setJobNote", {

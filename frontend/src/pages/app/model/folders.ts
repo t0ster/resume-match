@@ -2,12 +2,12 @@ import type { Stage } from "@repo/backend/handjob/schema"
 import { stageLabels, stages } from "./display"
 import type { JobListItem, SavedLabel } from "./types"
 
-/** Sidebar destinations; every folder except "hidden" excludes hidden jobs. */
+/** Sidebar destinations; every folder except "trash" excludes trashed jobs. */
 export type Folder =
   | { kind: "inbox" }
   | { kind: "starred" }
   | { kind: "all" }
-  | { kind: "hidden" }
+  | { kind: "trash" }
   | { kind: "stage"; stage: Stage }
   | { kind: "label"; labelId: SavedLabel["id"] }
 
@@ -18,8 +18,8 @@ export function sameFolder(a: Folder, b: Folder): boolean {
 }
 
 export function inFolder(item: JobListItem, folder: Folder): boolean {
-  if (folder.kind === "hidden") return item.hidden
-  if (item.hidden) return false
+  if (folder.kind === "trash") return item.trashed
+  if (item.trashed) return false
   switch (folder.kind) {
     case "inbox":
       return item.stage === null
@@ -62,8 +62,8 @@ export function folderTitle(
       return "Starred"
     case "all":
       return "All jobs"
-    case "hidden":
-      return "Hidden"
+    case "trash":
+      return "Trash"
     case "stage":
       return stageLabels[folder.stage]
     case "label":
@@ -90,10 +90,10 @@ export function folderEmptyMessage(folder: Folder, query: string) {
         title: "Inbox zero",
         description: "No untriaged jobs for this resume.",
       }
-    case "hidden":
+    case "trash":
       return {
-        title: "Nothing hidden",
-        description: "Hidden jobs stay here and never return to the inbox.",
+        title: "Trash is empty",
+        description: "Jobs stay here until you restore or delete them.",
       }
     case "starred":
       return {
@@ -112,7 +112,7 @@ export function folderEmptyMessage(folder: Folder, query: string) {
 export const folders: ReadonlyArray<Folder> = [
   { kind: "inbox" },
   { kind: "starred" },
-  { kind: "hidden" },
+  { kind: "trash" },
   { kind: "all" },
   ...stages.map((stage) => ({ kind: "stage" as const, stage })),
 ]

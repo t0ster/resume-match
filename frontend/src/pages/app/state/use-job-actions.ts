@@ -6,7 +6,7 @@ import {
 import { toast } from "sonner"
 import type { Label, SetJobLabelInput } from "@repo/backend/handjob/schema"
 import {
-  setJobHidden,
+  setJobTrashed,
   setJobLabel,
   setJobSeen,
   setJobStage,
@@ -17,7 +17,7 @@ import type { JobListItem } from "../model/types"
 
 type ActionFields = Pick<
   JobListItem,
-  "stage" | "seen" | "starred" | "hidden" | "labelIds"
+  "stage" | "seen" | "starred" | "trashed" | "labelIds"
 >
 type JobActionInput = { readonly jobIds: readonly string[] }
 
@@ -51,7 +51,7 @@ function useJobListMutation<TInput extends JobActionInput, TOutput>(
                 ...("stage" in patch && { stage: item.stage }),
                 ...("seen" in patch && { seen: item.seen }),
                 ...("starred" in patch && { starred: item.starred }),
-                ...("hidden" in patch && { hidden: item.hidden }),
+                ...("trashed" in patch && { trashed: item.trashed }),
                 ...("labelIds" in patch && { labelIds: item.labelIds }),
               },
             ] as const
@@ -102,7 +102,7 @@ export interface JobActions {
   setStage: (jobIds: JobListItem["id"][], stage: JobListItem["stage"]) => void
   setSeen: (jobIds: JobListItem["id"][], seen: boolean) => void
   setStarred: (jobIds: JobListItem["id"][], starred: boolean) => void
-  setHidden: (jobIds: JobListItem["id"][], hidden: boolean) => void
+  setTrashed: (jobIds: JobListItem["id"][], trashed: boolean) => void
   pending: boolean
 }
 
@@ -147,14 +147,14 @@ export function useJobActions(): JobActions {
         starred: item.starredAt !== null,
       }))
   )
-  const hidden = useJobListMutation(
-    (data: Parameters<typeof setJobHidden>[0]["data"]) =>
-      setJobHidden({ data }),
-    (_item, input) => ({ hidden: input.hidden, seen: true }),
+  const trashed = useJobListMutation(
+    (data: Parameters<typeof setJobTrashed>[0]["data"]) =>
+      setJobTrashed({ data }),
+    (_item, input) => ({ trashed: input.trashed, seen: true }),
     (output) =>
       output.map((item) => ({
         id: item.jobId,
-        hidden: item.hiddenAt !== null,
+        trashed: item.trashedAt !== null,
         seen: item.seenAt !== null,
       }))
   )
@@ -167,6 +167,6 @@ export function useJobActions(): JobActions {
     setSeen: (jobIds, value) => seen.mutate({ jobIds, seen: value }),
     setStage: (jobIds, value) => stage.mutate({ jobIds, stage: value }),
     setStarred: (jobIds, value) => starred.mutate({ jobIds, starred: value }),
-    setHidden: (jobIds, value) => hidden.mutate({ jobIds, hidden: value }),
+    setTrashed: (jobIds, value) => trashed.mutate({ jobIds, trashed: value }),
   }
 }

@@ -5,7 +5,7 @@ import {
   setJobSeenInputSchema,
   setJobStageInputSchema,
   setJobStarredInputSchema,
-  setJobHiddenInputSchema,
+  setJobTrashedInputSchema,
   setJobNoteInputSchema,
 } from "@repo/backend/handjob/schema"
 import { callBackend } from "#lib/backend-api"
@@ -68,16 +68,16 @@ export const setJobStarred = createServerFn({ method: "POST" })
     )
   )
 
-/** Hides or restores jobs of the development user's job list. */
-export const setJobHidden = createServerFn({ method: "POST" })
+/** Moves jobs to the trash or restores jobs of the development user's job list. */
+export const setJobTrashed = createServerFn({ method: "POST" })
   .validator(
     Schema.toStandardSchemaV1(
-      setJobHiddenInputSchema.mapFields(Struct.omit(["userId"]))
+      setJobTrashedInputSchema.mapFields(Struct.omit(["userId"]))
     )
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.handjob.setJobHidden({
+      api.handjob.setJobTrashed({
         payload: {
           ...data,
           userId: profileUserId,

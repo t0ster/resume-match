@@ -243,7 +243,7 @@ export const jobs = pgTable("jobs", {
  * One job in a user's job list: the user's triage, shared by all their resumes. Added when the
  * job is first matched for the profile; deleting a resume keeps it.
  * stage NULL     => untriaged (inbox).
- * hidden_at set  => "don't show again"; never hard-delete, or the job resurfaces.
+ * trashed_at set => in the trash; never hard-delete, or the job resurfaces.
  */
 export const profileJobs = pgTable(
   "profile_jobs",
@@ -257,7 +257,7 @@ export const profileJobs = pgTable(
     seenAt: timestamp("seen_at", { withTimezone: true }),
     stage: text("stage").$type<Stage>(),
     stageChangedAt: timestamp("stage_changed_at", { withTimezone: true }),
-    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+    trashedAt: timestamp("trashed_at", { withTimezone: true }),
     starredAt: timestamp("starred_at", { withTimezone: true }),
     appliedAt: timestamp("applied_at", { withTimezone: true }),
     note: text("note"),

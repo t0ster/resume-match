@@ -42,8 +42,8 @@ import {
   type SetJobStageOutput,
   type SetJobStarredInput,
   type SetJobStarredOutput,
-  type SetJobHiddenInput,
-  type SetJobHiddenOutput,
+  type SetJobTrashedInput,
+  type SetJobTrashedOutput,
   type SetJobNoteInput,
   type SetJobNoteOutput,
   type GetJobOutput,
@@ -95,10 +95,10 @@ export interface Interface {
   readonly saveJobStarred: (
     input: SetJobStarredInput,
   ) => Effect.Effect<SetJobStarredOutput, JobNotInJobList>;
-  /** Hiding and restoring also mark seen, without replacing timestamps already present. */
-  readonly saveJobHidden: (
-    input: SetJobHiddenInput,
-  ) => Effect.Effect<SetJobHiddenOutput, JobNotInJobList>;
+  /** Moving to trash and restoring also mark seen, without replacing timestamps already present. */
+  readonly saveJobTrashed: (
+    input: SetJobTrashedInput,
+  ) => Effect.Effect<SetJobTrashedOutput, JobNotInJobList>;
   /** Stores one private note without modifying any timestamps or other fields. */
   readonly saveJobNote: (
     input: SetJobNoteInput,
@@ -324,7 +324,7 @@ export const layer = Layer.effect(
                       seenAt: profileJobs.seenAt,
                       stage: profileJobs.stage,
                       stageChangedAt: profileJobs.stageChangedAt,
-                      hiddenAt: profileJobs.hiddenAt,
+                      trashedAt: profileJobs.trashedAt,
                       starredAt: profileJobs.starredAt,
                       appliedAt: profileJobs.appliedAt,
                       note: profileJobs.note,
@@ -407,7 +407,7 @@ export const layer = Layer.effect(
               seenAt: nullableDateTime(triage.seenAt),
               stage: triage.stage,
               stageChangedAt: nullableDateTime(triage.stageChangedAt),
-              hiddenAt: nullableDateTime(triage.hiddenAt),
+              trashedAt: nullableDateTime(triage.trashedAt),
               starredAt: nullableDateTime(triage.starredAt),
               appliedAt: nullableDateTime(triage.appliedAt),
               note: triage.note,
@@ -579,25 +579,25 @@ export const layer = Layer.effect(
           }),
         );
       }),
-      saveJobHidden: Effect.fn("saveJobHidden")(function* (input) {
+      saveJobTrashed: Effect.fn("saveJobTrashed")(function* (input) {
         return yield* withJobEntries(input, (tx, entries) =>
           Effect.gen(function* () {
             const rows = yield* tx
               .update(profileJobs)
               .set({
-                hiddenAt: input.hidden ? sql`coalesce(${profileJobs.hiddenAt}, now())` : null,
+                trashedAt: input.trashed ? sql`coalesce(${profileJobs.trashedAt}, now())` : null,
                 seenAt: sql`coalesce(${profileJobs.seenAt}, now())`,
               })
               .where(entries)
               .returning({
                 jobId: profileJobs.jobId,
-                hiddenAt: profileJobs.hiddenAt,
+                trashedAt: profileJobs.trashedAt,
                 seenAt: profileJobs.seenAt,
               });
             return yield* Effect.forEach(rows, (row) =>
               Effect.map(decodeJobId(row.jobId), (jobId) => ({
                 jobId,
-                hiddenAt: nullableDateTime(row.hiddenAt),
+                trashedAt: nullableDateTime(row.trashedAt),
                 seenAt: nullableDateTime(row.seenAt),
               })),
             );

@@ -38,10 +38,10 @@ export interface Interface {
   readonly setJobStarred: (
     input: HandjobSchema.SetJobStarredInput,
   ) => Effect.Effect<HandjobSchema.SetJobStarredOutput, HandjobSchema.JobNotInJobList>;
-  /** Hides or restores jobs, atomically; both mark them seen. */
-  readonly setJobHidden: (
-    input: HandjobSchema.SetJobHiddenInput,
-  ) => Effect.Effect<HandjobSchema.SetJobHiddenOutput, HandjobSchema.JobNotInJobList>;
+  /** Moves jobs to trash or restores them, atomically; both mark them seen. */
+  readonly setJobTrashed: (
+    input: HandjobSchema.SetJobTrashedInput,
+  ) => Effect.Effect<HandjobSchema.SetJobTrashedOutput, HandjobSchema.JobNotInJobList>;
   /** Saves the user's note on one job without marking it seen; blank text clears it. */
   readonly setJobNote: (
     input: HandjobSchema.SetJobNoteInput,
@@ -55,7 +55,7 @@ export interface Interface {
     input: HandjobSchema.GetMatchInput,
   ) => Effect.Effect<HandjobSchema.Match, HandjobSchema.MatchNotFound>;
   /**
-   * The user's whole job list, including hidden and offline jobs and jobs without matches, newest
+   * The user's whole job list, including trashed and offline jobs and jobs without matches, newest
    * posting first, then by job ID; empty for unknown users. Each entry holds the matches of the
    * user's resumes that are not deleted. Does not start matching.
    */
@@ -80,7 +80,7 @@ export const layer = Layer.effect(
       setJobSeen: Effect.fn("Handjob.setJobSeen")((input) => store.saveJobSeen(input)),
       setJobStage: Effect.fn("Handjob.setJobStage")((input) => store.saveJobStage(input)),
       setJobStarred: Effect.fn("Handjob.setJobStarred")((input) => store.saveJobStarred(input)),
-      setJobHidden: Effect.fn("Handjob.setJobHidden")((input) => store.saveJobHidden(input)),
+      setJobTrashed: Effect.fn("Handjob.setJobTrashed")((input) => store.saveJobTrashed(input)),
       setJobNote: Effect.fn("Handjob.setJobNote")((input) => store.saveJobNote(input)),
       getJob: Effect.fn("Handjob.getJob")(({ userId, jobId }) => store.findJob(userId, jobId)),
       getMatch: Effect.fn("Handjob.getMatch")(({ userId, resumeId, jobId }) =>
