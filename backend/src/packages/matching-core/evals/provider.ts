@@ -16,14 +16,14 @@ import { StructuredResume as StructuredResumeService } from "#packages/structure
 import type { CriterionAssessment } from "../schema";
 import { MatchingCore } from "../service";
 
-/** The matcher's answer: one match per job criterion, in job order. */
+/** The matcher's answer: one criterion assessment per job criterion, in job order. */
 export interface ProviderMatch {
   assessments: ReadonlyArray<CriterionAssessment>;
 }
 
 /**
  * promptfoo provider, end to end: job Markdown → criterions, resume Markdown → numbered lines and
- * roles, then one match per criterion with the timeline as of `vars.asOf` (YYYY-MM). `output` is a
+ * roles, then one criterion assessment per criterion with the timeline as of `vars.asOf` (YYYY-MM). `output` is a
  * readable summary for the results table; assertions read the full `ProviderMatch` from
  * `metadata.match`.
  */

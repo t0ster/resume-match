@@ -10,7 +10,10 @@ export const listLatestJobs = createServerFn({ method: "GET" }).handler(
   async () => callBackend((api) => api.jobProcessing.listLatestJobs())
 )
 
-/** The development user's match of a resume and job; null until first matched. */
+/**
+ * The development user's match of a resume and job, possibly processing or failed without
+ * assessments; null when absent or inaccessible.
+ */
 export const getMatch = createServerFn({ method: "GET" })
   .validator(
     Schema.toStandardSchemaV1(

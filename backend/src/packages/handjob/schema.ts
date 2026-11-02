@@ -99,9 +99,9 @@ export type MatchStatus = typeof matchStatusSchema.Type;
 export const jobListMatchSchema = Schema.Struct({
   resumeId: resumeIdSchema,
   status: matchStatusSchema,
-  /** Month of the retained assessments; null until first matched. */
+  /** Month of the retained assessments; null while assessments are absent. */
   asOf: Schema.NullOr(yearMonthSchema),
-  /** Criterion counts by importance and assessment; null until first matched. */
+  /** Criterion counts by importance and assessment; null while assessments are absent. */
   summary: Schema.NullOr(
     Schema.Record(
       jobCriterionSchema.fields.importance,
@@ -288,11 +288,11 @@ export type GetJobOutput = typeof getJobOutputSchema.Type;
 export const matchSchema = Schema.Struct({
   status: matchStatusSchema,
   /**
-   * Month the criterion assessments are as of, "YYYY-MM"; null until first matched. Durations of
+   * Month the criterion assessments are as of, "YYYY-MM"; null while assessments are absent. Durations of
    * current roles count up to it, so assessments from an earlier month may be outdated.
    */
   asOf: Schema.NullOr(yearMonthSchema),
-  /** One entry per job criterion, in job order; null until first matched. */
+  /** One entry per job criterion, in job order; null while assessments are absent. */
   criterionAssessments: Schema.NullOr(Schema.Array(criterionAssessmentSchema)),
   /** The job's structured job criterions; null until extracted. */
   criterions: Schema.NullOr(

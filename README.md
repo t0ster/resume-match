@@ -85,7 +85,8 @@ POST JSON to service-owned operation paths:
 - `/profile/createResume`: `{ requestId, input: { userId, resumeId, title, source } }` →
   `202 { resumeId }`. Creates a processing resume; retries reuse `requestId` as the Restate idempotency key.
 - `/profile/getResume`: `{ userId, resumeId }` → `200 Resume` with title
-  (`processing`, or `ready` with content), or `404` when absent, deleted or owned by another user.
+  (`processing`, `ready` with content, or `failed` without content), or `404` when absent, deleted
+  or owned by another user.
 - `/profile/listResumes`: `{ userId }` → `200 ResumeSummary[]`, oldest first, without content.
 - `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
 - `/handjob/listJobEntries`: `{ userId }` → `200 JobListEntry[]`: triage per job, with `matches` per resume.

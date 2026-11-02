@@ -43,8 +43,8 @@ type LanguageLevel = "a1" | "a2" | "b1" | "b2" | "c1" | "c2" | "native";
 type ResumeVersionStatus = "processing" | "ready" | "failed";
 
 /** Assessment status: processing from when matching starts, ready once the criterion assessments
- * are stored, or failed when matching ended without them; a retry starts processing again. Ready is
- * final. */
+ * are stored, or failed when matching ended without them; a retry or recompute starts processing
+ * again. */
 type AssessmentStatus = "processing" | "ready" | "failed";
 
 /** Resume line id: "L" + 1-based position. */
@@ -280,9 +280,9 @@ export const resumeVersionJobs = pgTable(
       .references(() => jobs.id, { onDelete: "cascade" }),
     /** See {@link AssessmentStatus}. */
     assessmentStatus: text("assessment_status").$type<AssessmentStatus>().notNull(),
-    /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL until first matched. */
+    /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL while not stored, including during and after a failed recompute. */
     criterionAssessments: jsonb("criterion_assessments").$type<readonly CriterionAssessment[]>(),
-    /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL until first matched. */
+    /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL while assessments are not stored. */
     assessedAsOf: text("assessed_as_of"),
     /** resume-match match classifier results by classifier id; shapes owned by `classify`. */
     classifierResults: jsonb("classifier_results").$type<MatchClassifierResultsColumn>(),
