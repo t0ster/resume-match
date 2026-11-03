@@ -187,7 +187,4 @@ export const layer = Layer.effect(
       ),
     });
   }),
-).pipe(
-  Layer.provide(JobSearchStore.layer),
-  Layer.provide(Layer.mergeAll(Profile.layer, JobCatalog.layer)),
-);
+).pipe(Layer.provide(Layer.mergeAll(JobSearchStore.layer, Profile.layer, JobCatalog.layer)));

@@ -36,7 +36,7 @@ type FindJobStep = { kind: "find-job"; index: number; url: URL };
 type StructureJobStep = { kind: "structure-job"; jobId: JobId };
 /** Computes a job's absent job classifier results. */
 type ClassifyJobStep = { kind: "classify-job"; jobId: JobId };
-/** Computes the results of the batch's ready resumes against a job with its structured job. */
+/** Saves a job with its structured job to the user's job list and starts matching it. */
 type MatchJobStep = { kind: "match-job"; jobId: JobId };
 
 /** One step of the plan; each runs once, and each object is the identity of its run. */

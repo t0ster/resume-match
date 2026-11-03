@@ -18,7 +18,12 @@ import { Schema, Struct } from "effect";
 import { userIdSchema } from "#lib/auth";
 import { matchClassifierIdSchema } from "#packages/classify/schema";
 import { computeResultError } from "#packages/job-catalog/restate";
-import { ResumeNotFound, ResumeNotReady, resumeVersionIdSchema } from "#packages/profile/schema";
+import {
+  ResumeNotFound,
+  ResumeNotReady,
+  resumeReadySchema,
+  resumeVersionIdSchema,
+} from "#packages/profile/schema";
 import { jobIdSchema } from "#packages/structured-job/schema";
 
 import {
@@ -77,16 +82,49 @@ export const JobMatching = Restate.service(
   { ingressPrivate: true },
 );
 
+/** One resume version and one job: the unit {@link PairMatching} serializes. */
+export const matchPairSchema = Schema.Struct({
+  resumeVersionId: resumeVersionIdSchema,
+  jobId: jobIdSchema,
+});
+
+/** One resume version and one job. */
+export type MatchPair = typeof matchPairSchema.Type;
+
 /**
- * Runs one import batch: finds or fetches each URL's job and prepares it, then matches each
- * resume the user had ready when the batch started against each prepared job. A URL is ready
- * once its job has its structured job, failed if that failed; classifier and matching failures
- * are not reported. A defect stops the batch as failed.
+ * Matches one resume version against one prepared job, keyed by the pair
+ * (`JSON.stringify([resumeVersionId, jobId])`): one pair's invocations run one at a time, so
+ * concurrent triggers never compute the same results at once, and one pair's failure never
+ * affects another pair.
+ */
+export const PairMatching = Restate.object(
+  "PairMatching",
+  {
+    /**
+     * Computes the pair's absent results: criterion assessments (also retrying failed ones) and
+     * each missing match classifier result. Failures stay visible on the stored match.
+     */
+    matchMissing: Restate.handler({ input: matchPairSchema, success: Schema.Void }),
+    /** Recomputes every result of the pair, replacing stored ones. */
+    recompute: Restate.handler({
+      input: matchPairSchema,
+      success: Schema.Void,
+      error: MatchingIncomplete,
+    }),
+  },
+  { ingressPrivate: true },
+);
+
+/**
+ * Runs one import batch: finds or fetches each URL's job and prepares it; once a job has its
+ * structured job, saves it to the user's job list, then starts matching it against the user's
+ * resumes ready at that point. A URL is ready once its job has its structured job, failed if that
+ * failed; classifier and matching failures are not reported. A defect stops the batch as failed.
  */
 export const JobImportBatch = Restate.service(
   "JobImportBatch",
   {
-    /** Imports the batch's URLs and matches the ready resumes; reports to {@link JobImports}. */
+    /** Imports the batch's URLs and starts matching saved jobs; reports to {@link JobImports}. */
     run: Restate.handler({
       input: Schema.Struct({ userId: userIdSchema, batch: importBatchSchema }),
       success: Schema.Void,
@@ -94,6 +132,19 @@ export const JobImportBatch = Restate.service(
   },
   { ingressPrivate: true },
 );
+
+/**
+ * Matches a newly ready resume against the user's saved, non-deleted jobs (trashed included) that
+ * are prepared; saved jobs still being prepared are matched by their import. Reachable through
+ * ingress, so operators can re-send or backfill a `ResumeReady`.
+ */
+export const ResumeReadyMatching = Restate.service("ResumeReadyMatching", {
+  /**
+   * Checks that the event names a ready, non-deleted resume version of that user, doing nothing
+   * otherwise; then lists the saved prepared jobs and starts matching each pair without waiting.
+   */
+  handleResumeReady: Restate.handler({ input: resumeReadySchema, success: Schema.Void }),
+});
 
 /** A user's URL import batches, keyed by user ID. */
 export const JobImports = Restate.object("JobImports", {
@@ -127,11 +178,12 @@ export const JobImports = Restate.object("JobImports", {
 });
 
 /**
- * Matches one prepared job against one of the user's ready resumes on request: its criterion
- * assessments and every match classifier result, recomputing stored ones, unlike an import batch.
+ * Matches one prepared job against one of the user's ready resumes on request: saves the job to
+ * the user's job list, then recomputes its criterion assessments and every match classifier
+ * result through {@link PairMatching}, replacing stored ones, unlike an import batch.
  */
 export const MatchRecomputation = Restate.service("MatchRecomputation", {
-  /** Checks the resume and the job, then starts `run` without waiting. */
+  /** Checks the resume and the job, saves the job to the job list, then starts `run` without waiting. */
   start: Restate.handler({
     input: recomputeMatchInputSchema,
     success: Schema.Void,

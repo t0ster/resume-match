@@ -5,7 +5,6 @@
 export * as JobSearchStore from "./store";
 
 import { and, asc, eq, exists, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
 import type { MatchClassifierId, MatchClassifierResults } from "#packages/classify/schema";
@@ -20,7 +19,6 @@ import {
   type ResumeVersionId,
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
-import { Profile } from "#packages/profile/service";
 import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
 import {
@@ -99,6 +97,14 @@ export interface StoredMatchStatus {
 export interface Interface {
   /** Lists only this profile's labels, oldest first; legacy colorless labels display as zinc. */
   readonly listLabels: (profileId: ProfileId) => Effect.Effect<ReadonlyArray<Label>>;
+  /**
+   * Saves the job to the profile's job list unless an entry exists; never changes an existing
+   * entry, so triage, trash and deletion are kept. Whether the entry is active: not deleted
+   * (trashed counts as active).
+   */
+  readonly saveJob: (profileId: ProfileId, jobId: JobId) => Effect.Effect<boolean>;
+  /** The profile's saved jobs that are not deleted, trashed ones included. */
+  readonly listSavedJobIds: (profileId: ProfileId) => Effect.Effect<ReadonlyArray<JobId>>;
   /** Creates a label under the profile. */
   readonly createLabel: (
     profileId: ProfileId,
@@ -221,12 +227,11 @@ export class Service extends Context.Service<Service, Interface>()(
   "resume-match/job-search/JobSearchStore",
 ) {}
 
-/** The store backed by the database; reads resume owners through Profile. */
+/** The store backed by the database. */
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const db = yield* Database.Service;
-    const profile = yield* Profile.Service;
 
     const labelColumns = { id: labels.id, name: labels.name, color: labels.color };
 
@@ -275,7 +280,7 @@ export const layer = Layer.effect(
     /*
      * These writes own the assessment status: processing before criterion assessments, ready once
      * they are stored, failed when matching ends without them. Stored assessments keep the match
-     * ready until recompute starts; triage is kept.
+     * ready until recompute starts. They never touch the job list.
      */
     const matchKey = (resumeVersionId: ResumeVersionId, jobId: JobId) =>
       and(
@@ -285,35 +290,6 @@ export const layer = Layer.effect(
 
     /** No criterion assessments are stored on the match. */
     const assessmentsAbsent = sql`${resumeVersionJobs.criterionAssessments} is null`;
-
-    type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-    /**
-     * Writes a match in one transaction that also adds the job to the owning profile's job list;
-     * existing triage is kept.
-     */
-    function writeMatch(
-      resumeVersionId: ResumeVersionId,
-      jobId: JobId,
-      write: (tx: Transaction) => Effect.Effect<unknown, EffectDrizzleQueryError>,
-    ) {
-      return Effect.gen(function* () {
-        // shortcut: the owner is read through Profile before the transaction; job-search stops adding job list entries here in slice 3b.
-        const ownerProfileId = yield* profile.findResumeVersionProfileId(resumeVersionId);
-        return yield* db.transaction((tx) =>
-          Effect.gen(function* () {
-            if (ownerProfileId) {
-              // shortcut: matching still runs for jobs deleted from the trash when re-imported; skip them in findReadyResumeVersion if that cost shows up.
-              yield* tx
-                .insert(profileJobs)
-                .values({ profileId: ownerProfileId, jobId })
-                .onConflictDoNothing();
-            }
-            yield* write(tx);
-          }),
-        );
-      });
-    }
 
     const matchColumns = {
       jobId: resumeVersionJobs.jobId,
@@ -377,6 +353,21 @@ export const layer = Layer.effect(
     });
 
     return Service.of({
+      saveJob: Effect.fn("saveJob")(function* (profileId, jobId) {
+        yield* db.insert(profileJobs).values({ profileId, jobId }).onConflictDoNothing();
+        const active = yield* db
+          .select({ jobId: profileJobs.jobId })
+          .from(profileJobs)
+          .where(entriesOf(profileId, [jobId]));
+        return active.length > 0;
+      }, Effect.orDie),
+      listSavedJobIds: Effect.fn("listSavedJobIds")(function* (profileId) {
+        const rows = yield* db
+          .select({ jobId: profileJobs.jobId })
+          .from(profileJobs)
+          .where(and(eq(profileJobs.profileId, profileId), isNull(profileJobs.deletedAt)));
+        return yield* Effect.forEach(rows, (row) => decodeJobId(row.jobId));
+      }, Effect.orDie),
       listLabels: Effect.fn("listLabels")(function* (profileId) {
         const rows = yield* db
           .select(labelColumns)
@@ -692,18 +683,16 @@ export const layer = Layer.effect(
         };
       }, Effect.orDie),
       startMatching: Effect.fn("startMatching")(function* (resumeVersionId, jobId, { recompute }) {
-        return yield* writeMatch(resumeVersionId, jobId, (tx) =>
-          tx
-            .insert(resumeVersionJobs)
-            .values({ resumeVersionId, jobId, assessmentStatus: "processing" })
-            .onConflictDoUpdate({
-              target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-              set: recompute
-                ? { assessmentStatus: "processing", assessedAsOf: null, criterionAssessments: null }
-                : { assessmentStatus: "processing" },
-              ...(!recompute && { setWhere: assessmentsAbsent }),
-            }),
-        );
+        return yield* db
+          .insert(resumeVersionJobs)
+          .values({ resumeVersionId, jobId, assessmentStatus: "processing" })
+          .onConflictDoUpdate({
+            target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
+            set: recompute
+              ? { assessmentStatus: "processing", assessedAsOf: null, criterionAssessments: null }
+              : { assessmentStatus: "processing" },
+            ...(!recompute && { setWhere: assessmentsAbsent }),
+          });
       }, Effect.orDie),
       storeCriterionAssessments: Effect.fn("storeCriterionAssessments")(function* (
         resumeVersionId,
@@ -715,28 +704,24 @@ export const layer = Layer.effect(
           assessedAsOf: assessments.asOf,
           criterionAssessments: assessments.criterionAssessments,
         };
-        return yield* writeMatch(resumeVersionId, jobId, (tx) =>
-          tx
-            .insert(resumeVersionJobs)
-            .values({ resumeVersionId, jobId, ...stored })
-            .onConflictDoUpdate({
-              target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-              set: stored,
-              setWhere: assessmentsAbsent,
-            }),
-        );
+        return yield* db
+          .insert(resumeVersionJobs)
+          .values({ resumeVersionId, jobId, ...stored })
+          .onConflictDoUpdate({
+            target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
+            set: stored,
+            setWhere: assessmentsAbsent,
+          });
       }, Effect.orDie),
       markMatchingFailed: Effect.fn("markMatchingFailed")(function* (resumeVersionId, jobId) {
-        return yield* writeMatch(resumeVersionId, jobId, (tx) =>
-          tx
-            .insert(resumeVersionJobs)
-            .values({ resumeVersionId, jobId, assessmentStatus: "failed" })
-            .onConflictDoUpdate({
-              target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-              set: { assessmentStatus: "failed" },
-              setWhere: assessmentsAbsent,
-            }),
-        );
+        return yield* db
+          .insert(resumeVersionJobs)
+          .values({ resumeVersionId, jobId, assessmentStatus: "failed" })
+          .onConflictDoUpdate({
+            target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
+            set: { assessmentStatus: "failed" },
+            setWhere: assessmentsAbsent,
+          });
       }, Effect.orDie),
       storeClassifierResult: Effect.fn("storeClassifierResult")(function* <
         K extends MatchClassifierId,
@@ -749,27 +734,25 @@ export const layer = Layer.effect(
       ) {
         const stored = sql`coalesce(${resumeVersionJobs.classifierResults}, '{}'::jsonb)`;
         const computed = sql`excluded.classifier_results`;
-        return yield* writeMatch(resumeVersionId, jobId, (tx) =>
-          tx
-            .insert(resumeVersionJobs)
-            .values({
-              resumeVersionId,
-              jobId,
-              // Processing until the paired matching settles it: for a ready resume, assessCriterions
-              // always ends ready or failed.
-              assessmentStatus: "processing",
-              classifierResults: { [classifier]: result },
-            })
-            .onConflictDoUpdate({
-              target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-              // jsonb `||` keeps the right operand's keys.
-              set: {
-                classifierResults: replace
-                  ? sql`${stored} || ${computed}`
-                  : sql`${computed} || ${stored}`,
-              },
-            }),
-        );
+        return yield* db
+          .insert(resumeVersionJobs)
+          .values({
+            resumeVersionId,
+            jobId,
+            // Processing until the paired matching settles it: for a ready resume, assessCriterions
+            // always ends ready or failed.
+            assessmentStatus: "processing",
+            classifierResults: { [classifier]: result },
+          })
+          .onConflictDoUpdate({
+            target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
+            // jsonb `||` keeps the right operand's keys.
+            set: {
+              classifierResults: replace
+                ? sql`${stored} || ${computed}`
+                : sql`${computed} || ${stored}`,
+            },
+          });
       }, Effect.orDie),
     });
   }),

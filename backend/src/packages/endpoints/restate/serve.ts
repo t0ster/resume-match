@@ -13,6 +13,7 @@ import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
 import { JobCatalogRestateHandlers } from "#packages/job-catalog/restate.handlers";
+import { JobSearchRestate } from "#packages/job-search/restate";
 import { JobSearchRestateHandlers } from "#packages/job-search/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 import { ResumeReadyListener } from "#packages/profile/service";
@@ -21,11 +22,16 @@ import { ResumeReadyListener } from "#packages/profile/service";
 // fetch HTTP client. Restate streams both
 // ways over HTTP/2 (experimental in Bun.serve); without disableLogger every invocation attempt
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
-// shortcut: ResumeReady is only logged until job-search's handler exists (slice 3).
+const resumeReadyMatching = Restate.client(JobSearchRestate.ResumeReadyMatching);
+
+// Profile's ResumeProcessing calls this inside its invocation, so the send is journaled there.
 const resumeReadyListenerLayer = Layer.succeed(
   ResumeReadyListener,
   ResumeReadyListener.of({
-    resumeReady: (event) => Effect.logInfo("Resume ready", event),
+    resumeReady: (event) =>
+      resumeReadyMatching
+        .handleResumeReady(event, { discard: true })
+        .pipe(Effect.asVoid, Effect.orDie),
   }),
 );
 

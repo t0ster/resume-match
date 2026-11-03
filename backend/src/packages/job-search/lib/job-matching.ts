@@ -67,7 +67,7 @@ export const assessCriterions = Effect.fn("assessCriterions")(function* (
 
 /**
  * Computes and stores one match classifier result from the resume's and the job's stored
- * Markdown, unless stored; adds the job to the profile's job list. Skips a version no longer ready,
+ * Markdown, unless stored. Skips a version no longer ready,
  * which keeps its results; triage is untouched.
  */
 export const classifyMatch = Effect.fn("classifyMatch")(function* (

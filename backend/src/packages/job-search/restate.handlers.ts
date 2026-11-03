@@ -4,7 +4,7 @@
  * retries never interrupt another; a defect fails the invocation at once, and its caller dies too.
  */
 import { Restate } from "@t0ster/restate-effect";
-import { Array, Effect, Layer, Result, Schema } from "effect";
+import { Array, Effect, Layer, Schema } from "effect";
 
 import { type UserId, userIdSchema } from "#lib/auth";
 import { matchClassifierIdSchema } from "#packages/classify/schema";
@@ -20,7 +20,7 @@ import {
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
-import type { JobId } from "#packages/structured-job/schema";
+import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
 import {
   ImportBatchPlan,
@@ -34,8 +34,11 @@ import {
   JobImportBatch,
   JobImports,
   JobMatching,
+  type MatchPair,
   MatchingIncomplete,
   MatchRecomputation,
+  PairMatching,
+  ResumeReadyMatching,
 } from "./restate";
 import {
   type ImportBatch,
@@ -50,6 +53,7 @@ const jobMatching = Restate.client(JobMatching);
 const jobImportBatch = Restate.client(JobImportBatch);
 const jobImports = Restate.client(JobImports);
 const matchRecomputation = Restate.client(MatchRecomputation);
+const pairMatching = Restate.client(PairMatching);
 
 /**
  * Every handler: steps get three attempts, the first retry after two seconds, then a defect fails
@@ -62,39 +66,91 @@ const handlerOptions = {
 } as const;
 
 /**
- * Computes every absent result of each resume version's match for a prepared job: its criterion
- * assessments and each match classifier result, each its own `JobMatching` call. With `recompute`,
- * stored results are replaced. Fails with {@link MatchingIncomplete} when any result could not be
+ * New handlers: as {@link handlerOptions}, plus an explicit invocation retry policy of three
+ * attempts, the first retry after two seconds.
+ */
+const isolatedHandlerOptions = {
+  ...handlerOptions,
+  retryPolicy: { maxAttempts: 3, initialInterval: "2 seconds" },
+} as const;
+
+/**
+ * Computes every absent result of one pair's match: its criterion assessments, then each match
+ * classifier result, each its own `JobMatching` call, one after another. With `recompute`, stored
+ * results are replaced. Fails with {@link MatchingIncomplete} when any result could not be
  * computed.
  */
-const computeMatches = ({
+// Sequential, not `Restate.all`: a defect then stops before the next call starts, so no child
+// call is still running when the pair's invocation ends and the next one is admitted.
+const computeMatch = Effect.fn("computeMatch")(function* ({
+  resumeVersionId,
   jobId,
-  resumeVersionIds,
-  recompute = false,
-}: {
-  jobId: JobId;
-  resumeVersionIds: ReadonlyArray<ResumeVersionId>;
-  recompute?: boolean;
-}) =>
-  Restate.all(
-    resumeVersionIds.flatMap((resumeVersionId) => [
-      Restate.result(jobMatching.assessCriterions({ resumeVersionId, jobId, recompute })),
-      ...matchClassifierIdSchema.literals.map((classifier) =>
-        Restate.result(
-          jobMatching.classifyMatch({ resumeVersionId, jobId, classifier, recompute }),
-        ),
+  recompute,
+}: MatchPair & { recompute: boolean }) {
+  const results = [
+    yield* Restate.result(jobMatching.assessCriterions({ resumeVersionId, jobId, recompute })),
+  ];
+  for (const classifier of matchClassifierIdSchema.literals) {
+    results.push(
+      yield* Restate.result(
+        jobMatching.classifyMatch({ resumeVersionId, jobId, classifier, recompute }),
       ),
-    ]),
-  ).pipe(
-    Restate.filterOrFail(
-      (results) => results.every(Result.isSuccess),
-      (results) => {
-        const errors = Array.getFailures(results);
-        return new MatchingIncomplete({ failed: errors.length, total: results.length, errors });
-      },
-    ),
-    Restate.asVoid,
+    );
+  }
+  const errors = Array.getFailures(results);
+  if (errors.length > 0) {
+    return yield* new MatchingIncomplete({ failed: errors.length, total: results.length, errors });
+  }
+});
+
+/** The {@link PairMatching} key of a pair. */
+const pairKey = ({ resumeVersionId, jobId }: MatchPair) => JSON.stringify([resumeVersionId, jobId]);
+
+/**
+ * Starts matching each pair's absent results without waiting: each pair is its own
+ * {@link PairMatching} invocation, so its failure or defect never reaches this caller or another
+ * pair.
+ */
+const startPairMatching = (pairs: ReadonlyArray<MatchPair>) =>
+  Effect.forEach(
+    pairs,
+    (pair) => pairMatching.key(pairKey(pair)).matchMissing(pair, { discard: true }),
+    { discard: true },
   );
+
+/**
+ * Saves a prepared job to the user's job list unless an entry exists (creating the profile on
+ * first use), then, after that write and only while the entry is not deleted, lists the user's
+ * ready resumes and starts matching each against the job, except `except`. A resume that becomes
+ * ready later is matched by {@link ResumeReadyMatching}.
+ */
+const matchSavedJob = Effect.fn("matchSavedJob")(function* (
+  userId: UserId,
+  jobId: JobId,
+  except?: ResumeVersionId,
+) {
+  const store = yield* JobSearchStore.Service;
+  const profile = yield* Profile.Service;
+  const active = yield* Restate.run(
+    "save-job",
+    Effect.flatMap(profile.ensureProfileId(userId), (profileId) => store.saveJob(profileId, jobId)),
+    { success: Schema.Boolean, error: Schema.Never },
+  );
+  // A job deleted from the list stays deleted: no automatic matching.
+  if (!active) return;
+  const resumeVersionIds = yield* Restate.run(
+    "list-ready-resumes",
+    profile
+      .listReadyResumeVersions(userId)
+      .pipe(Effect.map((resumes) => resumes.map(({ resumeVersionId }) => resumeVersionId))),
+    { success: Schema.Array(resumeVersionIdSchema), error: Schema.Never },
+  );
+  yield* startPairMatching(
+    resumeVersionIds
+      .filter((resumeVersionId) => resumeVersionId !== except)
+      .map((resumeVersionId) => ({ resumeVersionId, jobId })),
+  );
+});
 
 /** Fails with {@link JobNotPrepared} unless the job is stored with its structured job. */
 const ensureJobPrepared = Effect.fn("ensureJobPrepared")(function* (jobId: JobId) {
@@ -160,10 +216,9 @@ const jobMatchingHandlers = JobMatching.toLayer(
   handlerOptions,
 );
 
-/** Starts a step; its outcome never fails, and a defect stops the batch. */
+/** Starts a fetching or preparation step; its outcome never fails, and a defect stops the batch. */
 const runStep = (
-  step: ImportBatchStep,
-  readyResumeVersionIds: ReadonlyArray<ResumeVersionId>,
+  step: Exclude<ImportBatchStep, { kind: "match-job" }>,
 ): Restate.Durable<SettledImportBatchStep, never, Restate.Invocation> => {
   switch (step.kind) {
     case "find-job":
@@ -176,34 +231,37 @@ const runStep = (
       );
     case "classify-job":
       return computeJobClassifierResults(step.jobId).pipe(Restate.map(() => ({ step })));
-    case "match-job":
-      return Restate.result(
-        computeMatches({ jobId: step.jobId, resumeVersionIds: readyResumeVersionIds }),
-      ).pipe(Restate.map(() => ({ step })));
   }
 };
 
-/** Runs each step the plan returns, concurrently, and publishes the progress it reports. */
+/**
+ * Runs each step the plan returns and publishes the progress it reports. Fetching and preparation
+ * steps run concurrently; a match step runs inline (save the job, list ready resumes, start pair
+ * matching) and settles once matching is started.
+ */
 const runPlan = Effect.fn("runPlan")(function* (userId: UserId, plan: ImportBatchPlan) {
-  const profile = yield* Profile.Service;
-  const readyResumeVersionIds = yield* Restate.run(
-    "list-ready-resumes",
-    profile
-      .listReadyResumeVersions(userId)
-      .pipe(Effect.map((resumes) => resumes.map(({ resumeVersionId }) => resumeVersionId))),
-    { success: Schema.Array(resumeVersionIdSchema), error: Schema.Never },
-  );
   const pending = new Map<ImportBatchStep, Restate.Fiber<SettledImportBatchStep, never>>();
-  const apply = Effect.fn(function* ({ steps, progress }: ImportBatchPlanUpdate) {
-    for (const step of steps)
-      pending.set(step, yield* Restate.fork(runStep(step, readyResumeVersionIds)));
-    if (progress) yield* jobImports.key(userId).saveProgress(progress, { discard: true });
+  const updates: ImportBatchPlanUpdate[] = [];
+  const apply = Effect.fn(function* () {
+    for (let update = updates.shift(); update; update = updates.shift()) {
+      for (const step of update.steps) {
+        if (step.kind === "match-job") {
+          yield* matchSavedJob(userId, step.jobId);
+          updates.push(plan.settle({ step }));
+        } else pending.set(step, yield* Restate.fork(runStep(step)));
+      }
+      if (update.progress) {
+        yield* jobImports.key(userId).saveProgress(update.progress, { discard: true });
+      }
+    }
   });
-  yield* apply(plan.start());
+  updates.push(plan.start());
+  yield* apply();
   while (pending.size > 0) {
     const settled = yield* Restate.raceAll([...pending.values()].map(Restate.join));
     pending.delete(settled.step);
-    yield* apply(plan.settle(settled));
+    updates.push(plan.settle(settled));
+    yield* apply();
   }
 });
 
@@ -286,20 +344,79 @@ const matchRecomputationHandlers = MatchRecomputation.toLayer(
   {
     start: (input) =>
       Effect.gen(function* () {
-        yield* ensureMatchReady(input);
+        const resumeVersionId = yield* ensureMatchReady(input);
+        // The requested pair is recomputed by `run`; the job's other pairs match absent results.
+        yield* matchSavedJob(input.userId, input.jobId, resumeVersionId);
         yield* matchRecomputation.run(input, { discard: true });
       }),
     run: (input) =>
       Effect.gen(function* () {
-        const resumeVersionId = yield* ensureMatchReady(input);
-        yield* computeMatches({
-          jobId: input.jobId,
-          resumeVersionIds: [resumeVersionId],
-          recompute: true,
-        });
+        const pair = { resumeVersionId: yield* ensureMatchReady(input), jobId: input.jobId };
+        yield* pairMatching.key(pairKey(pair)).recompute(pair);
       }),
   },
   handlerOptions,
+);
+
+const pairMatchingHandlers = PairMatching.toLayer(
+  {
+    // Matching failures stay visible on the stored match; a defect fails only this pair.
+    matchMissing: (pair) =>
+      computeMatch({ ...pair, recompute: false }).pipe(
+        Effect.catchTag("MatchingIncomplete", () => Effect.void),
+      ),
+    recompute: (pair) => computeMatch({ ...pair, recompute: true }),
+  },
+  isolatedHandlerOptions,
+);
+
+const resumeReadyMatchingHandlers = ResumeReadyMatching.toLayer(
+  {
+    handleResumeReady: ({ userId, resumeId, resumeVersionId }) =>
+      Effect.gen(function* () {
+        const profile = yield* Profile.Service;
+        const store = yield* JobSearchStore.Service;
+        const catalog = yield* JobCatalog.Service;
+        // The event may come from an operator through ingress: act only on the user's own ready version.
+        const owned = yield* Restate.run(
+          "check-ready-resume",
+          profile
+            .listReadyResumeVersions(userId)
+            .pipe(
+              Effect.map((versions) =>
+                versions.some(
+                  (version) =>
+                    version.resumeId === resumeId && version.resumeVersionId === resumeVersionId,
+                ),
+              ),
+            ),
+          { success: Schema.Boolean, error: Schema.Never },
+        );
+        if (!owned) {
+          return yield* Effect.logWarning("ResumeReady ignored: not a ready resume of the user", {
+            userId,
+            resumeId,
+            resumeVersionId,
+          });
+        }
+        const savedJobIds = yield* Restate.run(
+          "list-saved-jobs",
+          Effect.flatMap(profile.findProfileId(userId), (profileId) =>
+            profileId ? store.listSavedJobIds(profileId) : Effect.succeed([]),
+          ),
+          { success: Schema.Array(jobIdSchema), error: Schema.Never },
+        );
+        const preparedJobIds = yield* Restate.run(
+          "list-prepared-jobs",
+          catalog
+            .getJobs(savedJobIds)
+            .pipe(Effect.map((jobs) => jobs.filter((job) => job.structured).map((job) => job.id))),
+          { success: Schema.Array(jobIdSchema), error: Schema.Never },
+        );
+        yield* startPairMatching(preparedJobIds.map((jobId) => ({ resumeVersionId, jobId })));
+      }),
+  },
+  isolatedHandlerOptions,
 );
 
 /** Job search's Restate handlers, with their dependencies. */
@@ -308,9 +425,12 @@ export const JobSearchRestateHandlers = Layer.mergeAll(
   jobImportBatchHandlers,
   jobImportsHandlers,
   matchRecomputationHandlers,
+  pairMatchingHandlers,
+  resumeReadyMatchingHandlers,
 ).pipe(
   Layer.provide([
-    JobSearchStore.layer.pipe(Layer.provideMerge(Profile.layer)),
+    JobSearchStore.layer,
+    Profile.layer,
     JobCatalog.layer,
     Classify.layer,
     MatchingCore.layer,
