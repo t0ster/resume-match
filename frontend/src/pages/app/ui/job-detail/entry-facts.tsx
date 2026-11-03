@@ -1,15 +1,5 @@
-import {
-  percentLabel,
-  presentProfessionalismAspects,
-  presentRowScores,
-  rowScoreLabels,
-} from "../../model/display"
-import type {
-  JobDetail,
-  MatchState,
-  ResumeMatchItem,
-  RowScores,
-} from "../../model/types"
+import { percentLabel, rowScoreLabels } from "../../model/display"
+import type { JobDetail, MatchState, ResumeMatchItem } from "../../model/types"
 import { useId } from "react"
 import {
   Tooltip,
@@ -147,49 +137,3 @@ const metricCell =
 // line; five columns size to their content.
 const metricLabel =
   "text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase"
-
-/**
- * Job classifier scores and the seven professionalism aspects;
- * absent results are left out.
- */
-export function ClassifierFacts({
-  scores,
-  detail,
-}: {
-  scores: RowScores
-  detail: JobDetail
-}) {
-  const shown = presentRowScores(scores)
-  const aspects = detail.professionalismAspects
-    ? presentProfessionalismAspects(detail.professionalismAspects)
-    : []
-  return (
-    <section aria-labelledby="classifiers-heading" className="space-y-3">
-      <h3 id="classifiers-heading" className="text-sm font-semibold">
-        Classifiers
-      </h3>
-      {shown.length === 0 && aspects.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No results yet.</p>
-      ) : (
-        <dl className="grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm">
-          {shown.map((item) => (
-            <div key={item.key} className="contents">
-              <dt>{item.name}</dt>
-              <dd className="text-right tabular-nums">
-                {percentLabel(item.score)}
-              </dd>
-            </div>
-          ))}
-          {aspects.map((aspect) => (
-            <div key={aspect.label} className="contents">
-              <dt className="pl-4 text-muted-foreground">{aspect.label}</dt>
-              <dd className="text-right tabular-nums">
-                {percentLabel(aspect.score)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </section>
-  )
-}

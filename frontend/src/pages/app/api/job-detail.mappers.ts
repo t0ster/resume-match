@@ -13,7 +13,6 @@ import type {
  * match: no resume inspected, or its match is gone.
  */
 export function toJobDetail(job: GetJobOutput, match: Match | null): JobDetail {
-  const aspects = job.jobClassifiers["job-professionalism-extended"]?.aspects
   const facts: JobDetailFacts = {
     url: job.url,
     lastFetchedAt: job.lastFetchedAt,
@@ -22,18 +21,7 @@ export function toJobDetail(job: GetJobOutput, match: Match | null): JobDetail {
     note: job.note,
     jobMarkdown: job.markdown,
     scores: toJobScores(job.jobClassifiers),
-    professionalismAspects: aspects
-      ? {
-          roleSpecificity: aspects.roleSpecificity.score,
-          requirementAssessability: aspects.requirementAssessability.score,
-          requirementPriority: aspects.requirementPriority.score,
-          requirementRelevance: aspects.requirementRelevance.score,
-          organizationalContext: aspects.organizationalContext.score,
-          realisticExpectationDisclosure:
-            aspects.realisticExpectationDisclosure.score,
-          internalConsistency: aspects.internalConsistency.score,
-        }
-      : null,
+    jobClassifierResults: job.jobClassifiers,
   }
   if (match === null)
     return {

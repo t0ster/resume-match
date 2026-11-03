@@ -14,14 +14,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "#components/ui/select"
-import type { JobListItem, ResumePickerItem } from "../../model/types"
+import type {
+  JobListItem,
+  ResumeMatchItem,
+  ResumePickerItem,
+} from "../../model/types"
 import { longDate, monthLabel } from "../../model/format"
 import { useJobDetail } from "../../state/use-job-detail"
 import type { JobDetailState } from "../../state/use-job-detail"
 import { Button } from "#components/ui/button"
 import { RefreshFailure } from "../refresh-failure"
 import { IconAction } from "../shared/icon-action"
-import { ClassifierFacts, MatchFacts } from "./entry-facts"
+import { MatchFacts } from "./entry-facts"
+import { DebugMetadata } from "./debug-metadata"
 import { CriteriaSection } from "./criteria-section"
 import { JobHeader } from "./job-header"
 import { JobNoteEditor } from "./job-note-editor"
@@ -178,22 +183,29 @@ export function EntryDetail({
               />
             )}
           </section>
-          <DetailContent state={state} jobId={item.id} writing={writing} />
+          <DetailContent
+            state={state}
+            jobId={item.id}
+            writing={writing}
+            inspected={inspected}
+          />
         </div>
       </div>
     </article>
   )
 }
 
-/** Everything after the match: criteria, classifiers, note and description. */
+/** Everything after the match: criteria, note, description and, in development, debug metadata. */
 function DetailContent({
   state,
   jobId,
   writing,
+  inspected,
 }: {
   state: JobDetailState
   jobId: JobListItem["id"]
   writing: boolean
+  inspected: ResumeMatchItem | undefined
 }) {
   switch (state.kind) {
     case "loading":
@@ -231,7 +243,6 @@ function DetailContent({
             <RefreshFailure what="job details" failure={state.refreshFailure} />
           )}
           <CriteriaSection detail={detail} />
-          <ClassifierFacts scores={detail.scores} detail={detail} />
           <JobNoteEditor jobId={jobId} note={detail.note} disabled={writing} />
           <section
             aria-labelledby="job-description-heading"
@@ -248,6 +259,9 @@ function DetailContent({
               Last fetched {longDate(detail.lastFetchedAt)} · {jobId}
             </p>
           </section>
+          {import.meta.env.DEV && (
+            <DebugMetadata detail={detail} match={inspected} />
+          )}
         </>
       )
     }

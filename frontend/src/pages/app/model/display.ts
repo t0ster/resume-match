@@ -1,12 +1,7 @@
 /** Display names for contract values. */
 import { stageSchema } from "@repo/backend/handjob/schema"
 import type { Stage } from "@repo/backend/handjob/schema"
-import type {
-  JobDetailFacts,
-  LocationType,
-  ProfessionalismAspects,
-  RowScores,
-} from "./types"
+import type { JobDetailFacts, LocationType, RowScores } from "./types"
 
 /** Pipeline stages in board order. */
 export const stages = stageSchema.literals
@@ -41,28 +36,6 @@ export const employmentTypeLabels: Record<
   other: "Other",
 }
 
-/** Professionalism aspect names in reading-pane order. */
-export const professionalismAspectLabels = {
-  roleSpecificity: "Role specificity",
-  requirementAssessability: "Requirement assessability",
-  requirementPriority: "Requirement priority",
-  requirementRelevance: "Requirement relevance",
-  organizationalContext: "Organizational context",
-  realisticExpectationDisclosure: "Realistic expectation disclosure",
-  internalConsistency: "Internal consistency",
-} satisfies Record<keyof ProfessionalismAspects, string>
-
-/** Ordered professionalism scores without exposing backend classifier records to the pane. */
-export function presentProfessionalismAspects(
-  aspects: ProfessionalismAspects
-): { label: string; score: number }[] {
-  return Object.entries(professionalismAspectLabels).map(([key, label]) => ({
-    label,
-    // SAFETY: the exhaustive labels above have exactly the keys of ProfessionalismAspects.
-    score: aspects[key as keyof ProfessionalismAspects],
-  }))
-}
-
 /**
  * User-facing short and full names and help text for each row score, keyed by score. Experience
  * match is CV relevance, level match is seniority fit and posting quality is job professionalism;
@@ -91,21 +64,6 @@ export const rowScoreLabels = {
   keyof RowScores,
   { short: string; name: string; description: string }
 >
-
-/** Row scores in display order. */
-export const rowScoreOrder = [
-  "cvRelevance",
-  "seniorityFit",
-  "jobProfessionalism",
-] as const satisfies ReadonlyArray<keyof RowScores>
-
-/** The row scores that have a result, in display order with their labels; absent results are left out. */
-export function presentRowScores(scores: RowScores) {
-  return rowScoreOrder.flatMap((key) => {
-    const score = scores[key]
-    return score === undefined ? [] : [{ key, ...rowScoreLabels[key], score }]
-  })
-}
 
 /** A 0–1 score as a whole percentage, e.g. "82%". */
 export const percentLabel = (score: number) => `${Math.round(score * 100)}%`

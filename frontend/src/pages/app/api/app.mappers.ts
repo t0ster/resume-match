@@ -48,6 +48,7 @@ function toResumeMatchItem(match: JobListMatch): ResumeMatchItem {
       ...(cvRelevance !== undefined && { cvRelevance }),
       ...(seniorityFit !== undefined && { seniorityFit }),
     },
+    classifiers: match.classifiers,
   }
 }
 

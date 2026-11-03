@@ -28,6 +28,8 @@ export interface ResumeMatchItem {
   resumeId: JobListMatch["resumeId"]
   match: MatchState
   scores: Pick<RowScores, "cvRelevance" | "seniorityFit">
+  /** Raw match classifier results as returned (from `resume_version_jobs.classifier_results`), for debugging. */
+  classifiers: JobListMatch["classifiers"]
 }
 
 /** One row of the job list: only what rows, folders, counts, scopes, sort and search use. */
@@ -112,15 +114,6 @@ export type CriterionResult = Pick<
     }[]
   }
 
-/** Seven professionalism scores, keyed by aspect; null on the detail until computed. */
-export type ProfessionalismAspects = {
-  [
-    Aspect in keyof NonNullable<
-      GetJobOutput["jobClassifiers"]["job-professionalism-extended"]
-    >["aspects"]
-  ]: number
-}
-
 /** Posting facts, note and job classifier scores shown regardless of the match's state. */
 export type JobDetailFacts = Pick<
   GetJobOutput,
@@ -129,7 +122,8 @@ export type JobDetailFacts = Pick<
   jobMarkdown: GetJobOutput["markdown"]
   /** Job classifier scores; match classifier scores come from the inspected resume's list match. */
   scores: Pick<RowScores, "jobProfessionalism">
-  professionalismAspects: ProfessionalismAspects | null
+  /** Raw job classifier results as returned (from `jobs.classifier_results`), for debugging. */
+  jobClassifierResults: GetJobOutput["jobClassifiers"]
 }
 
 /**
