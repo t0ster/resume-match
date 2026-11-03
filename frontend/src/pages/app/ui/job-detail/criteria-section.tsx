@@ -6,6 +6,7 @@ import {
   MessageCircleQuestion,
 } from "lucide-react"
 import { Button } from "#components/ui/button"
+import { ToggleGroup, ToggleGroupItem } from "#components/ui/toggle-group"
 import type { CriterionResult, JobDetail } from "../../model/types"
 
 type Assessment = CriterionResult["assessment"]
@@ -24,6 +25,9 @@ const assessmentMeta = {
 
 const importanceLabel = { required: "Required", preferred: "Preferred" }
 const criteriaImportanceFilters = ["all", "required", "preferred"] as const
+// Matches the compact house buttons; pressed items use the primary fill.
+const criteriaFilterItemClass =
+  "h-7 min-w-0 border-border group-data-[spacing=0]/toggle-group:px-3 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/80"
 const assessmentOrder: Assessment[] = ["not_met", "unknown", "met"]
 const criteriaStatusFilters = ["all", ...assessmentOrder] as const
 
@@ -90,42 +94,64 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3 border bg-muted/30 p-3">
-        <div role="group" aria-label="Criterion status" className="space-y-1">
-          <p className="text-xs text-muted-foreground">Status</p>
-          <div className="flex flex-wrap -space-x-px gap-y-1">
+        <div className="space-y-1">
+          <p
+            id="criteria-status-label"
+            className="text-xs text-muted-foreground"
+          >
+            Status
+          </p>
+          <ToggleGroup
+            aria-labelledby="criteria-status-label"
+            variant="outline"
+            spacing={0}
+            value={[filter]}
+            onValueChange={([next]) => {
+              const status = criteriaStatusFilters.find((s) => s === next)
+              // Pressing the active item empties the group; keep it selected.
+              if (status) setFilter(status)
+            }}
+            className="flex-wrap gap-y-1"
+          >
             {criteriaStatusFilters.map((status) => (
-              <Button
+              <ToggleGroupItem
                 key={status}
-                size="xs"
-                variant={filter === status ? "default" : "outline"}
-                aria-pressed={filter === status}
-                onClick={() => setFilter(status)}
+                value={status}
+                className={criteriaFilterItemClass}
               >
                 {status === "all" ? "All" : assessmentMeta[status].label}{" "}
                 {count(status)}
-              </Button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </div>
-        <div
-          role="group"
-          aria-label="Criterion importance"
-          className="space-y-1"
-        >
-          <p className="text-xs text-muted-foreground">Importance</p>
-          <div className="inline-flex -space-x-px">
+        <div className="space-y-1">
+          <p
+            id="criteria-importance-label"
+            className="text-xs text-muted-foreground"
+          >
+            Importance
+          </p>
+          <ToggleGroup
+            aria-labelledby="criteria-importance-label"
+            variant="outline"
+            spacing={0}
+            value={[importance]}
+            onValueChange={([next]) => {
+              const type = criteriaImportanceFilters.find((t) => t === next)
+              if (type) setImportance(type)
+            }}
+          >
             {criteriaImportanceFilters.map((type) => (
-              <Button
+              <ToggleGroupItem
                 key={type}
-                size="xs"
-                variant={importance === type ? "default" : "outline"}
-                aria-pressed={importance === type}
-                onClick={() => setImportance(type)}
+                value={type}
+                className={criteriaFilterItemClass}
               >
                 {type === "all" ? "All" : importanceLabel[type]}
-              </Button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
