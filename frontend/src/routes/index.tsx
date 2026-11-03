@@ -11,25 +11,15 @@ import { AppPage } from "#pages/app/app-page"
  * parses search values as JSON, so a hand-typed numeric ID such as `?resume=123` arrives as a
  * number and is turned back into its string.
  */
-function validateSearch(search: Record<string, unknown>): {
-  resume?: string
-  criteria?: "B" | "C" | "D" | "E"
-} {
-  const { resume, criteria } = search
-  // PROTOTYPE: throwaway, see branch feat/criteria-ui
+function validateSearch(search: Record<string, unknown>): { resume?: string } {
+  const { resume } = search
   const id =
     typeof resume === "string"
       ? resume
       : typeof resume === "number" || typeof resume === "boolean"
         ? String(resume)
         : undefined
-  return {
-    ...(id !== undefined && /\S/.test(id) && { resume: id }),
-    ...((criteria === "B" ||
-      criteria === "C" ||
-      criteria === "D" ||
-      criteria === "E") && { criteria }),
-  }
+  return id !== undefined && /\S/.test(id) ? { resume: id } : {}
 }
 
 export const Route = createFileRoute("/")({

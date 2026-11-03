@@ -1,21 +1,56 @@
+import { useState } from "react"
 import {
   CircleCheck,
   CircleHelp,
   CircleX,
   MessageCircleQuestion,
 } from "lucide-react"
+import { Button } from "#components/ui/button"
 import type { CriterionResult, JobDetail } from "../../model/types"
 
+type Assessment = CriterionResult["assessment"]
+type Importance = CriterionResult["importance"]
+type CriteriaStatusFilter = "all" | Assessment
+
 const assessmentMeta = {
-  met: { label: "Met", icon: CircleCheck, className: "text-emerald-600" },
-  unknown: { label: "Unknown", icon: CircleHelp, className: "text-amber-600" },
   not_met: { label: "Not met", icon: CircleX, className: "text-red-600" },
+  unknown: { label: "Unknown", icon: CircleHelp, className: "text-amber-600" },
+  met: { label: "Met", icon: CircleCheck, className: "text-emerald-600" },
 } satisfies Record<
-  CriterionResult["assessment"],
+  Assessment,
   { label: string; icon: typeof CircleCheck; className: string }
 >
 
-/** Criterion assessments with both job quotes and cited resume lines; never starts matching. */
+const importanceLabel = { required: "Required", preferred: "Preferred" }
+const criteriaImportances = ["required", "preferred"] as const
+const assessmentOrder: Assessment[] = ["not_met", "unknown", "met"]
+const criteriaStatusFilters = ["all", ...assessmentOrder] as const
+
+/**
+ * Filters by importance and status, then orders by status across both importances. The sort is
+ * stable, so ties keep their extracted order in both directions.
+ */
+export function selectCriteriaRows(
+  criteria: CriterionResult[],
+  importance: readonly Importance[],
+  filter: CriteriaStatusFilter,
+  reverse: boolean
+) {
+  return criteria
+    .filter(
+      (c) =>
+        importance.includes(c.importance) &&
+        (filter === "all" || c.assessment === filter)
+    )
+    .sort(
+      (a, b) =>
+        (reverse ? -1 : 1) *
+        (assessmentOrder.indexOf(a.assessment) -
+          assessmentOrder.indexOf(b.assessment))
+    )
+}
+
+/** Criterion assessments with filters, status sorting and expandable evidence; never starts matching. */
 export function CriteriaSection({ detail }: { detail: JobDetail }) {
   return (
     <section aria-labelledby="criteria-heading" className="space-y-4">
@@ -35,90 +70,199 @@ export function CriteriaSection({ detail }: { detail: JobDetail }) {
           This job has no extracted criteria.
         </p>
       ) : (
-        (["required", "preferred"] as const).map((importance) => {
-          const criteria = detail.criteria.filter(
-            (criterion) => criterion.importance === importance
-          )
-          if (criteria.length === 0) return null
-          return (
-            <div key={importance} className="space-y-2">
-              <h4 className="text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
-                {importance === "required" ? "Required" : "Preferred"} ·{" "}
-                {criteria.length}
-              </h4>
-              <ol className="divide-y border">
-                {criteria.map((criterion) => (
-                  <CriterionItem key={criterion.id} criterion={criterion} />
-                ))}
-              </ol>
-            </div>
-          )
-        })
+        <CriteriaTable criteria={detail.criteria} />
       )}
     </section>
   )
 }
 
-function CriterionItem({ criterion }: { criterion: CriterionResult }) {
-  const { icon: Icon, label, className } = assessmentMeta[criterion.assessment]
+function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
+  const [filter, setFilter] = useState<CriteriaStatusFilter>("all")
+  const [importance, setImportance] = useState<Importance[]>([
+    ...criteriaImportances,
+  ])
+  const [reverse, setReverse] = useState(false)
+  const scoped = criteria.filter((c) => importance.includes(c.importance))
+  const rows = selectCriteriaRows(criteria, importance, filter, reverse)
+  const count = (status: CriteriaStatusFilter) =>
+    scoped.filter((c) => status === "all" || c.assessment === status).length
+  // At least one importance stays selected.
+  const toggleImportance = (type: Importance) =>
+    setImportance((previous) =>
+      previous.includes(type)
+        ? previous.length === 1
+          ? previous
+          : previous.filter((value) => value !== type)
+        : [...previous, type]
+    )
   return (
-    <li className="flex gap-3 p-4">
-      <Icon
-        role="img"
-        aria-label={label}
-        className={`mt-0.5 size-4 shrink-0 ${className}`}
-      />
-      <div className="min-w-0 flex-1 space-y-2">
-        <p className="text-sm font-medium">{criterion.description}</p>
-        <p className="text-sm text-muted-foreground">{criterion.reason}</p>
-        {criterion.jobQuotes.length > 0 && (
-          <div aria-label="Job evidence" className="space-y-1 border-l-2 pl-3">
-            <p className="text-xs font-medium text-muted-foreground">
-              Job says
-            </p>
-            {criterion.jobQuotes.map((quote, index) => (
-              <blockquote
-                key={index}
-                className="text-xs leading-5 whitespace-pre-wrap text-foreground/80"
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 border bg-muted/30 p-3">
+        <div role="group" aria-label="Criterion status" className="space-y-1">
+          <p className="text-xs text-muted-foreground">Status</p>
+          <div className="flex flex-wrap -space-x-px gap-y-1">
+            {criteriaStatusFilters.map((status) => (
+              <Button
+                key={status}
+                size="xs"
+                variant={filter === status ? "default" : "outline"}
+                aria-pressed={filter === status}
+                onClick={() => setFilter(status)}
               >
-                {quote}
-              </blockquote>
+                {status === "all" ? "All" : assessmentMeta[status].label}{" "}
+                {count(status)}
+              </Button>
             ))}
           </div>
-        )}
-        {criterion.resumeLines.length > 0 && (
-          <ul
-            aria-label="Resume evidence"
-            className="space-y-1 border-l-2 pl-3"
-          >
-            {criterion.resumeLines.map((line, index) => (
-              <li
-                key={`${line.id}:${index}`}
-                className="flex gap-2 text-xs leading-5"
+        </div>
+        <div
+          role="group"
+          aria-label="Criterion importance"
+          className="space-y-1"
+        >
+          <p className="text-xs text-muted-foreground">Importance</p>
+          <div className="inline-flex -space-x-px">
+            {criteriaImportances.map((type) => (
+              <Button
+                key={type}
+                size="xs"
+                variant={importance.includes(type) ? "default" : "outline"}
+                aria-pressed={importance.includes(type)}
+                disabled={importance.includes(type) && importance.length === 1}
+                className="disabled:opacity-100"
+                onClick={() => toggleImportance(type)}
               >
-                <span className="w-7 shrink-0 font-mono text-muted-foreground/70">
-                  {line.id}
-                </span>
-                <span className="whitespace-pre-wrap text-foreground/80">
-                  {line.text ?? "Resume evidence unavailable"}
-                </span>
-              </li>
+                {importanceLabel[type]}
+              </Button>
             ))}
-          </ul>
-        )}
-        {criterion.followUpQuestion && (
-          <p className="flex gap-2 bg-amber-500/10 px-3 py-2 text-sm text-amber-900">
-            <MessageCircleQuestion
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0"
-            />
-            <span>
-              <span className="sr-only">Follow-up question: </span>
-              {criterion.followUpQuestion}
-            </span>
-          </p>
-        )}
+          </div>
+        </div>
       </div>
-    </li>
+      <p className="text-xs text-muted-foreground">
+        {rows.length} criteria ·{" "}
+        {reverse ? "Met → Unknown → Not met" : "Not met → Unknown → Met"}
+      </p>
+      <table className="w-full text-left text-sm">
+        <thead className="border-y bg-muted/40 text-xs text-muted-foreground">
+          <tr>
+            <th
+              scope="col"
+              aria-sort={reverse ? "descending" : "ascending"}
+              className="w-24"
+            >
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => setReverse(!reverse)}
+              >
+                Status {reverse ? "↓" : "↑"}
+              </Button>
+            </th>
+            <th scope="col" className="px-2 py-2 font-medium">
+              Criterion / evidence
+            </th>
+            <th scope="col" className="px-2 py-2 font-medium">
+              Importance
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((c) => {
+            const {
+              icon: Icon,
+              label,
+              className,
+            } = assessmentMeta[c.assessment]
+            return (
+              <tr key={c.id} className="border-b align-top">
+                <td className="px-2 py-3">
+                  <span
+                    className={`flex items-center gap-1 text-xs ${className}`}
+                  >
+                    <Icon
+                      role="img"
+                      aria-label={label}
+                      className={`size-4 shrink-0 ${className}`}
+                    />
+                    {label}
+                  </span>
+                </td>
+                <td className="px-2 py-3">
+                  <details>
+                    <summary className="cursor-pointer rounded-sm focus-visible:outline-2">
+                      {c.description}
+                    </summary>
+                    <div className="pt-3">
+                      <CriterionEvidence criterion={c} />
+                    </div>
+                  </details>
+                </td>
+                <td className="px-2 py-3 text-xs text-muted-foreground">
+                  {importanceLabel[c.importance]}
+                </td>
+              </tr>
+            )
+          })}
+          {rows.length === 0 && (
+            <tr>
+              <td colSpan={3} className="p-4 text-sm text-muted-foreground">
+                No criteria match these filters.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Reason, job quotes, cited resume lines and follow-up question of one criterion. */
+function CriterionEvidence({ criterion }: { criterion: CriterionResult }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">{criterion.reason}</p>
+      {criterion.jobQuotes.length > 0 && (
+        <div aria-label="Job evidence" className="space-y-1 border-l-2 pl-3">
+          <p className="text-xs font-medium text-muted-foreground">Job says</p>
+          {criterion.jobQuotes.map((quote, index) => (
+            <blockquote
+              key={index}
+              className="text-xs leading-5 whitespace-pre-wrap text-foreground/80"
+            >
+              {quote}
+            </blockquote>
+          ))}
+        </div>
+      )}
+      {criterion.resumeLines.length > 0 && (
+        <ul aria-label="Resume evidence" className="space-y-1 border-l-2 pl-3">
+          {criterion.resumeLines.map((line, index) => (
+            <li
+              key={`${line.id}:${index}`}
+              className="flex gap-2 text-xs leading-5"
+            >
+              <span className="w-7 shrink-0 font-mono text-muted-foreground/70">
+                {line.id}
+              </span>
+              <span className="whitespace-pre-wrap text-foreground/80">
+                {line.text ?? "Resume evidence unavailable"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {criterion.followUpQuestion && (
+        <p className="flex gap-2 bg-amber-500/10 px-3 py-2 text-sm text-amber-900">
+          <MessageCircleQuestion
+            aria-hidden="true"
+            className="mt-0.5 size-4 shrink-0"
+          />
+          <span>
+            <span className="sr-only">Follow-up question: </span>
+            {criterion.followUpQuestion}
+          </span>
+        </p>
+      )}
+    </div>
   )
 }
