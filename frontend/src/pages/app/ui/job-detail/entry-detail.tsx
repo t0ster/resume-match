@@ -197,6 +197,9 @@ export function EntryDetail({
               detail={prototypeDetail}
               scores={{ ...inspected?.scores }}
               heading={matchHeading}
+              resumeTitle={
+                (inspected && titles.get(inspected.resumeId)) ?? "Resume"
+              }
             />
           ) : (
             <section aria-labelledby="match-heading" className="space-y-3">

@@ -1,9 +1,17 @@
 // PROTOTYPE: throwaway, see branch prototype/match-summary.
-// Three match summary layouts on the live reading pane, switched by ?matchView=A|B|C;
+// Four match summary layouts on the live reading pane, switched by ?matchView=A|B|C|D;
 // no param renders the current UI. Only ready matches use a prototype; other states keep the
 // current Match facts and criteria fallbacks.
 import type { ReactNode } from "react"
 import { Separator } from "#components/ui/separator"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "#components/ui/table"
 import { percentLabel } from "../../../model/display"
 import type {
   JobDetail,
@@ -12,13 +20,14 @@ import type {
 } from "../../../model/types"
 import { CriteriaSection } from "../criteria-section"
 
-export const matchViews = ["current", "A", "B", "C"] as const
+export const matchViews = ["current", "A", "B", "C", "D"] as const
 export type MatchView = (typeof matchViews)[number]
 export const matchViewLabels: Record<MatchView, string> = {
   current: "Current strip",
   A: "Criteria first",
   B: "Compact brief",
   C: "Split pane",
+  D: "Compact table",
 }
 
 type ReadyDetail = Extract<JobDetail, { matchStatus: "ready" }>
@@ -27,6 +36,8 @@ type Props = {
   scores: ResumeMatchItem["scores"]
   /** Match heading, as-of month and resume picker, kept together with the summary. */
   heading: ReactNode
+  /** Display title of the inspected resume. */
+  resumeTitle: string
 }
 
 const importances = ["required", "preferred"] as const
@@ -43,8 +54,10 @@ export function MatchSummaryPrototype({
     <CriteriaFirst {...props} />
   ) : view === "B" ? (
     <CompactBrief {...props} />
-  ) : (
+  ) : view === "C" ? (
     <SplitPane {...props} />
+  ) : (
+    <CompactTable {...props} />
   )
 }
 
@@ -260,5 +273,56 @@ function AsideScore({
       <dt>{name}</dt>
       <dd className="tabular-nums">{scoreText(score)}</dd>
     </div>
+  )
+}
+
+/**
+ * D: one table row per resume (today only the inspected one), shaped so more rows could be added;
+ * job professionalism is a job-level fact beside the table, not a column.
+ */
+function CompactTable({ detail, scores, heading, resumeTitle }: Props) {
+  const met = (counts: MatchCounts) =>
+    counts.total === 0 ? "–" : `${counts.met}/${counts.total}`
+  return (
+    <>
+      <section aria-labelledby="match-heading" className="space-y-3">
+        {heading}
+        <Table className="border text-sm">
+          <TableHeader className="bg-muted/40 text-xs [&_th]:whitespace-normal">
+            <TableRow>
+              <TableHead>Resume</TableHead>
+              <TableHead className="text-right">Required met</TableHead>
+              <TableHead className="text-right">Preferred met</TableHead>
+              <TableHead className="text-right">CV relevance</TableHead>
+              <TableHead className="text-right">Seniority fit</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell className="font-medium">{resumeTitle}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {met(detail.counts.required)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {met(detail.counts.preferred)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {scoreText(scores.cvRelevance)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {scoreText(scores.seniorityFit)}
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+        <p className="text-xs text-muted-foreground">
+          Job professionalism (this job):{" "}
+          <span className="text-foreground tabular-nums">
+            {scoreText(detail.scores.jobProfessionalism)}
+          </span>
+        </p>
+      </section>
+      <CriteriaSection detail={detail} />
+    </>
   )
 }

@@ -13,7 +13,7 @@ import { AppPage } from "#pages/app/app-page"
  */
 function validateSearch(search: Record<string, unknown>): {
   resume?: string
-  matchView?: "A" | "B" | "C"
+  matchView?: "A" | "B" | "C" | "D"
 } {
   const { resume, matchView } = search
   const id =
@@ -25,7 +25,10 @@ function validateSearch(search: Record<string, unknown>): {
   return {
     ...(id !== undefined && /\S/.test(id) && { resume: id }),
     // PROTOTYPE: see branch prototype/match-summary; absent or other values keep the current UI.
-    ...((matchView === "A" || matchView === "B" || matchView === "C") && {
+    ...((matchView === "A" ||
+      matchView === "B" ||
+      matchView === "C" ||
+      matchView === "D") && {
       matchView,
     }),
   }
