@@ -36,19 +36,19 @@ const djinniSalarySchema = Schema.Union([
   Schema.Struct({ level: Schema.Literals([1, 2, 3, 4]), maxLevel: Schema.Literal(4) }),
 ]);
 
-/** Djinni salary inferred from `djinniSalarySchema`. */
+/** A salary as Djinni states it. */
 export type DjinniSalary = typeof djinniSalarySchema.Type;
 
 /** Work arrangement as Djinni publishes it; job sources normalize it to job `locationTypes`. */
 const locationTypeSchema = Schema.Literals(["TELECOMMUTE", "ONSITE", "HYBRID"]);
 
-/** Location type inferred from `locationTypeSchema`. */
+/** A Djinni work arrangement. */
 export type LocationType = typeof locationTypeSchema.Type;
 
 /** CEFR level, or native speaker, as Djinni publishes it. */
 const languageLevelSchema = Schema.Literals(["A1", "A2", "B1", "B2", "C1", "C2", "NATIVE"]);
 
-/** Language level inferred from `languageLevelSchema`. */
+/** A language level as Djinni states it. */
 export type LanguageLevel = typeof languageLevelSchema.Type;
 
 /** Company type as Djinni publishes it. */
@@ -63,7 +63,7 @@ const companyTypeSchema = Schema.Literals([
   "PUBLIC_SECTOR",
 ]);
 
-/** Company type inferred from `companyTypeSchema`. */
+/** A Djinni company type. */
 export type CompanyType = typeof companyTypeSchema.Type;
 
 /** YAML frontmatter of a Djinni job page. */
@@ -110,7 +110,7 @@ export const djinniJobMetaSchema = Schema.Struct({
   lastFetchedAt: Schema.DateTimeUtcFromString,
 });
 
-/** Djinni job page frontmatter inferred from `djinniJobMetaSchema`. */
+/** Djinni job metadata from a job page's frontmatter. */
 export type DjinniJobMeta = typeof djinniJobMetaSchema.Type;
 
 /** A crawled job page as Markdown, discriminated by `source`; metadata is in the source's own shape. */

@@ -209,6 +209,10 @@ export const resumeVersions = pgTable(
 
 // ---------- jobs (global, shared) ----------
 
+/**
+ * A global job from a job source: posting facts, Job Markdown, structured job and job classifier
+ * results; shared by every profile.
+ */
 export const jobs = pgTable("jobs", {
   /** Source-supplied job ID (resume-match `Job.id`), e.g. "djinni:853571". */
   id: text("id").primaryKey(),
@@ -275,7 +279,9 @@ export const profileJobs = pgTable(
 
 // ---------- resume version jobs (matches) ----------
 
-/** One match per row: a resume version's criterion assessments and classifier results for a job. */
+/**
+ * One match per row: a resume version's criterion assessments and classifier results for a job.
+ */
 export const resumeVersionJobs = pgTable(
   "resume_version_jobs",
   {
@@ -300,7 +306,10 @@ export const resumeVersionJobs = pgTable(
 
 // ---------- labels (user tags) ----------
 
-/** Flat for now; nesting (parent_id → labels.id) is a planned feature, add as nullable column. */
+/**
+ * A profile's label. Flat for now; nesting (parent_id → labels.id) is a planned feature, add as
+ * nullable column.
+ */
 export const labels = pgTable("labels", {
   id: uuid("id").primaryKey().defaultRandom(),
   profileId: uuid("profile_id")

@@ -51,7 +51,7 @@ export const statedRoleSchema = Schema.Union([
   }),
 ]);
 
-/** Stated role inferred from `statedRoleSchema`. */
+/** One role as the resume states it, with its stated dates. */
 export type StatedRole = typeof statedRoleSchema.Type;
 
 /**

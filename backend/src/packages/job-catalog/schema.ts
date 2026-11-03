@@ -35,5 +35,5 @@ export const prepareJobInputSchema = Schema.Struct({
   url: importUrlSchema,
 });
 
-/** Input of job preparation by URL. */
+/** A job page URL to prepare, with the caller's request ID for retries. */
 export type PrepareJobInput = typeof prepareJobInputSchema.Type;

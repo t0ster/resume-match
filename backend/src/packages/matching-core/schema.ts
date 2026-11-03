@@ -11,7 +11,7 @@ import { resumeLineIdSchema, type StructuredResume } from "#packages/structured-
 /** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
 export const assessmentSchema = Schema.Literals(["met", "not_met", "unknown"]);
 
-/** Assessment inferred from `assessmentSchema`. */
+/** Whether the resume meets a criterion: met, not met or unknown. */
 export type Assessment = typeof assessmentSchema.Type;
 
 /** Assessment of one job criterion against a candidate resume. Missing evidence is `unknown`, not `not_met`. */
@@ -27,7 +27,7 @@ export const criterionAssessmentSchema = Schema.Struct({
   followUpQuestion: Schema.optionalKey(Schema.String),
 });
 
-/** Criterion assessment inferred from `criterionAssessmentSchema`. */
+/** One criterion's assessment with its reason and resume evidence. */
 export type CriterionAssessment = typeof criterionAssessmentSchema.Type;
 
 /** A structured resume and a structured job to match, as of a month. */

@@ -7,7 +7,7 @@ import { Schema } from "effect";
 /** Salary periods: schema.org `unitText` values in snake_case. */
 export const salaryPeriodSchema = Schema.Literals(["hour", "day", "week", "month", "year"]);
 
-/** Salary period inferred from `salaryPeriodSchema`. */
+/** The period a salary is paid for. */
 export type SalaryPeriod = typeof salaryPeriodSchema.Type;
 
 /**
@@ -26,7 +26,7 @@ export const jobSalarySchema = Schema.Union([
   Schema.Struct({ level: Schema.Number, maxLevel: Schema.Number }),
 ]);
 
-/** Job salary inferred from `jobSalarySchema`. */
+/** A job's salary: a published range, or the source's relative level. */
 export type JobSalary = typeof jobSalarySchema.Type;
 
 /** Stable source-supplied job ID, e.g. "djinni:853571"; decoded from `jobPageId` by `identifyJob`. */
@@ -40,7 +40,7 @@ export const criterionIdSchema = Schema.String.check(Schema.isUUID()).pipe(
   Schema.brand("CriterionId"),
 );
 
-/** Criterion ID inferred from `criterionIdSchema`. */
+/** Identifies one criterion within its structured job. */
 export type CriterionId = typeof criterionIdSchema.Type;
 
 /** One job requirement, independently assessable against a candidate. */
@@ -53,7 +53,7 @@ export const jobCriterionSchema = Schema.Struct({
   evidenceIds: Schema.Array(Schema.String),
 });
 
-/** One job requirement inferred from `jobCriterionSchema`. */
+/** One job requirement with its importance and evidence. */
 export type JobCriterion = typeof jobCriterionSchema.Type;
 
 /** Requirements of one job: criterions and the job quotes they rest on. */
@@ -63,7 +63,7 @@ export const structuredJobSchema = Schema.Struct({
   evidence: Schema.Record(Schema.String, Schema.Struct({ quote: Schema.String })),
 });
 
-/** Structured job inferred from `structuredJobSchema`. */
+/** A job's criterions and the Job Markdown quotes they rest on. */
 export type StructuredJob = typeof structuredJobSchema.Type;
 
 /** An extracted evidence quote is blank or not an exact substring of the Job Markdown. */
@@ -127,5 +127,5 @@ export const jobSchema = Schema.Struct({
   structured: Schema.NullOr(structuredJobSchema),
 });
 
-/** Job inferred from `jobSchema`. */
+/** A stored job: posting facts, Job Markdown and structured job; stored by job-catalog. */
 export type Job = typeof jobSchema.Type;

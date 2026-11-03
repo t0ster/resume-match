@@ -50,7 +50,7 @@ export const jobClassifierIdSchema = Schema.Literals(
   Struct.keys(jobClassifierResultsSchema.fields),
 );
 
-/** Job classifier ID inferred from `jobClassifierIdSchema`. */
+/** Names a classifier that reads only the Job Markdown. */
 export type JobClassifierId = typeof jobClassifierIdSchema.Type;
 
 /** A classifier that reads the resume and Job Markdown. */
@@ -58,7 +58,7 @@ export const matchClassifierIdSchema = Schema.Literals(
   Struct.keys(matchClassifierResultsSchema.fields),
 );
 
-/** Match classifier ID inferred from `matchClassifierIdSchema`. */
+/** Names a classifier that reads the resume and the Job Markdown. */
 export type MatchClassifierId = typeof matchClassifierIdSchema.Type;
 
 /** Any job or match classifier. */

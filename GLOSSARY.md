@@ -15,7 +15,7 @@ A titled collection of one user's resume versions, e.g. one per kind of role. It
 _Avoid_: Resume bucket, persona, track, resume group
 
 **Resume version**:
-One concrete resume text in a resume, as Markdown, with its structured resume once ready. Its status is processing while its Markdown and structured resume are computed, ready once they are stored, and failed when processing ended without them, e.g. a PDF without text; only ready versions are matched. A version may have a parent version it was derived from, e.g. by auto-tuning or editing; the original version has none. Internal: never shown or exposed in the public API; a resume shows its original version's status.
+One concrete resume text in a resume, as Markdown, with its structured resume once ready. Its status is processing while its Markdown and structured resume are computed, ready once they are stored, and failed when processing ended without them, e.g. a PDF without text; only ready versions are matched. Once ready, a version is matched against the job list automatically. A version may have a parent version it was derived from, e.g. by auto-tuning or editing; the original version has none. HTTP responses identify resumes, not resume versions; a resume shows its original version's status.
 _Avoid_: Resume variant, revision, CV
 
 **Original version**:
@@ -49,7 +49,7 @@ _Avoid_: Job description, description Markdown
 A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once and shared by every resume matched against the job.
 
 **Job list**:
-The jobs considered for one profile, each with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains.
+The jobs considered for one profile, each with its triage and the matches of the user's resumes. A job joins the job list when it is saved to it, by an import or a match recompute, before any matching; each of the user's ready resumes is then matched against it. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains.
 
 **Job list entry**:
 One job in the job list: its triage and one match per resume that has one (none when the job's resumes were deleted), each with its assessment status.

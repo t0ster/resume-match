@@ -43,10 +43,10 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `structured-resume`: resume Markdown → numbered lines and stated roles (`StructuredResume.extract`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured resume + structured job → criterion assessments (`MatchingCore.assessCriterions`).
-- `job-processing`: reads the latest jobs (`listLatestJobs`, debugging only).
+- `job-catalog`: global jobs: fetching by URL and preparation (structured job, job classifiers); `listLatestJobs` for debugging.
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown).
-- `handjob`: the user's job list with shared triage, and each resume's matches.
+- `job-search`: the user's job list with shared triage and labels, URL imports, and each resume's matches.
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable
@@ -74,6 +74,30 @@ Register again after adding, removing or renaming Restate services or handlers; 
 the existing registration of the same URL.
 Clients call the services through `RESTATE_INGRESS_URL`, not the service endpoint.
 
+Package boundaries and why matching runs as it does: [ADR 0002](docs/adr/0002-modular-monolith-module-ownership.md).
+
+#### Recovery
+
+Matching for a ready resume never ran or stopped: re-send its `ResumeReady` through ingress
+(`RESTATE_INGRESS_URL`, `http://127.0.0.1:8082` in dev). This is also the backfill for resumes
+that were ready before automatic matching existed. An original version's ID is its resume ID:
+
+```bash
+curl -X POST http://127.0.0.1:8082/ResumeReadyMatching/handleResumeReady/send \
+  -H 'content-type: application/json' \
+  -d '{"userId":"dev-user","resumeId":"<resume-id>","resumeVersionId":"<resume-id>"}'
+```
+
+The handler ignores an event that does not name a ready, non-deleted resume of that user.
+Re-sending is safe: matching computes only absent results, one pair at a time.
+
+Paused invocations, with the Restate CLI (admin API at `RESTATE_ADMIN_URL`, `http://127.0.0.1:9070`):
+
+```bash
+restate invocations list --status paused       # paused invocations, with IDs
+restate invocations resume <invocation-id>     # resume one after fixing the cause
+```
+
 ### Backend HTTP API
 
 Run `bun run serve` for the API only. `API_PORT` defaults to `47382`; configuration loads from `backend/.env`.
@@ -82,16 +106,21 @@ POST JSON to service-owned operation paths:
 
 - `/profile/getProfile`: `{ userId }` → `200 Profile`; an empty profile for unknown users.
 - `/profile/updateProfile`: `{ userId, country, employmentTypes, locationTypes, languages }` → `200 Profile`; replaces the profile.
-- `/profile/createResume`: `{ requestId, input: { userId, resumeId, title, source } }` →
-  `202 { resumeId }`. Creates a processing resume; retries reuse `requestId` as the Restate idempotency key.
+- `/profile/createResume`: `{ requestId, userId, resumeId, title, source }` (`source`: `{ markdown }` or
+  `{ pdfBase64 }`) → `200 { resumeId }`, or `409` for a taken resume ID. Creates a processing resume
+  and returns while it is processed; retries reuse `requestId` as the Restate idempotency key.
 - `/profile/getResume`: `{ userId, resumeId }` → `200 Resume` with title
   (`processing`, `ready` with content, or `failed` without content), or `404` when absent, deleted
   or owned by another user.
 - `/profile/listResumes`: `{ userId }` → `200 ResumeSummary[]`, oldest first, without content.
 - `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
-- `/handjob/listJobEntries`: `{ userId }` → `200 JobListEntry[]`: triage per job, with `matches` per resume.
-- `/handjob/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
-- `/job-processing/recomputeMatch`: `{ userId, resumeId, jobId }` → `204`, then recomputes the match in the background; `404` for an absent resume, `412` for a resume not ready or a job not prepared.
+- `/job-search/listJobEntries`: `{ userId }` → `200 JobListEntry[]`: triage per job, with `matches` per resume.
+- `/job-search/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
+- `/job-search/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each prepared job is saved to the job list and matched against the user's ready resumes in the background.
+- `/job-search/recomputeMatch`: `{ userId, resumeId, jobId }` → `204`; saves the job to the job list, then recomputes the match in the background; `404` for an absent resume, `412` for a resume not ready or a job not prepared.
+- `/job-catalog/prepareJob`: `{ requestId, url }` → `204`; prepares the job at a URL without a user or matching.
+
+A resume that becomes ready is matched against the user's job list automatically; no re-import is needed.
 
 Services own input validation. HTTP maps invalid input to `400`, taken resume IDs to `409`,
 and unexpected failures to `500` (Restate HTTP failures to `502`).
@@ -100,14 +129,19 @@ The side-effect-free client entrypoint is `backend/src/packages/endpoints/api/cl
 `@repo/backend/api/client`. It owns request paths, HTTP transport, response validation, and typed errors:
 
 ```ts
-import { createApiClient } from "@repo/backend/api/client";
+import { Effect } from "effect";
+import { BackendApiClient } from "@repo/backend/api/client";
 
-const api = createApiClient({ baseUrl: "http://127.0.0.1:47382" });
-const result = await api.profile.getResume({ userId: "dev-user", resumeId: "resume-1" });
+const resume = await Effect.runPromise(
+  Effect.gen(function* () {
+    const api = yield* BackendApiClient.Service;
+    return yield* api.profile.getResume({ payload: { userId: "dev-user", resumeId: "resume-1" } });
+  }).pipe(Effect.provide(BackendApiClient.layer({ baseUrl: "http://127.0.0.1:47382" }))),
+);
 ```
 
-Both profile methods return `{ status: "success", data }` or `{ status: "error", error }`.
-Profile and structured resume contracts have side-effect-free `schema.ts` entrypoints;
+Calls fail with the endpoint's declared domain errors (e.g. `ResumeNotFound`), plus transport and
+decoding errors. Profile and structured resume contracts have side-effect-free `schema.ts` entrypoints;
 the client imports no database, Restate, or LLM implementation.
 
 Professionalism classifiers use Jev (`jev-latest` at `https://api.typesafe.ai/v1/systemone` via
