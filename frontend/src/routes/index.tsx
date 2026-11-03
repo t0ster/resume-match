@@ -13,9 +13,9 @@ import { AppPage } from "#pages/app/app-page"
  */
 function validateSearch(search: Record<string, unknown>): {
   resume?: string
-  matchView?: "A" | "B" | "C" | "D"
+  metricHelp?: "A" | "B" | "C"
 } {
-  const { resume, matchView } = search
+  const { resume, metricHelp } = search
   const id =
     typeof resume === "string"
       ? resume
@@ -24,12 +24,9 @@ function validateSearch(search: Record<string, unknown>): {
         : undefined
   return {
     ...(id !== undefined && /\S/.test(id) && { resume: id }),
-    // PROTOTYPE: see branch prototype/match-summary; absent or other values keep the current UI.
-    ...((matchView === "A" ||
-      matchView === "B" ||
-      matchView === "C" ||
-      matchView === "D") && {
-      matchView,
+    // PROTOTYPE: Match strip help affordances; absent keeps the real (?) button.
+    ...((metricHelp === "A" || metricHelp === "B" || metricHelp === "C") && {
+      metricHelp,
     }),
   }
 }

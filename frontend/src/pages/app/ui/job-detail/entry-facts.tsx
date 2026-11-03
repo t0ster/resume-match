@@ -23,9 +23,12 @@ import { MatchMeter } from "../shared/match-meter"
 export function MatchFacts({
   detail,
   scores,
+  // PROTOTYPE: ?metricHelp comparison swaps the help affordance; not for landing.
+  Term = MetricTerm,
 }: {
   detail: JobDetail
   scores: ResumeMatchItem["scores"]
+  Term?: typeof MetricTerm
 }) {
   if (detail.matchStatus === "none")
     return (
@@ -65,7 +68,7 @@ export function MatchFacts({
       <dl className="grid grid-cols-2 gap-px border bg-border text-sm @2xl:grid-cols-[repeat(5,minmax(max-content,1fr))]">
         {meters.map(({ label, help, match }) => (
           <div key={label} className={metricCell}>
-            <MetricTerm label={label} help={help} />
+            <Term label={label} help={help} />
             <dd>
               <MatchMeter match={match} className="flex-wrap" />
             </dd>
@@ -73,7 +76,7 @@ export function MatchFacts({
         ))}
         {metrics.map((metric) => (
           <div key={metric.name} className={metricCell}>
-            <MetricTerm label={metric.name} help={metric.description} />
+            <Term label={metric.name} help={metric.description} />
             <dd className="tabular-nums">
               {metric.score === undefined ? (
                 <span className="text-muted-foreground">
@@ -111,7 +114,7 @@ const criteriaMetLabels = {
 }
 
 /** A metric name with a (?) button opening its explanation. */
-function MetricTerm({ label, help }: { label: string; help: string }) {
+export function MetricTerm({ label, help }: { label: string; help: string }) {
   return (
     <dt className={cn(metricLabel, "flex items-center gap-0.5")}>
       {label}
@@ -140,7 +143,7 @@ const metricCell =
   "flex min-w-0 flex-col justify-between gap-1.5 bg-background px-2 py-3 last:odd:col-span-2 @2xl:last:odd:col-span-1"
 // Tighter tracking and side padding than other uppercase labels keep all five labels and their
 // help buttons on one line; five columns size to their content.
-const metricLabel =
+export const metricLabel =
   "text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase"
 
 /**
