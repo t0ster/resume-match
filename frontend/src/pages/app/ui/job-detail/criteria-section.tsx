@@ -1,5 +1,6 @@
-import { useState } from "react"
+import { Fragment, useId, useState } from "react"
 import {
+  ChevronRight,
   CircleCheck,
   CircleHelp,
   CircleX,
@@ -85,6 +86,15 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
   const [filter, setFilter] = useState<CriteriaStatusFilter>("all")
   const [importance, setImportance] = useState<CriteriaImportanceFilter>("all")
   const [reverse, setReverse] = useState(false)
+  // Several rows may be open at once; the parent remounts per job.
+  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
+  const evidenceIdPrefix = useId()
+  const toggleOpen = (id: string) =>
+    setOpenIds((previous) => {
+      const next = new Set(previous)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
   const scoped = criteria.filter(
     (c) => importance === "all" || c.importance === importance
   )
@@ -189,34 +199,48 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
               label,
               className,
             } = assessmentMeta[c.assessment]
+            const open = openIds.has(c.id)
+            const evidenceId = `${evidenceIdPrefix}-evidence-${c.id}`
             return (
-              <tr key={c.id} className="border-b align-top">
-                <td className="px-2 py-3">
-                  <span
-                    className={`flex items-center gap-1 text-xs ${className}`}
-                  >
-                    <Icon
-                      role="img"
-                      aria-label={label}
-                      className={`size-4 shrink-0 ${className}`}
-                    />
-                    {label}
-                  </span>
-                </td>
-                <td className="px-2 py-3">
-                  <details>
-                    <summary className="cursor-pointer rounded-sm focus-visible:outline-2">
+              <Fragment key={c.id}>
+                <tr className={open ? "align-top" : "border-b align-top"}>
+                  <td className="px-2 py-3">
+                    <span
+                      className={`flex items-center gap-1 text-xs ${className}`}
+                    >
+                      <Icon
+                        role="img"
+                        aria-label={label}
+                        className={`size-4 shrink-0 ${className}`}
+                      />
+                      {label}
+                    </span>
+                  </td>
+                  <td className="px-2 py-3">
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={evidenceId}
+                      onClick={() => toggleOpen(c.id)}
+                      className="flex w-full cursor-pointer gap-1 rounded-sm text-left focus-visible:outline-2"
+                    >
+                      <ChevronRight
+                        aria-hidden="true"
+                        className={`mt-0.5 size-4 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+                      />
                       {c.description}
-                    </summary>
-                    <div className="pt-3">
-                      <CriterionEvidence criterion={c} />
-                    </div>
-                  </details>
-                </td>
-                <td className="px-2 py-3 text-xs text-muted-foreground">
-                  {importanceLabel[c.importance]}
-                </td>
-              </tr>
+                    </button>
+                  </td>
+                  <td className="px-2 py-3 text-xs text-muted-foreground">
+                    {importanceLabel[c.importance]}
+                  </td>
+                </tr>
+                <tr id={evidenceId} hidden={!open} className="border-b">
+                  <td colSpan={3} className="bg-muted/30 px-4 pt-3 pb-4">
+                    <CriterionEvidence criterion={c} />
+                  </td>
+                </tr>
+              </Fragment>
             )
           })}
           {rows.length === 0 && (
