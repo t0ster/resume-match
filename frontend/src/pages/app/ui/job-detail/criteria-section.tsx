@@ -11,6 +11,7 @@ import type { CriterionResult, JobDetail } from "../../model/types"
 type Assessment = CriterionResult["assessment"]
 type Importance = CriterionResult["importance"]
 type CriteriaStatusFilter = "all" | Assessment
+type CriteriaImportanceFilter = "all" | Importance
 
 const assessmentMeta = {
   not_met: { label: "Not met", icon: CircleX, className: "text-red-600" },
@@ -22,7 +23,7 @@ const assessmentMeta = {
 >
 
 const importanceLabel = { required: "Required", preferred: "Preferred" }
-const criteriaImportances = ["required", "preferred"] as const
+const criteriaImportanceFilters = ["all", "required", "preferred"] as const
 const assessmentOrder: Assessment[] = ["not_met", "unknown", "met"]
 const criteriaStatusFilters = ["all", ...assessmentOrder] as const
 
@@ -32,14 +33,14 @@ const criteriaStatusFilters = ["all", ...assessmentOrder] as const
  */
 export function selectCriteriaRows(
   criteria: CriterionResult[],
-  importance: readonly Importance[],
+  importance: CriteriaImportanceFilter,
   filter: CriteriaStatusFilter,
   reverse: boolean
 ) {
   return criteria
     .filter(
       (c) =>
-        importance.includes(c.importance) &&
+        (importance === "all" || c.importance === importance) &&
         (filter === "all" || c.assessment === filter)
     )
     .sort(
@@ -78,23 +79,14 @@ export function CriteriaSection({ detail }: { detail: JobDetail }) {
 
 function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
   const [filter, setFilter] = useState<CriteriaStatusFilter>("all")
-  const [importance, setImportance] = useState<Importance[]>([
-    ...criteriaImportances,
-  ])
+  const [importance, setImportance] = useState<CriteriaImportanceFilter>("all")
   const [reverse, setReverse] = useState(false)
-  const scoped = criteria.filter((c) => importance.includes(c.importance))
+  const scoped = criteria.filter(
+    (c) => importance === "all" || c.importance === importance
+  )
   const rows = selectCriteriaRows(criteria, importance, filter, reverse)
   const count = (status: CriteriaStatusFilter) =>
     scoped.filter((c) => status === "all" || c.assessment === status).length
-  // At least one importance stays selected.
-  const toggleImportance = (type: Importance) =>
-    setImportance((previous) =>
-      previous.includes(type)
-        ? previous.length === 1
-          ? previous
-          : previous.filter((value) => value !== type)
-        : [...previous, type]
-    )
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3 border bg-muted/30 p-3">
@@ -122,17 +114,15 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
         >
           <p className="text-xs text-muted-foreground">Importance</p>
           <div className="inline-flex -space-x-px">
-            {criteriaImportances.map((type) => (
+            {criteriaImportanceFilters.map((type) => (
               <Button
                 key={type}
                 size="xs"
-                variant={importance.includes(type) ? "default" : "outline"}
-                aria-pressed={importance.includes(type)}
-                disabled={importance.includes(type) && importance.length === 1}
-                className="disabled:opacity-100"
-                onClick={() => toggleImportance(type)}
+                variant={importance === type ? "default" : "outline"}
+                aria-pressed={importance === type}
+                onClick={() => setImportance(type)}
               >
-                {importanceLabel[type]}
+                {type === "all" ? "All" : importanceLabel[type]}
               </Button>
             ))}
           </div>
