@@ -7,7 +7,6 @@ import {
   X,
 } from "lucide-react"
 import { cn } from "cn"
-import { useSearch } from "@tanstack/react-router"
 import {
   Select,
   SelectContent,
@@ -26,11 +25,6 @@ import { ClassifierFacts, MatchFacts } from "./entry-facts"
 import { CriteriaSection } from "./criteria-section"
 import { JobHeader } from "./job-header"
 import { JobNoteEditor } from "./job-note-editor"
-import {
-  MetricHelpSwitcher,
-  metricHelpTerms,
-  metricHelpViews,
-} from "./metric-help-prototype/metric-help-prototype"
 import { JobActionButtons } from "../shared/job-action-buttons"
 import type { JobActions } from "../../state/use-job-actions"
 import { MarkdownContent } from "#components/ui/markdown-content"
@@ -78,10 +72,6 @@ export function EntryDetail({
     (match) => match.resumeId === inspectedResumeId
   )
   const titles = new Map(resumes.map((resume) => [resume.id, resume.title]))
-  // PROTOTYPE: ?metricHelp=A|B|C compares Match strip help affordances; absent is the real UI.
-  // Raw root search keys reach this route too, so narrow to the known views here.
-  const search = useSearch({ from: "/" })
-  const metricHelp = metricHelpViews.find((view) => view === search.metricHelp)
   return (
     <article
       aria-labelledby={titleId}
@@ -185,14 +175,10 @@ export function EntryDetail({
               <MatchFacts
                 detail={state.detail}
                 scores={{ ...inspected?.scores }}
-                Term={metricHelp && metricHelpTerms[metricHelp]}
               />
             )}
           </section>
           <DetailContent state={state} jobId={item.id} writing={writing} />
-          {import.meta.env.DEV && metricHelp && (
-            <MetricHelpSwitcher current={metricHelp} />
-          )}
         </div>
       </div>
     </article>

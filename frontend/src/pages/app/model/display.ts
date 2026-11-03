@@ -73,19 +73,19 @@ export const rowScoreLabels = {
     short: "Experience",
     name: "Experience match",
     description:
-      "An AI rating of how relevant the experience and transferable skills documented in this resume are to the role. It reflects what the resume shows, not actual ability or chance of being hired.",
+      "AI rating of how closely your documented experience matches the role.",
   },
   seniorityFit: {
     short: "Level",
     name: "Level match",
     description:
-      "An AI rating of how close the seniority documented in this resume is to the level the job expects. Being over- or underqualified both lower it; it is not a seniority rank.",
+      "AI rating of how closely your documented seniority matches the role. Both overqualification and underqualification lower it.",
   },
   jobProfessionalism: {
     short: "Posting",
     name: "Posting quality",
     description:
-      "An AI rating of how specifically and coherently the posting describes the work, requirements and context. It rates this job's text, not the employer's trustworthiness or desirability.",
+      "AI rating of how clearly the posting describes the work, requirements and context.",
   },
 } satisfies Record<
   keyof RowScores,

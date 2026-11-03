@@ -1,4 +1,3 @@
-import { cn } from "cn"
 import {
   percentLabel,
   presentProfessionalismAspects,
@@ -11,8 +10,13 @@ import type {
   ResumeMatchItem,
   RowScores,
 } from "../../model/types"
-import { CircleHelp } from "lucide-react"
-import { Popover, PopoverContent, PopoverTrigger } from "#components/ui/popover"
+import { useId } from "react"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "#components/ui/tooltip"
 import { MatchMeter } from "../shared/match-meter"
 
 /**
@@ -23,12 +27,9 @@ import { MatchMeter } from "../shared/match-meter"
 export function MatchFacts({
   detail,
   scores,
-  // PROTOTYPE: ?metricHelp comparison swaps the help affordance; not for landing.
-  Term = MetricTerm,
 }: {
   detail: JobDetail
   scores: ResumeMatchItem["scores"]
-  Term?: typeof MetricTerm
 }) {
   if (detail.matchStatus === "none")
     return (
@@ -63,77 +64,78 @@ export function MatchFacts({
     },
   ]
   return (
-    <div className="@container">
-      {/* 1px gaps over a border-coloured background draw the cell lines however cells wrap. */}
-      <dl className="grid grid-cols-2 gap-px border bg-border text-sm @2xl:grid-cols-[repeat(5,minmax(max-content,1fr))]">
-        {meters.map(({ label, help, match }) => (
-          <div key={label} className={metricCell}>
-            <Term label={label} help={help} />
-            <dd>
-              <MatchMeter match={match} className="flex-wrap" />
-            </dd>
-          </div>
-        ))}
-        {metrics.map((metric) => (
-          <div key={metric.name} className={metricCell}>
-            <Term label={metric.name} help={metric.description} />
-            <dd className="tabular-nums">
-              {metric.score === undefined ? (
-                <span className="text-muted-foreground">
-                  <span aria-hidden="true">–</span>
-                  <span className="sr-only">No result</span>
-                </span>
-              ) : (
-                percentLabel(metric.score)
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    <TooltipProvider>
+      <div className="@container">
+        {/* 1px gaps over a border-coloured background draw the cell lines however cells wrap. */}
+        <dl className="grid grid-cols-2 gap-px border bg-border text-sm @2xl:grid-cols-[repeat(5,minmax(max-content,1fr))]">
+          {meters.map(({ label, help, match }) => (
+            <div key={label} className={metricCell}>
+              <MetricTerm label={label} help={help} />
+              <dd>
+                <MatchMeter match={match} className="flex-wrap" />
+              </dd>
+            </div>
+          ))}
+          {metrics.map((metric) => (
+            <div key={metric.name} className={metricCell}>
+              <MetricTerm label={metric.name} help={metric.description} />
+              <dd className="tabular-nums">
+                {metric.score === undefined ? (
+                  <span className="text-muted-foreground">
+                    <span aria-hidden="true">–</span>
+                    <span className="sr-only">No result</span>
+                  </span>
+                ) : (
+                  percentLabel(metric.score)
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </TooltipProvider>
   )
 }
-
-const unknownNote =
-  "Unknown means the resume has too little evidence either way, not that the criterion failed."
 
 /** Match strip criteria cells; counts are per importance, so they live here, not with the scores. */
 const criteriaMetLabels = {
   required: {
     label: "Required met",
-    help: `Required criteria the resume supports, out of all the job's required criteria. ${unknownNote}`,
+    help: "Required criteria supported by your resume, out of the total. Unknown means insufficient evidence.",
   },
   preferred: {
     label: "Preferred met",
-    help: `Nice-to-have criteria the resume supports, out of all the job's preferred criteria. ${unknownNote}`,
+    help: "Preferred criteria supported by your resume, out of the total. Unknown means insufficient evidence.",
   },
   all: {
     label: "Criteria met",
-    help: `Job criteria the resume supports, out of all the job's criteria. ${unknownNote}`,
+    help: "Criteria supported by your resume, out of the total. Unknown means insufficient evidence.",
   },
 }
 
-/** A metric name with a (?) button opening its explanation. */
-export function MetricTerm({ label, help }: { label: string; help: string }) {
+/**
+ * A metric name with a dotted underline whose Tooltip explains it on hover and keyboard focus.
+ * Tooltips are visual only, so the trigger also describes itself with the same text.
+ */
+function MetricTerm({ label, help }: { label: string; help: string }) {
+  const helpId = useId()
   return (
-    <dt className={cn(metricLabel, "flex items-center gap-0.5")}>
-      {label}
-      <Popover>
-        <PopoverTrigger
-          aria-label={`About ${label.toLowerCase()}`}
-          // 24px hit area; negative margins spend it in the cell padding so rows and columns keep their size.
-          className="-my-1 -mr-1.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+    <dt className={metricLabel}>
+      <Tooltip>
+        <TooltipTrigger
+          aria-describedby={helpId}
+          // -my-1 keeps the 24px hit area from growing the row.
+          className="-my-1 inline-flex min-h-6 cursor-help items-center rounded-sm text-left uppercase underline decoration-muted-foreground/60 decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          <CircleHelp aria-hidden="true" className="size-3.5" />
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className="w-64 text-sm font-normal tracking-normal normal-case"
-        >
-          <p className="font-medium">{label}</p>
-          <p className="-mt-2 text-muted-foreground">{help}</p>
-        </PopoverContent>
-      </Popover>
+          {label}
+        </TooltipTrigger>
+        <TooltipContent className="block max-w-64 text-left text-xs font-normal tracking-normal normal-case">
+          {help}
+        </TooltipContent>
+      </Tooltip>
+      <span id={helpId} className="sr-only">
+        {help}
+      </span>
     </dt>
   )
 }
@@ -141,9 +143,9 @@ export function MetricTerm({ label, help }: { label: string; help: string }) {
 // An odd last cell spans both columns in the two-column layout so no empty cell shows.
 const metricCell =
   "flex min-w-0 flex-col justify-between gap-1.5 bg-background px-2 py-3 last:odd:col-span-2 @2xl:last:odd:col-span-1"
-// Tighter tracking and side padding than other uppercase labels keep all five labels and their
-// help buttons on one line; five columns size to their content.
-export const metricLabel =
+// Tighter tracking and side padding than other uppercase labels keep all five labels on one
+// line; five columns size to their content.
+const metricLabel =
   "text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase"
 
 /**
