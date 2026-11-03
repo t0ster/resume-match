@@ -1,7 +1,9 @@
 import { createServerFn } from "@tanstack/react-start"
 import { Effect, Schema, Struct } from "effect"
-import { getMatchInputSchema } from "@repo/backend/handjob/schema"
-import { recomputeMatchInputSchema } from "@repo/backend/job-processing/schema"
+import {
+  getMatchInputSchema,
+  recomputeMatchInputSchema,
+} from "@repo/backend/job-search/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
@@ -22,7 +24,7 @@ export const getMatch = createServerFn({ method: "GET" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.handjob
+      api.jobSearch
         .getMatch({ payload: { userId: profileUserId, ...data } })
         .pipe(Effect.catchTag("MatchNotFound", () => Effect.succeed(null)))
     )
@@ -32,7 +34,7 @@ export const getMatch = createServerFn({ method: "GET" })
 export const listJobEntries = createServerFn({ method: "GET" }).handler(
   async () =>
     callBackend((api) =>
-      api.handjob.listJobEntries({ payload: { userId: profileUserId } })
+      api.jobSearch.listJobEntries({ payload: { userId: profileUserId } })
     )
 )
 
@@ -48,7 +50,7 @@ export const recomputeMatch = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobProcessing.recomputeMatch({
+      api.jobSearch.recomputeMatch({
         payload: { ...data, userId: profileUserId },
       })
     )

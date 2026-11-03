@@ -1,5 +1,5 @@
 /** Joins backend evidence dictionaries into reading-pane rows; corrupt references are defects. */
-import type { GetJobOutput, Match } from "@repo/backend/handjob/schema"
+import type { GetJobOutput, Match } from "@repo/backend/job-search/schema"
 import { toJobScores } from "#pages/app/api/app.mappers.ts"
 import type {
   CriterionResult,

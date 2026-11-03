@@ -51,15 +51,22 @@ export interface Interface {
   readonly deleteResume: (
     input: ProfileSchema.ResumeRef,
   ) => Effect.Effect<void, ProfileSchema.ResumeNotFound>;
+  /** The user's profile ID; undefined before the user's first profile write or resume. */
+  readonly findProfileId: (userId: UserId) => Effect.Effect<ProfileSchema.ProfileId | undefined>;
+  /**
+   * The profile owning a resume version, deleted or not; undefined when the version is absent.
+   * shortcut: only matching's job list membership write reads it; job-search drops it in slice 3b.
+   */
+  readonly findResumeVersionProfileId: (
+    resumeVersionId: ProfileSchema.ResumeVersionId,
+  ) => Effect.Effect<ProfileSchema.ProfileId | undefined>;
   /** The user's profile ID, creating an empty profile on first use. */
   readonly ensureProfileId: (userId: UserId) => Effect.Effect<ProfileSchema.ProfileId>;
   /**
    * The user's non-deleted resumes whose original version is ready, oldest resume first, with that
    * version; processing and failed resumes are skipped.
    */
-  readonly listReadyResumeVersions: (
-    userId: UserId,
-  ) => Effect.Effect<
+  readonly listReadyResumeVersions: (userId: UserId) => Effect.Effect<
     ReadonlyArray<{
       resumeId: ProfileSchema.ResumeId;
       resumeVersionId: ProfileSchema.ResumeVersionId;
@@ -114,6 +121,10 @@ export const layer = Layer.effect(
       renameResume: Effect.fn("Profile.renameResume")((input) => store.renameResume(input)),
       deleteResume: Effect.fn("Profile.deleteResume")(({ userId, resumeId }) =>
         store.softDeleteResume(userId, resumeId),
+      ),
+      findProfileId: Effect.fn("Profile.findProfileId")((userId) => store.findProfileId(userId)),
+      findResumeVersionProfileId: Effect.fn("Profile.findResumeVersionProfileId")(
+        (resumeVersionId) => store.findResumeVersionProfileId(resumeVersionId),
       ),
       ensureProfileId: Effect.fn("Profile.ensureProfileId")((userId) =>
         store.ensureProfileId(userId),

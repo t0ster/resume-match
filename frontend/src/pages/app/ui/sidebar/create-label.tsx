@@ -1,6 +1,6 @@
 import { useContext, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { labelColorSchema } from "@repo/backend/handjob/schema"
+import { labelColorSchema } from "@repo/backend/job-search/schema"
 import { Plus } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "#components/ui/button"

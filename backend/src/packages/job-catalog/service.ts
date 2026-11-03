@@ -23,6 +23,13 @@ export interface Interface {
   readonly findJobPreparation: (
     jobId: JobId,
   ) => Effect.Effect<JobCatalogStore.JobPreparation & { markdown: string }>;
+  /**
+   * The stored jobs among `jobIds`, without Job Markdown, with structured job and job classifier
+   * results; in no particular order, absent IDs skipped.
+   */
+  readonly getJobs: (
+    jobIds: ReadonlyArray<JobId>,
+  ) => Effect.Effect<ReadonlyArray<JobCatalogStore.CatalogJob>>;
   /** Whether the job is stored with its structured job: prepared for matching. */
   readonly isJobStructured: (jobId: JobId) => Effect.Effect<boolean>;
 }
@@ -56,6 +63,7 @@ export const layer = Layer.effect(
       findJobPreparation: Effect.fn("JobCatalog.findJobPreparation")((jobId) =>
         store.findJobPreparation(jobId),
       ),
+      getJobs: Effect.fn("JobCatalog.getJobs")((jobIds) => store.getJobs(jobIds)),
       isJobStructured: Effect.fn("JobCatalog.isJobStructured")((jobId) =>
         store.isJobStructured(jobId),
       ),

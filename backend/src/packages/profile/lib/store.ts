@@ -37,6 +37,12 @@ import {
 export interface Interface {
   /** The user's stored profile; absent before the user's first profile write or resume. */
   readonly findProfile: (userId: UserId) => Effect.Effect<Profile, ProfileNotFound>;
+  /** The user's profile ID; undefined before the user's first profile write or resume. */
+  readonly findProfileId: (userId: UserId) => Effect.Effect<ProfileId | undefined>;
+  /** The profile owning a resume version, deleted or not; undefined when the version is absent. */
+  readonly findResumeVersionProfileId: (
+    resumeVersionId: ResumeVersionId,
+  ) => Effect.Effect<ProfileId | undefined>;
   /** The user's profile ID, inserting an empty profile on first use. */
   readonly ensureProfileId: (userId: UserId) => Effect.Effect<ProfileId>;
   /** Replaces the user's profile, inserting it on first use. */
@@ -151,6 +157,20 @@ export const layer = Layer.effect(
         if (!row) return yield* new ProfileNotFound({ userId });
         return row;
       }),
+      findProfileId: Effect.fn("findProfileId")(function* (userId) {
+        const [row] = yield* profileIdsOf(userId);
+        return row && (yield* decodeProfileId(row.id));
+      }, Effect.orDie),
+      findResumeVersionProfileId: Effect.fn("findResumeVersionProfileId")(function* (
+        resumeVersionId,
+      ) {
+        const [row] = yield* db
+          .select({ profileId: resumes.profileId })
+          .from(resumeVersions)
+          .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
+          .where(eq(resumeVersions.id, resumeVersionId));
+        return row && (yield* decodeProfileId(row.profileId));
+      }, Effect.orDie),
       ensureProfileId: Effect.fn("ensureProfileId")(function* (userId) {
         const [row] = yield* db
           .insert(profiles)

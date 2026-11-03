@@ -1,5 +1,5 @@
 /**
- * Implements job processing's Restate contracts; {@link JobProcessingRestateHandlers} registers
+ * Implements job search's Restate contracts; {@link JobSearchRestateHandlers} registers
  * them with the Restate endpoint. Step services run one durable step per invocation, so a step's
  * retries never interrupt another; a defect fails the invocation at once, and its caller dies too.
  */
@@ -29,7 +29,7 @@ import {
   type SettledImportBatchStep,
 } from "./lib/import-batch-plan";
 import { classifyMatch, assessCriterions } from "./lib/job-matching";
-import { JobProcessingStore } from "./lib/store";
+import { JobSearchStore } from "./lib/store";
 import {
   JobImportBatch,
   JobImports,
@@ -138,7 +138,7 @@ const jobMatchingHandlers = JobMatching.toLayer(
         // Matching ended for good without criterion assessments: a declared failure or a defect.
         Restate.onError(() =>
           Effect.gen(function* () {
-            const store = yield* JobProcessingStore.Service;
+            const store = yield* JobSearchStore.Service;
             yield* Restate.run(
               "mark-match-failed",
               store.markMatchingFailed(resumeVersionId, jobId),
@@ -302,16 +302,16 @@ const matchRecomputationHandlers = MatchRecomputation.toLayer(
   handlerOptions,
 );
 
-export const JobProcessingRestateHandlers = Layer.mergeAll(
+/** Job search's Restate handlers, with their dependencies. */
+export const JobSearchRestateHandlers = Layer.mergeAll(
   jobMatchingHandlers,
   jobImportBatchHandlers,
   jobImportsHandlers,
   matchRecomputationHandlers,
 ).pipe(
   Layer.provide([
-    JobProcessingStore.layer,
+    JobSearchStore.layer.pipe(Layer.provideMerge(Profile.layer)),
     JobCatalog.layer,
-    Profile.layer,
     Classify.layer,
     MatchingCore.layer,
   ]),

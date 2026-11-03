@@ -1,5 +1,6 @@
 /**
- * Side-effect-free handjob job-list, job and match-reading contracts, shared by the service and HTTP clients.
+ * Side-effect-free job search contracts: the user's job list and triage, matches, URL imports and
+ * matching on request; shared by the service and HTTP clients.
  * @packageDocumentation
  */
 import { Schema, Struct } from "effect";
@@ -10,6 +11,7 @@ import {
   jobClassifierResultsSchema,
   matchClassifierResultsSchema,
 } from "#packages/classify/schema";
+import { importUrlSchema } from "#packages/job-catalog/schema";
 import { assessmentSchema, criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { resumeIdSchema } from "#packages/profile/schema";
 import {
@@ -45,7 +47,7 @@ export type Label = typeof labelSchema.Type;
 /** Label reads use the trusted caller's user identity, not a resume. */
 export const listLabelsInputSchema = Schema.Struct({ userId: userIdSchema });
 
-/** Input of profile-scoped label listing. */
+/** Whose labels to list. */
 export type ListLabelsInput = typeof listLabelsInputSchema.Type;
 
 /** New label name is trimmed; blank names and unsupported colors are rejected. */
@@ -54,7 +56,7 @@ export const createLabelInputSchema = Schema.Struct({
   ...Struct.omit(labelSchema.fields, ["id"]),
 });
 
-/** Input of label creation; each successful call creates a new label. */
+/** A new label for the user; each successful call creates a new label. */
 export type CreateLabelInput = typeof createLabelInputSchema.Type;
 
 /** Saved labels, oldest first; an unknown user has none. */
@@ -63,7 +65,7 @@ export const listLabelsOutputSchema = Schema.Array(labelSchema);
 /** The user's job list. */
 export const listJobEntriesInputSchema = Schema.Struct({ userId: userIdSchema });
 
-/** Input of listJobEntries. */
+/** Whose job list to read. */
 export type ListJobEntriesInput = typeof listJobEntriesInputSchema.Type;
 
 /** Posting facts for a job list, without description or extracted criterions. */
@@ -148,7 +150,7 @@ export const listJobEntriesOutputSchema = Schema.Array(jobListEntrySchema);
 /** Successful job list response. */
 export type ListJobEntriesOutput = typeof listJobEntriesOutputSchema.Type;
 
-/** Input of getMatch: one of the user's resumes and one job. */
+/** One of the user's resumes and one job whose match to read. */
 export const getMatchInputSchema = Schema.Struct({
   userId: userIdSchema,
   resumeId: resumeIdSchema,
@@ -161,7 +163,7 @@ export type GetMatchInput = typeof getMatchInputSchema.Type;
 /** Job lookup scoped to an entry in the user's job list. */
 export const getJobInputSchema = getMatchInputSchema.mapFields(Struct.omit(["resumeId"]));
 
-/** Input of getJob; the job must be in the user's job list. */
+/** One job of the user's job list to read. */
 export type GetJobInput = typeof getJobInputSchema.Type;
 
 /** The user and 1–500 jobs of their job list a bulk triage edit applies to. */
@@ -189,13 +191,13 @@ export const setJobSeenInputSchema = Schema.Struct({
   seen: Schema.Boolean,
 });
 
-/** Input of setJobSeen; timestamps are assigned by the backend. */
+/** Jobs of the user's job list to mark seen or unseen; timestamps are assigned by the backend. */
 export type SetJobSeenInput = typeof setJobSeenInputSchema.Type;
 
 /** Persisted seen time for every unique requested job, including unchanged jobs. */
 export const setJobSeenOutputSchema = Schema.Array(jobTriageSchema(["seenAt"]));
 
-/** Output of setJobSeen; timestamps are `DateTime.Utc`. */
+/** Each requested job's seen time; timestamps are `DateTime.Utc`. */
 export type SetJobSeenOutput = typeof setJobSeenOutputSchema.Type;
 
 /** Add or remove one profile-owned label on 1–500 profile jobs; duplicates are ignored. */
@@ -220,7 +222,7 @@ export const setJobStageInputSchema = Schema.Struct({
   stage: Schema.NullOr(stageSchema),
 });
 
-/** Input of setJobStage; timestamps and seen side effects belong to the backend. */
+/** Jobs of the user's job list to move to a stage; timestamps and seen side effects belong to the backend. */
 export type SetJobStageInput = typeof setJobStageInputSchema.Type;
 
 /** Persisted stage and its timestamp/seen side effects for every unique requested job. */
@@ -228,7 +230,7 @@ export const setJobStageOutputSchema = Schema.Array(
   jobTriageSchema(["stage", "stageChangedAt", "archivedAt", "appliedAt", "seenAt"]),
 );
 
-/** Output of setJobStage, including unchanged jobs. */
+/** Each requested job's stage and its side effects, including unchanged jobs. */
 export type SetJobStageOutput = typeof setJobStageOutputSchema.Type;
 
 /** Star or unstar 1–500 jobs of the user's job list. */
@@ -237,13 +239,13 @@ export const setJobStarredInputSchema = Schema.Struct({
   starred: Schema.Boolean,
 });
 
-/** Input of setJobStarred. */
+/** Jobs of the user's job list to star or unstar. */
 export type SetJobStarredInput = typeof setJobStarredInputSchema.Type;
 
 /** Persisted star time for every unique requested job. */
 export const setJobStarredOutputSchema = Schema.Array(jobTriageSchema(["starredAt"]));
 
-/** Output of setJobStarred, including unchanged jobs. */
+/** Each requested job's star time, including unchanged jobs. */
 export type SetJobStarredOutput = typeof setJobStarredOutputSchema.Type;
 
 /** Archive 1–500 jobs of the user's job list or unarchive them; both actions mark jobs seen. */
@@ -267,13 +269,13 @@ export const setJobTrashedInputSchema = Schema.Struct({
   trashed: Schema.Boolean,
 });
 
-/** Input of setJobTrashed. */
+/** Jobs of the user's job list to trash or restore. */
 export type SetJobTrashedInput = typeof setJobTrashedInputSchema.Type;
 
 /** Persisted trashed and seen times for every unique requested job. */
 export const setJobTrashedOutputSchema = Schema.Array(jobTriageSchema(["trashedAt", "seenAt"]));
 
-/** Output of setJobTrashed, including unchanged jobs. */
+/** Each requested job's trashed and seen times, including unchanged jobs. */
 export type SetJobTrashedOutput = typeof setJobTrashedOutputSchema.Type;
 
 /**
@@ -282,19 +284,19 @@ export type SetJobTrashedOutput = typeof setJobTrashedOutputSchema.Type;
  */
 export const deleteJobsInputSchema = Schema.Struct(jobIdsInputFields);
 
-/** Input of deleteJobs. */
+/** Trashed jobs of the user's job list to delete for good. */
 export type DeleteJobsInput = typeof deleteJobsInputSchema.Type;
 
 /** Delete every job in the user's trash for good. */
 export const emptyTrashInputSchema = listJobEntriesInputSchema;
 
-/** Input of emptyTrash. */
+/** Whose trash to empty. */
 export type EmptyTrashInput = typeof emptyTrashInputSchema.Type;
 
 /** The jobs this request deleted; repeats return none. */
 export const deleteJobsOutputSchema = Schema.Array(getJobInputSchema.fields.jobId);
 
-/** Output of deleteJobs and emptyTrash. */
+/** The jobs a deletion removed from the user's job list. */
 export type DeleteJobsOutput = typeof deleteJobsOutputSchema.Type;
 
 /** Save one job note; blank input clears it, nonblank text is preserved exactly. */
@@ -303,13 +305,13 @@ export const setJobNoteInputSchema = Schema.Struct({
   note: Schema.String.check(Schema.isMaxLength(10_000)),
 });
 
-/** Input of setJobNote; notes never mark a job seen. */
+/** One job's note for the user; notes never mark a job seen. */
 export type SetJobNoteInput = typeof setJobNoteInputSchema.Type;
 
 /** One persisted job note, null when cleared. */
 export const setJobNoteOutputSchema = jobTriageSchema(["note"]);
 
-/** Output of setJobNote, a single object rather than a bulk response. */
+/** The job's stored note, a single object rather than a bulk response. */
 export type SetJobNoteOutput = typeof setJobNoteOutputSchema.Type;
 
 /** Full job with the user's note and job classifiers. */
@@ -363,4 +365,85 @@ export class MatchNotFound extends Schema.TaggedError<MatchNotFound>()(
   "MatchNotFound",
   { resumeId: resumeIdSchema, jobId: jobIdSchema },
   { httpApiStatus: 404 },
+) {}
+
+/** Caller-generated import batch ID; reuse it when retrying the same submission. */
+export const importBatchIdSchema = Schema.String.check(Schema.isUUID()).pipe(
+  Schema.brand("ImportBatchId"),
+);
+
+/** Identifies one import batch, not an individual execution attempt. */
+export type ImportBatchId = typeof importBatchIdSchema.Type;
+
+/** A job outcome: pending, ready with the job ID, or failed with an error message. */
+const jobOutcomeSchema = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("pending") }),
+  Schema.Struct({ status: Schema.Literal("ready"), jobId: jobIdSchema }),
+  Schema.Struct({
+    status: Schema.Literal("failed"),
+    error: Schema.NonEmptyString,
+  }),
+]);
+
+/**
+ * Import URLs for a user supplied by the authenticated server. The batch snapshots ready,
+ * non-deleted resumes when it starts. Processing resumes require a later import.
+ */
+export const importUrlsInputSchema = Schema.Struct({
+  userId: userIdSchema,
+  batchId: importBatchIdSchema,
+  urls: Schema.Array(importUrlSchema).check(Schema.isMinLength(1)),
+});
+
+/** A user's URL import submission. */
+export type ImportUrlsInput = typeof importUrlsInputSchema.Type;
+
+/** A durable submission receipt, returned without waiting for import or matching. */
+export const importUrlsOutputSchema = Schema.Struct({ batchId: importBatchIdSchema });
+
+/** The first accepted submission wins for a batch ID, including its URLs. */
+export type ImportUrlsOutput = typeof importUrlsOutputSchema.Type;
+
+/**
+ * URL import progress: completed means all attempts settled; failed means an internal failure
+ * stopped the batch. Pending items in a failed batch did not report an outcome.
+ */
+export const importBatchSchema = Schema.Struct({
+  id: importBatchIdSchema,
+  /** When the batch was submitted. */
+  submittedAt: Schema.DateTimeUtcFromString,
+  status: Schema.Literals(["running", "completed", "failed"]),
+  items: Schema.Array(Schema.Struct({ url: importUrlSchema, job: jobOutcomeSchema })),
+});
+
+/** User-visible progress of one import batch. */
+export type ImportBatch = typeof importBatchSchema.Type;
+
+/** List visible imports for an authenticated user. */
+export const listImportsInputSchema = Schema.Struct({ userId: userIdSchema });
+
+/** Whose import batches to list. */
+export type ListImportsInput = typeof listImportsInputSchema.Type;
+
+/** Visible import batches, newest submission first; this is not a permanent activity history. */
+export const listImportsOutputSchema = Schema.Array(importBatchSchema);
+
+/**
+ * Match a prepared job (one with its structured job) against one ready resume owned by the user.
+ * The authenticated server supplies the user ID.
+ */
+export const recomputeMatchInputSchema = Schema.Struct({
+  userId: userIdSchema,
+  resumeId: resumeIdSchema,
+  jobId: jobIdSchema,
+});
+
+/** One of the user's resumes and a prepared job to match it against. */
+export type RecomputeMatchInput = typeof recomputeMatchInputSchema.Type;
+
+/** The job is not stored with its structured job, so it cannot be matched yet. */
+export class JobNotPrepared extends Schema.TaggedError<JobNotPrepared>()(
+  "JobNotPrepared",
+  { jobId: jobIdSchema },
+  { httpApiStatus: 412 },
 ) {}

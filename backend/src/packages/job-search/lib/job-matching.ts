@@ -15,7 +15,7 @@ import type { ResumeVersionId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobId, StructuredJob } from "#packages/structured-job/schema";
 
-import { JobProcessingStore } from "./store";
+import { JobSearchStore } from "./store";
 
 /*
  * Each operation below computes one logical result and is one durable step: it reads what is
@@ -37,13 +37,13 @@ export const assessCriterions = Effect.fn("assessCriterions")(function* (
 ): Effect.fn.Return<
   void,
   ComputeResultError,
-  JobProcessingStore.Service | JobCatalog.Service | Profile.Service | MatchingCore.Service
+  JobSearchStore.Service | JobCatalog.Service | Profile.Service | MatchingCore.Service
 > {
-  const store = yield* JobProcessingStore.Service;
+  const store = yield* JobSearchStore.Service;
   const { structured } = yield* (yield* JobCatalog.Service).findJobPreparation(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
   if (!recompute) {
-    const stored = yield* store.findMatch(resumeVersionId, jobId);
+    const stored = yield* store.findStoredMatch(resumeVersionId, jobId);
     if (stored?.assessments) {
       assertAssessesCriterions(
         stored.assessments.criterionAssessments,
@@ -78,11 +78,11 @@ export const classifyMatch = Effect.fn("classifyMatch")(function* (
 ): Effect.fn.Return<
   void,
   ComputeResultError,
-  JobProcessingStore.Service | JobCatalog.Service | Profile.Service | Classify.Service
+  JobSearchStore.Service | JobCatalog.Service | Profile.Service | Classify.Service
 > {
-  const store = yield* JobProcessingStore.Service;
+  const store = yield* JobSearchStore.Service;
   if (!recompute) {
-    const stored = yield* store.findMatch(resumeVersionId, jobId);
+    const stored = yield* store.findStoredMatch(resumeVersionId, jobId);
     if (stored?.classifierResults[classifier]) return;
   }
   const resume = yield* (yield* Profile.Service).findReadyResumeVersion(resumeVersionId);

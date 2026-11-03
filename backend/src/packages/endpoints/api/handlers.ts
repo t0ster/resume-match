@@ -12,9 +12,8 @@ import { HttpRouter } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
 import { settings } from "#lib/config";
-import { Handjob } from "#packages/handjob/service";
 import { JobCatalog } from "#packages/job-catalog/service";
-import { JobProcessing } from "#packages/job-processing/service";
+import { JobSearch } from "#packages/job-search/service";
 import { Profile } from "#packages/profile/service";
 import { Todos } from "#packages/todos/service";
 
@@ -49,42 +48,32 @@ const jobCatalogHandlers = HttpApiBuilder.group(
   }),
 ).pipe(Layer.provide(JobCatalog.layer));
 
-const jobProcessingHandlers = HttpApiBuilder.group(
+const jobSearchHandlers = HttpApiBuilder.group(
   BackendApi,
-  "jobProcessing",
+  "jobSearch",
   Effect.fn(function* (handlers) {
-    const jobProcessing = yield* JobProcessing.Service;
+    const jobSearch = yield* JobSearch.Service;
     return handlers.handleAll({
-      importUrls: ({ payload }) => jobProcessing.importUrls(payload),
-      listImports: ({ payload }) => jobProcessing.listImports(payload),
-      recomputeMatch: ({ payload }) => jobProcessing.recomputeMatch(payload),
+      listLabels: ({ payload }) => jobSearch.listLabels(payload),
+      createLabel: ({ payload }) => jobSearch.createLabel(payload),
+      setJobLabel: ({ payload }) => jobSearch.setJobLabel(payload),
+      setJobSeen: ({ payload }) => jobSearch.setJobSeen(payload),
+      setJobStage: ({ payload }) => jobSearch.setJobStage(payload),
+      setJobStarred: ({ payload }) => jobSearch.setJobStarred(payload),
+      setJobArchived: ({ payload }) => jobSearch.setJobArchived(payload),
+      setJobTrashed: ({ payload }) => jobSearch.setJobTrashed(payload),
+      deleteJobs: ({ payload }) => jobSearch.deleteJobs(payload),
+      emptyTrash: ({ payload }) => jobSearch.emptyTrash(payload),
+      setJobNote: ({ payload }) => jobSearch.setJobNote(payload),
+      getJob: ({ payload }) => jobSearch.getJob(payload),
+      getMatch: ({ payload }) => jobSearch.getMatch(payload),
+      listJobEntries: ({ payload }) => jobSearch.listJobEntries(payload),
+      importUrls: ({ payload }) => jobSearch.importUrls(payload),
+      listImports: ({ payload }) => jobSearch.listImports(payload),
+      recomputeMatch: ({ payload }) => jobSearch.recomputeMatch(payload),
     });
   }),
-).pipe(Layer.provide(JobProcessing.layer));
-
-const handjobHandlers = HttpApiBuilder.group(
-  BackendApi,
-  "handjob",
-  Effect.fn(function* (handlers) {
-    const handjob = yield* Handjob.Service;
-    return handlers.handleAll({
-      listLabels: ({ payload }) => handjob.listLabels(payload),
-      createLabel: ({ payload }) => handjob.createLabel(payload),
-      setJobLabel: ({ payload }) => handjob.setJobLabel(payload),
-      setJobSeen: ({ payload }) => handjob.setJobSeen(payload),
-      setJobStage: ({ payload }) => handjob.setJobStage(payload),
-      setJobStarred: ({ payload }) => handjob.setJobStarred(payload),
-      setJobArchived: ({ payload }) => handjob.setJobArchived(payload),
-      setJobTrashed: ({ payload }) => handjob.setJobTrashed(payload),
-      deleteJobs: ({ payload }) => handjob.deleteJobs(payload),
-      emptyTrash: ({ payload }) => handjob.emptyTrash(payload),
-      setJobNote: ({ payload }) => handjob.setJobNote(payload),
-      getJob: ({ payload }) => handjob.getJob(payload),
-      getMatch: ({ payload }) => handjob.getMatch(payload),
-      listJobEntries: ({ payload }) => handjob.listJobEntries(payload),
-    });
-  }),
-).pipe(Layer.provide(Handjob.layer));
+).pipe(Layer.provide(JobSearch.layer));
 
 const todosHandlers = HttpApiBuilder.group(
   BackendApi,
@@ -101,7 +90,7 @@ const todosHandlers = HttpApiBuilder.group(
 ).pipe(Layer.provide(Todos.layer));
 
 const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
-  Layer.provide([profileHandlers, jobCatalogHandlers, jobProcessingHandlers, handjobHandlers, todosHandlers]),
+  Layer.provide([profileHandlers, jobCatalogHandlers, jobSearchHandlers, todosHandlers]),
 );
 
 export const apiServerLayer = HttpRouter.serve(apiRoutes).pipe(

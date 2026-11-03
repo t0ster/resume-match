@@ -1,5 +1,5 @@
 /**
- * Restate contracts of job processing: URL imports and matching. Schemas and declared failures
+ * Restate contracts of job search: URL imports and matching. Schemas and declared failures
  * only; `./restate.handlers` implements them.
  *
  * {@link JobImports}, keyed by user ID, holds the user's import batches and starts
@@ -10,7 +10,7 @@
  *
  * Database failures are defects, which Restate retries; declared failures are final.
  */
-export * as JobProcessingRestate from "./restate";
+export * as JobSearchRestate from "./restate";
 
 import { Restate } from "@t0ster/restate-effect";
 import { Schema, Struct } from "effect";

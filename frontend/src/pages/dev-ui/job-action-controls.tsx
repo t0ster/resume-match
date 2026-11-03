@@ -4,8 +4,8 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query"
-import { stageSchema } from "@repo/backend/handjob/schema"
-import type { Stage } from "@repo/backend/handjob/schema"
+import { stageSchema } from "@repo/backend/job-search/schema"
+import type { Stage } from "@repo/backend/job-search/schema"
 import { Button } from "#components/ui/button"
 import {
   Select,

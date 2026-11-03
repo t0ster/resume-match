@@ -1,7 +1,7 @@
 /** Persistence of the `jobs` table: the store service, its interface and layer. */
 export * as JobCatalogStore from "./store";
 
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
 import type { JobClassifierResults } from "#packages/classify/schema";
@@ -9,6 +9,7 @@ import { jobs } from "#packages/db/schema";
 import { Database } from "#packages/db/service";
 import type { FetchedJob } from "#packages/job-sources/schema";
 import {
+  type Job,
   type JobId,
   jobIdSchema,
   type StructuredJob,
@@ -23,8 +24,13 @@ export type JobPreparation = {
   classifierResults: JobClassifierResults;
 };
 
+/** A stored job without its Job Markdown, with its job classifier results so far. */
+export type CatalogJob = Omit<Job, "markdown"> & { classifierResults: JobClassifierResults };
+
 /** Reads and writes of the `jobs` table, owned by job-catalog. */
 export interface Interface {
+  /** The stored jobs among `jobIds`, in no particular order; absent IDs are skipped. */
+  readonly getJobs: (jobIds: ReadonlyArray<JobId>) => Effect.Effect<ReadonlyArray<CatalogJob>>;
   /** The 100 latest stored jobs, newest posting first. */
   readonly listLatestJobs: () => Effect.Effect<ReadonlyArray<JobSummary>>;
   /** Whether the job is stored; absence is ordinary: the job has not been fetched yet. */
@@ -64,6 +70,40 @@ export const layer = Layer.effect(
     const latestJobsLimit = 100;
 
     return Service.of({
+      getJobs: Effect.fn("getJobs")(function* (jobIds) {
+        if (jobIds.length === 0) return [];
+        const rows = yield* db
+          .select({
+            id: jobs.id,
+            title: jobs.title,
+            company: jobs.company,
+            url: jobs.url,
+            datePosted: jobs.datePosted,
+            lastFetchedAt: jobs.lastFetchedAt,
+            offline: jobs.offline,
+            salary: jobs.salary,
+            employmentType: jobs.employmentType,
+            locationTypes: jobs.locationTypes,
+            candidateCountries: jobs.candidateCountries,
+            structured: jobs.structured,
+            classifierResults: jobs.classifierResults,
+          })
+          .from(jobs)
+          .where(inArray(jobs.id, [...new Set(jobIds)]));
+        return yield* Effect.forEach(rows, (row) =>
+          Effect.gen(function* () {
+            return {
+              ...row,
+              id: yield* decodeJobId(row.id),
+              url: new URL(row.url),
+              datePosted: DateTime.fromDateUnsafe(row.datePosted),
+              lastFetchedAt: DateTime.fromDateUnsafe(row.lastFetchedAt),
+              structured: row.structured && (yield* decodeStructuredJob(row.structured)),
+              classifierResults: row.classifierResults ?? {},
+            };
+          }),
+        );
+      }, Effect.orDie),
       listLatestJobs: Effect.fn("listLatestJobs")(function* () {
         const rows = yield* db
           .select({

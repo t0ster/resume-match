@@ -11,9 +11,8 @@
   },
   "exports": {
     "./api/client": "./src/packages/endpoints/api/client.ts",
-    "./handjob/schema": "./src/packages/handjob/schema.ts",
     "./job-catalog/schema": "./src/packages/job-catalog/schema.ts",
-    "./job-processing/schema": "./src/packages/job-processing/schema.ts",
+    "./job-search/schema": "./src/packages/job-search/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
     "./structured-resume/schema": "./src/packages/structured-resume/schema.ts",
     "./todos/schema": "./src/packages/todos/schema.ts"

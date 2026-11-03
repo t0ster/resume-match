@@ -13,7 +13,7 @@ import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
 import { JobCatalogRestateHandlers } from "#packages/job-catalog/restate.handlers";
-import { JobProcessingRestateHandlers } from "#packages/job-processing/restate.handlers";
+import { JobSearchRestateHandlers } from "#packages/job-search/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 import { ResumeReadyListener } from "#packages/profile/service";
 
@@ -32,7 +32,7 @@ const resumeReadyListenerLayer = Layer.succeed(
 export const restateServerLayer = Layer.mergeAll(
   ProfileRestateHandlers.pipe(Layer.provide(resumeReadyListenerLayer)),
   JobCatalogRestateHandlers,
-  JobProcessingRestateHandlers,
+  JobSearchRestateHandlers,
 ).pipe(
   Layer.provide([Restate.layerHttp, FetchHttpClient.layer]),
   (handlers) => HttpRouter.serve(handlers, { disableLogger: true }),

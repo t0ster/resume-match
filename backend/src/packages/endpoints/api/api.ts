@@ -7,9 +7,16 @@
  */
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
+import { listLatestJobsOutputSchema, prepareJobInputSchema } from "#packages/job-catalog/schema";
 import {
   createLabelInputSchema,
   getJobInputSchema,
+  importUrlsInputSchema,
+  importUrlsOutputSchema,
+  JobNotPrepared,
+  listImportsInputSchema,
+  listImportsOutputSchema,
+  recomputeMatchInputSchema,
   getJobOutputSchema,
   getMatchInputSchema,
   JobNotInJobList,
@@ -38,16 +45,7 @@ import {
   setJobStageOutputSchema,
   setJobStarredInputSchema,
   setJobStarredOutputSchema,
-} from "#packages/handjob/schema";
-import { listLatestJobsOutputSchema, prepareJobInputSchema } from "#packages/job-catalog/schema";
-import {
-  importUrlsInputSchema,
-  importUrlsOutputSchema,
-  JobNotPrepared,
-  listImportsInputSchema,
-  listImportsOutputSchema,
-  recomputeMatchInputSchema,
-} from "#packages/job-processing/schema";
+} from "#packages/job-search/schema";
 import {
   createResumeInputSchema,
   createResumeOutputSchema,
@@ -126,8 +124,8 @@ export class JobCatalogApi extends HttpApiGroup.make("jobCatalog")
   )
   .prefix("/job-catalog") {}
 
-/** Job imports and matching; each runs asynchronously after submission. */
-export class JobProcessingApi extends HttpApiGroup.make("jobProcessing")
+/** The user's job list (reads, triage and labels), matches, URL imports and matching on request. */
+export class JobSearchApi extends HttpApiGroup.make("jobSearch")
   .add(
     HttpApiEndpoint.post("importUrls", "/importUrls", {
       payload: importUrlsInputSchema,
@@ -141,12 +139,6 @@ export class JobProcessingApi extends HttpApiGroup.make("jobProcessing")
       payload: recomputeMatchInputSchema,
       error: [ResumeNotFound, ResumeNotReady, JobNotPrepared],
     }),
-  )
-  .prefix("/job-processing") {}
-
-/** The profile's shared job list: reads, triage and labels. */
-export class HandjobApi extends HttpApiGroup.make("handjob")
-  .add(
     HttpApiEndpoint.post("listLabels", "/listLabels", {
       payload: listLabelsInputSchema,
       success: listLabelsOutputSchema,
@@ -213,7 +205,7 @@ export class HandjobApi extends HttpApiGroup.make("handjob")
       success: listJobEntriesOutputSchema,
     }),
   )
-  .prefix("/handjob") {}
+  .prefix("/job-search") {}
 
 /** The user's todos: keyset pages and repeat-safe mutations on browser-generated IDs. */
 export class TodosApi extends HttpApiGroup.make("todos")
@@ -244,7 +236,6 @@ export class TodosApi extends HttpApiGroup.make("todos")
 export class BackendApi extends HttpApi.make("backend").add(
   ProfileApi,
   JobCatalogApi,
-  JobProcessingApi,
-  HandjobApi,
+  JobSearchApi,
   TodosApi,
 ) {}

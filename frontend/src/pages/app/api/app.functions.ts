@@ -3,7 +3,7 @@ import { Effect, Schema, Struct } from "effect"
 import {
   createLabelInputSchema,
   getMatchInputSchema,
-} from "@repo/backend/handjob/schema"
+} from "@repo/backend/job-search/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
@@ -16,7 +16,7 @@ import type { JobDetail } from "#pages/app/model/types.ts"
 /** Reads the server-selected profile's labels; browser input cannot choose an owner. */
 export const listLabels = createServerFn({ method: "GET" }).handler(async () =>
   callBackend((api) =>
-    api.handjob.listLabels({ payload: { userId: profileUserId } })
+    api.jobSearch.listLabels({ payload: { userId: profileUserId } })
   )
 )
 
@@ -29,7 +29,7 @@ export const createLabel = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.handjob.createLabel({ payload: { ...data, userId: profileUserId } })
+      api.jobSearch.createLabel({ payload: { ...data, userId: profileUserId } })
     )
   )
 
@@ -47,7 +47,7 @@ export const listJobItems = createServerFn({ method: "GET" }).handler(
   async () =>
     (
       await callBackend((api) =>
-        api.handjob.listJobEntries({ payload: { userId: profileUserId } })
+        api.jobSearch.listJobEntries({ payload: { userId: profileUserId } })
       )
     ).map(toJobListItem)
 )
@@ -65,13 +65,13 @@ export const getJobDetail = createServerFn({ method: "GET" })
     )
   )
   .handler(({ data: { resumeId, jobId } }): Promise<JobDetail | null> =>
-    callBackend(({ handjob }) =>
+    callBackend(({ jobSearch }) =>
       Effect.all(
         [
-          handjob.getJob({ payload: { userId: profileUserId, jobId } }),
+          jobSearch.getJob({ payload: { userId: profileUserId, jobId } }),
           resumeId === undefined
             ? Effect.succeed(null)
-            : handjob
+            : jobSearch
                 .getMatch({
                   payload: { userId: profileUserId, resumeId, jobId },
                 })
