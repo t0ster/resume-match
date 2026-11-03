@@ -29,6 +29,9 @@ const assessmentMeta = {
 
 const importanceLabel = { required: "Required", preferred: "Preferred" }
 const criteriaImportanceFilters = ["all", "required", "preferred"] as const
+// Same as the Match strip's metric labels.
+const filterLabel =
+  "text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase"
 // Matches the compact house buttons; pressed items use the primary fill.
 const criteriaFilterItemClass =
   "h-7 min-w-0 border-border group-data-[spacing=0]/toggle-group:px-3 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/80"
@@ -140,12 +143,10 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
     scoped.filter((c) => status === "all" || c.assessment === status).length
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3 border bg-muted/30 p-3">
-        <div className="space-y-1">
-          <p
-            id="criteria-status-label"
-            className="text-xs text-muted-foreground"
-          >
+      {/* Same surface, border and label style as the Match strip above. */}
+      <div className="flex flex-wrap items-end justify-between gap-3 border bg-background px-3 py-3">
+        <div className="space-y-1.5">
+          <p id="criteria-status-label" className={filterLabel}>
             Status
           </p>
           <ToggleGroup
@@ -172,11 +173,8 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
             ))}
           </ToggleGroup>
         </div>
-        <div className="space-y-1">
-          <p
-            id="criteria-importance-label"
-            className="text-xs text-muted-foreground"
-          >
+        <div className="space-y-1.5">
+          <p id="criteria-importance-label" className={filterLabel}>
             Importance
           </p>
           <ToggleGroup
