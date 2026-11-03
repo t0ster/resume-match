@@ -7,9 +7,12 @@ import type { JobListEntry } from "@repo/backend/job-search/schema"
 import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import { Checkbox } from "#components/ui/checkbox"
+import { createJobListPoll } from "#lib/match-discovery"
+import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   jobActionMutationKey,
   jobEntriesQueryOptions,
+  processingPollMs,
 } from "#pages/dev-ui/api/handjob.queries.ts"
 import { JobActionControls } from "#pages/dev-ui/job-action-controls"
 import { JobNoteEditor } from "#pages/dev-ui/job-note-editor"
@@ -34,6 +37,9 @@ function scoreLabel(result: { score: number } | undefined) {
  * all resumes); polled while any match is processing. Selecting a row shows its match and
  * single-job controls; checks target bulk actions.
  */
+/** Polls the job list while matches may still appear. */
+const jobListPoll = createJobListPoll(processingPollMs)
+
 export function JobEntriesPanel({
   resumeId,
   selectedJobId,
@@ -47,7 +53,21 @@ export function JobEntriesPanel({
   noteDraft: string | undefined
   onNoteDraftChange: (draft: string | undefined) => void
 }): React.JSX.Element {
-  const entries = useQuery(jobEntriesQueryOptions())
+  const resumes = useQuery(resumesQueryOptions).data
+  const entries = useQuery({
+    ...jobEntriesQueryOptions(),
+    refetchInterval: (query) =>
+      jobListPoll(
+        query.state.data?.map((entry) => ({
+          jobId: entry.job.id,
+          matches: entry.matches,
+          processing: entry.matches.some(
+            (match) => match.status === "processing"
+          ),
+        })),
+        resumes
+      ),
+  })
   const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
   const [checked, setChecked] = useState(new Set<string>())
   const checkedIds =

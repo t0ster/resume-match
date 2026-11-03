@@ -22,7 +22,12 @@ import {
 } from "#components/ui/field"
 import { Input } from "#components/ui/input"
 import { createResume } from "#pages/dev-profile/api/profile.functions.ts"
+import {
+  jobListQueryOptions,
+  resumesQueryOptions as appResumesQueryOptions,
+} from "#pages/app/api/app.queries.ts"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { jobEntriesQueryOptions } from "#pages/dev-ui/api/handjob.queries.ts"
 
 /** Accepted resume file formats; Markdown and plain text are sent to the backend as Markdown. */
 type ResumeFormat = "pdf" | "markdown" | "text"
@@ -143,9 +148,15 @@ export function AddResume({
     onSuccess: async ({ resumeId }, { title }) => {
       pendingResumeId.current = undefined
       requestId.current = undefined
-      await queryClient.invalidateQueries({
-        queryKey: resumesQueryOptions.queryKey,
-      })
+      // Matching starts once the resume is ready: refresh resumes and job lists so they poll.
+      await Promise.all(
+        [
+          resumesQueryOptions.queryKey,
+          appResumesQueryOptions.queryKey,
+          jobListQueryOptions.queryKey,
+          jobEntriesQueryOptions().queryKey,
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey }))
+      )
       onAdded({ resumeId, title })
     },
   })
@@ -214,7 +225,8 @@ export function AddResume({
             <h2>Add a resume</h2>
           </CardTitle>
           <CardDescription>
-            Name the kind of role, then choose your resume file.
+            Name the kind of role, then choose your resume file. Once it is
+            ready, it is matched against your job list.
           </CardDescription>
         </CardHeader>
         <CardContent>

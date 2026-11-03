@@ -91,8 +91,8 @@ export function ImportJobsPanel() {
           }}
         >
           <p className="text-muted-foreground">
-            Only ready resumes are matched. Import again after resume processing
-            finishes to include others.
+            Imported jobs are matched against your ready resumes; resumes still
+            processing are matched once ready.
           </p>
           <Field>
             <FieldLabel htmlFor="import-urls">

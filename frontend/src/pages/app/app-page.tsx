@@ -574,8 +574,8 @@ function JobListStatus({
         ) : (
           <StatusMessage
             icon={<Inbox aria-hidden="true" />}
-            title="No jobs for this resume yet"
-            description="Imported jobs appear here once they are matched against this resume."
+            title="No matches for this resume yet"
+            description="Jobs in your job list appear here once they are matched against this resume."
           />
         )
       return state.resumes.length === 0 ? (
@@ -593,7 +593,7 @@ function JobListStatus({
         <StatusMessage
           icon={<Inbox aria-hidden="true" />}
           title="No jobs yet"
-          description="Imported jobs appear here once they are matched against your resumes."
+          description="Imported jobs appear here once they are prepared."
         />
       )
     }

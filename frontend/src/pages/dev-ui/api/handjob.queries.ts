@@ -5,8 +5,8 @@ import {
   listLatestJobs,
 } from "#pages/dev-ui/api/handjob.functions.ts"
 
-/** How often a processing match is read again until it is ready or failed. */
-const processingPollMs = 3_000
+/** How often a processing match, or a job list while matches may appear, is read again. */
+export const processingPollMs = 3_000
 
 /** After matching starts, how often and how long a match is read until it shows as processing. */
 const startPollMs = 1_000
@@ -48,16 +48,10 @@ export function matchQueryOptions(
   })
 }
 
-/** The user's job list. Polled while any match is processing. */
+/** The user's job list; `JobEntriesPanel` polls it while matches may appear. */
 export function jobEntriesQueryOptions() {
   return queryOptions({
     queryKey: [...handjobQueryKey, "jobEntries"],
     queryFn: () => listJobEntries(),
-    refetchInterval: (query) =>
-      query.state.data?.some((entry) =>
-        entry.matches.some((match) => match.status === "processing")
-      )
-        ? processingPollMs
-        : false,
   })
 }

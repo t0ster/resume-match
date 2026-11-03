@@ -9,8 +9,8 @@ import {
 /** How often the resume listing is read again while any resume is processing. */
 const resumeProcessingPollMs = 2_000
 
-/** How often a job list is read again while any of its matches is processing. */
-const matchProcessingPollMs = 3_000
+/** How often a job list is read again while matches may still appear. */
+export const matchProcessingPollMs = 3_000
 
 /** Root key of the app page's queries. */
 export const appQueryKey = ["app"] as const
@@ -38,16 +38,10 @@ export const resumesQueryOptions = queryOptions({
       : false,
 })
 
-/** The user's job list with every resume's matches. Polled while any match is processing. */
+/** The user's job list with every resume's matches; `useJobList` polls it while matches may appear. */
 export const jobListQueryOptions = queryOptions({
   queryKey: [...appQueryKey, "jobList"],
   queryFn: () => listJobItems(),
-  refetchInterval: (query) =>
-    query.state.data?.some((item) =>
-      item.matches.some(({ match }) => match.kind === "matching")
-    )
-      ? matchProcessingPollMs
-      : false,
 })
 
 /**
