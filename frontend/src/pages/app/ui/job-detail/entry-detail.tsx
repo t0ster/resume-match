@@ -7,6 +7,7 @@ import {
   X,
 } from "lucide-react"
 import { cn } from "cn"
+import { useSearch } from "@tanstack/react-router"
 import {
   Select,
   SelectContent,
@@ -25,6 +26,11 @@ import { ClassifierFacts, MatchFacts } from "./entry-facts"
 import { CriteriaSection } from "./criteria-section"
 import { JobHeader } from "./job-header"
 import { JobNoteEditor } from "./job-note-editor"
+import {
+  MatchSummaryPrototype,
+  type MatchView,
+} from "./match-summary-prototype/match-summary-prototype"
+import { MatchSummarySwitcher } from "./match-summary-prototype/match-summary-switcher"
 import { JobActionButtons } from "../shared/job-action-buttons"
 import type { JobActions } from "../../state/use-job-actions"
 import { MarkdownContent } from "#components/ui/markdown-content"
@@ -72,6 +78,56 @@ export function EntryDetail({
     (match) => match.resumeId === inspectedResumeId
   )
   const titles = new Map(resumes.map((resume) => [resume.id, resume.title]))
+  // PROTOTYPE: see branch prototype/match-summary; no param keeps the current UI.
+  const matchView: MatchView = useSearch({ from: "/" }).matchView ?? "current"
+  const prototypeDetail =
+    matchView !== "current" &&
+    state.kind === "loaded" &&
+    state.detail.matchStatus === "ready"
+      ? state.detail
+      : undefined
+  const matchHeading = (
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <div>
+        <h3 id="match-heading" className="text-sm font-semibold">
+          Match
+        </h3>
+        {state.kind === "loaded" && state.detail.matchStatus === "ready" && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            As of {monthLabel(state.detail.asOf)}
+          </p>
+        )}
+      </div>
+      {item.matches.length > 0 && (
+        <Select
+          items={item.matches.map(({ resumeId }) => ({
+            value: resumeId,
+            label: titles.get(resumeId) ?? "Resume",
+          }))}
+          value={inspectedResumeId ?? null}
+          onValueChange={(value) =>
+            value !== null && onInspectedResumeChange(value)
+          }
+        >
+          <SelectTrigger
+            size="sm"
+            aria-label="Resume"
+            className="max-w-64 min-w-40"
+          >
+            <FileUser className="text-muted-foreground" />
+            <SelectValue placeholder="Choose a resume" />
+          </SelectTrigger>
+          <SelectContent>
+            {item.matches.map(({ resumeId }) => (
+              <SelectItem key={resumeId} value={resumeId}>
+                {titles.get(resumeId) ?? "Resume"}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </div>
+  )
   return (
     <article
       aria-labelledby={titleId}
@@ -123,62 +179,43 @@ export function EntryDetail({
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto max-w-3xl space-y-8 px-6 py-6 lg:px-8">
+        <div
+          className={cn(
+            "mx-auto space-y-8 px-6 py-6 lg:px-8",
+            // The split-pane prototype needs room for its score aside.
+            matchView === "C" ? "max-w-5xl" : "max-w-3xl"
+          )}
+        >
           <JobHeader
             item={item}
             detail={state.kind === "loaded" ? state.detail : undefined}
             titleId={titleId}
           />
-          <section aria-labelledby="match-heading" className="space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-              <div>
-                <h3 id="match-heading" className="text-sm font-semibold">
-                  Match
-                </h3>
-                {state.kind === "loaded" &&
-                  state.detail.matchStatus === "ready" && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      As of {monthLabel(state.detail.asOf)}
-                    </p>
-                  )}
-              </div>
-              {item.matches.length > 0 && (
-                <Select
-                  items={item.matches.map(({ resumeId }) => ({
-                    value: resumeId,
-                    label: titles.get(resumeId) ?? "Resume",
-                  }))}
-                  value={inspectedResumeId ?? null}
-                  onValueChange={(value) =>
-                    value !== null && onInspectedResumeChange(value)
-                  }
-                >
-                  <SelectTrigger
-                    size="sm"
-                    aria-label="Resume"
-                    className="max-w-64 min-w-40"
-                  >
-                    <FileUser className="text-muted-foreground" />
-                    <SelectValue placeholder="Choose a resume" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {item.matches.map(({ resumeId }) => (
-                      <SelectItem key={resumeId} value={resumeId}>
-                        {titles.get(resumeId) ?? "Resume"}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+          {prototypeDetail && matchView !== "current" ? (
+            <MatchSummaryPrototype
+              view={matchView}
+              detail={prototypeDetail}
+              scores={{ ...inspected?.scores }}
+              heading={matchHeading}
+            />
+          ) : (
+            <section aria-labelledby="match-heading" className="space-y-3">
+              {matchHeading}
+              {state.kind === "loaded" && (
+                <MatchFacts
+                  detail={state.detail}
+                  scores={{ ...inspected?.scores }}
+                />
               )}
-            </div>
-            {state.kind === "loaded" && (
-              <MatchFacts
-                detail={state.detail}
-                scores={{ ...inspected?.scores }}
-              />
-            )}
-          </section>
-          <DetailContent state={state} jobId={item.id} writing={writing} />
+            </section>
+          )}
+          <DetailContent
+            state={state}
+            jobId={item.id}
+            writing={writing}
+            showCriteria={!prototypeDetail}
+          />
+          {import.meta.env.DEV && <MatchSummarySwitcher current={matchView} />}
         </div>
       </div>
     </article>
@@ -190,10 +227,13 @@ function DetailContent({
   state,
   jobId,
   writing,
+  showCriteria,
 }: {
   state: JobDetailState
   jobId: JobListItem["id"]
   writing: boolean
+  /** False while a match summary prototype renders the criteria itself. */
+  showCriteria: boolean
 }) {
   switch (state.kind) {
     case "loading":
@@ -230,7 +270,7 @@ function DetailContent({
           {state.refreshFailure && (
             <RefreshFailure what="job details" failure={state.refreshFailure} />
           )}
-          <CriteriaSection detail={detail} />
+          {showCriteria && <CriteriaSection detail={detail} />}
           <ClassifierFacts scores={detail.scores} detail={detail} />
           <JobNoteEditor jobId={jobId} note={detail.note} disabled={writing} />
           <section
