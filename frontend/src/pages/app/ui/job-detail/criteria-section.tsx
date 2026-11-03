@@ -14,6 +14,8 @@ type Assessment = CriterionResult["assessment"]
 type Importance = CriterionResult["importance"]
 type CriteriaStatusFilter = "all" | Assessment
 type CriteriaImportanceFilter = "all" | Importance
+/** One sorted column; `reverse` flips that column's default order. */
+type CriteriaSort = { column: "status" | "importance"; reverse: boolean }
 
 const assessmentMeta = {
   not_met: { label: "Not met", icon: CircleX, className: "text-red-600" },
@@ -30,31 +32,40 @@ const criteriaImportanceFilters = ["all", "required", "preferred"] as const
 const criteriaFilterItemClass =
   "h-7 min-w-0 border-border group-data-[spacing=0]/toggle-group:px-3 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/80"
 const assessmentOrder: Assessment[] = ["met", "unknown", "not_met"]
+const importanceOrder: Importance[] = ["required", "preferred"]
 // Filter order is a product choice, independent of the sort order.
 const criteriaStatusFilters = ["all", "met", "not_met", "unknown"] as const
 
 /**
- * Filters by importance and status, then orders by status across both importances. The sort is
- * stable, so ties keep their extracted order in both directions.
+ * Filters by importance and status, then orders by the primary sorted column and breaks its ties
+ * by the other column in its default order; reversing flips only the primary column. The sort is
+ * stable, so full ties keep their extracted order.
  */
 export function selectCriteriaRows(
   criteria: CriterionResult[],
   importance: CriteriaImportanceFilter,
   filter: CriteriaStatusFilter,
-  reverse: boolean
+  sort: CriteriaSort
 ) {
+  const byStatus = (a: CriterionResult, b: CriterionResult) =>
+    assessmentOrder.indexOf(a.assessment) -
+    assessmentOrder.indexOf(b.assessment)
+  const byImportance = (a: CriterionResult, b: CriterionResult) =>
+    importanceOrder.indexOf(a.importance) -
+    importanceOrder.indexOf(b.importance)
   return criteria
     .filter(
       (c) =>
         (importance === "all" || c.importance === importance) &&
         (filter === "all" || c.assessment === filter)
     )
-    .sort(
-      (a, b) =>
-        (reverse ? -1 : 1) *
-        (assessmentOrder.indexOf(a.assessment) -
-          assessmentOrder.indexOf(b.assessment))
-    )
+    .sort((a, b) => {
+      const [primary, secondary] =
+        sort.column === "status"
+          ? [byStatus, byImportance]
+          : [byImportance, byStatus]
+      return (sort.reverse ? -1 : 1) * primary(a, b) || secondary(a, b)
+    })
 }
 
 /** Criterion assessments with filters, status sorting and expandable evidence; never starts matching. */
@@ -86,7 +97,24 @@ export function CriteriaSection({ detail }: { detail: JobDetail }) {
 function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
   const [filter, setFilter] = useState<CriteriaStatusFilter>("all")
   const [importance, setImportance] = useState<CriteriaImportanceFilter>("all")
-  const [reverse, setReverse] = useState(false)
+  const [sort, setSort] = useState<CriteriaSort>({
+    column: "importance",
+    reverse: false,
+  })
+  // Selecting the sorted column reverses it; another column starts in its default order.
+  const sortBy = (column: CriteriaSort["column"]) =>
+    setSort((previous) => ({
+      column,
+      reverse: previous.column === column && !previous.reverse,
+    }))
+  const sortArrow = (column: CriteriaSort["column"]) =>
+    sort.column === column ? (sort.reverse ? " ↓" : " ↑") : ""
+  const ariaSort = (column: CriteriaSort["column"]) =>
+    sort.column === column
+      ? sort.reverse
+        ? "descending"
+        : "ascending"
+      : undefined
   // Several rows may be open at once; the parent remounts per job.
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
   const evidenceIdPrefix = useId()
@@ -99,7 +127,7 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
   const scoped = criteria.filter(
     (c) => importance === "all" || c.importance === importance
   )
-  const rows = selectCriteriaRows(criteria, importance, filter, reverse)
+  const rows = selectCriteriaRows(criteria, importance, filter, sort)
   const count = (status: CriteriaStatusFilter) =>
     scoped.filter((c) => status === "all" || c.assessment === status).length
   return (
@@ -167,29 +195,33 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
       </div>
       <p className="text-xs text-muted-foreground">
         {rows.length} criteria ·{" "}
-        {reverse ? "Not met → Unknown → Met" : "Met → Unknown → Not met"}
+        {sort.column === "status"
+          ? `Status: ${sort.reverse ? "Not met → Unknown → Met" : "Met → Unknown → Not met"} · then importance: Required → Preferred`
+          : `Importance: ${sort.reverse ? "Preferred → Required" : "Required → Preferred"} · then status: Met → Unknown → Not met`}
       </p>
       <table className="w-full text-left text-sm">
         <thead className="border-y bg-muted/40 text-xs text-muted-foreground">
           <tr>
-            <th
-              scope="col"
-              aria-sort={reverse ? "descending" : "ascending"}
-              className="w-24"
-            >
+            <th scope="col" aria-sort={ariaSort("status")} className="w-24">
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={() => setReverse(!reverse)}
+                onClick={() => sortBy("status")}
               >
-                Status {reverse ? "↓" : "↑"}
+                Status{sortArrow("status")}
               </Button>
             </th>
             <th scope="col" className="px-2 py-2 font-medium">
               Criterion / evidence
             </th>
-            <th scope="col" className="px-2 py-2 font-medium">
-              Importance
+            <th scope="col" aria-sort={ariaSort("importance")}>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => sortBy("importance")}
+              >
+                Importance{sortArrow("importance")}
+              </Button>
             </th>
           </tr>
         </thead>
