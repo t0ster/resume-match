@@ -20,7 +20,7 @@ src/packages/<name>/
 
 **Tests through entry points.** Files in `tests/` import package entry points and their own fixtures only, never internals.
 
-**Evals through entry points.** `evals/` (optional) holds a package's promptfoo eval: `promptfooconfig.yaml`, `provider.ts` (calls the package's entry point), `tests.ts` (loads inputs from `data/`, see `src/lib/eval.ts`) and judge rubrics. Evals on synthetic inputs may instead commit them as `evals/cases/<case>/` (Markdown inputs plus a promptfoo `test.yaml`); never commit real resumes. Eval files run in Node under promptfoo: no `Bun.*`. Run with `bun run eval:<package>`; view results with `bun run eval:view`.
+**Evals through entry points.** `evals/` (optional) holds a package's promptfoo eval: `promptfooconfig.yaml`, `provider.ts` (calls the package's entry point), `tests.ts` (loads inputs from `data/`, see `src/lib/eval.ts`) and judge rubrics. Evals on synthetic inputs may instead commit them as `evals/cases/<case>/` (Markdown inputs plus a promptfoo `test.yaml`); never commit real resumes. Extraction evals may grade against a fixed answer key instead of judge-only rubrics: one `evals/jobs/<case>.md` per input, whose YAML header holds a `key:` list that `tests.ts` passes as `vars.key`, never as part of the input. Eval files run in Node under promptfoo: no `Bun.*`. Run with `bun run eval:<package>`; view results with `bun run eval:view`.
 
 **No cycles.**
 

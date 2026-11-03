@@ -41,6 +41,30 @@ category: Fullstack
 industry: ecommerce
 datePosted: 2026-10-05T11:45:22Z
 lastFetchedAt: 2026-10-15T20:09:17Z
+# Answer key: every candidate requirement the posting states, drafted from the posting text.
+key:
+  - { id: product-from-scratch, meaning: "Proven experience building a product from scratch", importance: required }
+  - { id: backend-language, meaning: "Strong backend skills in Python or Node.js", importance: required }
+  - { id: postgresql, meaning: "Strong backend skills with PostgreSQL", importance: required }
+  - { id: api-design, meaning: "REST or GraphQL API design", importance: required }
+  # The bar "ship a clean, working UI end-to-end" can attach to the framework or to TypeScript; both readings are valid.
+  - id: frontend
+    importance: required
+    meaning:
+      - ["React/Next.js or Vue/Nuxt, enough to ship a clean, working UI end-to-end", "TypeScript"]
+      - ["React/Next.js or Vue/Nuxt", "TypeScript, enough to ship a clean, working UI end-to-end"]
+  - { id: cloud, meaning: "Real DevOps experience with cloud platforms (AWS or GCP)", importance: required }
+  - { id: docker, meaning: "Real DevOps experience with Docker", importance: required }
+  - { id: ci-cd, meaning: "Real DevOps experience with CI/CD", importance: required }
+  - { id: ai-llm-integration, meaning: "Integrating AI/LLM APIs (OpenAI, Anthropic, LangChain or similar) into production systems", importance: required }
+  # Independent judges split 2–1 on this line; both readings are valid.
+  - id: autonomy
+    importance: required
+    meaning:
+      - "Comfortable with ambiguity, making calls without a big team around you"
+      - ["Comfortable with ambiguity", "Making calls without a big team around you"]
+  - { id: fast-solid-building, meaning: "Building fast without cutting corners on foundations", importance: required }
+  - { id: odoo, meaning: "Experience working with Odoo", importance: preferred }
 ---
 
 # Fullstack Developer

@@ -31,6 +31,19 @@ category: Fullstack
 industry: other
 datePosted: 2026-09-17T13:43:15Z
 lastFetchedAt: 2026-10-15T20:09:18Z
+# Answer key: every candidate requirement the posting states, drafted from the posting text.
+key:
+  - { id: typescript-expert, meaning: "Expert-level TypeScript: has designed and shipped non-trivial TS applications or libraries in the pre-LLM era", importance: required }
+  - { id: from-scratch, meaning: "Building elegant solutions from scratch", importance: required }
+  - { id: existing-codebases, meaning: "Evolving complex existing codebases", importance: required }
+  - { id: full-stack, meaning: "Contributing efficiently across the whole stack, UI to backend", importance: required }
+  - { id: scientific-projects, meaning: "Past projects in scientific or life-sciences software, complex modeling, or scientific computing (e.g. simulation engines, statistical modeling apps, numerical/HPC code)", importance: required }
+  - { id: english, meaning: "Fluent spoken and written English, for weekly customer-facing meetings", importance: required }
+  - { id: learn-domains, meaning: "Willingness to learn new scientific domains", importance: required }
+  - { id: self-management, meaning: "Demonstrated ability to self-manage: has owned a project or major workstream end-to-end and shipped it", importance: required }
+  - { id: scientific-background, meaning: "Scientific background (STEM or life sciences)", importance: preferred }
+  - { id: scientific-languages, meaning: "Python, R, C++ or Julia, enough to read and integrate scientists' model code", importance: preferred }
+  - { id: ml-tooling, meaning: "Experience with ML development and/or model lifecycle tooling (model registries, MLflow-style tracking, workflow engines)", importance: preferred }
 ---
 
 # Senior Scientific Application Developer - Scientific Models

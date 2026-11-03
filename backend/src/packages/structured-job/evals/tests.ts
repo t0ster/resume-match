@@ -1,29 +1,34 @@
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
+import { Exit, Schema } from "effect";
 import type { TestCase } from "promptfoo";
 
 import { parseMarkdownWithMeta } from "#lib/markdown";
 
-const casesDir = join(import.meta.dirname, "cases");
+import { answerKeySchema } from "./alignment";
+
+const jobsDir = join(import.meta.dirname, "jobs");
 
 /**
- * One test per `cases/<name>/job.md`. `vars.job` is the Markdown body, the same text the
- * extractor and the judge see; front matter only labels the test's source.
+ * One test per `jobs/<name>.md`. `vars.job` is the Markdown body, the text the extractor and the
+ * judges see; the header's `key` (answer key) goes to `vars.key` for the alignment assertion.
  */
 export default async function tests(): Promise<TestCase[]> {
-  const names = (await readdir(casesDir, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
+  const files = (await readdir(jobsDir)).filter((file) => file.endsWith(".md")).sort();
   return Promise.all(
-    names.map(async (name) => {
+    files.map(async (file) => {
       const { markdown, metadata } = parseMarkdownWithMeta(
-        await readFile(join(casesDir, name, "job.md"), "utf8"),
+        await readFile(join(jobsDir, file), "utf8"),
       );
+      const decoded = Schema.decodeUnknownExit(answerKeySchema)(metadata.key);
+      if (Exit.isFailure(decoded)) {
+        throw new Error(`${file}: header key is missing or malformed: ${decoded.cause}`);
+      }
+      const key = decoded.value;
       return {
-        description: name,
-        vars: { job: markdown },
+        description: basename(file, ".md"),
+        vars: { job: markdown, key },
         metadata: { source: String(metadata.source) },
       };
     }),

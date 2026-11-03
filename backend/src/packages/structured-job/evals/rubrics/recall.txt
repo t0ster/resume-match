@@ -1,7 +1,0 @@
-Grade whether the output covers every candidate requirement the job states (experience, skills,
-domain knowledge, languages, education, credentials, work conditions). Responsibilities, benefits
-and company descriptions are not requirements.
-
-Do not penalize incorrect or redundant criterions; other rubrics cover those.
-Score = requirements covered / requirements stated (1 if the job states none).
-In the reason, list each missed requirement.
