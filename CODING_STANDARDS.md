@@ -2,6 +2,10 @@
 
 The rules a human or an agent holds in their head while writing and reviewing code here.
 
+## UI primitives
+
+Prefer shadcn primitives whenever they fit, including prototypes. Install missing primitives rather than recreating their behavior with custom controls.
+
 ## Effect
 
 When writing Effect code, inspect the Effect dependency checkout (listed in `.external.json`) for examples of idiomatic usage, tests, module structure, and API design. Treat it as the source of truth for Effect patterns.
