@@ -8,6 +8,7 @@ import type { Label, SetJobLabelInput } from "@repo/backend/handjob/schema"
 import {
   deleteJobs,
   emptyTrash,
+  setJobArchived,
   setJobTrashed,
   setJobLabel,
   setJobSeen,
@@ -19,7 +20,7 @@ import type { JobListItem } from "../model/types"
 
 type ActionFields = Pick<
   JobListItem,
-  "stage" | "seen" | "starred" | "trashed" | "labelIds"
+  "stage" | "seen" | "starred" | "archived" | "trashed" | "labelIds"
 >
 type JobActionInput = { readonly jobIds: readonly string[] }
 
@@ -53,6 +54,7 @@ function useJobListMutation<TInput extends JobActionInput, TOutput>(
                 ...("stage" in patch && { stage: item.stage }),
                 ...("seen" in patch && { seen: item.seen }),
                 ...("starred" in patch && { starred: item.starred }),
+                ...("archived" in patch && { archived: item.archived }),
                 ...("trashed" in patch && { trashed: item.trashed }),
                 ...("labelIds" in patch && { labelIds: item.labelIds }),
               },
@@ -149,6 +151,7 @@ export interface JobActions {
   setStage: (jobIds: JobListItem["id"][], stage: JobListItem["stage"]) => void
   setSeen: (jobIds: JobListItem["id"][], seen: boolean) => void
   setStarred: (jobIds: JobListItem["id"][], starred: boolean) => void
+  setArchived: (jobIds: JobListItem["id"][], archived: boolean) => void
   setTrashed: (jobIds: JobListItem["id"][], trashed: boolean) => void
   deleteForever: (jobIds: JobListItem["id"][]) => void
   emptyTrash: () => void
@@ -178,11 +181,13 @@ export function useJobActions(): JobActions {
     (item, input) => ({
       stage: input.stage,
       seen: item.stage === input.stage ? item.seen : true,
+      archived: false,
     }),
     (output) =>
       output.map((item) => ({
         id: item.jobId,
         stage: item.stage,
+        archived: item.archivedAt !== null,
         seen: item.seenAt !== null,
       }))
   )
@@ -194,6 +199,17 @@ export function useJobActions(): JobActions {
       output.map((item) => ({
         id: item.jobId,
         starred: item.starredAt !== null,
+      }))
+  )
+  const archived = useJobListMutation(
+    (data: Parameters<typeof setJobArchived>[0]["data"]) =>
+      setJobArchived({ data }),
+    (_item, input) => ({ archived: input.archived, seen: true }),
+    (output) =>
+      output.map((item) => ({
+        id: item.jobId,
+        archived: item.archivedAt !== null,
+        seen: item.seenAt !== null,
       }))
   )
   const trashed = useJobListMutation(
@@ -224,6 +240,8 @@ export function useJobActions(): JobActions {
     setSeen: (jobIds, value) => seen.mutate({ jobIds, seen: value }),
     setStage: (jobIds, value) => stage.mutate({ jobIds, stage: value }),
     setStarred: (jobIds, value) => starred.mutate({ jobIds, starred: value }),
+    setArchived: (jobIds, value) =>
+      archived.mutate({ jobIds, archived: value }),
     setTrashed: (jobIds, value) => trashed.mutate({ jobIds, trashed: value }),
     deleteForever: (jobIds) => deleted.mutate({ jobIds }),
     emptyTrash: () => emptied.mutate(undefined),

@@ -62,6 +62,7 @@ const handjobHandlers = HttpApiBuilder.group(
       setJobSeen: ({ payload }) => handjob.setJobSeen(payload),
       setJobStage: ({ payload }) => handjob.setJobStage(payload),
       setJobStarred: ({ payload }) => handjob.setJobStarred(payload),
+      setJobArchived: ({ payload }) => handjob.setJobArchived(payload),
       setJobTrashed: ({ payload }) => handjob.setJobTrashed(payload),
       deleteJobs: ({ payload }) => handjob.deleteJobs(payload),
       emptyTrash: ({ payload }) => handjob.emptyTrash(payload),

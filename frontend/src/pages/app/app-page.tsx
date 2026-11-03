@@ -275,13 +275,23 @@ function ScopedJobList({
       act(
         ids,
         () => actions.setStage(ids, stage),
-        (item) => ({ ...item, stage })
+        (item) => ({
+          ...item,
+          stage,
+          archived: false,
+        })
       ),
     setStarred: (ids, starred) =>
       act(
         ids,
         () => actions.setStarred(ids, starred),
         (item) => ({ ...item, starred })
+      ),
+    setArchived: (ids, archived) =>
+      act(
+        ids,
+        () => actions.setArchived(ids, archived),
+        (item) => ({ ...item, archived })
       ),
     setTrashed: (ids, trashed) =>
       act(
@@ -319,6 +329,8 @@ function ScopedJobList({
     k: () => step(-1),
     x: view.toggleOpenChecked,
     s: () => openItem && controls.setStarred([openItem.id], !openItem.starred),
+    e: () =>
+      openItem && controls.setArchived([openItem.id], !openItem.archived),
     h: () => openItem && controls.setTrashed([openItem.id], !openItem.trashed),
     u: markOpenUnseen,
     a: () => openItem && controls.setStage([openItem.id], "applied"),

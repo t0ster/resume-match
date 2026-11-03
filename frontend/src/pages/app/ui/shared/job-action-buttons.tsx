@@ -1,9 +1,11 @@
 import {
+  Archive,
   ArchiveRestore,
   ChevronDown,
   FolderInput,
   Mail,
   MailOpen,
+  RotateCcw,
   Star,
   Trash2,
 } from "lucide-react"
@@ -47,6 +49,7 @@ export function JobActionButtons(
     ? firstStage
     : undefined
   const allStarred = items.every((item) => item.starred)
+  const allArchived = items.every((item) => item.archived)
   const allTrashed = items.every((item) => item.trashed)
   const allSeen = items.every((item) => item.seen)
   const blocked = disabled || items.length === 0
@@ -119,11 +122,18 @@ export function JobActionButtons(
         {single || allSeen ? <Mail /> : <MailOpen />}
       </IconAction>
       <IconAction
+        label={allArchived ? "Unarchive" : "Archive"}
+        disabled={blocked}
+        onClick={() => actions.setArchived(ids, !allArchived)}
+      >
+        {allArchived ? <ArchiveRestore /> : <Archive />}
+      </IconAction>
+      <IconAction
         label={allTrashed ? "Restore" : "Move to trash"}
         disabled={blocked}
         onClick={() => actions.setTrashed(ids, !allTrashed)}
       >
-        {allTrashed ? <ArchiveRestore /> : <Trash2 />}
+        {allTrashed ? <RotateCcw /> : <Trash2 />}
       </IconAction>
       {props.inTrash && items.length > 0 && allTrashed && (
         <>

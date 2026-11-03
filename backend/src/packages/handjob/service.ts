@@ -38,6 +38,10 @@ export interface Interface {
   readonly setJobStarred: (
     input: HandjobSchema.SetJobStarredInput,
   ) => Effect.Effect<HandjobSchema.SetJobStarredOutput, HandjobSchema.JobNotInJobList>;
+  /** Archives or unarchives jobs, atomically; both mark them seen. */
+  readonly setJobArchived: (
+    input: HandjobSchema.SetJobArchivedInput,
+  ) => Effect.Effect<HandjobSchema.SetJobArchivedOutput, HandjobSchema.JobNotInJobList>;
   /** Moves jobs to trash or restores them, atomically; both mark them seen. */
   readonly setJobTrashed: (
     input: HandjobSchema.SetJobTrashedInput,
@@ -88,6 +92,7 @@ export const layer = Layer.effect(
       setJobSeen: Effect.fn("Handjob.setJobSeen")((input) => store.saveJobSeen(input)),
       setJobStage: Effect.fn("Handjob.setJobStage")((input) => store.saveJobStage(input)),
       setJobStarred: Effect.fn("Handjob.setJobStarred")((input) => store.saveJobStarred(input)),
+      setJobArchived: Effect.fn("Handjob.setJobArchived")((input) => store.saveJobArchived(input)),
       setJobTrashed: Effect.fn("Handjob.setJobTrashed")((input) => store.saveJobTrashed(input)),
       deleteJobs: Effect.fn("Handjob.deleteJobs")((input) => store.deleteTrashedJobs(input)),
       emptyTrash: Effect.fn("Handjob.emptyTrash")((input) => store.deleteTrashedJobs(input)),

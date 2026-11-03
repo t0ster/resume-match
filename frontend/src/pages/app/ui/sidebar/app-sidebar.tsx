@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react"
 import type { Stage } from "@repo/backend/handjob/schema"
 import {
+  Archive,
   BriefcaseBusiness,
   CircleCheckBig,
   CircleSlash,
@@ -92,6 +93,10 @@ export function AppSidebar({
         <FolderLink
           icon={<Star aria-hidden="true" />}
           {...link({ kind: "starred" })}
+        />
+        <FolderLink
+          icon={<Archive aria-hidden="true" />}
+          {...link({ kind: "archive" })}
         />
         <FolderLink
           icon={<Trash2 aria-hidden="true" />}

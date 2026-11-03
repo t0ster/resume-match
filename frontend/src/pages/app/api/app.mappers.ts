@@ -33,6 +33,7 @@ export function toJobListItem(entry: JobListEntry): JobListItem {
     stage: entry.stage,
     seen: entry.seenAt !== null,
     starred: entry.starredAt !== null,
+    archived: entry.archivedAt !== null,
     trashed: entry.trashedAt !== null,
     labelIds: entry.labelIds,
   }

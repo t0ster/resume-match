@@ -50,6 +50,8 @@ export type JobListItem = Pick<
   stage: Stage | null
   seen: boolean
   starred: boolean
+  /** Out of the inbox, kept everywhere else; cleared by setting a stage. */
+  archived: boolean
   trashed: boolean
   labelIds: JobListEntry["labelIds"]
 }

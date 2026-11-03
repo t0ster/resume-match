@@ -858,6 +858,19 @@
     {
       "schema": "public",
       "table": "profile_jobs",
+      "name": "archived_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "public",
+      "table": "profile_jobs",
       "name": "trashed_at",
       "type": "timestamp with time zone",
       "typeSchema": null,

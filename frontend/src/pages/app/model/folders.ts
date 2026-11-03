@@ -6,6 +6,7 @@ import type { JobListItem, SavedLabel } from "./types"
 export type Folder =
   | { kind: "inbox" }
   | { kind: "starred" }
+  | { kind: "archive" }
   | { kind: "all" }
   | { kind: "trash" }
   | { kind: "stage"; stage: Stage }
@@ -22,7 +23,9 @@ export function inFolder(item: JobListItem, folder: Folder): boolean {
   if (item.trashed) return false
   switch (folder.kind) {
     case "inbox":
-      return item.stage === null
+      return item.stage === null && !item.archived
+    case "archive":
+      return item.archived
     case "starred":
       return item.starred
     case "all":
@@ -60,6 +63,8 @@ export function folderTitle(
       return "Inbox"
     case "starred":
       return "Starred"
+    case "archive":
+      return "Archive"
     case "all":
       return "All jobs"
     case "trash":
@@ -90,6 +95,11 @@ export function folderEmptyMessage(folder: Folder, query: string) {
         title: "Inbox zero",
         description: "No untriaged jobs for this resume.",
       }
+    case "archive":
+      return {
+        title: "No archived jobs",
+        description: "Archived jobs are out of the Inbox but kept here.",
+      }
     case "trash":
       return {
         title: "Trash is empty",
@@ -112,6 +122,7 @@ export function folderEmptyMessage(folder: Folder, query: string) {
 export const folders: ReadonlyArray<Folder> = [
   { kind: "inbox" },
   { kind: "starred" },
+  { kind: "archive" },
   { kind: "trash" },
   { kind: "all" },
   ...stages.map((stage) => ({ kind: "stage" as const, stage })),

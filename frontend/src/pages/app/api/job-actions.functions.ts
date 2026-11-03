@@ -5,6 +5,7 @@ import {
   setJobSeenInputSchema,
   setJobStageInputSchema,
   setJobStarredInputSchema,
+  setJobArchivedInputSchema,
   setJobTrashedInputSchema,
   deleteJobsInputSchema,
   setJobNoteInputSchema,
@@ -61,6 +62,24 @@ export const setJobStarred = createServerFn({ method: "POST" })
   .handler(async ({ data }) =>
     callBackend((api) =>
       api.handjob.setJobStarred({
+        payload: {
+          ...data,
+          userId: profileUserId,
+        },
+      })
+    )
+  )
+
+/** Archives or unarchives jobs of the development user's job list. */
+export const setJobArchived = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      setJobArchivedInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(async ({ data }) =>
+    callBackend((api) =>
+      api.handjob.setJobArchived({
         payload: {
           ...data,
           userId: profileUserId,

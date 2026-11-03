@@ -42,6 +42,8 @@ import {
   type SetJobStageOutput,
   type SetJobStarredInput,
   type SetJobStarredOutput,
+  type SetJobArchivedInput,
+  type SetJobArchivedOutput,
   type SetJobTrashedInput,
   type SetJobTrashedOutput,
   type DeleteJobsInput,
@@ -90,7 +92,7 @@ export interface Interface {
   readonly saveJobSeen: (
     input: SetJobSeenInput,
   ) => Effect.Effect<SetJobSeenOutput, JobNotInJobList>;
-  /** A stage transition changes its time and seen state; setting the current stage changes nothing. */
+  /** Every call unarchives; a stage transition also changes its time and seen state. */
   readonly saveJobStage: (
     input: SetJobStageInput,
   ) => Effect.Effect<SetJobStageOutput, JobNotInJobList>;
@@ -98,6 +100,10 @@ export interface Interface {
   readonly saveJobStarred: (
     input: SetJobStarredInput,
   ) => Effect.Effect<SetJobStarredOutput, JobNotInJobList>;
+  /** Archiving and unarchiving also mark seen, without replacing timestamps already present. */
+  readonly saveJobArchived: (
+    input: SetJobArchivedInput,
+  ) => Effect.Effect<SetJobArchivedOutput, JobNotInJobList>;
   /** Moving to trash and restoring also mark seen, without replacing timestamps already present. */
   readonly saveJobTrashed: (
     input: SetJobTrashedInput,
@@ -344,6 +350,7 @@ export const layer = Layer.effect(
                       seenAt: profileJobs.seenAt,
                       stage: profileJobs.stage,
                       stageChangedAt: profileJobs.stageChangedAt,
+                      archivedAt: profileJobs.archivedAt,
                       trashedAt: profileJobs.trashedAt,
                       starredAt: profileJobs.starredAt,
                       appliedAt: profileJobs.appliedAt,
@@ -427,6 +434,7 @@ export const layer = Layer.effect(
               seenAt: nullableDateTime(triage.seenAt),
               stage: triage.stage,
               stageChangedAt: nullableDateTime(triage.stageChangedAt),
+              archivedAt: nullableDateTime(triage.archivedAt),
               trashedAt: nullableDateTime(triage.trashedAt),
               starredAt: nullableDateTime(triage.starredAt),
               appliedAt: nullableDateTime(triage.appliedAt),
@@ -566,6 +574,8 @@ export const layer = Layer.effect(
               .set({
                 stage: input.stage,
                 stageChangedAt: sql`case when ${changed} then now() else ${profileJobs.stageChangedAt} end`,
+                // Setting any stage, including the Inbox (null), takes a job out of the archive.
+                archivedAt: null,
                 appliedAt:
                   input.stage === "applied"
                     ? sql`case when ${changed} then now() else ${profileJobs.appliedAt} end`
@@ -577,6 +587,7 @@ export const layer = Layer.effect(
                 jobId: profileJobs.jobId,
                 stage: profileJobs.stage,
                 stageChangedAt: profileJobs.stageChangedAt,
+                archivedAt: profileJobs.archivedAt,
                 appliedAt: profileJobs.appliedAt,
                 seenAt: profileJobs.seenAt,
               });
@@ -585,6 +596,7 @@ export const layer = Layer.effect(
                 ...row,
                 jobId,
                 stageChangedAt: nullableDateTime(row.stageChangedAt),
+                archivedAt: nullableDateTime(row.archivedAt),
                 appliedAt: nullableDateTime(row.appliedAt),
                 seenAt: nullableDateTime(row.seenAt),
               })),
@@ -606,6 +618,31 @@ export const layer = Layer.effect(
               Effect.map(decodeJobId(row.jobId), (jobId) => ({
                 jobId,
                 starredAt: nullableDateTime(row.starredAt),
+              })),
+            );
+          }),
+        );
+      }),
+      saveJobArchived: Effect.fn("saveJobArchived")(function* (input) {
+        return yield* withJobEntries(input, (tx, entries) =>
+          Effect.gen(function* () {
+            const rows = yield* tx
+              .update(profileJobs)
+              .set({
+                archivedAt: input.archived ? sql`coalesce(${profileJobs.archivedAt}, now())` : null,
+                seenAt: sql`coalesce(${profileJobs.seenAt}, now())`,
+              })
+              .where(entries)
+              .returning({
+                jobId: profileJobs.jobId,
+                archivedAt: profileJobs.archivedAt,
+                seenAt: profileJobs.seenAt,
+              });
+            return yield* Effect.forEach(rows, (row) =>
+              Effect.map(decodeJobId(row.jobId), (jobId) => ({
+                jobId,
+                archivedAt: nullableDateTime(row.archivedAt),
+                seenAt: nullableDateTime(row.seenAt),
               })),
             );
           }),

@@ -6,6 +6,7 @@ export const shortcutList = [
   { key: "k", label: "Newer job" },
   { key: "x", label: "Check job" },
   { key: "s", label: "Star / unstar job" },
+  { key: "e", label: "Archive / unarchive" },
   { key: "h", label: "Move to trash / restore job" },
   { key: "u", label: "Mark unread and close" },
   { key: "a", label: "Move to Applied" },

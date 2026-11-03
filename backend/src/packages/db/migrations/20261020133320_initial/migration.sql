@@ -39,6 +39,7 @@ CREATE TABLE "profile_jobs" (
 	"seen_at" timestamp with time zone,
 	"stage" text,
 	"stage_changed_at" timestamp with time zone,
+	"archived_at" timestamp with time zone,
 	"trashed_at" timestamp with time zone,
 	"deleted_at" timestamp with time zone,
 	"starred_at" timestamp with time zone,

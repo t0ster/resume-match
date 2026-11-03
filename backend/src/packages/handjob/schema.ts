@@ -126,6 +126,7 @@ export const jobListEntrySchema = Schema.Struct({
   seenAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   stage: Schema.NullOr(stageSchema),
   stageChangedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  archivedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   trashedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   starredAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   appliedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
@@ -213,7 +214,7 @@ export const setJobLabelOutputSchema = Schema.Array(jobTriageSchema(["labelIds"]
 /** Membership setter output includes unchanged jobs. */
 export type SetJobLabelOutput = typeof setJobLabelOutputSchema.Type;
 
-/** Set the stage of 1–500 jobs of the user's job list; null returns jobs to Inbox. */
+/** Set the stage of 1–500 jobs of the user's job list and unarchive them; null returns jobs to Inbox. */
 export const setJobStageInputSchema = Schema.Struct({
   ...jobIdsInputFields,
   stage: Schema.NullOr(stageSchema),
@@ -224,7 +225,7 @@ export type SetJobStageInput = typeof setJobStageInputSchema.Type;
 
 /** Persisted stage and its timestamp/seen side effects for every unique requested job. */
 export const setJobStageOutputSchema = Schema.Array(
-  jobTriageSchema(["stage", "stageChangedAt", "appliedAt", "seenAt"]),
+  jobTriageSchema(["stage", "stageChangedAt", "archivedAt", "appliedAt", "seenAt"]),
 );
 
 /** Output of setJobStage, including unchanged jobs. */
@@ -244,6 +245,21 @@ export const setJobStarredOutputSchema = Schema.Array(jobTriageSchema(["starredA
 
 /** Output of setJobStarred, including unchanged jobs. */
 export type SetJobStarredOutput = typeof setJobStarredOutputSchema.Type;
+
+/** Archive 1–500 jobs of the user's job list or unarchive them; both actions mark jobs seen. */
+export const setJobArchivedInputSchema = Schema.Struct({
+  ...jobIdsInputFields,
+  archived: Schema.Boolean,
+});
+
+/** Input of setJobArchived. */
+export type SetJobArchivedInput = typeof setJobArchivedInputSchema.Type;
+
+/** Persisted archived and seen times for every unique requested job. */
+export const setJobArchivedOutputSchema = Schema.Array(jobTriageSchema(["archivedAt", "seenAt"]));
+
+/** Output of setJobArchived, including unchanged jobs. */
+export type SetJobArchivedOutput = typeof setJobArchivedOutputSchema.Type;
 
 /** Move 1–500 jobs of the user's job list to the trash or restore them; both actions mark jobs seen. */
 export const setJobTrashedInputSchema = Schema.Struct({
