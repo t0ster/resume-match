@@ -210,6 +210,9 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
       <table className="w-full text-left text-sm">
         <thead className="border-y bg-muted/40 text-xs text-muted-foreground">
           <tr>
+            <th scope="col" className="w-7">
+              <span className="sr-only">Evidence</span>
+            </th>
             <th scope="col" aria-sort={ariaSort("status")} className="w-24">
               <Button
                 size="xs"
@@ -245,7 +248,22 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
             return (
               <Fragment key={c.id}>
                 <tr className={open ? "align-top" : "border-b align-top"}>
-                  <td className="px-2 py-3">
+                  <td className="p-0 pt-2">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`${open ? "Hide" : "Show"} evidence for ${c.description}`}
+                      aria-expanded={open}
+                      aria-controls={evidenceId}
+                      onClick={() => toggleOpen(c.id)}
+                    >
+                      <ChevronRight
+                        aria-hidden="true"
+                        className={`size-4 transition-transform ${open ? "rotate-90" : ""}`}
+                      />
+                    </Button>
+                  </td>
+                  <td className="py-3 pr-1 pl-1">
                     <span
                       className={`flex items-center gap-1 text-xs ${className}`}
                     >
@@ -263,12 +281,9 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
                       aria-expanded={open}
                       aria-controls={evidenceId}
                       onClick={() => toggleOpen(c.id)}
-                      className="flex w-full cursor-pointer gap-1 rounded-sm text-left focus-visible:outline-2"
+                      // Padding keeps the focus ring off the text; -m offsets it so the text stays put.
+                      className="-mx-1 -my-0.5 w-[calc(100%+0.5rem)] cursor-pointer rounded-sm px-1 py-0.5 text-left focus-visible:outline-2"
                     >
-                      <ChevronRight
-                        aria-hidden="true"
-                        className={`mt-0.5 size-4 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
-                      />
                       {c.description}
                     </button>
                   </td>
@@ -284,7 +299,7 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
                   </td>
                 </tr>
                 <tr id={evidenceId} hidden={!open} className="border-b">
-                  <td colSpan={3} className="bg-muted/30 px-4 pt-3 pb-4">
+                  <td colSpan={4} className="bg-muted/30 px-4 pt-3 pb-4">
                     <CriterionEvidence criterion={c} />
                   </td>
                 </tr>
@@ -293,7 +308,7 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
           })}
           {rows.length === 0 && (
             <tr>
-              <td colSpan={3} className="p-4 text-sm text-muted-foreground">
+              <td colSpan={4} className="p-4 text-sm text-muted-foreground">
                 No criteria match these filters.
               </td>
             </tr>
