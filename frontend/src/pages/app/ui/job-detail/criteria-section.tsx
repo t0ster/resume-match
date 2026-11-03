@@ -29,8 +29,9 @@ const criteriaImportanceFilters = ["all", "required", "preferred"] as const
 // Matches the compact house buttons; pressed items use the primary fill.
 const criteriaFilterItemClass =
   "h-7 min-w-0 border-border group-data-[spacing=0]/toggle-group:px-3 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/80"
-const assessmentOrder: Assessment[] = ["not_met", "unknown", "met"]
-const criteriaStatusFilters = ["all", ...assessmentOrder] as const
+const assessmentOrder: Assessment[] = ["met", "unknown", "not_met"]
+// Filter order is a product choice, independent of the sort order.
+const criteriaStatusFilters = ["all", "met", "not_met", "unknown"] as const
 
 /**
  * Filters by importance and status, then orders by status across both importances. The sort is
@@ -166,7 +167,7 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
       </div>
       <p className="text-xs text-muted-foreground">
         {rows.length} criteria ·{" "}
-        {reverse ? "Met → Unknown → Not met" : "Not met → Unknown → Met"}
+        {reverse ? "Not met → Unknown → Met" : "Met → Unknown → Not met"}
       </p>
       <table className="w-full text-left text-sm">
         <thead className="border-y bg-muted/40 text-xs text-muted-foreground">
