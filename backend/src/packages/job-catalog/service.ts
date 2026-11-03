@@ -1,0 +1,64 @@
+/** The job catalog service, its interface and layer. */
+export * as JobCatalog from "./service";
+
+import { Restate } from "@t0ster/restate-effect";
+import { Context, Effect, Layer } from "effect";
+
+import type { JobId } from "#packages/structured-job/schema";
+
+import { JobCatalogStore } from "./lib/store";
+import { JobCatalogRestate } from "./restate";
+import type * as JobCatalogSchema from "./schema";
+
+/** Operations on global stored jobs. */
+export interface Interface {
+  /** Temporary, for debugging (the `/dev-ui` job picker): the 100 latest stored jobs, newest posting first. */
+  readonly listLatestJobs: () => Effect.Effect<ReadonlyArray<JobCatalogSchema.JobSummary>>;
+  /**
+   * Starts preparing the job at a URL, without a user or matching. Retries of one logical request
+   * reuse `input.requestId` and start it once.
+   */
+  readonly prepareJob: (input: JobCatalogSchema.PrepareJobInput) => Effect.Effect<void>;
+  /** A stored job's Job Markdown and its preparation results so far; dies when the job is absent. */
+  readonly findJobPreparation: (
+    jobId: JobId,
+  ) => Effect.Effect<JobCatalogStore.JobPreparation & { markdown: string }>;
+  /** Whether the job is stored with its structured job: prepared for matching. */
+  readonly isJobStructured: (jobId: JobId) => Effect.Effect<boolean>;
+}
+
+/**
+ * Job catalog: global stored jobs (the `jobs` table, owned by job-catalog), fetched by URL and
+ * prepared with their structured job and job classifier results. Preparation runs on Restate;
+ * `prepareJob` returns once it is started. Infrastructure failures are defects.
+ */
+export class Service extends Context.Service<Service, Interface>()(
+  "resume-match/job-catalog/JobCatalog",
+) {}
+
+/** The job catalog backed by its `jobs` table store and a Restate ingress client. */
+export const layer = Layer.effect(
+  Service,
+  Effect.gen(function* () {
+    const store = yield* JobCatalogStore.Service;
+    // Bound to the process transport (ingress): calls are never journaled, even inside a handler.
+    const jobUrlPreparation = Restate.Client.orDie(
+      yield* Restate.makeClient(JobCatalogRestate.JobUrlPreparation),
+    );
+
+    return Service.of({
+      listLatestJobs: Effect.fn("JobCatalog.listLatestJobs")(() => store.listLatestJobs()),
+      prepareJob: Effect.fn("JobCatalog.prepareJob")(({ requestId, ...input }) =>
+        jobUrlPreparation
+          .prepareJob(input, { discard: true, idempotencyKey: requestId })
+          .pipe(Effect.asVoid),
+      ),
+      findJobPreparation: Effect.fn("JobCatalog.findJobPreparation")((jobId) =>
+        store.findJobPreparation(jobId),
+      ),
+      isJobStructured: Effect.fn("JobCatalog.isJobStructured")((jobId) =>
+        store.isJobStructured(jobId),
+      ),
+    });
+  }),
+).pipe(Layer.provide(JobCatalogStore.layer));

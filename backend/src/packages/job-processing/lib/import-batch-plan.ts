@@ -5,9 +5,13 @@
  */
 import { Result } from "effect";
 
+import type {
+  FindJobError,
+  ImportStepError,
+  StructureJobError,
+} from "#packages/job-catalog/restate";
 import type { JobId } from "#packages/structured-job/schema";
 
-import type { FindJobError, ImportStepError, StructureJobError } from "../restate";
 import type { ImportBatch } from "../schema";
 
 /** Safe progress messages by failure tag; error contents are never shown. */

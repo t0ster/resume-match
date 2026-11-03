@@ -7,12 +7,13 @@ import { DateTime, Effect } from "effect";
 
 import type { MatchClassifierId } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
+import type { ComputeResultError } from "#packages/job-catalog/restate";
+import { JobCatalog } from "#packages/job-catalog/service";
 import type { CriterionAssessment } from "#packages/matching-core/schema";
 import { MatchingCore } from "#packages/matching-core/service";
 import type { ResumeVersionId } from "#packages/profile/schema";
 import type { JobId, StructuredJob } from "#packages/structured-job/schema";
 
-import type { ComputeResultError } from "../restate";
 import { JobProcessingStore } from "./store";
 
 /*
@@ -32,9 +33,13 @@ export const assessCriterions = Effect.fn("assessCriterions")(function* (
   resumeVersionId: ResumeVersionId,
   jobId: JobId,
   recompute: boolean,
-): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service | MatchingCore.Service> {
+): Effect.fn.Return<
+  void,
+  ComputeResultError,
+  JobProcessingStore.Service | JobCatalog.Service | MatchingCore.Service
+> {
   const store = yield* JobProcessingStore.Service;
-  const { structured } = yield* store.findJobPreparation(jobId);
+  const { structured } = yield* (yield* JobCatalog.Service).findJobPreparation(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
   if (!recompute) {
     const stored = yield* store.findMatch(resumeVersionId, jobId);
@@ -69,7 +74,11 @@ export const classifyMatch = Effect.fn("classifyMatch")(function* (
   jobId: JobId,
   classifier: MatchClassifierId,
   recompute: boolean,
-): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service | Classify.Service> {
+): Effect.fn.Return<
+  void,
+  ComputeResultError,
+  JobProcessingStore.Service | JobCatalog.Service | Classify.Service
+> {
   const store = yield* JobProcessingStore.Service;
   if (!recompute) {
     const stored = yield* store.findMatch(resumeVersionId, jobId);
@@ -77,7 +86,7 @@ export const classifyMatch = Effect.fn("classifyMatch")(function* (
   }
   const resume = yield* store.findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
-  const { markdown } = yield* store.findJobPreparation(jobId);
+  const { markdown } = yield* (yield* JobCatalog.Service).findJobPreparation(jobId);
   const result = yield* (yield* Classify.Service).classify({
     classifier,
     jobMarkdown: markdown,

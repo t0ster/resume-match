@@ -11,7 +11,7 @@ import type { JobId } from "#packages/structured-job/schema";
 import { StructuredJob } from "#packages/structured-job/service";
 
 import type { ComputeResultError, StructureJobError } from "../restate";
-import { JobProcessingStore } from "./store";
+import { JobCatalogStore } from "./store";
 
 /*
  * Each operation below computes one job preparation result and is one durable step: it reads what
@@ -22,12 +22,12 @@ import { JobProcessingStore } from "./store";
 /** Extracts and stores the job's structured job from its stored Job Markdown, unless stored. */
 export const structureJob = Effect.fn("structureJob")(function* (
   jobId: JobId,
-): Effect.fn.Return<void, StructureJobError, JobProcessingStore.Service | StructuredJob.Service> {
-  const { markdown, structured } = yield* (yield* JobProcessingStore.Service).findJobPreparation(
+): Effect.fn.Return<void, StructureJobError, JobCatalogStore.Service | StructuredJob.Service> {
+  const { markdown, structured } = yield* (yield* JobCatalogStore.Service).findJobPreparation(
     jobId,
   );
   if (structured) return;
-  yield* (yield* JobProcessingStore.Service).saveJobPreparation(jobId, {
+  yield* (yield* JobCatalogStore.Service).saveJobPreparation(jobId, {
     structured: yield* (yield* StructuredJob.Service).extract(markdown),
     classifierResults: {},
   });
@@ -37,12 +37,12 @@ export const structureJob = Effect.fn("structureJob")(function* (
 export const classifyJob = Effect.fn("classifyJob")(function* (
   jobId: JobId,
   classifier: JobClassifierId,
-): Effect.fn.Return<void, ComputeResultError, JobProcessingStore.Service | Classify.Service> {
+): Effect.fn.Return<void, ComputeResultError, JobCatalogStore.Service | Classify.Service> {
   const { markdown, classifierResults } =
-    yield* (yield* JobProcessingStore.Service).findJobPreparation(jobId);
+    yield* (yield* JobCatalogStore.Service).findJobPreparation(jobId);
   if (classifierResults[classifier]) return;
   const result = yield* (yield* Classify.Service).classify({ classifier, jobMarkdown: markdown });
-  yield* (yield* JobProcessingStore.Service).saveJobPreparation(jobId, {
+  yield* (yield* JobCatalogStore.Service).saveJobPreparation(jobId, {
     classifierResults: { [classifier]: result },
   });
 });

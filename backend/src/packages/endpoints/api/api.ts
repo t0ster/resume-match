@@ -39,15 +39,14 @@ import {
   setJobStarredInputSchema,
   setJobStarredOutputSchema,
 } from "#packages/handjob/schema";
+import { listLatestJobsOutputSchema, prepareJobInputSchema } from "#packages/job-catalog/schema";
 import {
   importUrlsInputSchema,
   importUrlsOutputSchema,
   JobNotPrepared,
   listImportsInputSchema,
   listImportsOutputSchema,
-  listLatestJobsOutputSchema,
   recomputeMatchInputSchema,
-  prepareJobInputSchema,
 } from "#packages/job-processing/schema";
 import {
   createResumeInputSchema,
@@ -115,12 +114,21 @@ export class ProfileApi extends HttpApiGroup.make("profile")
   )
   .prefix("/profile") {}
 
-/** Job imports, preparation and matching; each runs asynchronously after submission. */
-export class JobProcessingApi extends HttpApiGroup.make("jobProcessing")
+/** Global stored jobs and their preparation by URL; preparation runs asynchronously after submission. */
+export class JobCatalogApi extends HttpApiGroup.make("jobCatalog")
   .add(
     HttpApiEndpoint.post("listLatestJobs", "/listLatestJobs", {
       success: listLatestJobsOutputSchema,
     }),
+    HttpApiEndpoint.post("prepareJob", "/prepareJob", {
+      payload: prepareJobInputSchema,
+    }),
+  )
+  .prefix("/job-catalog") {}
+
+/** Job imports and matching; each runs asynchronously after submission. */
+export class JobProcessingApi extends HttpApiGroup.make("jobProcessing")
+  .add(
     HttpApiEndpoint.post("importUrls", "/importUrls", {
       payload: importUrlsInputSchema,
       success: importUrlsOutputSchema,
@@ -132,9 +140,6 @@ export class JobProcessingApi extends HttpApiGroup.make("jobProcessing")
     HttpApiEndpoint.post("recomputeMatch", "/recomputeMatch", {
       payload: recomputeMatchInputSchema,
       error: [ResumeNotFound, ResumeNotReady, JobNotPrepared],
-    }),
-    HttpApiEndpoint.post("prepareJob", "/prepareJob", {
-      payload: prepareJobInputSchema,
     }),
   )
   .prefix("/job-processing") {}
@@ -238,6 +243,7 @@ export class TodosApi extends HttpApiGroup.make("todos")
 /** The backend HTTP API: serve it with `apiServerLayer`, call it through `HttpApiClient`. */
 export class BackendApi extends HttpApi.make("backend").add(
   ProfileApi,
+  JobCatalogApi,
   JobProcessingApi,
   HandjobApi,
   TodosApi,

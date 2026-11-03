@@ -12,6 +12,7 @@ import { Layer } from "effect";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
+import { JobCatalogRestateHandlers } from "#packages/job-catalog/restate.handlers";
 import { JobProcessingRestateHandlers } from "#packages/job-processing/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 
@@ -21,6 +22,7 @@ import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
 export const restateServerLayer = Layer.mergeAll(
   ProfileRestateHandlers,
+  JobCatalogRestateHandlers,
   JobProcessingRestateHandlers,
 ).pipe(
   Layer.provide([Restate.layerHttp, FetchHttpClient.layer]),

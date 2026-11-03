@@ -7,9 +7,11 @@ import { Restate } from "@t0ster/restate-effect";
 import { Array, Effect, Layer, Result, Schema } from "effect";
 
 import { type UserId, userIdSchema } from "#lib/auth";
-import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
+import { matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
-import { JobSources } from "#packages/job-sources/service";
+import { computeResultError, JobFetching, JobPreparation } from "#packages/job-catalog/restate";
+import { computeJobClassifierResults, importStep } from "#packages/job-catalog/restate.handlers";
+import { JobCatalog } from "#packages/job-catalog/service";
 import { MatchingCore } from "#packages/matching-core/service";
 import {
   ResumeNotFound,
@@ -17,8 +19,7 @@ import {
   type ResumeVersionId,
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
-import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
-import { StructuredJob } from "#packages/structured-job/service";
+import type { JobId } from "#packages/structured-job/schema";
 
 import {
   ImportBatchPlan,
@@ -26,22 +27,13 @@ import {
   type ImportBatchStep,
   type SettledImportBatchStep,
 } from "./lib/import-batch-plan";
-import { importStep } from "./lib/import-step";
-import { findOrFetchStoredJob } from "./lib/job-fetching";
 import { classifyMatch, assessCriterions } from "./lib/job-matching";
-import { classifyJob, structureJob } from "./lib/job-preparation";
 import { JobProcessingStore } from "./lib/store";
 import {
-  computeResultError,
-  findJobError,
-  JobFetching,
   JobImportBatch,
   JobImports,
   JobMatching,
-  JobPreparation,
-  JobUrlPreparation,
   MatchingIncomplete,
-  structureJobError,
   MatchRecomputation,
 } from "./restate";
 import {
@@ -67,17 +59,6 @@ const handlerOptions = {
   onDefect: "fail",
   runRetry: { maxAttempts: 3, initialInterval: "2 seconds" },
 } as const;
-
-/**
- * Computes every absent job classifier result, each its own `JobPreparation` call with its own
- * retries. Expected failures are not reported, so a later call computes what is still absent.
- */
-const computeJobClassifierResults = (jobId: JobId) =>
-  Restate.all(
-    jobClassifierIdSchema.literals.map((classifier) =>
-      Restate.result(jobPreparation.classifyJob({ jobId, classifier })),
-    ),
-  ).pipe(Restate.asVoid);
 
 /**
  * Computes every absent result of each resume version's match for a prepared job: its criterion
@@ -116,8 +97,8 @@ const computeMatches = ({
 
 /** Fails with {@link JobNotPrepared} unless the job is stored with its structured job. */
 const ensureJobPrepared = Effect.fn("ensureJobPrepared")(function* (jobId: JobId) {
-  const store = yield* JobProcessingStore.Service;
-  const prepared = yield* Restate.run("is-job-structured", store.isJobStructured(jobId), {
+  const catalog = yield* JobCatalog.Service;
+  const prepared = yield* Restate.run("is-job-structured", catalog.isJobStructured(jobId), {
     success: Schema.Boolean,
     error: Schema.Never,
   });
@@ -145,33 +126,6 @@ const ensureMatchReady = Effect.fn("ensureMatchReady")(function* (input: Recompu
   yield* ensureJobPrepared(input.jobId);
   return version.resumeVersionId;
 });
-
-const jobFetchingHandlers = JobFetching.toLayer(
-  {
-    findOrFetchJob: (url) =>
-      importStep("find-or-fetch-job", findOrFetchStoredJob(url), {
-        success: jobIdSchema,
-        error: findJobError,
-      }),
-  },
-  handlerOptions,
-);
-
-const jobPreparationHandlers = JobPreparation.toLayer(
-  {
-    structureJob: (jobId) =>
-      importStep("structure-job", structureJob(jobId), {
-        success: Schema.Void,
-        error: structureJobError,
-      }),
-    classifyJob: ({ jobId, classifier }) =>
-      importStep(`classify-${classifier}`, classifyJob(jobId, classifier), {
-        success: Schema.Void,
-        error: computeResultError,
-      }),
-  },
-  handlerOptions,
-);
 
 const jobMatchingHandlers = JobMatching.toLayer(
   {
@@ -345,36 +299,11 @@ const matchRecomputationHandlers = MatchRecomputation.toLayer(
   handlerOptions,
 );
 
-const jobUrlPreparationHandlers = JobUrlPreparation.toLayer(
-  {
-    prepareJob: ({ url }) =>
-      Effect.gen(function* () {
-        const jobId = yield* jobFetching.findOrFetchJob(url);
-        const [structured] = yield* Restate.all([
-          Restate.result(jobPreparation.structureJob(jobId)),
-          computeJobClassifierResults(jobId),
-        ]);
-        if (Result.isFailure(structured)) return yield* Effect.fail(structured.failure);
-        return { jobId };
-      }),
-  },
-  handlerOptions,
-);
-
 export const JobProcessingRestateHandlers = Layer.mergeAll(
-  jobFetchingHandlers,
-  jobPreparationHandlers,
   jobMatchingHandlers,
   jobImportBatchHandlers,
   jobImportsHandlers,
   matchRecomputationHandlers,
-  jobUrlPreparationHandlers,
 ).pipe(
-  Layer.provide([
-    JobProcessingStore.layer,
-    StructuredJob.layer,
-    Classify.layer,
-    MatchingCore.layer,
-    JobSources.layer,
-  ]),
+  Layer.provide([JobProcessingStore.layer, JobCatalog.layer, Classify.layer, MatchingCore.layer]),
 );

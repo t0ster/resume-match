@@ -5,11 +5,11 @@ import type { Effect, Schema } from "effect";
 import type { ImportStepError } from "../restate";
 
 /**
- * Whether another attempt may succeed, per job processing failure tag: temporary outages, and
+ * Whether another attempt may succeed, per import step failure tag: temporary outages, and
  * model outputs a fresh attempt may get right. Every tag must be listed, so a new error cannot
  * compile without a retry decision.
  */
-const retryableJobProcessingFailures = {
+const retryableImportStepFailures = {
   UnsupportedJobSite: false,
   NotAJobPageUrl: false,
   JobPageNotFound: false,
@@ -38,5 +38,5 @@ export const importStep = <A extends Codec, E extends Codec, R>(
 ) =>
   Restate.run(name, operation as never, {
     ...options,
-    retry: { while: (error: ImportStepError) => retryableJobProcessingFailures[error._tag] },
+    retry: { while: (error: ImportStepError) => retryableImportStepFailures[error._tag] },
   }) as Restate.Durable<A["Type"], E["Type"], R | Restate.Invocation>;

@@ -7,7 +7,7 @@ import { profileUserId } from "#lib/profile-user"
 
 /** The 100 latest stored jobs, newest posting first. */
 export const listLatestJobs = createServerFn({ method: "GET" }).handler(
-  async () => callBackend((api) => api.jobProcessing.listLatestJobs())
+  async () => callBackend((api) => api.jobCatalog.listLatestJobs())
 )
 
 /**

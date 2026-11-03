@@ -13,6 +13,7 @@ import { HttpApiBuilder } from "effect/http-api";
 
 import { settings } from "#lib/config";
 import { Handjob } from "#packages/handjob/service";
+import { JobCatalog } from "#packages/job-catalog/service";
 import { JobProcessing } from "#packages/job-processing/service";
 import { Profile } from "#packages/profile/service";
 import { Todos } from "#packages/todos/service";
@@ -36,17 +37,27 @@ const profileHandlers = HttpApiBuilder.group(
   }),
 ).pipe(Layer.provide(Profile.layer));
 
+const jobCatalogHandlers = HttpApiBuilder.group(
+  BackendApi,
+  "jobCatalog",
+  Effect.fn(function* (handlers) {
+    const jobCatalog = yield* JobCatalog.Service;
+    return handlers.handleAll({
+      listLatestJobs: () => jobCatalog.listLatestJobs(),
+      prepareJob: ({ payload }) => jobCatalog.prepareJob(payload),
+    });
+  }),
+).pipe(Layer.provide(JobCatalog.layer));
+
 const jobProcessingHandlers = HttpApiBuilder.group(
   BackendApi,
   "jobProcessing",
   Effect.fn(function* (handlers) {
     const jobProcessing = yield* JobProcessing.Service;
     return handlers.handleAll({
-      listLatestJobs: () => jobProcessing.listLatestJobs(),
       importUrls: ({ payload }) => jobProcessing.importUrls(payload),
       listImports: ({ payload }) => jobProcessing.listImports(payload),
       recomputeMatch: ({ payload }) => jobProcessing.recomputeMatch(payload),
-      prepareJob: ({ payload }) => jobProcessing.prepareJob(payload),
     });
   }),
 ).pipe(Layer.provide(JobProcessing.layer));
@@ -90,7 +101,7 @@ const todosHandlers = HttpApiBuilder.group(
 ).pipe(Layer.provide(Todos.layer));
 
 const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
-  Layer.provide([profileHandlers, jobProcessingHandlers, handjobHandlers, todosHandlers]),
+  Layer.provide([profileHandlers, jobCatalogHandlers, jobProcessingHandlers, handjobHandlers, todosHandlers]),
 );
 
 export const apiServerLayer = HttpRouter.serve(apiRoutes).pipe(

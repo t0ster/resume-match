@@ -1,13 +1,12 @@
 /**
- * Restate contracts of job processing: URL imports, preparation and matching. Schemas and
- * declared failures only; `./restate.handlers` implements them.
+ * Restate contracts of job processing: URL imports and matching. Schemas and declared failures
+ * only; `./restate.handlers` implements them.
  *
  * {@link JobImports}, keyed by user ID, holds the user's import batches and starts
  * {@link JobImportBatch} for each; the batch reports its progress back to the user's object. The
- * batch runs one step service call per step: {@link JobFetching}, {@link JobPreparation}, and
- * {@link JobMatching} for each resume's results, so one step's retry never interrupts another.
- * {@link MatchRecomputation} recomputes one match on request; {@link JobUrlPreparation}
- * prepares the job at a URL without a user or matching.
+ * batch runs one step service call per step: job-catalog's `JobFetching` and `JobPreparation`,
+ * and {@link JobMatching} for each resume's results, so one step's retry never interrupts another.
+ * {@link MatchRecomputation} recomputes one match on request.
  *
  * Database failures are defects, which Restate retries; declared failures are final.
  */
@@ -17,19 +16,10 @@ import { Restate } from "@t0ster/restate-effect";
 import { Schema, Struct } from "effect";
 
 import { userIdSchema } from "#lib/auth";
-import { ModelOutputInvalid, ModelRefused, ModelRequestRejected, ModelUnavailable } from "#lib/llm";
-import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
-import {
-  JobPageNotFound,
-  JobPageRequestRejected,
-  JobPageUnavailable,
-  JobPageUnreadable,
-  NotAJobPageUrl,
-  UnsupportedJobSite,
-} from "#packages/job-scraper/schema";
-import { JobConversionFailed } from "#packages/job-sources/schema";
+import { matchClassifierIdSchema } from "#packages/classify/schema";
+import { computeResultError } from "#packages/job-catalog/restate";
 import { ResumeNotFound, ResumeNotReady, resumeVersionIdSchema } from "#packages/profile/schema";
-import { jobIdSchema, StructuredJobEvidenceNotFound } from "#packages/structured-job/schema";
+import { jobIdSchema } from "#packages/structured-job/schema";
 
 import {
   importBatchIdSchema,
@@ -39,42 +29,7 @@ import {
   JobNotPrepared,
   listImportsOutputSchema,
   recomputeMatchInputSchema,
-  prepareJobInputSchema,
 } from "./schema";
-
-/** Failures of finding or fetching a job by URL. */
-export const findJobError = Schema.Union([
-  UnsupportedJobSite,
-  NotAJobPageUrl,
-  JobPageNotFound,
-  JobPageUnavailable,
-  JobPageRequestRejected,
-  JobPageUnreadable,
-  JobConversionFailed,
-]);
-
-/** Failures of computing a classifier result or criterion assessments: model calls. */
-export const computeResultError = Schema.Union([
-  ModelUnavailable,
-  ModelRequestRejected,
-  ModelOutputInvalid,
-  ModelRefused,
-]);
-
-/** Failures of computing a structured job. */
-export const structureJobError = Schema.Union([
-  ...computeResultError.members,
-  StructuredJobEvidenceNotFound,
-]);
-
-/** Failures of finding or fetching a job by URL. */
-export type FindJobError = typeof findJobError.Type;
-/** Failures of computing a classifier result or criterion assessments. */
-export type ComputeResultError = typeof computeResultError.Type;
-/** Failures of computing a structured job. */
-export type StructureJobError = typeof structureJobError.Type;
-/** Failures of any import step. */
-export type ImportStepError = FindJobError | StructureJobError;
 
 /** Some results of matching a job against resumes could not be computed; others are stored. */
 export class MatchingIncomplete extends Schema.TaggedError<MatchingIncomplete>()(
@@ -88,43 +43,6 @@ export class MatchingIncomplete extends Schema.TaggedError<MatchingIncomplete>()
     errors: Schema.Array(computeResultError),
   },
 ) {}
-
-/** Finds stored jobs by URL and fetches absent ones. */
-export const JobFetching = Restate.service(
-  "JobFetching",
-  {
-    /** The ID of the job at the URL; fetches and stores the job only when it is not stored. */
-    findOrFetchJob: Restate.handler({
-      input: prepareJobInputSchema.fields.url,
-      success: jobIdSchema,
-      error: findJobError,
-    }),
-  },
-  { ingressPrivate: true },
-);
-
-/** Computes a stored job's absent preparation results, each its own invocation. */
-export const JobPreparation = Restate.service(
-  "JobPreparation",
-  {
-    /** Extracts and stores the job's structured job, unless stored. */
-    structureJob: Restate.handler({
-      input: jobIdSchema,
-      success: Schema.Void,
-      error: structureJobError,
-    }),
-    /** Computes and stores one job classifier result, unless stored. */
-    classifyJob: Restate.handler({
-      input: Schema.Struct({
-        jobId: jobIdSchema,
-        classifier: jobClassifierIdSchema,
-      }),
-      success: Schema.Void,
-      error: computeResultError,
-    }),
-  },
-  { ingressPrivate: true },
-);
 
 /** Computes a resume version's absent results for a prepared job, each its own invocation. */
 export const JobMatching = Restate.service(
@@ -228,21 +146,5 @@ export const MatchRecomputation = Restate.service("MatchRecomputation", {
     success: Schema.Void,
     error: Schema.Union([ResumeNotFound, ResumeNotReady, JobNotPrepared, MatchingIncomplete]),
     options: { ingressPrivate: true },
-  }),
-});
-
-/**
- * Prepares the job at a URL without a user or matching: finds or fetches it, then computes its
- * absent structured job and job classifier results, as an import batch does.
- */
-export const JobUrlPreparation = Restate.service("JobUrlPreparation", {
-  /**
-   * The job's ID once every step settled; fails when finding the job or its structured job
-   * failed. Job classifier failures are not reported. Callers start it with an idempotency key.
-   */
-  prepareJob: Restate.handler({
-    input: prepareJobInputSchema.mapFields(Struct.omit(["requestId"])),
-    success: Schema.Struct({ jobId: jobIdSchema }),
-    error: Schema.Union([...findJobError.members, ...structureJobError.members]),
   }),
 });

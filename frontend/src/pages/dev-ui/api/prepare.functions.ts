@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start"
 import { Schema } from "effect"
-import { prepareJobInputSchema } from "@repo/backend/job-processing/schema"
+import { prepareJobInputSchema } from "@repo/backend/job-catalog/schema"
 import { callBackend } from "#lib/backend-api"
 
 /**
@@ -12,5 +12,5 @@ export const prepareJob = createServerFn({ method: "POST" })
     Schema.decodeUnknownSync(prepareJobInputSchema)(data)
   )
   .handler(async ({ data }) =>
-    callBackend((api) => api.jobProcessing.prepareJob({ payload: data }))
+    callBackend((api) => api.jobCatalog.prepareJob({ payload: data }))
   )

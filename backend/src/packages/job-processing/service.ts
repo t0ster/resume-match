@@ -1,6 +1,6 @@
 /**
- * Job processing: stored jobs, URL imports that fetch, prepare and match jobs against the user's
- * ready resumes, and matching or preparation on request. Work runs on Restate; operations return
+ * Job processing: URL imports that fetch, prepare and match jobs against the user's ready resumes,
+ * and matching on request; job-catalog fetches and prepares the jobs. Work runs on Restate; operations return
  * once it is started. Infrastructure failures are defects; callers see only domain errors.
  */
 export * as JobProcessing from "./service";
@@ -10,13 +10,10 @@ import { Context, Effect, Layer } from "effect";
 
 import type { ResumeNotFound, ResumeNotReady } from "#packages/profile/schema";
 
-import { JobProcessingStore } from "./lib/store";
 import { JobProcessingRestate } from "./restate";
 import type * as JobProcessingSchema from "./schema";
 
 export interface Interface {
-  /** Temporary, for debugging (the `/dev-ui` job picker): the 100 latest stored jobs, newest posting first. */
-  readonly listLatestJobs: () => Effect.Effect<ReadonlyArray<JobProcessingSchema.JobSummary>>;
   /**
    * Starts importing URLs for the user and returns without waiting; the batch is listed at once.
    * Resubmitting a listed batch ID starts nothing; the first submission's URLs win.
@@ -35,11 +32,6 @@ export interface Interface {
   readonly recomputeMatch: (
     input: JobProcessingSchema.RecomputeMatchInput,
   ) => Effect.Effect<void, ResumeNotFound | ResumeNotReady | JobProcessingSchema.JobNotPrepared>;
-  /**
-   * Starts preparing the job at a URL, without a user or matching. Retries of one logical request
-   * reuse `input.requestId` and start it once.
-   */
-  readonly prepareJob: (input: JobProcessingSchema.PrepareJobInput) => Effect.Effect<void>;
 }
 
 export class Service extends Context.Service<Service, Interface>()(
@@ -49,7 +41,6 @@ export class Service extends Context.Service<Service, Interface>()(
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const store = yield* JobProcessingStore.Service;
     // Bound to the process transport (ingress): calls are never journaled, even inside a handler.
     const jobImports = Restate.Client.orDie(
       yield* Restate.makeClient(JobProcessingRestate.JobImports),
@@ -57,12 +48,8 @@ export const layer = Layer.effect(
     const matchRecomputation = Restate.Client.orDie(
       yield* Restate.makeClient(JobProcessingRestate.MatchRecomputation),
     );
-    const jobUrlPreparation = Restate.Client.orDie(
-      yield* Restate.makeClient(JobProcessingRestate.JobUrlPreparation),
-    );
 
     return Service.of({
-      listLatestJobs: Effect.fn("JobProcessing.listLatestJobs")(() => store.listLatestJobs()),
       importUrls: Effect.fn("JobProcessing.importUrls")(({ userId, ...input }) =>
         jobImports.key(userId).importUrls(input),
       ),
@@ -72,11 +59,6 @@ export const layer = Layer.effect(
       recomputeMatch: Effect.fn("JobProcessing.recomputeMatch")((input) =>
         matchRecomputation.start(input),
       ),
-      prepareJob: Effect.fn("JobProcessing.prepareJob")(({ requestId, ...input }) =>
-        jobUrlPreparation
-          .prepareJob(input, { discard: true, idempotencyKey: requestId })
-          .pipe(Effect.asVoid),
-      ),
     });
   }),
-).pipe(Layer.provide(JobProcessingStore.layer));
+);

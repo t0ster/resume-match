@@ -9,7 +9,7 @@ import { JobSources } from "#packages/job-sources/service";
 import type { JobId } from "#packages/structured-job/schema";
 
 import type { FindJobError } from "../restate";
-import { JobProcessingStore } from "./store";
+import { JobCatalogStore } from "./store";
 
 /**
  * The ID of the job at `url`, fetching and storing it only when no job with that ID is stored.
@@ -18,9 +18,9 @@ import { JobProcessingStore } from "./store";
  */
 export const findOrFetchStoredJob = Effect.fn("findOrFetchStoredJob")(function* (
   url: URL,
-): Effect.fn.Return<JobId, FindJobError, JobProcessingStore.Service | JobSources.Service> {
+): Effect.fn.Return<JobId, FindJobError, JobCatalogStore.Service | JobSources.Service> {
   const jobId = yield* identifyJob(url);
-  if (yield* (yield* JobProcessingStore.Service).isJobStored(jobId)) return jobId;
+  if (yield* (yield* JobCatalogStore.Service).isJobStored(jobId)) return jobId;
   const fetched = yield* (yield* JobSources.Service).fetchJob(url);
   if (fetched.job.id !== jobId) {
     return yield* Effect.die(
@@ -28,6 +28,6 @@ export const findOrFetchStoredJob = Effect.fn("findOrFetchStoredJob")(function* 
     );
   }
   // A concurrently stored job wins; its Job Markdown is kept.
-  yield* (yield* JobProcessingStore.Service).saveFetchedJob(fetched);
+  yield* (yield* JobCatalogStore.Service).saveFetchedJob(fetched);
   return jobId;
 });
