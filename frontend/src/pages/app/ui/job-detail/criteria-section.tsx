@@ -6,6 +6,7 @@ import {
   CircleX,
   MessageCircleQuestion,
 } from "lucide-react"
+import { Badge } from "#components/ui/badge"
 import { Button } from "#components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "#components/ui/toggle-group"
 import type { CriterionResult, JobDetail } from "../../model/types"
@@ -32,6 +33,13 @@ const criteriaImportanceFilters = ["all", "required", "preferred"] as const
 const criteriaFilterItemClass =
   "h-7 min-w-0 border-border group-data-[spacing=0]/toggle-group:px-3 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/80"
 const assessmentOrder: Assessment[] = ["met", "unknown", "not_met"]
+// The house badge style has no fill or border; Required is filled, Preferred outlined.
+// A shared em min-width fits "Preferred" so both badges match and scale with text size.
+const importanceBadgeClass = {
+  required:
+    "min-w-[8.5em] border border-primary bg-primary px-1.5 py-0.5 text-primary-foreground",
+  preferred: "min-w-[8.5em] border border-foreground/40 px-1.5 py-0.5",
+}
 const importanceOrder: Importance[] = ["required", "preferred"]
 // Filter order is a product choice, independent of the sort order.
 const criteriaStatusFilters = ["all", "met", "not_met", "unknown"] as const
@@ -264,8 +272,15 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
                       {c.description}
                     </button>
                   </td>
-                  <td className="px-2 py-3 text-xs text-muted-foreground">
-                    {importanceLabel[c.importance]}
+                  <td className="px-2 py-3">
+                    <Badge
+                      variant={
+                        c.importance === "required" ? "default" : "outline"
+                      }
+                      className={importanceBadgeClass[c.importance]}
+                    >
+                      {importanceLabel[c.importance]}
+                    </Badge>
                   </td>
                 </tr>
                 <tr id={evidenceId} hidden={!open} className="border-b">
