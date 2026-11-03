@@ -1,7 +1,7 @@
 import { LoaderCircle } from "lucide-react"
 import { Button } from "#components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip"
-import { percentLabel } from "../../model/display"
+import { percentLabel, rowScoreLabels } from "../../model/display"
 import { scopedMatches } from "../../model/resume-scope"
 import type { ResumeScope } from "../../model/resume-scope"
 import type {
@@ -78,16 +78,20 @@ function Scores({ match }: { match: ResumeMatchItem }) {
   return (
     <span className="inline-flex gap-2 tabular-nums">
       {cvRelevance !== undefined && (
-        <span title="Experience match">
-          <span aria-hidden="true">Experience</span>
-          <span className="sr-only">Experience match</span>{" "}
+        <span title={rowScoreLabels.cvRelevance.name}>
+          <span aria-hidden="true">{rowScoreLabels.cvRelevance.short}</span>
+          <span className="sr-only">
+            {rowScoreLabels.cvRelevance.name}
+          </span>{" "}
           {percentLabel(cvRelevance)}
         </span>
       )}
       {seniorityFit !== undefined && (
-        <span title="Level match">
-          <span aria-hidden="true">Level</span>
-          <span className="sr-only">Level match</span>{" "}
+        <span title={rowScoreLabels.seniorityFit.name}>
+          <span aria-hidden="true">{rowScoreLabels.seniorityFit.short}</span>
+          <span className="sr-only">
+            {rowScoreLabels.seniorityFit.name}
+          </span>{" "}
           {percentLabel(seniorityFit)}
         </span>
       )}
@@ -113,11 +117,13 @@ function ChipValue({ match }: { match: ResumeMatchItem }) {
   return score === undefined ? (
     <span className="shrink-0 text-muted-foreground">
       <span aria-hidden="true">–</span>
-      <span className="sr-only">No experience match</span>
+      <span className="sr-only">
+        No {rowScoreLabels.cvRelevance.name.toLowerCase()}
+      </span>
     </span>
   ) : (
     <span className="shrink-0 font-semibold tabular-nums">
-      <span className="sr-only">Experience match </span>
+      <span className="sr-only">{rowScoreLabels.cvRelevance.name} </span>
       {percentLabel(score)}
     </span>
   )

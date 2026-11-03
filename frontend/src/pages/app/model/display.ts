@@ -64,25 +64,46 @@ export function presentProfessionalismAspects(
 }
 
 /**
- * Row classifiers in display order, with a short and a full user-facing name. Experience match is
- * CV relevance, level match is seniority fit (closeness, not seniority) and posting quality is job
- * professionalism (how specific the posting is, not the employer); keys keep the technical names.
+ * User-facing short and full names and help text for each row score, keyed by score. Experience
+ * match is CV relevance, level match is seniority fit and posting quality is job professionalism;
+ * keys keep the technical names, and the scoring rubrics live with the backend classifiers.
  */
-export const rowClassifiers = [
-  { key: "cvRelevance", short: "Experience", name: "Experience match" },
-  { key: "seniorityFit", short: "Level", name: "Level match" },
-  { key: "jobProfessionalism", short: "Posting", name: "Posting quality" },
-] as const satisfies ReadonlyArray<{
-  key: keyof RowScores
-  short: string
-  name: string
-}>
+export const rowScoreLabels = {
+  cvRelevance: {
+    short: "Experience",
+    name: "Experience match",
+    description:
+      "An AI rating of how relevant the experience and transferable skills documented in this resume are to the role. It reflects what the resume shows, not actual ability or chance of being hired.",
+  },
+  seniorityFit: {
+    short: "Level",
+    name: "Level match",
+    description:
+      "An AI rating of how close the seniority documented in this resume is to the level the job expects. Being over- or underqualified both lower it; it is not a seniority rank.",
+  },
+  jobProfessionalism: {
+    short: "Posting",
+    name: "Posting quality",
+    description:
+      "An AI rating of how specifically and coherently the posting describes the work, requirements and context. It rates this job's text, not the employer's trustworthiness or desirability.",
+  },
+} satisfies Record<
+  keyof RowScores,
+  { short: string; name: string; description: string }
+>
 
-/** The row classifiers that have a result, with their scores; absent results are left out. */
+/** Row scores in display order. */
+export const rowScoreOrder = [
+  "cvRelevance",
+  "seniorityFit",
+  "jobProfessionalism",
+] as const satisfies ReadonlyArray<keyof RowScores>
+
+/** The row scores that have a result, in display order with their labels; absent results are left out. */
 export function presentRowScores(scores: RowScores) {
-  return rowClassifiers.flatMap((classifier) => {
-    const score = scores[classifier.key]
-    return score === undefined ? [] : [{ ...classifier, score }]
+  return rowScoreOrder.flatMap((key) => {
+    const score = scores[key]
+    return score === undefined ? [] : [{ key, ...rowScoreLabels[key], score }]
   })
 }
 
