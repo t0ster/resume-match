@@ -7,6 +7,7 @@ import { CriteriaSection } from "./criteria-section"
 import { JobDetailToolbar } from "./job-detail-toolbar"
 import { JobHeader } from "./job-header"
 import { NoteEditor } from "./note-editor"
+import { MarkdownContent } from "#components/ui/markdown-content"
 
 const titleId = "job-detail-title"
 
@@ -77,10 +78,10 @@ export function JobDetail({
             <h3 id="job-description-heading" className="text-sm font-semibold">
               Job description
             </h3>
-            {/* Markdown shown as text; never rendered as HTML. */}
-            <pre className="font-sans text-sm leading-6 break-words whitespace-pre-wrap text-foreground/90">
-              {job.markdown}
-            </pre>
+            <MarkdownContent
+              markdown={job.markdown}
+              className="text-sm leading-6 break-words text-foreground/90"
+            />
             <p className="text-xs text-muted-foreground">
               Last fetched {longDate(job.lastFetchedAt)} · {job.id}
             </p>

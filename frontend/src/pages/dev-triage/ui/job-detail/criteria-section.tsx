@@ -8,6 +8,7 @@ import type {
 } from "../../model/types"
 import { AssessmentIcon, assessmentLabel } from "../shared/assessment-icon"
 import { MatchMeter } from "../shared/match-meter"
+import { MarkdownContent } from "#components/ui/markdown-content"
 
 export function CriteriaSection({
   entry,
@@ -138,9 +139,9 @@ function CriterionItem({
                 <span className="w-7 shrink-0 font-mono text-muted-foreground/70">
                   {line.id}
                 </span>
-                <span className="text-foreground/80">
-                  {line.text.replace(/^#+\s*/, "")}
-                </span>
+                <div className="markdown-compact min-w-0 flex-1 text-foreground/80">
+                  <MarkdownContent markdown={line.text} />
+                </div>
               </li>
             ))}
           </ul>

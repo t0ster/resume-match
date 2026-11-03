@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
 
+@source "../node_modules/streamdown/dist/*.js";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -131,4 +133,18 @@
   html {
     @apply font-sans;
   }
+}
+
+/* Evidence snippets: keep Streamdown blocks at the surrounding text size; unlayered to beat its utilities. */
+.markdown-compact {
+  overflow-wrap: anywhere;
+}
+
+.markdown-compact [data-streamdown^="heading-"] {
+  margin: 0;
+  font-size: inherit;
+}
+
+.markdown-compact .space-y-4 > :not(:last-child) {
+  margin-block-end: --spacing(1);
 }

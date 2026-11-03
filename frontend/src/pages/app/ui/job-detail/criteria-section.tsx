@@ -10,6 +10,7 @@ import { Badge } from "#components/ui/badge"
 import { Button } from "#components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "#components/ui/toggle-group"
 import type { CriterionResult, JobDetail } from "../../model/types"
+import { MarkdownContent } from "#components/ui/markdown-content"
 
 type Assessment = CriterionResult["assessment"]
 type Importance = CriterionResult["importance"]
@@ -328,9 +329,9 @@ function CriterionEvidence({ criterion }: { criterion: CriterionResult }) {
           {criterion.jobQuotes.map((quote, index) => (
             <blockquote
               key={index}
-              className="text-xs leading-5 whitespace-pre-wrap text-foreground/80"
+              className="markdown-compact text-xs leading-5 text-foreground/80"
             >
-              {quote}
+              <MarkdownContent markdown={quote} />
             </blockquote>
           ))}
         </div>
@@ -345,9 +346,11 @@ function CriterionEvidence({ criterion }: { criterion: CriterionResult }) {
               <span className="w-7 shrink-0 font-mono text-muted-foreground/70">
                 {line.id}
               </span>
-              <span className="whitespace-pre-wrap text-foreground/80">
-                {line.text ?? "Resume evidence unavailable"}
-              </span>
+              <div className="markdown-compact min-w-0 flex-1 text-foreground/80">
+                <MarkdownContent
+                  markdown={line.text ?? "Resume evidence unavailable"}
+                />
+              </div>
             </li>
           ))}
         </ul>

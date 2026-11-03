@@ -40,6 +40,7 @@ import { JobEntriesPanel } from "#pages/dev-ui/job-entries-panel"
 import { ImportJobsPanel } from "#pages/dev-ui/import-jobs-panel"
 import { PrepareJobPanel } from "#pages/dev-ui/prepare-job-panel"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
+import { MarkdownContent } from "#components/ui/markdown-content"
 
 const assessmentLabels = {
   met: "Met",
@@ -360,11 +361,17 @@ function MatchCriteria({ match }: { match: Match }) {
                   aria-label="Job evidence"
                 >
                   {criterion.evidenceIds.map((id) => (
-                    <li key={id}>
-                      <span className="font-mono">{id}</span>{" "}
-                      {Object.hasOwn(match.jobEvidence, id)
-                        ? match.jobEvidence[id].quote
-                        : "Job evidence unavailable."}
+                    <li key={id} className="flex gap-1">
+                      <span className="font-mono">{id}</span>
+                      <div className="markdown-compact min-w-0 flex-1">
+                        <MarkdownContent
+                          markdown={
+                            Object.hasOwn(match.jobEvidence, id)
+                              ? match.jobEvidence[id].quote
+                              : "Job evidence unavailable."
+                          }
+                        />
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -378,11 +385,17 @@ function MatchCriteria({ match }: { match: Match }) {
               {item.resumeEvidenceIds.length > 0 && (
                 <ul className="space-y-0.5 text-xs text-muted-foreground">
                   {item.resumeEvidenceIds.map((id) => (
-                    <li key={id}>
-                      <span className="font-mono">{id}</span>{" "}
-                      {Object.hasOwn(match.resumeEvidence, id)
-                        ? match.resumeEvidence[id].text
-                        : "Resume evidence unavailable."}
+                    <li key={id} className="flex gap-1">
+                      <span className="font-mono">{id}</span>
+                      <div className="markdown-compact min-w-0 flex-1">
+                        <MarkdownContent
+                          markdown={
+                            Object.hasOwn(match.resumeEvidence, id)
+                              ? match.resumeEvidence[id].text
+                              : "Resume evidence unavailable."
+                          }
+                        />
+                      </div>
                     </li>
                   ))}
                 </ul>

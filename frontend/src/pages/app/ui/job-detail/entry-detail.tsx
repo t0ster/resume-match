@@ -27,6 +27,7 @@ import { JobHeader } from "./job-header"
 import { JobNoteEditor } from "./job-note-editor"
 import { JobActionButtons } from "../shared/job-action-buttons"
 import type { JobActions } from "../../state/use-job-actions"
+import { MarkdownContent } from "#components/ui/markdown-content"
 
 const titleId = "job-detail-title"
 
@@ -239,10 +240,10 @@ function DetailContent({
             <h3 id="job-description-heading" className="text-sm font-semibold">
               Job description
             </h3>
-            {/* Untrusted job Markdown is text, never HTML. */}
-            <pre className="font-sans text-sm leading-6 break-words whitespace-pre-wrap text-foreground/90">
-              {detail.jobMarkdown || "No description available."}
-            </pre>
+            <MarkdownContent
+              markdown={detail.jobMarkdown || "No description available."}
+              className="text-sm leading-6 break-words text-foreground/90"
+            />
             <p className="text-xs text-muted-foreground">
               Last fetched {longDate(detail.lastFetchedAt)} · {jobId}
             </p>
