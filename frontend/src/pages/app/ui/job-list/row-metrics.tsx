@@ -13,7 +13,7 @@ import { MatchMeter } from "../shared/match-meter"
 
 /**
  * A row's metrics in the sidebar scope: one chip per resume with a match across all resumes, or
- * the scope resume's criteria, CV relevance and seniority fit.
+ * the scope resume's criteria, experience match and level match.
  */
 export function RowMetrics({
   item,
@@ -72,22 +72,22 @@ export function RowMetrics({
   })
 }
 
-/** "CV 82% Seniority 70%"; missing scores are left out. */
+/** "Experience 82% Level 70%"; missing scores are left out. */
 function Scores({ match }: { match: ResumeMatchItem }) {
   const { cvRelevance, seniorityFit } = match.scores
   return (
     <span className="inline-flex gap-2 tabular-nums">
       {cvRelevance !== undefined && (
-        <span title="CV relevance">
-          <span aria-hidden="true">CV</span>
-          <span className="sr-only">CV relevance</span>{" "}
+        <span title="Experience match">
+          <span aria-hidden="true">Experience</span>
+          <span className="sr-only">Experience match</span>{" "}
           {percentLabel(cvRelevance)}
         </span>
       )}
       {seniorityFit !== undefined && (
-        <span title="Seniority fit">
-          <span aria-hidden="true">Seniority</span>
-          <span className="sr-only">Seniority fit</span>{" "}
+        <span title="Level match">
+          <span aria-hidden="true">Level</span>
+          <span className="sr-only">Level match</span>{" "}
           {percentLabel(seniorityFit)}
         </span>
       )}
@@ -95,7 +95,7 @@ function Scores({ match }: { match: ResumeMatchItem }) {
   )
 }
 
-/** The chip's CV relevance, or why it has none. */
+/** The chip's experience match (CV relevance), or why it has none. */
 function ChipValue({ match }: { match: ResumeMatchItem }) {
   if (match.match.kind === "matching")
     return (
@@ -113,11 +113,11 @@ function ChipValue({ match }: { match: ResumeMatchItem }) {
   return score === undefined ? (
     <span className="shrink-0 text-muted-foreground">
       <span aria-hidden="true">–</span>
-      <span className="sr-only">No CV relevance</span>
+      <span className="sr-only">No experience match</span>
     </span>
   ) : (
     <span className="shrink-0 font-semibold tabular-nums">
-      <span className="sr-only">CV relevance </span>
+      <span className="sr-only">Experience match </span>
       {percentLabel(score)}
     </span>
   )

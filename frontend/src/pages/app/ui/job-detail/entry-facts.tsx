@@ -2,6 +2,7 @@ import {
   percentLabel,
   presentProfessionalismAspects,
   presentRowScores,
+  rowClassifiers,
 } from "../../model/display"
 import type {
   JobDetail,
@@ -12,8 +13,9 @@ import type {
 import { MatchMeter } from "../shared/match-meter"
 
 /**
- * The inspected resume's criteria met, CV relevance and seniority fit, and the job's
- * professionalism. The caller renders the Match heading.
+ * The inspected resume's required and preferred criteria met, experience match and level match,
+ * and the job's posting quality. Five cells when the pane is wide enough, two columns otherwise.
+ * The caller renders the Match heading.
  */
 export function MatchFacts({
   detail,
@@ -28,10 +30,10 @@ export function MatchFacts({
         No resume has a match for this job.
       </p>
     )
-  const meters: { label: string | null; match: MatchState }[] =
+  const meters: { label: string; match: MatchState }[] =
     detail.matchStatus === "ready"
       ? (["required", "preferred"] as const).map((importance) => ({
-          label: importance === "required" ? "Required" : "Preferred",
+          label: importance === "required" ? "Required met" : "Preferred met",
           match: {
             kind: "matched",
             asOf: detail.asOf,
@@ -40,50 +42,57 @@ export function MatchFacts({
         }))
       : [
           {
-            label: null,
+            label: "Criteria met",
             match: {
               kind: detail.matchStatus === "processing" ? "matching" : "failed",
             },
           },
         ]
+  const [experience, level, posting] = rowClassifiers
   const metrics = [
-    { name: "CV relevance", score: scores.cvRelevance },
-    { name: "Seniority fit", score: scores.seniorityFit },
-    { name: "Job professionalism", score: detail.scores.jobProfessionalism },
+    { name: experience.name, score: scores.cvRelevance },
+    { name: level.name, score: scores.seniorityFit },
+    { name: posting.name, score: detail.scores.jobProfessionalism },
   ]
   return (
-    <dl className="grid grid-cols-2 border text-sm sm:grid-cols-4">
-      <div className="space-y-1.5 p-3">
-        <dt className={metricLabel}>Criteria met</dt>
+    <div className="@container">
+      {/* 1px gaps over a border-coloured background draw the cell lines however cells wrap. */}
+      <dl className="grid grid-cols-2 gap-px border bg-border text-sm @2xl:grid-cols-5">
         {meters.map(({ label, match }) => (
-          <dd key={label} className="flex items-center gap-2">
-            {label && (
-              <span className="w-14 text-xs text-muted-foreground">
-                {label}
-              </span>
-            )}
-            <MatchMeter match={match} />
-          </dd>
+          <div key={label} className={metricCell}>
+            <dt className={metricLabel}>{label}</dt>
+            <dd>
+              <MatchMeter match={match} className="flex-wrap" />
+            </dd>
+          </div>
         ))}
-      </div>
-      {metrics.map((metric) => (
-        <div key={metric.name} className="space-y-1.5 border-l p-3">
-          <dt className={metricLabel}>{metric.name}</dt>
-          <dd className="tabular-nums">
-            {metric.score === undefined ? (
-              <span className="text-muted-foreground">–</span>
-            ) : (
-              percentLabel(metric.score)
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
+        {metrics.map((metric) => (
+          <div key={metric.name} className={metricCell}>
+            <dt className={metricLabel}>{metric.name}</dt>
+            <dd className="tabular-nums">
+              {metric.score === undefined ? (
+                <span className="text-muted-foreground">
+                  <span aria-hidden="true">–</span>
+                  <span className="sr-only">No result</span>
+                </span>
+              ) : (
+                percentLabel(metric.score)
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 
+// An odd last cell spans both columns in the two-column layout so no empty cell shows.
+const metricCell =
+  "flex min-w-0 flex-col justify-between gap-1.5 bg-background px-2 py-3 last:odd:col-span-2 @2xl:last:odd:col-span-1"
+// Tighter tracking and side padding than other uppercase labels keep all five on one line at the
+// five-column threshold.
 const metricLabel =
-  "text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase"
+  "text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase"
 
 /**
  * Job classifier scores and the seven professionalism aspects;

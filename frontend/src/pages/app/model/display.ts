@@ -63,11 +63,15 @@ export function presentProfessionalismAspects(
   }))
 }
 
-/** Row classifiers in display order, with a short and a full name. */
+/**
+ * Row classifiers in display order, with a short and a full user-facing name. Experience match is
+ * CV relevance, level match is seniority fit (closeness, not seniority) and posting quality is job
+ * professionalism (how specific the posting is, not the employer); keys keep the technical names.
+ */
 export const rowClassifiers = [
-  { key: "cvRelevance", short: "CV", name: "CV relevance" },
-  { key: "seniorityFit", short: "Seniority", name: "Seniority fit" },
-  { key: "jobProfessionalism", short: "Prof.", name: "Job professionalism" },
+  { key: "cvRelevance", short: "Experience", name: "Experience match" },
+  { key: "seniorityFit", short: "Level", name: "Level match" },
+  { key: "jobProfessionalism", short: "Posting", name: "Posting quality" },
 ] as const satisfies ReadonlyArray<{
   key: keyof RowScores
   short: string
