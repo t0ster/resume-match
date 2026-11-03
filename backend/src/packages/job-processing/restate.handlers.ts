@@ -19,6 +19,7 @@ import {
   type ResumeVersionId,
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
+import { Profile } from "#packages/profile/service";
 import type { JobId } from "#packages/structured-job/schema";
 
 import {
@@ -107,10 +108,10 @@ const ensureJobPrepared = Effect.fn("ensureJobPrepared")(function* (jobId: JobId
 
 /** Checks the user's resume and the job before matching; the resume's version to match. */
 const ensureMatchReady = Effect.fn("ensureMatchReady")(function* (input: RecomputeMatchInput) {
-  const store = yield* JobProcessingStore.Service;
+  const profile = yield* Profile.Service;
   const version = yield* Restate.run(
     "find-owned-resume-version",
-    store.findOwnedResumeVersion(input),
+    profile.findOwnedResumeVersion(input.userId, input.resumeId),
     {
       success: Schema.UndefinedOr(
         Schema.Struct({
@@ -184,10 +185,12 @@ const runStep = (
 
 /** Runs each step the plan returns, concurrently, and publishes the progress it reports. */
 const runPlan = Effect.fn("runPlan")(function* (userId: UserId, plan: ImportBatchPlan) {
-  const store = yield* JobProcessingStore.Service;
+  const profile = yield* Profile.Service;
   const readyResumeVersionIds = yield* Restate.run(
     "list-ready-resumes",
-    store.listReadyResumeVersionIds(userId),
+    profile
+      .listReadyResumeVersions(userId)
+      .pipe(Effect.map((resumes) => resumes.map(({ resumeVersionId }) => resumeVersionId))),
     { success: Schema.Array(resumeVersionIdSchema), error: Schema.Never },
   );
   const pending = new Map<ImportBatchStep, Restate.Fiber<SettledImportBatchStep, never>>();
@@ -305,5 +308,11 @@ export const JobProcessingRestateHandlers = Layer.mergeAll(
   jobImportsHandlers,
   matchRecomputationHandlers,
 ).pipe(
-  Layer.provide([JobProcessingStore.layer, JobCatalog.layer, Classify.layer, MatchingCore.layer]),
+  Layer.provide([
+    JobProcessingStore.layer,
+    JobCatalog.layer,
+    Profile.layer,
+    Classify.layer,
+    MatchingCore.layer,
+  ]),
 );

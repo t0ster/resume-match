@@ -8,20 +8,29 @@
  */
 import { BunHttpServer } from "@effect/platform-bun";
 import { Restate } from "@t0ster/restate-effect";
-import { Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
 import { JobCatalogRestateHandlers } from "#packages/job-catalog/restate.handlers";
 import { JobProcessingRestateHandlers } from "#packages/job-processing/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
+import { ResumeReadyListener } from "#packages/profile/service";
 
 // Each package's handler Layer registers its services with the endpoint; job fetching uses the
 // fetch HTTP client. Restate streams both
 // ways over HTTP/2 (experimental in Bun.serve); without disableLogger every invocation attempt
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
+// shortcut: ResumeReady is only logged until job-search's handler exists (slice 3).
+const resumeReadyListenerLayer = Layer.succeed(
+  ResumeReadyListener,
+  ResumeReadyListener.of({
+    resumeReady: (event) => Effect.logInfo("Resume ready", event),
+  }),
+);
+
 export const restateServerLayer = Layer.mergeAll(
-  ProfileRestateHandlers,
+  ProfileRestateHandlers.pipe(Layer.provide(resumeReadyListenerLayer)),
   JobCatalogRestateHandlers,
   JobProcessingRestateHandlers,
 ).pipe(

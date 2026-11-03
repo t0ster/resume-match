@@ -1,28 +1,18 @@
 export * as JobProcessingStore from "./store";
 
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Context, Effect, Layer, Schema } from "effect";
 
-import type { UserId } from "#lib/auth";
 import type { MatchClassifierId, MatchClassifierResults } from "#packages/classify/schema";
-import {
-  profiles,
-  profileJobs,
-  resumeVersionJobs,
-  resumeVersions,
-  resumes,
-} from "#packages/db/schema";
+import { profileJobs, resumeVersionJobs, resumeVersions, resumes } from "#packages/db/schema";
 import { Database } from "#packages/db/service";
 import {
   type CriterionAssessment,
   criterionAssessmentSchema,
 } from "#packages/matching-core/schema";
-import { type ResumeVersionId, resumeVersionIdSchema } from "#packages/profile/schema";
+import type { ResumeVersionId } from "#packages/profile/schema";
 import type { JobId } from "#packages/structured-job/schema";
-import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
-
-import type { RecomputeMatchInput } from "../schema";
 
 /**
  * A match's criterion assessments and the month ("YYYY-MM") they are as of; stored
@@ -43,24 +33,6 @@ interface Match {
 }
 
 export interface Interface {
-  /**
-   * Snapshot of the versions of the user's ready, non-deleted resumes, oldest resume first;
-   * processing resumes are skipped.
-   */
-  readonly listReadyResumeVersionIds: (userId: UserId) => Effect.Effect<ResumeVersionId[]>;
-  /**
-   * One owned resume's version and its status; absent, deleted and not-owned resumes all return
-   * undefined.
-   */
-  readonly findOwnedResumeVersion: (
-    input: Pick<RecomputeMatchInput, "userId" | "resumeId">,
-  ) => Effect.Effect<
-    { resumeVersionId: ResumeVersionId; status: "processing" | "ready" | "failed" } | undefined
-  >;
-  /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
-  readonly findReadyResumeVersion: (
-    resumeVersionId: ResumeVersionId,
-  ) => Effect.Effect<{ markdown: string; structured: StructuredResume } | undefined>;
   /** The version's stored match for the job; undefined when none is stored. */
   readonly findMatch: (
     resumeVersionId: ResumeVersionId,
@@ -106,7 +78,7 @@ export interface Interface {
   ) => Effect.Effect<void>;
 }
 
-/** Persistence of resume versions and matches; computation and durable orchestration stay with callers. */
+/** Persistence of matches and the job list entries they add; computation and durable orchestration stay with callers. */
 export class Service extends Context.Service<Service, Interface>()(
   "resume-match/job-processing/JobProcessingStore",
 ) {}
@@ -115,12 +87,6 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const db = yield* Database.Service;
-
-    /** Joins a resume version to its resume when it is the resume's original version. */
-    const originalVersionOfResume = and(
-      eq(resumes.id, resumeVersions.resumeId),
-      isNull(resumeVersions.parentId),
-    );
 
     /*
      * These writes own the assessment status: processing before criterion assessments, ready once
@@ -167,52 +133,6 @@ export const layer = Layer.effect(
     }
 
     return Service.of({
-      listReadyResumeVersionIds: Effect.fn("listReadyResumeVersionIds")(function* (userId) {
-        const rows = yield* db
-          .select({ id: resumeVersions.id })
-          .from(resumeVersions)
-          .innerJoin(resumes, originalVersionOfResume)
-          .innerJoin(profiles, eq(profiles.id, resumes.profileId))
-          .where(
-            and(
-              eq(profiles.userId, userId),
-              eq(resumeVersions.status, "ready"),
-              isNull(resumes.deletedAt),
-            ),
-          )
-          .orderBy(asc(resumes.createdAt), asc(resumes.id));
-        return yield* Effect.forEach(rows, ({ id }) => decodeResumeVersionId(id));
-      }, Effect.orDie),
-      findOwnedResumeVersion: Effect.fn("findOwnedResumeVersion")(function* ({ userId, resumeId }) {
-        const [row] = yield* db
-          .select({ resumeVersionId: resumeVersions.id, status: resumeVersions.status })
-          .from(resumeVersions)
-          .innerJoin(resumes, originalVersionOfResume)
-          .innerJoin(profiles, eq(profiles.id, resumes.profileId))
-          .where(
-            and(eq(resumes.id, resumeId), eq(profiles.userId, userId), isNull(resumes.deletedAt)),
-          );
-        if (!row) return undefined;
-        return { ...row, resumeVersionId: yield* decodeResumeVersionId(row.resumeVersionId) };
-      }, Effect.orDie),
-      findReadyResumeVersion: Effect.fn("findReadyResumeVersion")(function* (resumeVersionId) {
-        const [row] = yield* db
-          .select({ markdown: resumeVersions.markdown, structured: resumeVersions.structured })
-          .from(resumeVersions)
-          .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
-          .where(
-            and(
-              eq(resumeVersions.id, resumeVersionId),
-              eq(resumeVersions.status, "ready"),
-              isNull(resumes.deletedAt),
-            ),
-          );
-        if (!row?.markdown || !row.structured) return undefined;
-        return {
-          markdown: row.markdown,
-          structured: yield* decodeStructuredResume(row.structured),
-        };
-      }, Effect.orDie),
       findMatch: Effect.fn("findMatch")(function* (resumeVersionId, jobId) {
         const [row] = yield* db
           .select({
@@ -324,9 +244,5 @@ export const layer = Layer.effect(
 
 // Stored data is decoded with its owners' schemas; bad stored data is a defect. JSON columns
 // holding IDs are decoded whole (#16).
-const decodeResumeVersionId = (id: string) =>
-  Schema.decodeUnknownEffect(resumeVersionIdSchema)(id).pipe(Effect.orDie);
-const decodeStructuredResume = (value: unknown) =>
-  Schema.decodeUnknownEffect(structuredResumeSchema)(value).pipe(Effect.orDie);
 const decodeCriterionAssessments = (value: unknown) =>
   Schema.decodeUnknownEffect(Schema.Array(criterionAssessmentSchema))(value).pipe(Effect.orDie);

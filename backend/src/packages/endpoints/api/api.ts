@@ -77,7 +77,7 @@ import {
   todoSchema,
 } from "#packages/todos/schema";
 
-/** Profiles and their resumes. Resume versions stay internal. */
+/** Profile-owned profiles and resumes; responses omit resume version IDs. */
 export class ProfileApi extends HttpApiGroup.make("profile")
   .add(
     HttpApiEndpoint.post("getProfile", "/getProfile", {

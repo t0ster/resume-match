@@ -12,6 +12,7 @@ import { JobCatalog } from "#packages/job-catalog/service";
 import type { CriterionAssessment } from "#packages/matching-core/schema";
 import { MatchingCore } from "#packages/matching-core/service";
 import type { ResumeVersionId } from "#packages/profile/schema";
+import { Profile } from "#packages/profile/service";
 import type { JobId, StructuredJob } from "#packages/structured-job/schema";
 
 import { JobProcessingStore } from "./store";
@@ -36,7 +37,7 @@ export const assessCriterions = Effect.fn("assessCriterions")(function* (
 ): Effect.fn.Return<
   void,
   ComputeResultError,
-  JobProcessingStore.Service | JobCatalog.Service | MatchingCore.Service
+  JobProcessingStore.Service | JobCatalog.Service | Profile.Service | MatchingCore.Service
 > {
   const store = yield* JobProcessingStore.Service;
   const { structured } = yield* (yield* JobCatalog.Service).findJobPreparation(jobId);
@@ -52,7 +53,7 @@ export const assessCriterions = Effect.fn("assessCriterions")(function* (
       return;
     }
   }
-  const resume = yield* store.findReadyResumeVersion(resumeVersionId);
+  const resume = yield* (yield* Profile.Service).findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
   yield* store.startMatching(resumeVersionId, jobId, { recompute });
   const asOf = DateTime.formatIso(yield* DateTime.now).slice(0, 7);
@@ -77,14 +78,14 @@ export const classifyMatch = Effect.fn("classifyMatch")(function* (
 ): Effect.fn.Return<
   void,
   ComputeResultError,
-  JobProcessingStore.Service | JobCatalog.Service | Classify.Service
+  JobProcessingStore.Service | JobCatalog.Service | Profile.Service | Classify.Service
 > {
   const store = yield* JobProcessingStore.Service;
   if (!recompute) {
     const stored = yield* store.findMatch(resumeVersionId, jobId);
     if (stored?.classifierResults[classifier]) return;
   }
-  const resume = yield* store.findReadyResumeVersion(resumeVersionId);
+  const resume = yield* (yield* Profile.Service).findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
   const { markdown } = yield* (yield* JobCatalog.Service).findJobPreparation(jobId);
   const result = yield* (yield* Classify.Service).classify({
