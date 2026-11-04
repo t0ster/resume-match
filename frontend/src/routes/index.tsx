@@ -24,13 +24,23 @@ function validateSearch(search: Record<string, unknown>): { resume?: string } {
 
 export const Route = createFileRoute("/")({
   validateSearch,
-  // Server-rendered HTML holds the resume listing and the job list. Failed reads are not
-  // cached, so the page reads them again and shows the failure itself.
-  loader: async ({ context: { queryClient } }) => {
+  loaderDeps: ({ search }) => ({ resume: search.resume }),
+  // Server-rendered HTML holds the resume listing and the first page of the Inbox. Failed reads
+  // are not cached, so the page reads them again and shows the failure itself.
+  loader: async ({ context: { queryClient }, deps }) => {
     await Promise.all([
       queryClient.query(resumesQueryOptions).catch(() => undefined),
       queryClient.isMutating({ mutationKey: jobActionMutationKey }) === 0 &&
-        queryClient.query(jobListQueryOptions).catch(() => undefined),
+        queryClient
+          .fetchInfiniteQuery(
+            jobListQueryOptions({
+              folder: { kind: "inbox" },
+              sort: "newest",
+              resumeId: deps.resume,
+              query: "",
+            })
+          )
+          .catch(() => undefined),
     ])
   },
   // The page shows one user's resumes and job list.

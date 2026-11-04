@@ -53,6 +53,7 @@ export const jobChangedSchema = Schema.Struct({
       "company",
       "url",
       "datePosted",
+      "lastFetchedAt",
       "offline",
       "salary",
       "employmentType",

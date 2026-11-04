@@ -1,10 +1,14 @@
 /** Builds the page's own shapes from backend contracts; runs in server functions. */
 import type {
+  JobListCounts as JobListCountsOutput,
   JobListEntry,
   JobListMatch,
 } from "@repo/backend/job-search/schema"
 import type { ResumeSummary } from "@repo/backend/profile/schema"
+import { encodeFolder } from "#pages/app/model/folders.ts"
+import type { Folder } from "#pages/app/model/folders.ts"
 import type {
+  JobListCounts,
   JobListItem,
   MatchCounts,
   MatchState,
@@ -20,6 +24,26 @@ export function toResumePickerItem({
   status,
 }: ResumeSummary): ResumePickerItem {
   return { id, title, createdAt, status }
+}
+
+/** Counts keyed for lookup; the folder "any" is never counted. */
+export function toJobListCounts(counts: JobListCountsOutput): JobListCounts {
+  return {
+    ...counts,
+    folders: new Map(
+      counts.folders.flatMap(({ folder, total, unseen }) => {
+        if (folder.kind === "any") return []
+        const counted: Folder =
+          folder.kind === "stage" || folder.kind === "label"
+            ? folder
+            : { kind: folder.kind }
+        return [[encodeFolder(counted), { total, unseen }] as const]
+      })
+    ),
+    resumes: new Map(
+      counts.resumes.map(({ resumeId, total }) => [resumeId, total])
+    ),
+  }
 }
 
 export function toJobListItem(entry: JobListEntry): JobListItem {

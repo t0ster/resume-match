@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { jobsQueryOptions } from "#pages/dev-ui/api/handjob.queries.ts"
+import { jobsQueryOptions } from "#pages/dev-ui/api/jobs.queries.ts"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { DevUiPage } from "#pages/dev-ui/dev-ui-page"
 

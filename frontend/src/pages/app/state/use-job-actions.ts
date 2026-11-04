@@ -15,14 +15,78 @@ import {
   setJobStage,
   setJobStarred,
 } from "#pages/app/api/job-actions.functions.ts"
-import { jobActionMutationKey, jobListQueryOptions } from "../api/app.queries"
+import type { getJobDetail } from "#pages/app/api/app.functions.ts"
+import type { InfiniteData } from "@tanstack/react-query"
+import {
+  jobActionMutationKey,
+  jobListQueryKey,
+  jobQueryKey,
+} from "../api/app.queries"
 import type { JobListItem } from "../model/types"
+import type { JobListPage } from "./use-job-list"
 
 type ActionFields = Pick<
   JobListItem,
   "stage" | "seen" | "starred" | "archived" | "trashed" | "labelIds"
 >
 type JobActionInput = { readonly jobIds: readonly string[] }
+type QueryClient = ReturnType<typeof useQueryClient>
+type JobRead = Awaited<ReturnType<typeof getJobDetail>>
+
+/** Stops list and open-job reads so they cannot overwrite optimistic state. */
+const cancelReads = (client: QueryClient) =>
+  Promise.all([
+    client.cancelQueries({ queryKey: jobListQueryKey }),
+    client.cancelQueries({ queryKey: jobQueryKey }),
+  ])
+
+/** Rewrites each cached copy of job rows: every loaded list page and every open-job read. */
+function patchCachedRows(
+  client: QueryClient,
+  patch: (item: JobListItem) => JobListItem
+) {
+  client.setQueriesData<InfiniteData<JobListPage>>(
+    { queryKey: jobListQueryKey },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          items: page.items.map(patch),
+        })),
+      }
+  )
+  client.setQueriesData<JobRead>(
+    { queryKey: jobQueryKey },
+    (read) => read && { ...read, item: patch(read.item) }
+  )
+}
+
+/** Every cached copy of job rows, from list pages and open-job reads. */
+function cachedRows(client: QueryClient): JobListItem[] {
+  return [
+    ...client
+      .getQueriesData<InfiniteData<JobListPage>>({ queryKey: jobListQueryKey })
+      .flatMap(([, data]) => data?.pages.flatMap((page) => page.items) ?? []),
+    ...client
+      .getQueriesData<JobRead>({ queryKey: jobQueryKey })
+      .flatMap(([, read]) => (read ? [read.item] : [])),
+  ]
+}
+
+/** Reads every job list again (fresh counts) and the targets' open-job reads. */
+const invalidateReads = (
+  client: QueryClient,
+  jobIds: readonly string[] | undefined
+) =>
+  Promise.all([
+    client.invalidateQueries({ queryKey: jobListQueryKey }),
+    ...(jobIds === undefined
+      ? [client.invalidateQueries({ queryKey: jobQueryKey })]
+      : jobIds.map((id) =>
+          client.invalidateQueries({ queryKey: [...jobQueryKey, id] })
+        )),
+  ])
 
 // One cache lifecycle for job setters; backend operations and responses remain separate.
 function useJobListMutation<TInput extends JobActionInput, TOutput>(
@@ -33,111 +97,131 @@ function useJobListMutation<TInput extends JobActionInput, TOutput>(
   ) => Array<{ id: JobListItem["id"] } & Partial<ActionFields>>
 ) {
   const client = useQueryClient()
-  const queryKey = jobListQueryOptions.queryKey
   return useMutation({
     mutationKey: jobActionMutationKey,
     mutationFn: save,
     retry: false,
     onMutate: async (input) => {
-      await client.cancelQueries({ queryKey })
+      await cancelReads(client)
       const targets = new Set(input.jobIds)
       // Save only action fields: rollback must not erase newly polled match/classifier results.
-      const previous = new Map(
-        client
-          .getQueryData(queryKey)
-          ?.filter((item) => targets.has(item.id))
-          .map((item) => {
-            const patch = optimistic(item, input)
-            return [
-              item.id,
-              {
-                ...("stage" in patch && { stage: item.stage }),
-                ...("seen" in patch && { seen: item.seen }),
-                ...("starred" in patch && { starred: item.starred }),
-                ...("archived" in patch && { archived: item.archived }),
-                ...("trashed" in patch && { trashed: item.trashed }),
-                ...("labelIds" in patch && { labelIds: item.labelIds }),
-              },
-            ] as const
-          })
-      )
-      client.setQueryData(queryKey, (items) =>
-        items?.map((item) =>
-          targets.has(item.id) ? { ...item, ...optimistic(item, input) } : item
-        )
+      const previous = new Map<string, Partial<ActionFields>>()
+      for (const item of cachedRows(client)) {
+        if (!targets.has(item.id) || previous.has(item.id)) continue
+        const patch = optimistic(item, input)
+        previous.set(item.id, {
+          ...("stage" in patch && { stage: item.stage }),
+          ...("seen" in patch && { seen: item.seen }),
+          ...("starred" in patch && { starred: item.starred }),
+          ...("archived" in patch && { archived: item.archived }),
+          ...("trashed" in patch && { trashed: item.trashed }),
+          ...("labelIds" in patch && { labelIds: item.labelIds }),
+        })
+      }
+      patchCachedRows(client, (item) =>
+        targets.has(item.id) ? { ...item, ...optimistic(item, input) } : item
       )
       return { previous }
     },
     onSuccess: async (output) => {
-      await client.cancelQueries({ queryKey })
+      await cancelReads(client)
       const saved = new Map(persisted(output).map((item) => [item.id, item]))
-      client.setQueryData(queryKey, (items) =>
-        items?.map((item) => ({ ...item, ...saved.get(item.id) }))
-      )
+      patchCachedRows(client, (item) => ({ ...item, ...saved.get(item.id) }))
     },
     onError: async (_error, _input, context) => {
-      await client.cancelQueries({ queryKey })
+      await cancelReads(client)
       if (context)
-        client.setQueryData(queryKey, (items) =>
-          items?.map((item) => ({ ...item, ...context.previous.get(item.id) }))
-        )
+        patchCachedRows(client, (item) => ({
+          ...item,
+          ...context.previous.get(item.id),
+        }))
       reportUncertainSave(client)
     },
-    onSettled: () => client.invalidateQueries({ queryKey }),
+    onSettled: (_output, _error, input) =>
+      invalidateReads(client, input.jobIds),
   })
 }
 
-function reportUncertainSave(client: ReturnType<typeof useQueryClient>) {
+function reportUncertainSave(client: QueryClient) {
   toast.error("Could not confirm job changes. Refresh to check saved state.", {
     duration: Infinity,
     action: {
       label: "Refresh",
-      onClick: () =>
-        void client.invalidateQueries({
-          queryKey: jobListQueryOptions.queryKey,
-        }),
+      onClick: () => void invalidateReads(client, undefined),
     },
   })
 }
 
-/** Deletes jobs for good, removing the chosen entries from the cached list at once. */
+/** Deletes jobs for good, removing the chosen rows from every cached list and open-job read at once. */
 function useJobListRemoval<TInput>(
   remove: (input: TInput) => Promise<unknown>,
   removes: (item: JobListItem, input: TInput) => boolean
 ) {
   const client = useQueryClient()
-  const queryKey = jobListQueryOptions.queryKey
   return useMutation({
     mutationKey: jobActionMutationKey,
     mutationFn: remove,
     retry: false,
     onMutate: async (input) => {
-      await client.cancelQueries({ queryKey })
-      const removed = client
-        .getQueryData(queryKey)
-        ?.flatMap((item, index) =>
-          removes(item, input) ? [{ item, index }] : []
-        )
-      client.setQueryData(queryKey, (items) =>
-        items?.filter((item) => !removes(item, input))
+      await cancelReads(client)
+      const lists = client
+        .getQueriesData<InfiniteData<JobListPage>>({
+          queryKey: jobListQueryKey,
+        })
+        .map(([queryKey, data]) => ({
+          queryKey,
+          removed:
+            data?.pages.map((page) =>
+              page.items.flatMap((item, index) =>
+                removes(item, input) ? [{ item, index }] : []
+              )
+            ) ?? [],
+        }))
+      const jobs = client
+        .getQueriesData<JobRead>({ queryKey: jobQueryKey })
+        .filter(([, read]) => read && removes(read.item, input))
+      client.setQueriesData<InfiniteData<JobListPage>>(
+        { queryKey: jobListQueryKey },
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((item) => !removes(item, input)),
+            })),
+          }
       )
-      return { removed }
+      for (const [queryKey] of jobs) client.setQueryData(queryKey, null)
+      return { lists, jobs }
+    },
+    onSuccess: (_output, _input, context) => {
+      for (const [queryKey] of context.jobs) client.removeQueries({ queryKey })
     },
     onError: async (_error, _input, context) => {
-      await client.cancelQueries({ queryKey })
-      client.setQueryData(queryKey, (items) => {
-        const restored = [...(items ?? [])]
-        const ids = new Set(restored.map((item) => item.id))
-        for (const { item, index } of context?.removed ?? []) {
-          if (ids.has(item.id)) continue
-          restored.splice(Math.min(index, restored.length), 0, item)
-          ids.add(item.id)
-        }
-        return restored
-      })
+      await cancelReads(client)
+      for (const { queryKey, removed } of context?.lists ?? [])
+        client.setQueryData<InfiniteData<JobListPage>>(
+          queryKey,
+          (data) =>
+            data && {
+              ...data,
+              pages: data.pages.map((page, pageIndex) => {
+                const restored = [...page.items]
+                const ids = new Set(restored.map((item) => item.id))
+                for (const { item, index } of removed[pageIndex] ?? []) {
+                  if (ids.has(item.id)) continue
+                  restored.splice(Math.min(index, restored.length), 0, item)
+                  ids.add(item.id)
+                }
+                return { ...page, items: restored }
+              }),
+            }
+        )
+      for (const [queryKey, item] of context?.jobs ?? [])
+        client.setQueryData(queryKey, item)
       reportUncertainSave(client)
     },
-    onSettled: () => client.invalidateQueries({ queryKey }),
+    onSettled: () => invalidateReads(client, undefined),
   })
 }
 

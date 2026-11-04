@@ -1,5 +1,10 @@
 import { useState } from "react"
-import { useIsMutating, useQuery } from "@tanstack/react-query"
+import {
+  useInfiniteQuery,
+  useIsMutating,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
 import { DateTime } from "effect"
@@ -7,13 +12,19 @@ import type { JobListEntry } from "@repo/backend/job-search/schema"
 import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import { Checkbox } from "#components/ui/checkbox"
-import { createJobListPoll } from "#lib/match-discovery"
+import {
+  createJobListPoll,
+  discoveryProgress,
+  missingMatchClassifiers,
+  useRestartOnFocus,
+} from "#lib/match-discovery"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import {
   jobActionMutationKey,
   jobEntriesQueryOptions,
+  jobQueryOptions,
   processingPollMs,
-} from "#pages/dev-ui/api/handjob.queries.ts"
+} from "#pages/dev-ui/api/jobs.queries.ts"
 import { JobActionControls } from "#pages/dev-ui/job-action-controls"
 import { JobNoteEditor } from "#pages/dev-ui/job-note-editor"
 
@@ -40,6 +51,9 @@ function scoreLabel(result: { score: number } | undefined) {
 /** Polls the job list while matches may still appear. */
 const jobListPoll = createJobListPoll(processingPollMs)
 
+/** Loaded pages beyond this stop polling. */
+const maxPolledPages = 4
+
 export function JobEntriesPanel({
   resumeId,
   selectedJobId,
@@ -48,63 +62,118 @@ export function JobEntriesPanel({
   onNoteDraftChange,
 }: {
   resumeId: string
-  selectedJobId: string | undefined
+  selectedJobId: JobListEntry["job"]["id"] | undefined
   onSelect: (job: JobListEntry["job"]) => void
   noteDraft: string | undefined
   onNoteDraftChange: (draft: string | undefined) => void
 }): React.JSX.Element {
+  const queryClient = useQueryClient()
   const resumes = useQuery(resumesQueryOptions).data
-  const entries = useQuery({
+  const pages = useInfiniteQuery({
     ...jobEntriesQueryOptions(),
-    refetchInterval: (query) =>
-      jobListPoll(
-        query.state.data?.map((entry) => ({
-          jobId: entry.job.id,
-          matches: entry.matches,
-          processing: entry.matches.some(
-            (match) => match.status === "processing"
-          ),
-        })),
-        resumes
-      ),
+    refetchInterval: (query) => {
+      // Every poll reads every loaded page again: past the cutoff, Refresh reads page one.
+      if ((query.state.data?.pages.length ?? 0) > maxPolledPages) return false
+      const counts = query.state.data?.pages[0]?.counts ?? undefined
+      const unclassified = (query.state.data?.pages ?? [])
+        .flatMap((page) => page.items.flatMap((entry) => entry.matches))
+        .reduce(
+          (sum, match) =>
+            sum +
+            (match.status === "ready"
+              ? missingMatchClassifiers(match.classifiers)
+              : 0),
+          0
+        )
+      return jobListPoll(
+        discoveryProgress(
+          counts && {
+            ...counts,
+            resumeTotals: counts.resumes.map(({ total }) => total),
+          },
+          resumes,
+          "dev-ui",
+          unclassified
+        )
+      )
+    },
   })
+  const seen = new Set<string>()
+  const loaded = pages.data?.pages
+    .flatMap((page) => page.items)
+    .filter(
+      (entry) => !seen.has(entry.job.id) && Boolean(seen.add(entry.job.id))
+    )
+  const counts = pages.data?.pages[0]?.counts
   const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
+  /** Synchronous: no read starts while a job write is pending. */
+  const canRead = () =>
+    queryClient.isMutating({ mutationKey: jobActionMutationKey }) === 0
+  useRestartOnFocus(() => {
+    jobListPoll.reset()
+    if (canRead())
+      void queryClient.invalidateQueries({
+        queryKey: jobEntriesQueryOptions().queryKey,
+      })
+  })
   const [checked, setChecked] = useState(new Set<string>())
   const checkedIds =
-    entries.data
+    loaded
       ?.filter((entry) => checked.has(entry.job.id))
       .map((entry) => entry.job.id) ?? []
-  const selectedEntry = entries.data?.find(
+  const loadedSelection = loaded?.find(
     (entry) => entry.job.id === selectedJobId
   )
+  // A selected job outside the loaded pages is read on its own.
+  const selectedJob = useQuery({
+    ...jobQueryOptions(selectedJobId ?? ("" as JobListEntry["job"]["id"])),
+    enabled: selectedJobId !== undefined && !loadedSelection,
+  }).data
+  const selected = loadedSelection
+    ? {
+        jobId: loadedSelection.job.id,
+        title: loadedSelection.job.title,
+        note: loadedSelection.note,
+      }
+    : selectedJob && selectedJob.id === selectedJobId
+      ? {
+          jobId: selectedJob.id,
+          title: selectedJob.title,
+          note: selectedJob.note,
+        }
+      : undefined
   const allChecked = Boolean(
-    entries.data?.length && checkedIds.length === entries.data.length
+    loaded?.length && checkedIds.length === loaded.length
   )
 
   return (
     <Card className="mb-8">
       <CardHeader>
         <CardTitle>
-          Job list{entries.data && ` (${entries.data.length})`}
+          Job list{loaded && counts && ` (${loaded.length}/${counts.all})`}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        {entries.error && (
+        {pages.error && (
           <div role="alert" className="text-red-700 dark:text-red-300">
-            {entries.data ? "Failed to refresh job list: " : ""}
-            {entries.error.message}
+            {pages.data ? "Failed to read job list: " : ""}
+            {pages.error.message}
             <Button
               size="sm"
               variant="outline"
-              onClick={() => void entries.refetch()}
+              onClick={() =>
+                void (pages.isFetchNextPageError
+                  ? pages.fetchNextPage()
+                  : pages.refetch())
+              }
             >
               Retry read
             </Button>
           </div>
         )}
-        {entries.isPending ? (
+        {pages.isPending ? (
           <p className="text-muted-foreground">Loading job list…</p>
-        ) : !entries.data ? null : entries.data.length === 0 ? (
+        ) : !loaded ? null : loaded.length === 0 ? (
           <p className="text-muted-foreground">No jobs yet.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -119,9 +188,7 @@ export function JobEntriesPanel({
                       indeterminate={checkedIds.length > 0 && !allChecked}
                       onCheckedChange={(on) =>
                         setChecked(
-                          new Set(
-                            on ? entries.data.map((entry) => entry.job.id) : []
-                          )
+                          new Set(on ? loaded.map((entry) => entry.job.id) : [])
                         )
                       }
                     />
@@ -144,7 +211,7 @@ export function JobEntriesPanel({
                 </tr>
               </thead>
               <tbody>
-                {entries.data.map((entry) => (
+                {loaded.map((entry) => (
                   <JobEntryRow
                     key={entry.job.id}
                     entry={entry}
@@ -165,6 +232,34 @@ export function JobEntriesPanel({
                 ))}
               </tbody>
             </table>
+            {(pages.data?.pages.length ?? 0) > maxPolledPages && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-2 mr-2"
+                disabled={writing}
+                onClick={() => {
+                  if (!canRead()) return
+                  jobListPoll.reset()
+                  void queryClient.resetQueries({
+                    queryKey: jobEntriesQueryOptions().queryKey,
+                  })
+                }}
+              >
+                Refresh
+              </Button>
+            )}
+            {pages.hasNextPage && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-2"
+                disabled={pages.isFetchingNextPage}
+                onClick={() => void pages.fetchNextPage()}
+              >
+                {pages.isFetchingNextPage ? "Loading more…" : "Load more"}
+              </Button>
+            )}
           </div>
         )}
         {checkedIds.length > 0 && (
@@ -181,18 +276,17 @@ export function JobEntriesPanel({
             />
           </section>
         )}
-        {selectedEntry && (
+        {selected && (
           <section
-            key={selectedEntry.job.id}
+            key={selected.jobId}
             aria-label="Selected job actions"
             className="space-y-4 border p-4"
           >
-            <h3 className="font-semibold">
-              Job actions: {selectedEntry.job.title}
-            </h3>
-            <JobActionControls jobIds={[selectedEntry.job.id]} />
+            <h3 className="font-semibold">Job actions: {selected.title}</h3>
+            <JobActionControls jobIds={[selected.jobId]} />
             <JobNoteEditor
-              entry={selectedEntry}
+              jobId={selected.jobId}
+              note={selected.note}
               draft={noteDraft}
               onDraftChange={onNoteDraftChange}
             />

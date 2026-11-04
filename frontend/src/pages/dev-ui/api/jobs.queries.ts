@@ -1,9 +1,14 @@
-import { queryOptions } from "@tanstack/react-query"
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
+import type {
+  JobListCursor,
+  JobListEntry,
+} from "@repo/backend/job-search/schema"
 import {
+  getJob,
   getMatch,
   listJobEntries,
   listLatestJobs,
-} from "#pages/dev-ui/api/handjob.functions.ts"
+} from "#pages/dev-ui/api/jobs.functions.ts"
 
 /** How often a processing match, or a job list while matches may appear, is read again. */
 export const processingPollMs = 3_000
@@ -12,15 +17,15 @@ export const processingPollMs = 3_000
 const startPollMs = 1_000
 const startWindowMs = 15_000
 
-/** Root key of all handjob queries. */
-export const handjobQueryKey = ["handjob"] as const
+/** Root key of all dev UI queries. */
+export const devUiQueryKey = ["devUi"] as const
 
 /** Pending job writes disable target changes until their outcome can be displayed. */
-export const jobActionMutationKey = [...handjobQueryKey, "jobActions"] as const
+export const jobActionMutationKey = [...devUiQueryKey, "jobActions"] as const
 
 /** The 100 latest stored jobs, newest posting first. */
 export const jobsQueryOptions = queryOptions({
-  queryKey: [...handjobQueryKey, "jobs"],
+  queryKey: [...devUiQueryKey, "jobs"],
   queryFn: () => listLatestJobs(),
   staleTime: 60_000,
 })
@@ -36,7 +41,7 @@ export function matchQueryOptions(
   matchStartedAt?: number
 ) {
   return queryOptions({
-    queryKey: [...handjobQueryKey, "match", resumeId, jobId],
+    queryKey: [...devUiQueryKey, "match", resumeId, jobId],
     queryFn: () => getMatch({ data: { resumeId, jobId } }),
     refetchInterval: (query) =>
       query.state.data?.status === "processing"
@@ -48,10 +53,23 @@ export function matchQueryOptions(
   })
 }
 
-/** The user's job list; `JobEntriesPanel` polls it while matches may appear. */
+/** Pages of the user's whole job list; `JobEntriesPanel` polls it while matches may appear. */
 export function jobEntriesQueryOptions() {
+  return infiniteQueryOptions({
+    queryKey: [...devUiQueryKey, "jobEntries"],
+    queryFn: ({ pageParam }) =>
+      listJobEntries({
+        data: pageParam === undefined ? {} : { cursor: pageParam },
+      }),
+    initialPageParam: undefined as JobListCursor | undefined,
+    getNextPageParam: (page) => page.next ?? undefined,
+  })
+}
+
+/** One job of the user's job list; null when not in it. */
+export function jobQueryOptions(jobId: JobListEntry["job"]["id"]) {
   return queryOptions({
-    queryKey: [...handjobQueryKey, "jobEntries"],
-    queryFn: () => listJobEntries(),
+    queryKey: [...devUiQueryKey, "job", jobId],
+    queryFn: () => getJob({ data: { jobId } }),
   })
 }

@@ -31,6 +31,7 @@ CREATE TABLE "search"."jobs" (
 	"company" text NOT NULL,
 	"url" text NOT NULL,
 	"date_posted" timestamp with time zone NOT NULL,
+	"last_fetched_at" timestamp with time zone NOT NULL,
 	"offline" boolean NOT NULL,
 	"salary" jsonb,
 	"employment_type" text,
@@ -131,6 +132,10 @@ CREATE TABLE "todos" (
 	CONSTRAINT "todos_pkey" PRIMARY KEY("user_id","id")
 );
 --> statement-breakpoint
+CREATE INDEX "jobs_date_posted_job_id_idx" ON "search"."jobs" ("date_posted" DESC,"job_id");--> statement-breakpoint
+CREATE INDEX "profile_job_labels_label_idx" ON "search"."profile_job_labels" ("profile_id","label_id","job_id");--> statement-breakpoint
+CREATE INDEX "profile_jobs_listed_idx" ON "search"."profile_jobs" ("profile_id") WHERE "deleted_at" is null;--> statement-breakpoint
+CREATE INDEX "resume_version_jobs_job_id_idx" ON "search"."resume_version_jobs" ("job_id","resume_version_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "resume_versions_one_original_per_resume" ON "profile"."resume_versions" ("resume_id") WHERE ("parent_id" is null);--> statement-breakpoint
 CREATE INDEX "todos_live_user_seq_idx" ON "todos" ("user_id","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
 CREATE INDEX "todos_live_user_completed_seq_idx" ON "todos" ("user_id","completed","seq") WHERE ("deleted_at" is null);--> statement-breakpoint

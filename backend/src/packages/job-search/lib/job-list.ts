@@ -1,94 +1,111 @@
 /**
- * Reads of the user's job list composed from their owners: entries, triage, labels and matches
- * from job-search's store, resumes from Profile, and job facts from JobCatalog, batched by ID.
+ * Reads of the user's job list composed from their owners: entries, triage, labels, matches and
+ * list facts from job-search's store, ready resumes from Profile, and full jobs from JobCatalog.
  */
-import { DateTime, Effect, Order } from "effect";
+import { Effect, Struct } from "effect";
 
 import type { UserId } from "#lib/auth";
 import { JobCatalog } from "#packages/job-catalog/service";
-import { originalVersionId, type ResumeId } from "#packages/profile/schema";
+import { originalVersionId, type ResumeId, type ResumeVersionId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobId } from "#packages/structured-job/schema";
 
 import {
   type GetJobOutput,
-  type JobListEntry,
+  type InvalidCursor,
   type JobListMatch,
   JobNotInJobList,
+  type ListJobEntriesInput,
+  type ListJobEntriesOutput,
   type Match,
   MatchNotFound,
 } from "../schema";
-import { summarizeJobMatch } from "./job-matching";
-import { JobSearchStore } from "./store";
+import { JobSearchStore, type StoredMatchSummary } from "./store";
 
 /**
- * The user's job list, newest posting first, then by job ID; empty for unknown users. Each entry
- * holds the matches of the user's resumes that are not deleted, oldest resume first.
+ * One page of the user's job list; empty for unknown users. Each entry holds the matches of the
+ * user's ready resumes, oldest resume first.
  */
-export const findJobEntries = Effect.fn("findJobEntries")(function* (userId: UserId) {
+export const findJobEntries = Effect.fn("findJobEntries")(function* ({
+  userId,
+  resumeId,
+  ...page
+}: ListJobEntriesInput): Effect.fn.Return<
+  ListJobEntriesOutput,
+  InvalidCursor,
+  Profile.Service | JobSearchStore.Service
+> {
   const profile = yield* Profile.Service;
   const profileId = yield* profile.findProfileId(userId);
-  if (!profileId) return [];
-  const store = yield* JobSearchStore.Service;
-  const { entries, labelIds } = yield* store.findJobList(profileId);
-  const resumes = yield* profile.listResumes({ userId });
-  const versions = resumes
-    .filter(({ status }) => status === "ready")
-    .map(({ id }) => ({ resumeId: id, resumeVersionId: originalVersionId(id) }));
+  if (!profileId)
+    return {
+      items: [],
+      next: null,
+      total: page.cursor === undefined ? 0 : null,
+      counts: page.counts
+        ? {
+            folders: [],
+            all: 0,
+            resumes: [],
+            trashAll: 0,
+            processing: 0,
+            pending: 0,
+          }
+        : null,
+    };
   // Matches after Profile, only for resumes it reported ready: a match exists only once its resume
   // is ready, so one for a resume seen as processing is omitted until the next read.
-  const matches = yield* store.findMatches(
-    versions.map(({ resumeVersionId }) => resumeVersionId),
-    entries.map(({ jobId }) => jobId),
-  );
-  const jobs = new Map(
-    (yield* (yield* JobCatalog.Service).getJobs(entries.map(({ jobId }) => jobId))).map((job) => [
-      job.id,
-      job,
-    ]),
-  );
-  const matchesByJob = Map.groupBy(matches, (match) => match.jobId);
-  const listed = yield* Effect.forEach(entries, ({ jobId, ...triage }) =>
-    Effect.gen(function* (): Effect.fn.Return<JobListEntry> {
-      const job = jobs.get(jobId);
-      if (!job) return yield* Effect.die(new Error(`Job list entry ${jobId} has no stored job`));
-      const { classifierResults, structured, ...jobFacts } = job;
-      const jobMatches = matchesByJob.get(jobId) ?? [];
-      return {
-        job: jobFacts,
-        jobClassifiers: classifierResults,
-        ...triage,
-        labelIds: labelIds.get(jobId) ?? [],
-        // Oldest resume first, as Profile lists them.
-        matches: yield* Effect.forEach(
-          versions.flatMap(({ resumeId, resumeVersionId }) =>
-            jobMatches
-              .filter((match) => match.resumeVersionId === resumeVersionId)
-              .map((match) => ({ resumeId, match })),
-          ),
-          ({ resumeId, match }) =>
-            Effect.gen(function* (): Effect.fn.Return<JobListMatch> {
-              return {
-                resumeId,
-                status: match.status,
-                asOf: match.asOf,
-                summary: yield* summarizeJobMatch(match.criterionAssessments, structured),
-                classifiers: match.classifiers,
-              };
-            }),
-        ),
-      };
-    }),
-  );
-  return listed.toSorted(
-    Order.combine(
-      Order.mapInput(Order.flip(DateTime.Order), (entry: JobListEntry) => entry.job.datePosted),
-      Order.mapInput(Order.String, (entry: JobListEntry) => entry.job.id),
-    ),
-  );
+  const versions = yield* profile.listReadyResumeVersions(userId);
+  const result = yield* (yield* JobSearchStore.Service).findJobListPage(profileId, {
+    ...page,
+    resumeId,
+    readyVersionIds: versions.map(({ resumeVersionId }) => resumeVersionId),
+    scope:
+      resumeId === undefined
+        ? undefined
+        : versions
+            .filter((version) => version.resumeId === resumeId)
+            .map(({ resumeVersionId }) => resumeVersionId),
+  });
+  return {
+    items: result.items.map(({ matches, ...item }) => ({
+      ...Struct.omit(item, ["jobId"]),
+      matches: toJobListMatches(versions, matches),
+    })),
+    next: result.next,
+    total: result.total,
+    counts: result.counts && {
+      ...result.counts,
+      resumes: result.counts.resumes.flatMap(({ resumeVersionId, total }) => {
+        const version = versions.find((item) => item.resumeVersionId === resumeVersionId);
+        return version ? [{ resumeId: version.resumeId, total }] : [];
+      }),
+    },
+  };
 });
 
-/** One job of the user's job list with the user's note and job classifiers. */
+/** The job's matches as the job list shows them: one per ready resume with one, oldest resume first. */
+function toJobListMatches(
+  versions: ReadonlyArray<{
+    resumeId: ResumeId;
+    resumeVersionId: ResumeVersionId;
+  }>,
+  matches: ReadonlyArray<StoredMatchSummary>,
+): Array<JobListMatch> {
+  return versions.flatMap(({ resumeId, resumeVersionId }) =>
+    matches
+      .filter((match) => match.resumeVersionId === resumeVersionId)
+      .map(({ status, asOf, summary, classifiers }) => ({
+        resumeId,
+        status,
+        asOf,
+        summary,
+        classifiers,
+      })),
+  );
+}
+
+/** One job of the user's job list with the user's triage, labels and ready resumes' matches. */
 export const findJob = Effect.fn("findJob")(function* (
   userId: UserId,
   jobId: JobId,
@@ -97,16 +114,30 @@ export const findJob = Effect.fn("findJob")(function* (
   JobNotInJobList,
   Profile.Service | JobSearchStore.Service | JobCatalog.Service
 > {
-  const profileId = yield* (yield* Profile.Service).findProfileId(userId);
+  const profile = yield* Profile.Service;
+  const profileId = yield* profile.findProfileId(userId);
   if (!profileId) return yield* new JobNotInJobList();
-  const entry = yield* (yield* JobSearchStore.Service).findJobEntry(profileId, jobId);
+  const store = yield* JobSearchStore.Service;
+  const entry = yield* store.findJobEntry(profileId, jobId);
   if (!entry) return yield* new JobNotInJobList();
+  const versions = yield* profile.listReadyResumeVersions(userId);
+  const matches = yield* store.findMatches(
+    versions.map(({ resumeVersionId }) => resumeVersionId),
+    [jobId],
+  );
   const catalog = yield* JobCatalog.Service;
   const [job] = yield* catalog.getJobs([jobId]);
   if (!job) return yield* Effect.die(new Error(`Job list entry ${jobId} has no stored job`));
   const { markdown } = yield* catalog.findJobPreparation(jobId);
   const { classifierResults, ...facts } = job;
-  return { ...facts, markdown, note: entry.note, jobClassifiers: classifierResults };
+  const { jobId: _, ...triage } = entry;
+  return {
+    ...facts,
+    markdown,
+    ...triage,
+    jobClassifiers: classifierResults,
+    matches: toJobListMatches(versions, matches),
+  };
 });
 
 /** A match of one of the user's resumes that is not deleted, for a job in the user's job list. */

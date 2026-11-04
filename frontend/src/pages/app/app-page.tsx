@@ -25,9 +25,8 @@ import { resumeFailedMessage } from "./model/resume-status"
 import { bestResumeId, scopeResumeId, selectScope } from "./model/resume-scope"
 import type { ResumeScope } from "./model/resume-scope"
 import type { JobListItem, ResumePickerItem } from "./model/types"
-import { useJobList } from "./state/use-job-list"
 import type { JobListState, ReadFailure } from "./state/use-job-list"
-import { useJobListView } from "./state/use-job-list-view"
+import { useJobListView, visibleIn } from "./state/use-job-list-view"
 import { useJobActions } from "./state/use-job-actions"
 import type { JobActions } from "./state/use-job-actions"
 import type { SortOrder } from "./state/use-job-list-view"
@@ -148,37 +147,33 @@ function ScopedJobList({
   openJobId: string | undefined
   onOpenJobIdChange: (jobId: string | undefined) => void
 }) {
-  const jobList = useJobList()
   const labels = useQuery(labelsQueryOptions)
-  const ready = jobList.kind === "ready" ? jobList : undefined
+  const [inspectedResumeId, setInspectedResumeId] = useState<string>()
   const view = useJobListView({
-    jobList: ready?.items ?? [],
     scope,
+    resumes,
     folder,
     sort,
     openJobId,
+    inspectedResumeId,
     setOpenJobId: onOpenJobIdChange,
   })
-  const [inspectedResumeId, setInspectedResumeId] = useState<string>()
   const [helpOpen, setHelpOpen] = useState(false)
   const client = useQueryClient()
   const searchRef = useRef<HTMLInputElement>(null)
-  const { openItem, openIndex, visible } = view
+  const { openItem, openIndex, visible, list: jobList } = view
+  const ready = jobList.kind === "ready" ? jobList : undefined
   const resumeId = scopeResumeId(scope)
+  /** Set while `j` waits for the next page, so repeats never skip or repeat a step. */
+  const stepping = useRef(false)
   const actions = useJobActions()
+  /** The latest folder and navigation count; continuations after an await run only if neither changed. */
   const labelNavigation = useRef<{
     folder: Folder
-    checked: ReadonlySet<string>
-    openJobId: string | undefined
-    query: string
+    navigation: number
   } | null>(null)
   useEffect(() => {
-    labelNavigation.current = {
-      folder,
-      checked: view.checked,
-      openJobId: view.openJobId,
-      query: view.query,
-    }
+    labelNavigation.current = { folder, navigation: view.navigation }
     return () => {
       labelNavigation.current = null
     }
@@ -187,27 +182,46 @@ function ScopedJobList({
   const writing = () =>
     client.isMutating({ mutationKey: jobActionMutationKey }) > 0
   /** Opens a job inspecting this resume's match, or the best one in the scope. */
-  const open = (jobId: string | undefined, inspect?: string) => {
-    view.setOpenJobId(jobId)
-    const item = view.scoped.find((entry) => entry.id === jobId)
+  const open = (item: JobListItem | undefined, inspect?: string) => {
+    view.setOpenJobId(item?.id)
     setInspectedResumeId(inspect ?? (item && bestResumeId(item, scope)))
     if (item && !item.seen) actions.setSeen([item.id], true)
   }
-  const countOfResume = (id: string | undefined) =>
-    ready?.items.filter(
-      (item) =>
-        id === undefined || item.matches.some((match) => match.resumeId === id)
-    ).length ?? 0
-  const step = (delta: 1 | -1) => {
-    if (writing()) return
-    const index =
-      openIndex === -1
-        ? delta === 1
-          ? 0
-          : visible.length - 1
-        : openIndex + delta
-    if (index >= 0 && visible[index]) open(visible[index].id)
+  /** The visible rows once the next page is read; undefined when it was not read. */
+  const loadMore = async () => {
+    if (!ready || stepping.current) return undefined
+    stepping.current = true
+    try {
+      const rows = await ready.loadMore()
+      return rows && !writing() ? visibleIn(rows, folder) : undefined
+    } finally {
+      stepping.current = false
+    }
   }
+  /** False once the folder or navigation changed since `started`, e.g. Escape while a page loads. */
+  const unchanged = (started: { folder: Folder; navigation: number }) => {
+    const current = labelNavigation.current
+    return (
+      current !== null &&
+      current.folder === started.folder &&
+      current.navigation === started.navigation
+    )
+  }
+  const step = async (delta: 1 | -1) => {
+    if (writing() || stepping.current) return
+    let rows = visible
+    const index =
+      openIndex === -1 ? (delta === 1 ? 0 : rows.length - 1) : openIndex + delta
+    // `j` past the last loaded row reads the next page, then opens its first row.
+    if (index >= rows.length && ready?.hasNextPage) {
+      const started = { folder, navigation: view.navigation }
+      const loaded = await loadMore()
+      if (!loaded || !unchanged(started)) return
+      rows = loaded
+    }
+    if (index >= 0 && rows[index]) open(rows[index])
+  }
+  /** Saves at once; the open job's successor is chosen among loaded rows. */
   const act = (
     ids: string[],
     save: () => void,
@@ -215,25 +229,28 @@ function ScopedJobList({
   ) => {
     if (writing() || ids.length === 0 || ids.length > 500) return
     const targets = new Set(ids)
+    const leavesFolder = (item: JobListItem) =>
+      targets.has(item.id) && !inFolder(preview(item), folder)
+    const rows = visible
     const leaving = new Set<string>(
-      ready?.items
-        .filter(
-          (item) => targets.has(item.id) && !inFolder(preview(item), folder)
-        )
+      [...rows, ...(openItem ? [openItem] : [])]
+        .filter(leavesFolder)
         .map((item) => item.id)
     )
     save()
     view.setChecked(new Set([...view.checked].filter((id) => !leaving.has(id))))
     if (openItem && leaving.has(openItem.id)) {
-      const remaining = visible.filter(
+      const remaining = rows.filter(
         (item) => item.id === openItem.id || !targets.has(item.id)
       )
       const index = remaining.findIndex((item) => item.id === openItem.id)
       const next =
-        remaining.at(index + 1) ??
-        (index > 0 ? remaining.at(index - 1) : undefined)
+        index === -1
+          ? undefined
+          : (remaining.at(index + 1) ??
+            (index > 0 ? remaining.at(index - 1) : undefined))
       // The next job is outside the action's target set; its automatic seen write is independent.
-      open(next?.id)
+      open(next)
     }
   }
   const controls: Omit<JobActions, "pending"> = {
@@ -241,15 +258,7 @@ function ScopedJobList({
       if (writing() || ids.length === 0 || ids.length > 500) return
       try {
         await actions.setLabel(ids, labelId, present)
-        const current = labelNavigation.current
-        if (
-          !current ||
-          current.folder !== folder ||
-          current.checked !== view.checked ||
-          current.openJobId !== view.openJobId ||
-          current.query !== view.query
-        )
-          return
+        if (!unchanged({ folder, navigation: view.navigation })) return
         // Keep checks and the open job on failure; advance only after persistence confirms.
         act(
           ids,
@@ -325,8 +334,8 @@ function ScopedJobList({
   }
 
   useShortcuts({
-    j: () => step(1),
-    k: () => step(-1),
+    j: () => void step(1),
+    k: () => void step(-1),
     x: view.toggleOpenChecked,
     s: () => openItem && controls.setStarred([openItem.id], !openItem.starred),
     e: () =>
@@ -411,7 +420,7 @@ function ScopedJobList({
               resumes={resumes}
               resumeId={resumeId}
               onResumeChange={onScopeChange}
-              countOfResume={ready ? countOfResume : undefined}
+              countOfResume={ready ? view.countOfResume : undefined}
               folder={folder}
               onFolderChange={selectFolder}
               countOf={
@@ -420,7 +429,7 @@ function ScopedJobList({
             />
 
             <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:shadow-[0_0_0_1px_var(--border)]">
-              {!ready || view.scoped.length === 0 ? (
+              {!ready || view.countOfResume(resumeId) === 0 ? (
                 <JobListStatus
                   state={
                     jobList.kind === "ready"
@@ -438,11 +447,21 @@ function ScopedJobList({
                     )}
                     title={folderTitle(folder, labels.data)}
                     items={visible}
+                    total={ready.total}
+                    hasNextPage={ready.hasNextPage}
+                    loadingMore={ready.loadingMore}
+                    loadMoreFailure={ready.loadMoreFailure}
+                    onLoadMore={() => void loadMore()}
+                    onRefresh={ready.refresh}
                     scope={scope}
                     resumes={resumes}
                     openJobId={view.openJobId}
                     onOpen={(id, inspect) => {
-                      if (!writing()) open(id, inspect)
+                      if (!writing())
+                        open(
+                          visible.find((item) => item.id === id),
+                          inspect
+                        )
                     }}
                     actions={controls}
                     writing={actions.pending}
@@ -459,7 +478,7 @@ function ScopedJobList({
                     }
                     trashCount={
                       folder.kind === "trash"
-                        ? ready.items.filter((item) => item.trashed).length
+                        ? ready.counts.trashAll
                         : undefined
                     }
                   />
@@ -484,18 +503,18 @@ function ScopedJobList({
                       position={
                         openIndex === -1
                           ? undefined
-                          : { index: openIndex, total: visible.length }
+                          : { index: openIndex, total: ready.total }
                       }
                       onPrevious={
                         !actions.pending && openIndex > 0
-                          ? () => step(-1)
+                          ? () => void step(-1)
                           : undefined
                       }
                       onNext={
                         !actions.pending &&
                         openIndex !== -1 &&
-                        openIndex < visible.length - 1
-                          ? () => step(1)
+                        (openIndex < visible.length - 1 || ready.hasNextPage)
+                          ? () => void step(1)
                           : undefined
                       }
                       onClose={() => view.setOpenJobId(undefined)}

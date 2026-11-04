@@ -1,6 +1,6 @@
 import type { Stage } from "@repo/backend/job-search/schema"
 import { stageLabels, stages } from "./display"
-import type { JobListItem, SavedLabel } from "./types"
+import type { FolderCount, JobListItem, SavedLabel } from "./types"
 
 /** Sidebar destinations; every folder except "trash" excludes trashed jobs. */
 export type Folder =
@@ -37,22 +37,7 @@ export function inFolder(item: JobListItem, folder: Folder): boolean {
   }
 }
 
-/** Jobs in a folder: all of them, and those not yet seen. */
-export interface FolderCount {
-  total: number
-  unseen: number
-}
-
-export function folderCount(
-  jobList: ReadonlyArray<JobListItem>,
-  folder: Folder
-): FolderCount {
-  const inTarget = jobList.filter((item) => inFolder(item, folder))
-  return {
-    total: inTarget.length,
-    unseen: inTarget.filter((item) => !item.seen).length,
-  }
-}
+export type { FolderCount }
 
 export function folderTitle(
   folder: Folder,

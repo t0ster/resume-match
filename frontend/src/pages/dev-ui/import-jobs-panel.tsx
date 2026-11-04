@@ -8,7 +8,7 @@ import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import { Field, FieldLabel } from "#components/ui/field"
 import { Textarea } from "#components/ui/textarea"
-import { handjobQueryKey } from "#pages/dev-ui/api/handjob.queries.ts"
+import { devUiQueryKey } from "#pages/dev-ui/api/jobs.queries.ts"
 import { importUrls } from "#pages/dev-ui/api/imports.functions.ts"
 import { importsQueryOptions } from "#pages/dev-ui/api/imports.queries.ts"
 
@@ -65,7 +65,7 @@ export function ImportJobsPanel() {
       .map((batch) => batch.id)
     const known = finishedIds.current
     if (known && finished.some((id) => !known.has(id))) {
-      void queryClient.invalidateQueries({ queryKey: handjobQueryKey })
+      void queryClient.invalidateQueries({ queryKey: devUiQueryKey })
     }
     finishedIds.current = new Set(finished)
   }, [imports.data, queryClient])

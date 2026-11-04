@@ -1,4 +1,11 @@
-import { queryOptions } from "@tanstack/react-query"
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
+import type {
+  JobListCursor,
+  JobListSort,
+} from "@repo/backend/job-search/schema"
+import { toJobListCounts } from "#pages/app/api/app.mappers.ts"
+import { encodeFolder } from "#pages/app/model/folders.ts"
+import type { Folder } from "#pages/app/model/folders.ts"
 import {
   getJobDetail,
   listJobItems,
@@ -38,27 +45,70 @@ export const resumesQueryOptions = queryOptions({
       : false,
 })
 
-/** The user's job list with every resume's matches; `useJobList` polls it while matches may appear. */
-export const jobListQueryOptions = queryOptions({
-  queryKey: [...appQueryKey, "jobList"],
-  queryFn: () => listJobItems(),
-})
+/** Jobs per job list page. */
+export const jobListPageSize = 50
+
+/** Root key of every job list read, in any folder, sort, scope and query. */
+export const jobListQueryKey = [...appQueryKey, "jobList"] as const
+
+/** Which job list to read; query is the settled search text. */
+export interface JobListParams {
+  folder: Folder
+  sort: JobListSort
+  resumeId: string | undefined
+  query: string
+}
 
 /**
- * Detail cache is isolated by job and inspected resume (none when undefined); processing
- * matches are read again until settled.
+ * Pages of one job list; the first page also reads its total and counts. `useJobList` polls it
+ * while matches may appear.
  */
-export function jobDetailQueryOptions(
-  jobId: string,
-  resumeId: string | undefined
-) {
+export function jobListQueryOptions({
+  folder,
+  sort,
+  resumeId,
+  query,
+}: JobListParams) {
+  return infiniteQueryOptions({
+    queryKey: [
+      ...jobListQueryKey,
+      { folder: encodeFolder(folder), sort, resumeId: resumeId ?? null, query },
+    ],
+    queryFn: ({ pageParam }) =>
+      listJobItems({
+        data: {
+          folder,
+          sort,
+          ...(resumeId !== undefined && { resumeId }),
+          ...(query && { query }),
+          ...(pageParam !== undefined && { cursor: pageParam }),
+          limit: jobListPageSize,
+          counts: pageParam === undefined,
+        },
+      }).then((page) => ({
+        ...page,
+        counts: page.counts && toJobListCounts(page.counts),
+      })),
+    initialPageParam: undefined as JobListCursor | undefined,
+    getNextPageParam: (page) => page.next ?? undefined,
+  })
+}
+
+/** Root key of open job reads. */
+export const jobQueryKey = [...appQueryKey, "job"] as const
+
+/**
+ * The open job's row and its detail for the inspected resume (none when undefined), in one read;
+ * null when not in the job list. Consumers select their half; processing matches are read again
+ * until settled.
+ */
+export function jobQueryOptions(jobId: string, resumeId: string | undefined) {
   return queryOptions({
-    queryKey: [...appQueryKey, "jobDetail", jobId, resumeId ?? null],
+    queryKey: [...jobQueryKey, jobId, resumeId ?? null],
     queryFn: () => getJobDetail({ data: { jobId, resumeId } }),
-    staleTime: 0,
     retry: false,
     refetchInterval: (query) =>
-      query.state.data?.matchStatus === "processing"
+      query.state.data?.detail.matchStatus === "processing"
         ? matchProcessingPollMs
         : false,
   })

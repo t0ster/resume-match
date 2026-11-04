@@ -23,7 +23,7 @@ import {
 import {
   jobActionMutationKey,
   jobEntriesQueryOptions,
-} from "#pages/dev-ui/api/handjob.queries.ts"
+} from "#pages/dev-ui/api/jobs.queries.ts"
 
 const stageItems = [
   { value: "inbox", label: "Inbox" },

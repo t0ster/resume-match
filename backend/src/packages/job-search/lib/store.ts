@@ -4,10 +4,32 @@
  */
 export * as JobSearchStore from "./store";
 
-import { and, asc, eq, exists, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
-import type { MatchClassifierId, MatchClassifierResults } from "#packages/classify/schema";
+import {
+  type JobClassifierResults,
+  jobClassifierResultsSchema,
+  type MatchClassifierId,
+  type MatchClassifierResults,
+} from "#packages/classify/schema";
 import { Database, isDatabaseError } from "#packages/db/service";
 import type { JobChanged } from "#packages/job-catalog/schema";
 import {
@@ -25,6 +47,15 @@ import {
   type DeleteJobsInput,
   type DeleteJobsOutput,
   type EmptyTrashInput,
+  InvalidCursor,
+  type JobListCounts,
+  type JobListCursor,
+  jobListCursorSchema,
+  type JobListFolder,
+  type JobListJob,
+  jobListJobSchema,
+  type JobListSort,
+  type ListJobEntriesInput,
   JobNotInJobList,
   type JobListMatch,
   type Label,
@@ -46,6 +77,7 @@ import {
   type SetJobTrashedInput,
   type SetJobTrashedOutput,
   type Stage,
+  stageSchema,
 } from "../schema";
 import { jobs, labels, profileJobLabels, profileJobs, resumeVersionJobs } from "./tables";
 
@@ -93,7 +125,52 @@ export interface StoredJobEntry {
   note: string | null;
 }
 
-/** A stored match as the job list and match reads show it. */
+/** A stored match as the job list shows it: status, summary and classifier results. */
+export interface StoredMatchSummary {
+  jobId: JobId;
+  resumeVersionId: ResumeVersionId;
+  status: MatchStatus;
+  asOf: string | null;
+  summary: JobListMatch["summary"];
+  classifiers: MatchClassifierResults;
+}
+
+/**
+ * Which job list page to read. `scope`: the versions whose jobs are listed (jobs with a match of
+ * one); undefined lists every job. Best match scores by the scope's versions, else `readyVersionIds`.
+ */
+export interface JobListPageQuery extends Pick<
+  ListJobEntriesInput,
+  "folder" | "sort" | "resumeId" | "query" | "cursor" | "limit" | "counts"
+> {
+  readyVersionIds: ReadonlyArray<ResumeVersionId>;
+  scope: ReadonlyArray<ResumeVersionId> | undefined;
+}
+
+/** One listed job: triage, list facts, labels and the ready versions' matches. */
+export interface StoredListedJob extends StoredJobEntry {
+  job: JobListJob;
+  jobClassifiers: JobClassifierResults;
+  labelIds: ReadonlyArray<Label["id"]>;
+  matches: ReadonlyArray<StoredMatchSummary>;
+}
+
+/** A job list page; counts per version instead of per resume. */
+export interface StoredJobListPage {
+  items: ReadonlyArray<StoredListedJob>;
+  next: JobListCursor | null;
+  total: number | null;
+  counts:
+    | (Omit<JobListCounts, "resumes"> & {
+        resumes: ReadonlyArray<{
+          resumeVersionId: ResumeVersionId;
+          total: number;
+        }>;
+      })
+    | null;
+}
+
+/** A stored match as the match read shows it. */
 export interface StoredMatchStatus {
   jobId: JobId;
   resumeVersionId: ResumeVersionId;
@@ -130,24 +207,27 @@ export interface Interface {
     profileId: ProfileId,
     label: Pick<Label, "name" | "color">,
   ) => Effect.Effect<Label>;
-  /** The profile's non-deleted job list entry for the job; undefined when absent. */
+  /**
+   * The profile's non-deleted job list entry for the job with its label IDs, oldest added first;
+   * undefined when absent.
+   */
   readonly findJobEntry: (
     profileId: ProfileId,
     jobId: JobId,
-  ) => Effect.Effect<StoredJobEntry | undefined>;
+  ) => Effect.Effect<(StoredJobEntry & { labelIds: ReadonlyArray<Label["id"]> }) | undefined>;
   /**
-   * From one repeatable-read snapshot: the profile's non-deleted job list entries and each entry's
-   * label IDs, oldest added first.
+   * From one repeatable-read snapshot: a page of the profile's listed jobs (non-deleted entries
+   * with a job copy), the page's total on first pages and, when requested, its counts.
    */
-  readonly findJobList: (profileId: ProfileId) => Effect.Effect<{
-    entries: ReadonlyArray<StoredJobEntry>;
-    labelIds: ReadonlyMap<JobId, ReadonlyArray<Label["id"]>>;
-  }>;
+  readonly findJobListPage: (
+    profileId: ProfileId,
+    page: JobListPageQuery,
+  ) => Effect.Effect<StoredJobListPage, InvalidCursor>;
   /** The stored matches of `resumeVersionIds` against `jobIds`; empty when either is empty. */
   readonly findMatches: (
     resumeVersionIds: ReadonlyArray<ResumeVersionId>,
     jobIds: ReadonlyArray<JobId>,
-  ) => Effect.Effect<ReadonlyArray<StoredMatchStatus>>;
+  ) => Effect.Effect<ReadonlyArray<StoredMatchSummary>>;
   /** The version's match for a job in the profile's non-deleted job list; undefined otherwise. */
   readonly findListedMatch: (
     profileId: ProfileId,
@@ -253,7 +333,11 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const db = yield* Database.Service;
 
-    const labelColumns = { id: labels.id, name: labels.name, color: labels.color };
+    const labelColumns = {
+      id: labels.id,
+      name: labels.name,
+      color: labels.color,
+    };
 
     type JobActionTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -372,6 +456,80 @@ export const layer = Layer.effect(
       };
     });
 
+    type Reader = Pick<typeof db, "select">;
+
+    /** Each job's label IDs in the profile, oldest added first. */
+    const findLabelIds = Effect.fnUntraced(function* (
+      reader: Reader,
+      profileId: ProfileId,
+      jobIds: ReadonlyArray<JobId>,
+    ) {
+      const byJob = new Map<JobId, Label["id"][]>();
+      if (jobIds.length === 0) return byJob;
+      const rows = yield* reader
+        .select({
+          jobId: profileJobLabels.jobId,
+          labelId: profileJobLabels.labelId,
+        })
+        .from(profileJobLabels)
+        .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
+        .where(
+          and(
+            eq(profileJobLabels.profileId, profileId),
+            inArray(profileJobLabels.jobId, [...jobIds]),
+            eq(labels.profileId, profileId),
+          ),
+        )
+        .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
+      for (const row of rows) {
+        const jobId = yield* decodeJobId(row.jobId);
+        byJob.set(jobId, [...(byJob.get(jobId) ?? []), yield* decodeLabelId(row.labelId)]);
+      }
+      return byJob;
+    });
+
+    /** The versions' stored matches for the jobs, with their stored summaries. */
+    const findMatchSummaries = Effect.fnUntraced(function* (
+      reader: Reader,
+      resumeVersionIds: ReadonlyArray<ResumeVersionId>,
+      jobIds: ReadonlyArray<JobId>,
+    ) {
+      if (resumeVersionIds.length === 0 || jobIds.length === 0) return [];
+      const rows = yield* reader
+        .select({
+          jobId: resumeVersionJobs.jobId,
+          resumeVersionId: resumeVersionJobs.resumeVersionId,
+          status: resumeVersionJobs.assessmentStatus,
+          asOf: resumeVersionJobs.assessedAsOf,
+          classifiers: resumeVersionJobs.classifierResults,
+          requiredMet: resumeVersionJobs.requiredMet,
+          requiredNotMet: resumeVersionJobs.requiredNotMet,
+          requiredUnknown: resumeVersionJobs.requiredUnknown,
+          preferredMet: resumeVersionJobs.preferredMet,
+          preferredNotMet: resumeVersionJobs.preferredNotMet,
+          preferredUnknown: resumeVersionJobs.preferredUnknown,
+        })
+        .from(resumeVersionJobs)
+        .where(
+          and(
+            inArray(resumeVersionJobs.resumeVersionId, [...resumeVersionIds]),
+            inArray(resumeVersionJobs.jobId, [...jobIds]),
+          ),
+        );
+      return yield* Effect.forEach(rows, (row) =>
+        Effect.gen(function* (): Effect.fn.Return<StoredMatchSummary> {
+          return {
+            jobId: yield* decodeJobId(row.jobId),
+            resumeVersionId: yield* decodeResumeVersionId(row.resumeVersionId),
+            status: row.status,
+            asOf: row.asOf,
+            summary: yield* summaryOf(row),
+            classifiers: row.classifiers ?? {},
+          };
+        }),
+      );
+    });
+
     return Service.of({
       saveJobFacts: Effect.fn("saveJobFacts")(function* ({ jobId, revision, job }) {
         const facts = {
@@ -380,6 +538,7 @@ export const layer = Layer.effect(
           company: job.company,
           url: job.url.href,
           datePosted: DateTime.toDateUtc(job.datePosted),
+          lastFetchedAt: DateTime.toDateUtc(job.lastFetchedAt),
           offline: job.offline,
           salary: job.salary,
           employmentType: job.employmentType,
@@ -433,61 +592,297 @@ export const layer = Layer.effect(
           .values({ profileId, name, color })
           .returning(labelColumns);
         if (!row) return yield* Effect.die(new Error("Label insert returned no row"));
-        return { id: yield* decodeLabelId(row.id), name: row.name, color } satisfies Label;
+        return {
+          id: yield* decodeLabelId(row.id),
+          name: row.name,
+          color,
+        } satisfies Label;
       }, Effect.orDie),
       findJobEntry: Effect.fn("findJobEntry")(function* (profileId, jobId) {
         const [row] = yield* db
           .select(entryColumns)
           .from(profileJobs)
           .where(entriesOf(profileId, [jobId]));
-        return row && (yield* decodeEntry(row));
+        if (!row) return undefined;
+        const labelIds = yield* findLabelIds(db, profileId, [jobId]);
+        return {
+          ...(yield* decodeEntry(row)),
+          labelIds: labelIds.get(jobId) ?? [],
+        };
       }, Effect.orDie),
-      findJobList: Effect.fn("findJobList")(function* (profileId) {
-        // Repeatable read: entries and labels come from one snapshot.
-        const { entryRows, labelRows } = yield* db
+      findJobListPage: Effect.fn("findJobListPage")(function* (profileId, page) {
+        const filter = filterHash(page);
+        const after =
+          page.cursor === undefined
+            ? undefined
+            : yield* decodeCursor(page.cursor, page.sort, filter);
+        const listed = and(eq(profileJobs.profileId, profileId), isNull(profileJobs.deletedAt));
+        const versions = page.scope ?? page.readyVersionIds;
+        const inScope =
+          page.scope === undefined
+            ? undefined
+            : exists(
+                db
+                  .select({ one: sql`1` })
+                  .from(scopeMatches)
+                  .where(
+                    and(
+                      eq(scopeMatches.jobId, profileJobs.jobId),
+                      inArray(scopeMatches.resumeVersionId, [...page.scope]),
+                    ),
+                  ),
+              );
+        const needle = page.query?.trim();
+        const matchesQuery = needle
+          ? or(ilike(jobs.title, likePattern(needle)), ilike(jobs.company, likePattern(needle)))
+          : undefined;
+        // Best CV relevance per job among the versions' matches, one grouped scan; null without one.
+        const scores = db
+          .select({
+            jobId: scopeMatches.jobId,
+            best: sql<
+              number | null
+            >`max((${scopeMatches.classifierResults}->'cv-relevance'->>'score')::double precision)`.as(
+              "best",
+            ),
+          })
+          .from(scopeMatches)
+          .where(inArray(scopeMatches.resumeVersionId, [...versions]))
+          .groupBy(scopeMatches.jobId)
+          .as("scores");
+        const score = sql`${scores.best}`;
+        const dateKey = sql<string>`${jobs.datePosted}::text`;
+        const afterDate = (key: readonly [string, string]) =>
+          or(
+            sql`${jobs.datePosted} < ${key[0]}::timestamptz`,
+            and(sql`${jobs.datePosted} = ${key[0]}::timestamptz`, gt(jobs.jobId, key[1])),
+          );
+        const afterCursor =
+          after === undefined
+            ? undefined
+            : after.length === 2
+              ? afterDate(after)
+              : after[0] === null
+                ? and(sql`${score} is null`, afterDate([after[1], after[2]]))
+                : or(
+                    sql`${score} < ${after[0]}::double precision`,
+                    and(
+                      sql`${score} = ${after[0]}::double precision`,
+                      afterDate([after[1], after[2]]),
+                    ),
+                    sql`${score} is null`,
+                  );
+        const inFolder = folderWhere(page.folder);
+        const base = and(listed, inScope);
+
+        return yield* db
           .transaction(
             (tx) =>
               Effect.gen(function* () {
-                const entryRows = yield* tx
-                  .select(entryColumns)
+                const listedJobs = tx
+                  .select({
+                    ...entryColumns,
+                    ...jobFactColumns,
+                    dateKey,
+                    ...(page.sort === "best-match" && {
+                      score: sql<string | null>`${score}::text`,
+                    }),
+                  })
                   .from(profileJobs)
-                  .where(and(eq(profileJobs.profileId, profileId), isNull(profileJobs.deletedAt)));
-                const labelRows = yield* tx
-                  .select({ jobId: profileJobLabels.jobId, labelId: profileJobLabels.labelId })
-                  .from(profileJobLabels)
-                  .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
-                  .where(
-                    and(eq(profileJobLabels.profileId, profileId), eq(labels.profileId, profileId)),
+                  .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                  .$dynamic();
+                const rows = yield* (
+                  page.sort === "best-match"
+                    ? listedJobs.leftJoin(scores, eq(scores.jobId, profileJobs.jobId))
+                    : listedJobs
+                )
+                  .where(and(base, inFolder, matchesQuery, afterCursor))
+                  .orderBy(
+                    ...(page.sort === "best-match" ? [sql`${score} desc nulls last`] : []),
+                    desc(jobs.datePosted),
+                    asc(jobs.jobId),
                   )
-                  .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
-                return { entryRows, labelRows };
+                  .limit(page.limit + 1);
+                const pageRows = rows.slice(0, page.limit);
+                const last = pageRows.at(-1);
+                const next =
+                  rows.length > page.limit && last
+                    ? encodeCursor(
+                        page.sort,
+                        filter,
+                        page.sort === "best-match"
+                          ? [
+                              ("score" in last ? last.score : null) ?? null,
+                              last.dateKey,
+                              last.jobId,
+                            ]
+                          : [last.dateKey, last.jobId],
+                      )
+                    : null;
+                const jobIds = yield* Effect.forEach(pageRows, (row) => decodeJobId(row.jobId));
+                const labelIds = yield* findLabelIds(tx, profileId, jobIds);
+                const matches = Map.groupBy(
+                  yield* findMatchSummaries(tx, page.readyVersionIds, jobIds),
+                  (match) => match.jobId,
+                );
+                const items = yield* Effect.forEach(pageRows, (row) =>
+                  Effect.gen(function* () {
+                    const entry = yield* decodeEntry(row);
+                    return {
+                      ...entry,
+                      ...(yield* decodeJobFacts(row)),
+                      labelIds: labelIds.get(entry.jobId) ?? [],
+                      matches: matches.get(entry.jobId) ?? [],
+                    } satisfies StoredListedJob;
+                  }),
+                );
+                const total =
+                  page.cursor === undefined
+                    ? yield* countOf(
+                        tx
+                          .select({ n: countInt })
+                          .from(profileJobs)
+                          .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                          .where(and(base, inFolder, matchesQuery)),
+                      )
+                    : null;
+                if (!page.counts) return { items, next, total, counts: null };
+
+                const labelRows = yield* tx
+                  .select({ id: labels.id })
+                  .from(labels)
+                  .where(eq(labels.profileId, profileId))
+                  .orderBy(asc(labels.createdAt), asc(labels.id));
+                const countedFolders: ReadonlyArray<JobListFolder> = [
+                  ...(["inbox", "starred", "archive", "all", "trash"] as const).map((kind) => ({
+                    kind,
+                  })),
+                  ...stageSchema.literals.map((stage) => ({
+                    kind: "stage" as const,
+                    stage,
+                  })),
+                ];
+                const profileLabelIds = yield* Effect.forEach(labelRows, (row) =>
+                  decodeLabelId(row.id),
+                );
+                const [folderRow] = yield* tx
+                  .select(
+                    Object.fromEntries(
+                      countedFolders.flatMap((folder, index) => {
+                        const where = folderWhere(folder) ?? sql`true`;
+                        return [
+                          [`t${index}`, sql<number>`(count(*) filter (where ${where}))::int`],
+                          [
+                            `u${index}`,
+                            sql<number>`(count(*) filter (where ${where} and ${profileJobs.seenAt} is null))::int`,
+                          ],
+                        ];
+                      }),
+                    ),
+                  )
+                  .from(profileJobs)
+                  .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                  .where(base);
+                // Grouped by label: one join, not a membership lookup per job and label.
+                const labelCountRows = yield* tx
+                  .select({
+                    labelId: profileJobLabels.labelId,
+                    total: countInt,
+                    unseen: sql<number>`(count(*) filter (where ${profileJobs.seenAt} is null))::int`,
+                  })
+                  .from(profileJobs)
+                  .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                  .innerJoin(
+                    profileJobLabels,
+                    and(
+                      eq(profileJobLabels.profileId, profileJobs.profileId),
+                      eq(profileJobLabels.jobId, profileJobs.jobId),
+                    ),
+                  )
+                  .where(and(base, isNull(profileJobs.trashedAt)))
+                  .groupBy(profileJobLabels.labelId);
+                const labelCounts = new Map(labelCountRows.map((row) => [row.labelId, row]));
+                const all = yield* countOf(
+                  tx
+                    .select({ n: countInt })
+                    .from(profileJobs)
+                    .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                    .where(listed),
+                );
+                const resumeRows = yield* tx
+                  .select({
+                    resumeVersionId: resumeVersionJobs.resumeVersionId,
+                    total: countInt,
+                  })
+                  .from(profileJobs)
+                  .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                  .innerJoin(resumeVersionJobs, eq(resumeVersionJobs.jobId, profileJobs.jobId))
+                  .where(
+                    and(
+                      listed,
+                      inArray(resumeVersionJobs.resumeVersionId, [...page.readyVersionIds]),
+                    ),
+                  )
+                  .groupBy(resumeVersionJobs.resumeVersionId);
+                const totals = new Map(resumeRows.map((row) => [row.resumeVersionId, row.total]));
+                // Not joined with job copies: emptyTrash deletes entries without one too.
+                const trashAll = yield* countOf(
+                  tx
+                    .select({ n: countInt })
+                    .from(profileJobs)
+                    .where(and(listed, isNotNull(profileJobs.trashedAt))),
+                );
+                const processing = yield* countOf(
+                  tx
+                    .select({ n: countInt })
+                    .from(profileJobs)
+                    .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                    .innerJoin(resumeVersionJobs, eq(resumeVersionJobs.jobId, profileJobs.jobId))
+                    .where(
+                      and(
+                        listed,
+                        inArray(resumeVersionJobs.resumeVersionId, [...versions]),
+                        eq(resumeVersionJobs.assessmentStatus, "processing"),
+                      ),
+                    ),
+                );
+                const matched = versions.reduce((sum, id) => sum + (totals.get(id) ?? 0), 0);
+                return {
+                  items,
+                  next,
+                  total,
+                  counts: {
+                    folders: [
+                      ...countedFolders.map((folder, index) => ({
+                        folder,
+                        total: folderRow?.[`t${index}`] ?? 0,
+                        unseen: folderRow?.[`u${index}`] ?? 0,
+                      })),
+                      ...profileLabelIds.map((labelId) => ({
+                        folder: { kind: "label" as const, labelId },
+                        total: labelCounts.get(labelId)?.total ?? 0,
+                        unseen: labelCounts.get(labelId)?.unseen ?? 0,
+                      })),
+                    ],
+                    all,
+                    resumes: page.readyVersionIds.map((resumeVersionId) => ({
+                      resumeVersionId,
+                      total: totals.get(resumeVersionId) ?? 0,
+                    })),
+                    trashAll,
+                    processing,
+                    pending: all * versions.length - matched,
+                  },
+                } satisfies StoredJobListPage;
               }),
             { isolationLevel: "repeatable read", accessMode: "read only" },
           )
-          .pipe(Effect.orDie);
-        const labelIds = new Map<JobId, Label["id"][]>();
-        for (const row of labelRows) {
-          const jobId = yield* decodeJobId(row.jobId);
-          labelIds.set(jobId, [...(labelIds.get(jobId) ?? []), yield* decodeLabelId(row.labelId)]);
-        }
-        return {
-          entries: yield* Effect.forEach(entryRows, decodeEntry),
-          labelIds,
-        };
+          .pipe(Effect.catchIf(isDatabaseError, Effect.die));
       }),
-      findMatches: Effect.fn("findMatches")(function* (resumeVersionIds, jobIds) {
-        if (resumeVersionIds.length === 0 || jobIds.length === 0) return [];
-        const rows = yield* db
-          .select(matchColumns)
-          .from(resumeVersionJobs)
-          .where(
-            and(
-              inArray(resumeVersionJobs.resumeVersionId, [...resumeVersionIds]),
-              inArray(resumeVersionJobs.jobId, [...jobIds]),
-            ),
-          );
-        return yield* Effect.forEach(rows, decodeMatch);
-      }, Effect.orDie),
+      findMatches: Effect.fn("findMatches")(
+        (resumeVersionIds, jobIds) => findMatchSummaries(db, resumeVersionIds, jobIds),
+        Effect.orDie,
+      ),
       findListedMatch: Effect.fn("findListedMatch")(function* (profileId, resumeVersionId, jobId) {
         const [row] = yield* db
           .select(matchColumns)
@@ -522,7 +917,13 @@ export const layer = Layer.effect(
             if (input.present) {
               yield* tx
                 .insert(profileJobLabels)
-                .values(jobIds.map((jobId) => ({ profileId, jobId, labelId: label.id })))
+                .values(
+                  jobIds.map((jobId) => ({
+                    profileId,
+                    jobId,
+                    labelId: label.id,
+                  })),
+                )
                 .onConflictDoNothing();
             } else {
               yield* tx
@@ -530,7 +931,10 @@ export const layer = Layer.effect(
                 .where(and(memberships, eq(profileJobLabels.labelId, label.id)));
             }
             const rows = yield* tx
-              .select({ jobId: profileJobLabels.jobId, labelId: profileJobLabels.labelId })
+              .select({
+                jobId: profileJobLabels.jobId,
+                labelId: profileJobLabels.labelId,
+              })
               .from(profileJobLabels)
               .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
               .where(and(memberships, eq(labels.profileId, profileId)))
@@ -550,9 +954,14 @@ export const layer = Layer.effect(
           Effect.gen(function* () {
             const rows = yield* tx
               .update(profileJobs)
-              .set({ seenAt: input.seen ? sql`coalesce(${profileJobs.seenAt}, now())` : null })
+              .set({
+                seenAt: input.seen ? sql`coalesce(${profileJobs.seenAt}, now())` : null,
+              })
               .where(entries)
-              .returning({ jobId: profileJobs.jobId, seenAt: profileJobs.seenAt });
+              .returning({
+                jobId: profileJobs.jobId,
+                seenAt: profileJobs.seenAt,
+              });
             return yield* Effect.forEach(rows, (row) =>
               Effect.map(decodeJobId(row.jobId), (jobId) => ({
                 jobId,
@@ -610,7 +1019,10 @@ export const layer = Layer.effect(
                 starredAt: input.starred ? sql`coalesce(${profileJobs.starredAt}, now())` : null,
               })
               .where(entries)
-              .returning({ jobId: profileJobs.jobId, starredAt: profileJobs.starredAt });
+              .returning({
+                jobId: profileJobs.jobId,
+                starredAt: profileJobs.starredAt,
+              });
             return yield* Effect.forEach(rows, (row) =>
               Effect.map(decodeJobId(row.jobId), (jobId) => ({
                 jobId,
@@ -695,7 +1107,10 @@ export const layer = Layer.effect(
               .update(profileJobs)
               .set({ note: input.note.trim() ? input.note : null })
               .where(entries)
-              .returning({ jobId: profileJobs.jobId, note: profileJobs.note });
+              .returning({
+                jobId: profileJobs.jobId,
+                note: profileJobs.note,
+              });
             if (!row) return yield* Effect.die(new Error("Job note update returned no row"));
             return { ...row, jobId: yield* decodeJobId(row.jobId) };
           }),
@@ -822,3 +1237,190 @@ const decodeLabelId = (id: string) =>
   Schema.decodeUnknownEffect(labelSchema.fields.id)(id).pipe(Effect.orDie);
 const decodeCriterionAssessments = (value: unknown) =>
   Schema.decodeUnknownEffect(Schema.Array(criterionAssessmentSchema))(value).pipe(Effect.orDie);
+
+/** Every summary column is set exactly when criterion assessments are stored. */
+const summaryOf = (row: {
+  requiredMet: number | null;
+  requiredNotMet: number | null;
+  requiredUnknown: number | null;
+  preferredMet: number | null;
+  preferredNotMet: number | null;
+  preferredUnknown: number | null;
+}): Effect.Effect<MatchSummary | null> => {
+  const counts = [
+    row.requiredMet,
+    row.requiredNotMet,
+    row.requiredUnknown,
+    row.preferredMet,
+    row.preferredNotMet,
+    row.preferredUnknown,
+  ];
+  if (counts.every((count) => count === null)) return Effect.succeed(null);
+  const [rm, rn, ru, pm, pn, pu] = counts;
+  if (rm == null || rn == null || ru == null || pm == null || pn == null || pu == null) {
+    return Effect.die(new Error("Stored match has a partial summary"));
+  }
+  return Effect.succeed({
+    required: { met: rm, not_met: rn, unknown: ru },
+    preferred: { met: pm, not_met: pn, unknown: pu },
+  });
+};
+
+/** A second reference to the matches table, for subqueries correlated with a listed job. */
+const scopeMatches = alias(resumeVersionJobs, "scope_matches");
+
+const countInt = sql<number>`count(*)::int`;
+
+/** The single count row's value. */
+const countOf = <E, R>(query: Effect.Effect<ReadonlyArray<{ n: number }>, E, R>) =>
+  Effect.map(query, ([row]) => row?.n ?? 0);
+
+/** The folder's condition on a listed job; undefined for "any". */
+function folderWhere(folder: JobListFolder): SQL | undefined {
+  if (folder.kind === "any") return undefined;
+  if (folder.kind === "trash") return isNotNull(profileJobs.trashedAt);
+  const untrashed = isNull(profileJobs.trashedAt);
+  switch (folder.kind) {
+    case "inbox":
+      return and(untrashed, isNull(profileJobs.stage), isNull(profileJobs.archivedAt));
+    case "archive":
+      return and(untrashed, isNotNull(profileJobs.archivedAt));
+    case "starred":
+      return and(untrashed, isNotNull(profileJobs.starredAt));
+    case "all":
+      return untrashed;
+    case "stage":
+      return and(untrashed, eq(profileJobs.stage, folder.stage));
+    case "label":
+      return and(
+        untrashed,
+        sql`exists (select 1 from ${profileJobLabels} where ${profileJobLabels.profileId} = ${profileJobs.profileId} and ${profileJobLabels.jobId} = ${profileJobs.jobId} and ${profileJobLabels.labelId} = ${folder.labelId})`,
+      );
+  }
+}
+
+/** A LIKE pattern containing `text` literally; backslash is Postgres's default LIKE escape. */
+const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+
+/** The job facts a list row reads from job-search's copy. */
+const jobFactColumns = {
+  title: jobs.title,
+  company: jobs.company,
+  url: jobs.url,
+  datePosted: jobs.datePosted,
+  lastFetchedAt: jobs.lastFetchedAt,
+  offline: jobs.offline,
+  salary: jobs.salary,
+  employmentType: jobs.employmentType,
+  locationTypes: jobs.locationTypes,
+  candidateCountries: jobs.candidateCountries,
+  classifierResults: jobs.classifierResults,
+};
+
+const decodeJobListJob = Schema.decodeUnknownEffect(jobListJobSchema);
+const decodeJobClassifiers = Schema.decodeUnknownEffect(jobClassifierResultsSchema);
+
+/** A stored copy's facts as the job list contract shows them; bad stored facts are defects. */
+const decodeJobFacts = (
+  row: {
+    jobId: string;
+    datePosted: Date;
+    lastFetchedAt: Date;
+    classifierResults: unknown;
+  } & Record<string, unknown>,
+) =>
+  Effect.all({
+    job: decodeJobListJob({
+      id: row.jobId,
+      title: row.title,
+      company: row.company,
+      url: row.url,
+      datePosted: row.datePosted.toISOString(),
+      lastFetchedAt: row.lastFetchedAt.toISOString(),
+      offline: row.offline,
+      salary: row.salary,
+      employmentType: row.employmentType,
+      locationTypes: row.locationTypes,
+      candidateCountries: row.candidateCountries,
+    }),
+    jobClassifiers: decodeJobClassifiers(row.classifierResults),
+  }).pipe(Effect.orDie);
+
+/** The sort keys after which a cursor continues: date and job ID, best match with the score first. */
+type CursorKey = readonly [string, string] | readonly [string | null, string, string];
+
+/** Ties a cursor to the folder, scope and query it was read with. */
+const filterHash = ({
+  folder,
+  resumeId,
+  query,
+}: Pick<JobListPageQuery, "folder" | "resumeId" | "query">) =>
+  createHash("sha256")
+    .update(JSON.stringify([folder, resumeId ?? null, query?.trim() ?? ""]))
+    .digest("base64url")
+    .slice(0, 16);
+
+const encodeCursor = (sort: JobListSort, filter: string, key: CursorKey): JobListCursor =>
+  Schema.decodeSync(jobListCursorSchema)(
+    Buffer.from(JSON.stringify({ v: 1, s: sort, h: filter, k: key })).toString("base64url"),
+  );
+
+/** Postgres `timestamptz::text`, e.g. "2026-10-24 17:00:11.275+00". */
+const timestampText =
+  /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?[+-](\d{2})(:(\d{2}))?$/;
+
+/** Whether `value` is a possible `timestamptz::text`: a real calendar date and time, a real offset. */
+const isTimestampText = (value: unknown): value is string => {
+  const parts = typeof value === "string" ? timestampText.exec(value) : null;
+  if (!parts) return false;
+  const [year, month, day, hour, minute, second, , offsetHour, , offsetMinute] = parts
+    .slice(1)
+    .map((part) => (part === undefined ? 0 : Number(part.replace(/^[.:]/, ""))));
+  const date = new Date(Date.UTC(year!, month! - 1, day!, hour!, minute!, second!));
+  return (
+    year! >= 1 &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month! - 1 &&
+    date.getUTCDate() === day &&
+    date.getUTCHours() === hour &&
+    date.getUTCMinutes() === minute &&
+    date.getUTCSeconds() === second &&
+    offsetHour! <= 15 &&
+    offsetMinute! < 60
+  );
+};
+
+/** A Postgres `double precision::text` of a finite number. */
+const isScoreText = (value: unknown): value is string => {
+  const parts = typeof value === "string" ? /^-?(\d+(?:\.\d+)?)(e[+-]?\d+)?$/i.exec(value) : null;
+  if (!parts) return false;
+  const number = Number(value);
+  // Postgres rejects values outside double range, including nonzero ones that underflow to 0.
+  return Number.isFinite(number) && (number !== 0 || /^[0.]+$/.test(parts[1]!));
+};
+
+const decodeCursor = (cursor: JobListCursor, sort: JobListSort, filter: string) => {
+  const invalid = Effect.fail(new InvalidCursor({ cursor }));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(cursor, "base64url").toString());
+  } catch {
+    return invalid;
+  }
+  if (typeof parsed !== "object" || parsed === null) return invalid;
+  const { v, s, h, k } = parsed as Record<string, unknown>;
+  if (v !== 1 || s !== sort || h !== filter || !Array.isArray(k)) return invalid;
+  const isDate = isTimestampText;
+  const isId = (value: unknown): value is string => typeof value === "string" && value !== "";
+  if (sort === "newest") {
+    const [date, id] = k;
+    return k.length === 2 && isDate(date) && isId(id)
+      ? Effect.succeed<CursorKey>([date, id])
+      : invalid;
+  }
+  const [score, date, id] = k;
+  const validScore = score === null || isScoreText(score);
+  return k.length === 3 && validScore && isDate(date) && isId(id)
+    ? Effect.succeed<CursorKey>([score as string | null, date, id])
+    : invalid;
+};

@@ -19,6 +19,7 @@ import {
   recomputeMatchInputSchema,
   getJobOutputSchema,
   getMatchInputSchema,
+  InvalidCursor as JobSearchInvalidCursor,
   JobNotInJobList,
   labelSchema,
   LabelNotFound,
@@ -203,6 +204,7 @@ export class JobSearchApi extends HttpApiGroup.make("jobSearch")
     HttpApiEndpoint.post("listJobEntries", "/listJobEntries", {
       payload: listJobEntriesInputSchema,
       success: listJobEntriesOutputSchema,
+      error: JobSearchInvalidCursor,
     }),
   )
   .prefix("/job-search") {}

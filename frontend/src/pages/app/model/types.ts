@@ -56,6 +56,30 @@ export type JobListItem = Pick<
   labelIds: JobListEntry["labelIds"]
 }
 
+/** Jobs in a folder: all of them, and those not yet seen. */
+export interface FolderCount {
+  total: number
+  unseen: number
+}
+
+/**
+ * A job list's counts: `folders` (keyed by `encodeFolder`) in the list's resume scope; `all`,
+ * `resumes` and `trashAll` in every scope.
+ */
+export interface JobListCounts {
+  folders: ReadonlyMap<string, FolderCount>
+  /** Every listed job, in any folder. */
+  all: number
+  /** Jobs with each ready resume's match, by resume ID. */
+  resumes: ReadonlyMap<string, number>
+  /** Every trashed job: what Empty trash deletes. */
+  trashAll: number
+  /** Processing matches in the scope. */
+  processing: number
+  /** Job and in-scope ready resume pairs without a match yet. */
+  pending: number
+}
+
 /**
  * What the page can say about a match's criterion assessments. A ready match always has them;
  * processing and failed ones never do, since a recompute clears them.

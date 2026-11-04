@@ -23,11 +23,11 @@ import {
 import { Input } from "#components/ui/input"
 import { createResume } from "#pages/dev-profile/api/profile.functions.ts"
 import {
-  jobListQueryOptions,
+  jobListQueryKey,
   resumesQueryOptions as appResumesQueryOptions,
 } from "#pages/app/api/app.queries.ts"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
-import { jobEntriesQueryOptions } from "#pages/dev-ui/api/handjob.queries.ts"
+import { jobEntriesQueryOptions } from "#pages/dev-ui/api/jobs.queries.ts"
 
 /** Accepted resume file formats; Markdown and plain text are sent to the backend as Markdown. */
 type ResumeFormat = "pdf" | "markdown" | "text"
@@ -153,7 +153,7 @@ export function AddResume({
         [
           resumesQueryOptions.queryKey,
           appResumesQueryOptions.queryKey,
-          jobListQueryOptions.queryKey,
+          jobListQueryKey,
           jobEntriesQueryOptions().queryKey,
         ].map((queryKey) => queryClient.invalidateQueries({ queryKey }))
       )

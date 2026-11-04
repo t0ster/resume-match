@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { SearchX } from "lucide-react"
 import { cn } from "cn"
+import { Button } from "#components/ui/button"
 import {
   Empty,
   EmptyDescription,
@@ -12,6 +13,7 @@ import type { ResumeScope } from "../../model/resume-scope"
 import type { JobListItem, ResumePickerItem } from "../../model/types"
 import type { SortOrder } from "../../state/use-job-list-view"
 import type { JobActions } from "../../state/use-job-actions"
+import type { ReadFailure } from "../../state/use-job-list"
 import { useNow } from "../../state/use-now"
 import { JobListToolbar } from "./job-list-toolbar"
 import { JobRow } from "./job-row"
@@ -20,6 +22,12 @@ import { JobRow } from "./job-row"
 export function JobList({
   title,
   items,
+  total,
+  hasNextPage,
+  loadingMore,
+  loadMoreFailure,
+  onLoadMore,
+  onRefresh,
   scope,
   resumes,
   openJobId,
@@ -37,7 +45,16 @@ export function JobList({
   className,
 }: {
   title: string
+  /** Loaded rows of the folder. */
   items: ReadonlyArray<JobListItem>
+  /** Jobs in the folder, scope and search, loaded or not. */
+  total: number
+  hasNextPage: boolean
+  loadingMore: boolean
+  loadMoreFailure: ReadFailure | undefined
+  onLoadMore: () => void
+  /** Set while polling is paused: reads page one again. */
+  onRefresh: (() => void) | undefined
   scope: ResumeScope
   resumes: ReadonlyArray<ResumePickerItem>
   openJobId: string | undefined
@@ -68,6 +85,24 @@ export function JobList({
       ?.scrollIntoView({ block: "nearest" })
   }, [openJobId])
 
+  // Reads the next page as the end of the list scrolls into view.
+  const sentinelRef = useRef<HTMLLIElement>(null)
+  const loadMore = useRef(onLoadMore)
+  loadMore.current = onLoadMore
+  const canLoad = hasNextPage && !loadingMore && !loadMoreFailure && !writing
+  useEffect(() => {
+    const sentinel = sentinelRef.current
+    if (!sentinel || !canLoad) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMore.current()
+      },
+      { rootMargin: "200px" }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [canLoad, items.length])
+
   const setChecked = (jobId: string, on: boolean) => {
     const next = new Set(checked)
     if (on) next.add(jobId)
@@ -82,7 +117,9 @@ export function JobList({
     >
       <JobListToolbar
         title={title}
-        total={items.length}
+        total={total}
+        loaded={items.length}
+        onRefresh={onRefresh}
         checkedItems={items.filter((item) => checked.has(item.id))}
         actions={actions}
         writing={writing}
@@ -127,6 +164,31 @@ export function JobList({
               onCheckedChange={(on) => setChecked(item.id, on)}
             />
           ))}
+          {hasNextPage && (
+            <li
+              ref={sentinelRef}
+              className="flex items-center justify-center gap-2 p-3 text-xs text-muted-foreground"
+            >
+              {loadMoreFailure ? (
+                <>
+                  <span role="alert">
+                    More jobs could not be loaded. {loadMoreFailure.message}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    onClick={loadMoreFailure.retry}
+                  >
+                    Try again
+                  </Button>
+                </>
+              ) : (
+                <span role="status">
+                  {loadingMore ? "Loading more…" : "More jobs"}
+                </span>
+              )}
+            </li>
+          )}
         </ul>
       )}
     </section>

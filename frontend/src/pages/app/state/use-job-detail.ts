@@ -1,9 +1,6 @@
 import { useEffect } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import {
-  jobDetailQueryOptions,
-  jobListQueryOptions,
-} from "#pages/app/api/app.queries.ts"
+import { jobListQueryKey, jobQueryOptions } from "#pages/app/api/app.queries.ts"
 import type { JobDetail } from "#pages/app/model/types.ts"
 import type { ReadFailure } from "./use-job-list"
 
@@ -18,19 +15,21 @@ export type JobDetailState =
       refreshFailure: ReadFailure | undefined
     }
 
-/** Polls the open detail and refreshes the job list after the inspected match settles. */
+/** Polls the open detail and refreshes the job lists after the inspected match settles. */
 export function useJobDetail(
   jobId: string,
   resumeId: string | undefined
 ): JobDetailState {
   const queryClient = useQueryClient()
-  const query = useQuery(jobDetailQueryOptions(jobId, resumeId))
+  const query = useQuery({
+    ...jobQueryOptions(jobId, resumeId),
+    select: (read) => read?.detail ?? null,
+  })
   const detail = query.data
   useEffect(() => {
-    if (detail && detail.matchStatus !== "processing")
-      void queryClient.invalidateQueries({
-        queryKey: jobListQueryOptions.queryKey,
-      })
+    if (detail && detail.matchStatus !== "processing") {
+      void queryClient.invalidateQueries({ queryKey: jobListQueryKey })
+    }
   }, [detail, queryClient])
 
   const failure = query.isError

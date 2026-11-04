@@ -62,13 +62,16 @@ export type CreateLabelInput = typeof createLabelInputSchema.Type;
 /** Saved labels, oldest first; an unknown user has none. */
 export const listLabelsOutputSchema = Schema.Array(labelSchema);
 
-/** The user's job list. */
-export const listJobEntriesInputSchema = Schema.Struct({ userId: userIdSchema });
+/** Profile-level writes read only the trusted caller's user identity. */
+export const profileUserInputSchema = Schema.Struct({ userId: userIdSchema });
 
-/** Whose job list to read. */
-export type ListJobEntriesInput = typeof listJobEntriesInputSchema.Type;
+/** Whose job list to write. */
+export type ProfileUserInput = typeof profileUserInputSchema.Type;
 
-/** Posting facts for a job list, without description or extracted criterions. */
+/**
+ * Posting facts for a job list, without description or extracted criterions; read from
+ * job-search's copy of catalog jobs.
+ */
 export const jobListJobSchema = jobSchema.mapFields(Struct.omit(["markdown", "structured"]));
 
 /** Shared posting facts in a job list entry. */
@@ -86,6 +89,61 @@ export const stageSchema = Schema.Literals([
 
 /** Pipeline stage of a job for the user. */
 export type Stage = typeof stageSchema.Type;
+
+/**
+ * Which jobs a job list page holds. Every folder except trash excludes trashed jobs; inbox is
+ * untriaged and unarchived. "any" lists every job, trashed ones included (developer listings).
+ */
+export const jobListFolderSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literals(["inbox", "starred", "archive", "all", "trash", "any"]),
+  }),
+  Schema.Struct({ kind: Schema.Literal("stage"), stage: stageSchema }),
+  Schema.Struct({
+    kind: Schema.Literal("label"),
+    labelId: labelSchema.fields.id,
+  }),
+]);
+
+/** Which jobs a job list page holds. */
+export type JobListFolder = typeof jobListFolderSchema.Type;
+
+/**
+ * Job list order: newest posting first, or best match first (highest CV relevance among the
+ * scope's matches, jobs without one last); ties newest first, then by job ID.
+ */
+export const jobListSortSchema = Schema.Literals(["newest", "best-match"]);
+
+/** Job list order. */
+export type JobListSort = typeof jobListSortSchema.Type;
+
+/** Opaque job list position from a page's `next`, tied to the sort, folder, scope and query. */
+export const jobListCursorSchema = Schema.NonEmptyString.pipe(Schema.brand("JobListCursor"));
+
+/** Opaque job list position. */
+export type JobListCursor = typeof jobListCursorSchema.Type;
+
+/**
+ * One page of the user's job list: jobs in the folder, in the resume's scope (jobs with its
+ * match; all jobs when absent) whose title or company contains the query, case-insensitively.
+ */
+export const listJobEntriesInputSchema = Schema.Struct({
+  userId: userIdSchema,
+  folder: jobListFolderSchema,
+  sort: jobListSortSchema,
+  /** Absent: all resumes. A resume that is not ready, or not the user's, scopes to no jobs. */
+  resumeId: Schema.optional(resumeIdSchema),
+  /** Trimmed; blank matches every job. */
+  query: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+  /** Absent: the first page. */
+  cursor: Schema.optional(jobListCursorSchema),
+  limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+  /** Whether to read `counts`; first pages only, typically. */
+  counts: Schema.Boolean,
+});
+
+/** Which job list page to read. */
+export type ListJobEntriesInput = typeof listJobEntriesInputSchema.Type;
 
 /**
  * The match's assessment status: processing from when matching starts, ready once its criterion
@@ -144,8 +202,45 @@ export const jobListEntrySchema = Schema.Struct({
 /** One job in the user's job list; timestamps are `DateTime.Utc`. */
 export type JobListEntry = typeof jobListEntrySchema.Type;
 
-/** Successful response body: the complete job list, empty when no jobs exist. */
-export const listJobEntriesOutputSchema = Schema.Array(jobListEntrySchema);
+const countSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+/**
+ * Job counts. `folders` (every folder, stage and label, except "any") are in the page's resume
+ * scope; `all`, `resumes` and `trashAll` ignore it. Search never narrows counts.
+ */
+export const jobListCountsSchema = Schema.Struct({
+  folders: Schema.Array(
+    Schema.Struct({
+      folder: jobListFolderSchema,
+      total: countSchema,
+      unseen: countSchema,
+    }),
+  ),
+  /** Every listed job, in any folder. */
+  all: countSchema,
+  /** Jobs with each ready resume's match, in any folder; oldest resume first. */
+  resumes: Schema.Array(Schema.Struct({ resumeId: resumeIdSchema, total: countSchema })),
+  /** Every trashed job: what emptyTrash deletes. */
+  trashAll: countSchema,
+  /** Processing matches of the scope's ready resumes. */
+  processing: countSchema,
+  /** Pairs of a listed job and a scope's ready resume without a match yet. */
+  pending: countSchema,
+});
+
+/** Job counts of a job list. */
+export type JobListCounts = typeof jobListCountsSchema.Type;
+
+/** A page of the job list, in the requested order. */
+export const listJobEntriesOutputSchema = Schema.Struct({
+  items: Schema.Array(jobListEntrySchema),
+  /** Reads the next page; null at the end. */
+  next: Schema.NullOr(jobListCursorSchema),
+  /** Jobs in the folder, scope and query; null on later pages (input `cursor` set). */
+  total: Schema.NullOr(countSchema),
+  /** Null unless requested. */
+  counts: Schema.NullOr(jobListCountsSchema),
+});
 
 /** Successful job list response. */
 export type ListJobEntriesOutput = typeof listJobEntriesOutputSchema.Type;
@@ -168,7 +263,7 @@ export type GetJobInput = typeof getJobInputSchema.Type;
 
 /** The user and 1–500 jobs of their job list a bulk triage edit applies to. */
 const jobIdsInputFields = {
-  ...listJobEntriesInputSchema.fields,
+  ...profileUserInputSchema.fields,
   jobIds: Schema.Array(getJobInputSchema.fields.jobId).check(
     Schema.isMinLength(1),
     Schema.isMaxLength(500),
@@ -288,7 +383,7 @@ export const deleteJobsInputSchema = Schema.Struct(jobIdsInputFields);
 export type DeleteJobsInput = typeof deleteJobsInputSchema.Type;
 
 /** Delete every job in the user's trash for good. */
-export const emptyTrashInputSchema = listJobEntriesInputSchema;
+export const emptyTrashInputSchema = profileUserInputSchema;
 
 /** Whose trash to empty. */
 export type EmptyTrashInput = typeof emptyTrashInputSchema.Type;
@@ -314,10 +409,10 @@ export const setJobNoteOutputSchema = jobTriageSchema(["note"]);
 /** The job's stored note, a single object rather than a bulk response. */
 export type SetJobNoteOutput = typeof setJobNoteOutputSchema.Type;
 
-/** Full job with the user's note and job classifiers. */
+/** Full job with the user's triage, note, labels, job classifiers and ready resumes' matches. */
 export const getJobOutputSchema = Schema.Struct({
   ...jobSchema.fields,
-  ...Struct.pick(jobListEntrySchema.fields, ["note", "jobClassifiers"]),
+  ...Struct.omit(jobListEntrySchema.fields, ["job"]),
 });
 
 /** A job in the user's job list; the note is the user's, not the shared job's. */
@@ -351,6 +446,13 @@ export class JobNotInJobList extends Schema.TaggedError<JobNotInJobList>()(
   "JobNotInJobList",
   {},
   { httpApiStatus: 404 },
+) {}
+
+/** The cursor is malformed or was read with another sort, folder, scope or query. */
+export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
+  "InvalidCursor",
+  { cursor: Schema.String },
+  { httpApiStatus: 400 },
 ) {}
 
 /** The label is absent or not the user's; these cases are indistinguishable. */
@@ -399,7 +501,9 @@ export const importUrlsInputSchema = Schema.Struct({
 export type ImportUrlsInput = typeof importUrlsInputSchema.Type;
 
 /** A durable submission receipt, returned without waiting for import or matching. */
-export const importUrlsOutputSchema = Schema.Struct({ batchId: importBatchIdSchema });
+export const importUrlsOutputSchema = Schema.Struct({
+  batchId: importBatchIdSchema,
+});
 
 /** The first accepted submission wins for a batch ID, including its URLs. */
 export type ImportUrlsOutput = typeof importUrlsOutputSchema.Type;

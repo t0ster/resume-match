@@ -239,6 +239,90 @@
       "statementType": "create_index",
       "statementTarget": [
         "index",
+        "search",
+        "jobs",
+        "jobs_date_posted_job_id_idx"
+      ],
+      "writes": [
+        "s|idx|search.jobs_date_posted_job_id_idx",
+        "n|idx|search.jobs_date_posted_job_id_idx",
+        "e|idx|search.jobs_date_posted_job_id_idx",
+        "n|rel|search.jobs_date_posted_job_id_idx"
+      ],
+      "reads": [
+        "n|tbl|search.jobs",
+        "n|sch|search",
+        "n|col|search.jobs.date_posted",
+        "n|col|search.jobs.job_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "search",
+        "profile_job_labels",
+        "profile_job_labels_label_idx"
+      ],
+      "writes": [
+        "s|idx|search.profile_job_labels_label_idx",
+        "n|idx|search.profile_job_labels_label_idx",
+        "e|idx|search.profile_job_labels_label_idx",
+        "n|rel|search.profile_job_labels_label_idx"
+      ],
+      "reads": [
+        "n|tbl|search.profile_job_labels",
+        "n|sch|search",
+        "n|col|search.profile_job_labels.profile_id",
+        "n|col|search.profile_job_labels.label_id",
+        "n|col|search.profile_job_labels.job_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "search",
+        "profile_jobs",
+        "profile_jobs_listed_idx"
+      ],
+      "writes": [
+        "s|idx|search.profile_jobs_listed_idx",
+        "n|idx|search.profile_jobs_listed_idx",
+        "e|idx|search.profile_jobs_listed_idx",
+        "n|rel|search.profile_jobs_listed_idx"
+      ],
+      "reads": [
+        "n|tbl|search.profile_jobs",
+        "n|sch|search",
+        "n|col|search.profile_jobs.profile_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "search",
+        "resume_version_jobs",
+        "resume_version_jobs_job_id_idx"
+      ],
+      "writes": [
+        "s|idx|search.resume_version_jobs_job_id_idx",
+        "n|idx|search.resume_version_jobs_job_id_idx",
+        "e|idx|search.resume_version_jobs_job_id_idx",
+        "n|rel|search.resume_version_jobs_job_id_idx"
+      ],
+      "reads": [
+        "n|tbl|search.resume_version_jobs",
+        "n|sch|search",
+        "n|col|search.resume_version_jobs.job_id",
+        "n|col|search.resume_version_jobs.resume_version_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
         "profile",
         "resume_versions",
         "resume_versions_one_original_per_resume"
@@ -781,6 +865,19 @@
       "schema": "search",
       "table": "jobs",
       "name": "date_posted",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "search",
+      "table": "jobs",
+      "name": "last_fetched_at",
       "type": "timestamp with time zone",
       "typeSchema": null,
       "notNull": true,
@@ -1695,6 +1792,118 @@
       "generated": null,
       "identity": null,
       "entityType": "columns"
+    },
+    {
+      "schema": "search",
+      "table": "jobs",
+      "name": "jobs_date_posted_job_id_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "date_posted",
+          "isExpression": false,
+          "asc": false,
+          "nullsFirst": true,
+          "opclass": null
+        },
+        {
+          "value": "job_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "entityType": "indexes"
+    },
+    {
+      "schema": "search",
+      "table": "profile_job_labels",
+      "name": "profile_job_labels_label_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "profile_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "label_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "job_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "entityType": "indexes"
+    },
+    {
+      "schema": "search",
+      "table": "profile_jobs",
+      "name": "profile_jobs_listed_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "profile_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"deleted_at\" is null",
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "entityType": "indexes"
+    },
+    {
+      "schema": "search",
+      "table": "resume_version_jobs",
+      "name": "resume_version_jobs_job_id_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "job_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "resume_version_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "entityType": "indexes"
     },
     {
       "schema": "profile",

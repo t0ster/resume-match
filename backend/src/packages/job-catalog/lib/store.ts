@@ -232,6 +232,7 @@ const jobChangeColumns = {
   company: jobs.company,
   url: jobs.url,
   datePosted: jobs.datePosted,
+  lastFetchedAt: jobs.lastFetchedAt,
   offline: jobs.offline,
   salary: jobs.salary,
   employmentType: jobs.employmentType,
@@ -245,12 +246,14 @@ const decodeJobChange = ({
   id,
   revision,
   datePosted,
+  lastFetchedAt,
   classifierResults,
   ...job
 }: {
   id: string;
   revision: number;
   datePosted: Date;
+  lastFetchedAt: Date;
   classifierResults: unknown;
   [column: string]: unknown;
 }) =>
@@ -260,6 +263,7 @@ const decodeJobChange = ({
     job: {
       ...job,
       datePosted: datePosted.toISOString(),
+      lastFetchedAt: lastFetchedAt.toISOString(),
       classifierResults: classifierResults ?? {},
     },
   }).pipe(Effect.orDie);

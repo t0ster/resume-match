@@ -34,8 +34,8 @@ import {
   jobEntriesQueryOptions,
   jobsQueryOptions,
   jobActionMutationKey,
-} from "#pages/dev-ui/api/handjob.queries.ts"
-import { recomputeMatch } from "#pages/dev-ui/api/handjob.functions.ts"
+} from "#pages/dev-ui/api/jobs.queries.ts"
+import { recomputeMatch } from "#pages/dev-ui/api/jobs.functions.ts"
 import { JobEntriesPanel } from "#pages/dev-ui/job-entries-panel"
 import { ImportJobsPanel } from "#pages/dev-ui/import-jobs-panel"
 import { PrepareJobPanel } from "#pages/dev-ui/prepare-job-panel"
@@ -90,7 +90,7 @@ export function DevUiPage() {
       <header className="mb-10 space-y-4 border-b pb-8">
         <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase">
           <BriefcaseBusiness className="size-4" aria-hidden="true" />
-          Resume match / Handjob
+          Resume match / Jobs
         </div>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
           Job list and matches
@@ -103,7 +103,7 @@ export function DevUiPage() {
 
       <div className="mb-8 grid items-end gap-4 sm:grid-cols-[220px_minmax(0,1fr)]">
         <Field>
-          <FieldLabel id="handjob-resume-label">Resume</FieldLabel>
+          <FieldLabel id="dev-ui-resume-label">Resume</FieldLabel>
           <Select
             disabled={writing}
             items={resumes.map((item) => ({
@@ -114,7 +114,7 @@ export function DevUiPage() {
             onValueChange={(value) => value && setResumeId(value)}
           >
             <SelectTrigger
-              aria-labelledby="handjob-resume-label"
+              aria-labelledby="dev-ui-resume-label"
               className="w-full"
             >
               <SelectValue placeholder="No resumes" />
@@ -130,7 +130,7 @@ export function DevUiPage() {
           </Select>
         </Field>
         <Field>
-          <FieldLabel id="handjob-job-label" htmlFor="handjob-job">
+          <FieldLabel id="dev-ui-job-label" htmlFor="dev-ui-job">
             Job ({jobs.length})
           </FieldLabel>
           <Combobox
@@ -146,8 +146,8 @@ export function DevUiPage() {
           >
             <ComboboxInput
               disabled={writing}
-              id="handjob-job"
-              aria-labelledby="handjob-job-label"
+              id="dev-ui-job"
+              aria-labelledby="dev-ui-job-label"
               placeholder="Search jobs by title, company or ID…"
               className="w-full"
               showClear

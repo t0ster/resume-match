@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 /**
  * Job-search's tables, in the `search` Postgres schema; private to job-search. Profiles, resume
  * versions and catalog jobs are referenced by ID only, without foreign keys: other modules own them.
@@ -6,6 +7,7 @@ import {
   bigint,
   boolean,
   foreignKey,
+  index,
   integer,
   jsonb,
   pgSchema,
@@ -110,25 +112,31 @@ interface CriterionAssessment {
  * The list facts of each catalog job, copied from job-catalog's `JobChanged` events; a row is
  * replaced only by a higher revision, so late or repeated events never regress it.
  */
-export const jobs = schema.table("jobs", {
-  /** Catalog job ID, e.g. "djinni:853571". */
-  jobId: text("job_id").primaryKey(),
-  /** The catalog job's revision these facts are as of. */
-  revision: bigint("revision", { mode: "number" }).notNull(),
-  title: text("title").notNull(),
-  company: text("company").notNull(),
-  url: text("url").notNull(),
-  datePosted: timestamp("date_posted", { withTimezone: true }).notNull(),
-  offline: boolean("offline").notNull(),
-  salary: jsonb("salary").$type<SalaryColumn>(),
-  employmentType: text("employment_type").$type<EmploymentType>(),
-  locationTypes: text("location_types").$type<LocationType>().array().notNull(),
-  candidateCountries: text("candidate_countries").array().notNull(),
-  /** The catalog job has its structured job. */
-  prepared: boolean("prepared").notNull(),
-  /** Job classifier results by classifier id; shapes owned by `classify`. */
-  classifierResults: jsonb("classifier_results").$type<JobClassifierResultsColumn>().notNull(),
-});
+export const jobs = schema.table(
+  "jobs",
+  {
+    /** Catalog job ID, e.g. "djinni:853571". */
+    jobId: text("job_id").primaryKey(),
+    /** The catalog job's revision these facts are as of. */
+    revision: bigint("revision", { mode: "number" }).notNull(),
+    title: text("title").notNull(),
+    company: text("company").notNull(),
+    url: text("url").notNull(),
+    datePosted: timestamp("date_posted", { withTimezone: true }).notNull(),
+    lastFetchedAt: timestamp("last_fetched_at", { withTimezone: true }).notNull(),
+    offline: boolean("offline").notNull(),
+    salary: jsonb("salary").$type<SalaryColumn>(),
+    employmentType: text("employment_type").$type<EmploymentType>(),
+    locationTypes: text("location_types").$type<LocationType>().array().notNull(),
+    candidateCountries: text("candidate_countries").array().notNull(),
+    /** The catalog job has its structured job. */
+    prepared: boolean("prepared").notNull(),
+    /** Job classifier results by classifier id; shapes owned by `classify`. */
+    classifierResults: jsonb("classifier_results").$type<JobClassifierResultsColumn>().notNull(),
+  },
+  // Newest-first job list order and its keyset.
+  (t) => [index("jobs_date_posted_job_id_idx").on(t.datePosted.desc().nullsFirst(), t.jobId)],
+);
 
 // ---------- profile jobs (triage; stages are app-level, see Stage) ----------
 
@@ -156,7 +164,13 @@ export const profileJobs = schema.table(
     note: text("note"),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.profileId, t.jobId] })],
+  (t) => [
+    primaryKey({ columns: [t.profileId, t.jobId] }),
+    // shortcut: no trigram index for job list search; add pg_trgm once a profile exceeds ~20k jobs.
+    index("profile_jobs_listed_idx")
+      .on(t.profileId)
+      .where(sql`${t.deletedAt} is null`),
+  ],
 );
 
 // ---------- resume version jobs (matches) ----------
@@ -189,7 +203,12 @@ export const resumeVersionJobs = schema.table(
     preferredUnknown: integer("preferred_unknown"),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.resumeVersionId, t.jobId] })],
+  (t) => [
+    primaryKey({ columns: [t.resumeVersionId, t.jobId] }),
+    // Job list scope, best match and match reads by job.
+    // shortcut: no INCLUDE (assessment_status), Drizzle cannot express it; add by hand if counts need index-only scans.
+    index("resume_version_jobs_job_id_idx").on(t.jobId, t.resumeVersionId),
+  ],
 );
 
 // ---------- labels (user tags) ----------
@@ -219,6 +238,8 @@ export const profileJobLabels = schema.table(
   },
   (t) => [
     primaryKey({ columns: [t.profileId, t.jobId, t.labelId] }),
+    // Label folders and label counts.
+    index("profile_job_labels_label_idx").on(t.profileId, t.labelId, t.jobId),
     foreignKey({
       name: "profile_job_labels_profile_job_fk",
       columns: [t.profileId, t.jobId],

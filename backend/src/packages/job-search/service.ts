@@ -63,7 +63,7 @@ export interface Interface {
   readonly setJobNote: (
     input: JobSearchSchema.SetJobNoteInput,
   ) => Effect.Effect<JobSearchSchema.SetJobNoteOutput, JobSearchSchema.JobNotInJobList>;
-  /** One job of the user's job list with the user's note and job classifiers. */
+  /** One job of the user's job list with the user's triage, labels and ready resumes' matches. */
   readonly getJob: (
     input: JobSearchSchema.GetJobInput,
   ) => Effect.Effect<JobSearchSchema.GetJobOutput, JobSearchSchema.JobNotInJobList>;
@@ -72,13 +72,13 @@ export interface Interface {
     input: JobSearchSchema.GetMatchInput,
   ) => Effect.Effect<JobSearchSchema.Match, JobSearchSchema.MatchNotFound>;
   /**
-   * The user's whole job list, including trashed, offline and unmatched jobs but excluding deleted
-   * entries, newest posting first, then by job ID; empty for unknown users. Each entry holds the matches of the
-   * user's resumes that are not deleted. Does not start matching.
+   * One page of the user's job list (offline and unmatched jobs included, deleted entries never)
+   * with the page's total and, when requested, its counts; empty for unknown users. Each entry
+   * holds the matches of the user's ready resumes. Does not start matching.
    */
   readonly listJobEntries: (
     input: JobSearchSchema.ListJobEntriesInput,
-  ) => Effect.Effect<JobSearchSchema.ListJobEntriesOutput>;
+  ) => Effect.Effect<JobSearchSchema.ListJobEntriesOutput, JobSearchSchema.InvalidCursor>;
   /**
    * Starts importing URLs for the user and returns without waiting; the batch is listed at once.
    * Resubmitting a listed batch ID starts nothing; the first submission's URLs win.
@@ -173,8 +173,8 @@ export const layer = Layer.effect(
       getMatch: Effect.fn("JobSearch.getMatch")(({ userId, resumeId, jobId }) =>
         findMatch(userId, resumeId, jobId).pipe(Effect.provide(context)),
       ),
-      listJobEntries: Effect.fn("JobSearch.listJobEntries")(({ userId }) =>
-        findJobEntries(userId).pipe(Effect.provide(context)),
+      listJobEntries: Effect.fn("JobSearch.listJobEntries")((input) =>
+        findJobEntries(input).pipe(Effect.provide(context)),
       ),
       importUrls: Effect.fn("JobSearch.importUrls")(({ userId, ...input }) =>
         jobImports.key(userId).importUrls(input),

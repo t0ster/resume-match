@@ -28,6 +28,8 @@ const sortItems: Array<{ value: SortOrder; label: string }> = [
 export function JobListToolbar({
   title,
   total,
+  loaded,
+  onRefresh,
   checkedItems,
   actions,
   writing,
@@ -37,7 +39,12 @@ export function JobListToolbar({
   trashCount,
 }: {
   title: string
+  /** Jobs in the folder, scope and search, loaded or not. */
   total: number
+  /** Loaded rows; check-all checks these. */
+  loaded: number
+  /** Set while polling is paused: reads page one again. */
+  onRefresh: (() => void) | undefined
   checkedItems: ReadonlyArray<JobListItem>
   actions: Omit<JobActions, "pending">
   writing: boolean
@@ -49,7 +56,7 @@ export function JobListToolbar({
 }) {
   const checkedCount = checkedItems.length
   const anyChecked = checkedCount > 0
-  const allChecked = total > 0 && checkedCount === total
+  const allChecked = loaded > 0 && checkedCount === loaded
   const someChecked = anyChecked && !allChecked
   const [confirmingEmpty, setConfirmingEmpty] = useState(false)
 
@@ -60,7 +67,7 @@ export function JobListToolbar({
           aria-label={allChecked ? "Uncheck all jobs" : "Check all jobs"}
           checked={allChecked}
           indeterminate={someChecked}
-          disabled={total === 0}
+          disabled={loaded === 0}
           // Like Gmail, a partly checked list unchecks.
           onCheckedChange={(on) => onCheckAll(on && !someChecked)}
         />
@@ -83,6 +90,16 @@ export function JobListToolbar({
         {title}
       </h1>
       <div className="ml-auto flex items-center gap-3">
+        {onRefresh && (
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={writing}
+            onClick={onRefresh}
+          >
+            Refresh
+          </Button>
+        )}
         {trashCount !== undefined && (
           <>
             <Button
