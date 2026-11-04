@@ -49,7 +49,11 @@ _Avoid_: Job description, description Markdown
 A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once and shared by every resume matched against the job.
 
 **Job list**:
-The jobs considered for one profile, each with its triage and the matches of the user's resumes. A job joins the job list when it is saved to it, by an import or a match recompute, before any matching; each of the user's ready resumes is then matched against it. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains.
+The jobs considered for one profile, each with its triage and the matches of the user's resumes. A job joins the job list when it is saved to it, by an import or a match recompute, before any matching; once the job has its structured job, each of the user's ready resumes is matched against it. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains.
+
+**Import**:
+A user's request to add jobs to their job list by their URLs. Each URL ends imported, once its job is fetched and saved to the job list, or failed with a reason; structuring and matching follow on their own.
+_Avoid_: Upload, crawl
 
 **Job list entry**:
 One job in the job list: its triage and one match per resume that has one (none when the job's resumes were deleted), each with its assessment status.
