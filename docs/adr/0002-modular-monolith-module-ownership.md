@@ -18,13 +18,22 @@ ready was matched only by a later import.
 - Layers: endpoints → job-search → profile, job-catalog → libraries and `db`. Profile and
   job-catalog never import each other or job-search (`.dependency-cruiser.cjs`).
 - Each module owns its tables in private `lib/tables.ts`, in its own Postgres schema (`profile`,
-  `catalog`, `search`), without foreign keys across modules. Job-search keeps a copy of catalog
-  job list facts (`search.jobs`), updated from job-catalog's `JobChanged` through
-  `JobChangedListener` and kept at the highest `revision`.
-- Job-search reads profile and job-catalog through their synchronous public services. Profile
-  sends one durable notification, `ResumeReady`, after a resume is ready, through
-  `ResumeReadyListener`; `endpoints/restate` wires it to job-search's `ResumeReadyMatching`, so
-  profile does not depend on job-search.
+  `catalog`, `search`; `todos` stays in `public`). drizzle-kit reads `src/packages/*/lib/tables.ts`;
+  `db` holds only the connection and migrations. Since `lib/` is private, only the owner touches
+  its tables. Foreign keys across modules are dropped: modules keep each other's IDs only.
+- Small or owner-held data is read synchronously through public services, e.g. job-search reads
+  profile's ready resume versions and passes their IDs into its list queries.
+- Facts cross modules as durable one-way Restate sends, wired in `endpoints/restate` so producers
+  never depend on consumers: profile's `ResumeReady` (through `ResumeReadyListener`) goes to
+  job-search's `ResumeReadyMatching`; job-catalog's `JobChanged` (through `JobChangedListener`)
+  goes to `JobListSync.apply`.
+- `JobChanged` carries a job's list facts and `revision`. Job-catalog sends it after every write
+  step, including steps that skipped their write, reading the snapshot in its own journaled step
+  (`read-job-snapshot`). `JobListSync.apply` upserts it into `search.jobs` unless the stored copy
+  has the same or a higher revision (event-carried state transfer). Revisions order events from
+  concurrent catalog writers and let later work detect matches made against stale job facts.
+- The job list is server-side paged SQL over the `search` schema: keyset pages by newest or best
+  match, counts, and match summaries stored with each match.
 - No `JobPrepared` event: job-search awaits job-catalog's preparation steps itself.
 - A job is saved to the job list (insert if absent; triage, trash and deletion kept) before any
   matching; match writes never touch the job list.
@@ -34,6 +43,9 @@ ready was matched only by a later import.
   `recomputeMatch` replaces the pair's results and awaits `PairMatching.recompute`.
 - Deleting a resume or a job takes no write guard; reads filter deleted resumes and jobs.
   Failures stay visible as a failed match or missing classifier results.
+- `JobListSync` never fails for good: it retries without limit and pauses on persistent defects,
+  so no event is dropped. `JobUrlPreparation.backfillJobChanges` re-sends every job's current
+  `JobChanged` (README, Recovery).
 - Recovery and backfill re-send `ResumeReady` through Restate ingress (README, Recovery):
   `ResumeReadyMatching` is ingress-reachable and first checks, in a journaled step, that the
   event names a ready, non-deleted resume version of that user, ignoring it otherwise.
@@ -41,7 +53,8 @@ ready was matched only by a later import.
 
 ## Consequences
 
-- Reads across modules are separate queries, not one snapshot; job-search reads its own rows
-  first, then profile, then job-catalog.
-- Changing step order in existing handlers can break replay of in-flight invocations.
+- `search.jobs` is eventually consistent with the catalog: the job list may briefly show older job
+  facts. Reads across modules are separate queries, not one snapshot.
+- Changing step order or step shapes in existing handlers can break replay of in-flight
+  invocations: drain them before deploying such changes.
 - HTTP paths follow ownership (`/job-search/*`, `/job-catalog/*`), without aliases.

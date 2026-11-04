@@ -91,6 +91,16 @@ curl -X POST http://127.0.0.1:8082/ResumeReadyMatching/handleResumeReady/send \
 The handler ignores an event that does not name a ready, non-deleted resume of that user.
 Re-sending is safe: matching computes only absent results, one pair at a time.
 
+The job list's copy of catalog jobs (`search.jobs`) is stale or empty: re-send every job's
+`JobChanged`. Repeating it is harmless; older revisions are ignored:
+
+```bash
+curl -X POST http://127.0.0.1:8082/JobUrlPreparation/backfillJobChanges/send
+```
+
+Cutover when handlers' steps change: drain in-flight Restate invocations, deploy, re-register the
+deployment (`restate deployments register`), then run both backfills above.
+
 Paused invocations, with the Restate CLI (admin API at `RESTATE_ADMIN_URL`, `http://127.0.0.1:9070`):
 
 ```bash
