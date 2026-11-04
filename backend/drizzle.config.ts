@@ -5,7 +5,7 @@ if (!url) throw new Error("DATABASE_URL is required");
 
 export default defineConfig({
   dialect: "postgresql",
-  schema: "./src/packages/db/schema.ts",
+  schema: "./src/packages/*/lib/tables.ts",
   out: "./src/packages/db/migrations",
   dbCredentials: { url },
 });

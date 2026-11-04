@@ -5,6 +5,7 @@
  */
 import { Schema, Struct } from "effect";
 
+import { jobClassifierResultsSchema } from "#packages/classify/schema";
 import { jobSchema } from "#packages/structured-job/schema";
 
 /** One stored job as a job picker lists it. */
@@ -37,3 +38,33 @@ export const prepareJobInputSchema = Schema.Struct({
 
 /** A job page URL to prepare, with the caller's request ID for retries. */
 export type PrepareJobInput = typeof prepareJobInputSchema.Type;
+
+/**
+ * A stored job was written: its list facts as persisted at `revision`, which every write
+ * increments. Sent after every write step, and again by backfill; a consumer keeps the highest
+ * revision, so repeated and out-of-order events are harmless.
+ */
+export const jobChangedSchema = Schema.Struct({
+  jobId: jobSchema.fields.id,
+  revision: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  job: Schema.Struct({
+    ...Struct.pick(jobSchema.fields, [
+      "title",
+      "company",
+      "url",
+      "datePosted",
+      "offline",
+      "salary",
+      "employmentType",
+      "locationTypes",
+      "candidateCountries",
+    ]),
+    /** The job has its structured job: prepared for matching. */
+    prepared: Schema.Boolean,
+    /** Job classifier results so far. */
+    classifierResults: jobClassifierResultsSchema,
+  }),
+});
+
+/** A stored job's list facts as of one revision. */
+export type JobChanged = typeof jobChangedSchema.Type;

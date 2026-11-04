@@ -32,6 +32,7 @@ import { classifyMatch, assessCriterions } from "./lib/job-matching";
 import { JobSearchStore } from "./lib/store";
 import {
   JobImportBatch,
+  JobListSync,
   JobImports,
   JobMatching,
   type MatchPair,
@@ -419,6 +420,29 @@ const resumeReadyMatchingHandlers = ResumeReadyMatching.toLayer(
   isolatedHandlerOptions,
 );
 
+const jobListSyncHandlers = JobListSync.toLayer(
+  {
+    apply: (event) =>
+      Effect.gen(function* () {
+        const store = yield* JobSearchStore.Service;
+        yield* Restate.run("save-job-facts", store.saveJobFacts(event), {
+          success: Schema.Void,
+          error: Schema.Never,
+        });
+      }),
+  },
+  /*
+   * A dropped event would leave the job list stale until the next write or backfill, so never fail
+   * for good: the step and the invocation retry without an attempt limit, backing off to one
+   * minute; a persistent defect retries, then pauses rather than permanently failing. The upsert is
+   * revision-guarded, so retries are harmless.
+   */
+  {
+    runRetry: { initialInterval: "1 second", maxInterval: "1 minute", exponentiationFactor: 2 },
+    retryPolicy: { initialInterval: "1 second", maxInterval: "1 minute", exponentiationFactor: 2 },
+  },
+);
+
 /** Job search's Restate handlers, with their dependencies. */
 export const JobSearchRestateHandlers = Layer.mergeAll(
   jobMatchingHandlers,
@@ -427,6 +451,7 @@ export const JobSearchRestateHandlers = Layer.mergeAll(
   matchRecomputationHandlers,
   pairMatchingHandlers,
   resumeReadyMatchingHandlers,
+  jobListSyncHandlers,
 ).pipe(
   Layer.provide([
     JobSearchStore.layer,

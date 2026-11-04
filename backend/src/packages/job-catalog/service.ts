@@ -70,3 +70,20 @@ export const layer = Layer.effect(
     });
   }),
 ).pipe(Layer.provide(JobCatalogStore.layer));
+
+/** Reacts to job writes from the job catalog's durable steps. */
+export interface JobChangedListenerInterface {
+  /**
+   * Called after every write step of a job, and by backfill, from inside a Restate handler; the
+   * Restate transport resolves per invocation, so the listener's Restate calls are journaled.
+   */
+  readonly jobChanged: (
+    event: JobCatalogSchema.JobChanged,
+  ) => Effect.Effect<void, never, Restate.Transport>;
+}
+
+/** Receives {@link JobCatalogSchema.JobChanged}; provided by the Restate endpoint that serves job-catalog. */
+export class JobChangedListener extends Context.Service<
+  JobChangedListener,
+  JobChangedListenerInterface
+>()("resume-match/job-catalog/JobChangedListener") {}

@@ -8,7 +8,6 @@ import {
 import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
 import { type UserId, userIdSchema } from "#lib/auth";
-import { profiles, resumeVersions, resumes } from "#packages/db/schema";
 import { Database } from "#packages/db/service";
 import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
 
@@ -29,6 +28,7 @@ import {
   type ResumeVersionId,
   resumeVersionIdSchema,
 } from "../schema";
+import { profiles, resumeVersions, resumes } from "./tables";
 
 /**
  * Profile and resume persistence. Database failures are defects; methods fail only with the

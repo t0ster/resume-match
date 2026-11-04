@@ -1,11 +1,10 @@
 /** Persistence of the `jobs` table: the store service, its interface and layer. */
 export * as JobCatalogStore from "./store";
 
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
 import type { JobClassifierResults } from "#packages/classify/schema";
-import { jobs } from "#packages/db/schema";
 import { Database } from "#packages/db/service";
 import type { FetchedJob } from "#packages/job-sources/schema";
 import {
@@ -16,7 +15,8 @@ import {
   structuredJobSchema,
 } from "#packages/structured-job/schema";
 
-import type { JobSummary } from "../schema";
+import { type JobChanged, jobChangedSchema, type JobSummary } from "../schema";
+import { jobs } from "./tables";
 
 /** A job's preparation results so far; each is complete or absent. */
 export type JobPreparation = {
@@ -38,8 +38,16 @@ export interface Interface {
   /**
    * Inserts a fetched job. A job already stored keeps its description and what was computed from
    * it, so existing matches stay consistent; only its fetch time and online state are refreshed.
+   * Returns the persisted job's change.
    */
-  readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<void>;
+  readonly saveFetchedJob: (job: FetchedJob) => Effect.Effect<JobChanged>;
+  /** The stored job's current list facts and revision; dies when the job is absent. */
+  readonly findJobChange: (jobId: JobId) => Effect.Effect<JobChanged>;
+  /** Up to `limit` stored jobs' changes, by job ID, after `afterJobId` when given (keyset). */
+  readonly listJobChanges: (
+    afterJobId: JobId | null,
+    limit: number,
+  ) => Effect.Effect<ReadonlyArray<JobChanged>>;
   /** A stored job's Job Markdown and its preparation results so far; throws when the job is absent. */
   readonly findJobPreparation: (
     jobId: JobId,
@@ -49,11 +57,12 @@ export interface Interface {
   /**
    * Stores preparation results that are still absent, atomically: a stored structured job and
    * stored classifier results win over these, so concurrent losers must read the stored winners.
+   * Returns the persisted job's change; dies when the job is absent.
    */
   readonly saveJobPreparation: (
     jobId: JobId,
     preparation: { structured?: StructuredJob } & Pick<JobPreparation, "classifierResults">,
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<JobChanged>;
 }
 
 /** Persistence of the `jobs` table, owned by job-catalog; fetching, computation and durable orchestration stay with callers. */
@@ -132,7 +141,7 @@ export const layer = Layer.effect(
           lastFetchedAt: DateTime.toDateUtc(job.lastFetchedAt),
           offline: job.offline,
         };
-        yield* db
+        const [row] = yield* db
           .insert(jobs)
           .values({
             id: job.id,
@@ -148,7 +157,24 @@ export const layer = Layer.effect(
             meta: sourceMetadata,
             ...fetchState,
           })
-          .onConflictDoUpdate({ target: jobs.id, set: fetchState });
+          .onConflictDoUpdate({ target: jobs.id, set: { ...fetchState, revision: nextRevision } })
+          .returning(jobChangeColumns);
+        if (!row) return yield* Effect.die(new Error(`Job ${job.id} upsert returned no row`));
+        return yield* decodeJobChange(row);
+      }, Effect.orDie),
+      findJobChange: Effect.fn("findJobChange")(function* (jobId) {
+        const [row] = yield* db.select(jobChangeColumns).from(jobs).where(eq(jobs.id, jobId));
+        if (!row) return yield* Effect.die(new Error(`Job ${jobId} is not stored`));
+        return yield* decodeJobChange(row);
+      }, Effect.orDie),
+      listJobChanges: Effect.fn("listJobChanges")(function* (afterJobId, limit) {
+        const rows = yield* db
+          .select(jobChangeColumns)
+          .from(jobs)
+          .where(afterJobId === null ? undefined : gt(jobs.id, afterJobId))
+          .orderBy(asc(jobs.id))
+          .limit(limit);
+        return yield* Effect.forEach(rows, decodeJobChange);
       }, Effect.orDie),
       findJobPreparation: Effect.fn("findJobPreparation")(function* (jobId) {
         const [row] = yield* db
@@ -177,19 +203,66 @@ export const layer = Layer.effect(
         jobId,
         { structured, classifierResults },
       ) {
-        yield* db
+        const [row] = yield* db
           .update(jobs)
           .set({
+            revision: nextRevision,
             ...(structured && {
               structured: sql`coalesce(${jobs.structured}, ${JSON.stringify(structured)}::jsonb)`,
             }),
             classifierResults: sql`${JSON.stringify(classifierResults)}::jsonb || coalesce(${jobs.classifierResults}, '{}'::jsonb)`,
           })
-          .where(eq(jobs.id, jobId));
+          .where(eq(jobs.id, jobId))
+          .returning(jobChangeColumns);
+        if (!row) return yield* Effect.die(new Error(`Job ${jobId} is not stored`));
+        return yield* decodeJobChange(row);
       }, Effect.orDie),
     });
   }),
 );
+
+/** Every write increments the revision in its own statement, so revisions order a job's writes. */
+const nextRevision = sql`${jobs.revision} + 1`;
+
+/** The columns of a {@link JobChanged}. */
+const jobChangeColumns = {
+  id: jobs.id,
+  revision: jobs.revision,
+  title: jobs.title,
+  company: jobs.company,
+  url: jobs.url,
+  datePosted: jobs.datePosted,
+  offline: jobs.offline,
+  salary: jobs.salary,
+  employmentType: jobs.employmentType,
+  locationTypes: jobs.locationTypes,
+  candidateCountries: jobs.candidateCountries,
+  prepared: sql<boolean>`${jobs.structured} is not null`,
+  classifierResults: jobs.classifierResults,
+};
+
+const decodeJobChange = ({
+  id,
+  revision,
+  datePosted,
+  classifierResults,
+  ...job
+}: {
+  id: string;
+  revision: number;
+  datePosted: Date;
+  classifierResults: unknown;
+  [column: string]: unknown;
+}) =>
+  Schema.decodeUnknownEffect(jobChangedSchema)({
+    jobId: id,
+    revision,
+    job: {
+      ...job,
+      datePosted: datePosted.toISOString(),
+      classifierResults: classifierResults ?? {},
+    },
+  }).pipe(Effect.orDie);
 
 // Stored data is decoded with its owners' schemas; bad stored data is a defect. JSON columns
 // holding IDs are decoded whole (#16).

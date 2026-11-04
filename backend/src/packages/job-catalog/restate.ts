@@ -105,6 +105,14 @@ export const JobPreparation = Restate.service(
  */
 export const JobUrlPreparation = Restate.service("JobUrlPreparation", {
   /**
+   * Operators' backfill: sends every stored job's current `JobChanged`, by job ID in batches, so
+   * the listener's read model catches up. Repeating it is harmless.
+   */
+  backfillJobChanges: Restate.handler({
+    input: Schema.Void,
+    success: Schema.Struct({ jobs: Schema.Number }),
+  }),
+  /**
    * The job's ID once every step settled; fails when finding the job or its structured job
    * failed. Job classifier failures are not reported. Callers start it with an idempotency key.
    */

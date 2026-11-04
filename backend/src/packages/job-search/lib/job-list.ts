@@ -6,10 +6,9 @@ import { DateTime, Effect, Order } from "effect";
 
 import type { UserId } from "#lib/auth";
 import { JobCatalog } from "#packages/job-catalog/service";
-import type { Assessment } from "#packages/matching-core/schema";
 import { originalVersionId, type ResumeId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
-import type { JobCriterion, JobId } from "#packages/structured-job/schema";
+import type { JobId } from "#packages/structured-job/schema";
 
 import {
   type GetJobOutput,
@@ -19,51 +18,9 @@ import {
   type Match,
   MatchNotFound,
 } from "../schema";
+import { summarizeJobMatch } from "./job-matching";
 import { JobSearchStore } from "./store";
 
-/**
- * Inconsistent stored matches are defects: never present partial or ambiguously attributed counts.
- * Untraced: runs once per match row, so a span each would flood traces.
- */
-const summarizeJobMatch = Effect.fnUntraced(function* (
-  assessments: readonly { criterionId: string; assessment: Assessment }[] | null,
-  structuredJob: {
-    criterions: readonly { id: string; importance: JobCriterion["importance"] }[];
-  } | null,
-): Effect.fn.Return<JobListMatch["summary"]> {
-  if (assessments === null) return null;
-  if (structuredJob === null) {
-    return yield* Effect.die(new Error("Job match summary has assessments but no structured job"));
-  }
-  const criterions = new Map(
-    structuredJob.criterions.map((criterion) => [criterion.id, criterion]),
-  );
-  if (criterions.size !== structuredJob.criterions.length) {
-    return yield* Effect.die(
-      new Error("Job match summary has duplicate structured job criterion IDs"),
-    );
-  }
-  const summary = {
-    required: { met: 0, not_met: 0, unknown: 0 },
-    preferred: { met: 0, not_met: 0, unknown: 0 },
-  };
-  const assessedIds = new Set<string>();
-  for (const { criterionId, assessment } of assessments) {
-    const criterion = criterions.get(criterionId);
-    if (!criterion) {
-      return yield* Effect.die(new Error("Job match summary references an unknown criterion ID"));
-    }
-    if (assessedIds.has(criterionId)) {
-      return yield* Effect.die(new Error("Job match summary has duplicate criterion assessments"));
-    }
-    assessedIds.add(criterionId);
-    summary[criterion.importance][assessment]++;
-  }
-  if (assessedIds.size !== criterions.size) {
-    return yield* Effect.die(new Error("Job match summary is missing criterion assessments"));
-  }
-  return summary;
-});
 /**
  * The user's job list, newest posting first, then by job ID; empty for unknown users. Each entry
  * holds the matches of the user's resumes that are not deleted, oldest resume first.

@@ -24,6 +24,8 @@ import {
   JobUrlPreparation,
   structureJobError,
 } from "./restate";
+import { type JobChanged, jobChangedSchema } from "./schema";
+import { JobChangedListener } from "./service";
 
 /** One durable import step with the import pipeline's retry decisions; shared with job processing. */
 export { importStep };
@@ -40,6 +42,24 @@ const handlerOptions = {
   onDefect: "fail",
   runRetry: { maxAttempts: 3, initialInterval: "2 seconds" },
 } as const;
+
+/** Jobs read per journaled step by `backfillJobChanges`. */
+const backfillBatchSize = 100;
+
+/**
+ * After a job write step (or one that skipped its write): reads the job's persisted list facts and
+ * revision in a separate journaled step, then sends them to the listener outside the step, so the
+ * send is journaled once. Write steps keep their names and results, for replay of older journals.
+ */
+const notifyJobChanged = (jobId: JobId) =>
+  Effect.gen(function* () {
+    const store = yield* JobCatalogStore.Service;
+    const change = yield* Restate.run("read-job-snapshot", store.findJobChange(jobId), {
+      success: jobChangedSchema,
+      error: Schema.Never,
+    });
+    yield* (yield* JobChangedListener).jobChanged(change);
+  });
 
 /**
  * Computes every absent job classifier result, each its own `JobPreparation` call with its own
@@ -58,7 +78,7 @@ const jobFetchingHandlers = JobFetching.toLayer(
       importStep("find-or-fetch-job", findOrFetchStoredJob(url), {
         success: jobIdSchema,
         error: findJobError,
-      }),
+      }).pipe(Effect.tap(notifyJobChanged)),
   },
   handlerOptions,
 );
@@ -69,12 +89,12 @@ const jobPreparationHandlers = JobPreparation.toLayer(
       importStep("structure-job", structureJob(jobId), {
         success: Schema.Void,
         error: structureJobError,
-      }),
+      }).pipe(Effect.andThen(notifyJobChanged(jobId))),
     classifyJob: ({ jobId, classifier }) =>
       importStep(`classify-${classifier}`, classifyJob(jobId, classifier), {
         success: Schema.Void,
         error: computeResultError,
-      }),
+      }).pipe(Effect.andThen(notifyJobChanged(jobId))),
   },
   handlerOptions,
 );
@@ -90,6 +110,25 @@ const jobUrlPreparationHandlers = JobUrlPreparation.toLayer(
         ]);
         if (Result.isFailure(structured)) return yield* Effect.fail(structured.failure);
         return { jobId };
+      }),
+    backfillJobChanges: () =>
+      Effect.gen(function* () {
+        const store = yield* JobCatalogStore.Service;
+        const listener = yield* JobChangedListener;
+        let afterJobId: JobId | null = null;
+        let jobs = 0;
+        for (let batch = 0; ; batch++) {
+          const changes: ReadonlyArray<JobChanged> = yield* Restate.run(
+            `read-job-changes-${batch}`,
+            store.listJobChanges(afterJobId, backfillBatchSize),
+            { success: Schema.Array(jobChangedSchema), error: Schema.Never },
+          );
+          for (const change of changes) yield* listener.jobChanged(change);
+          jobs += changes.length;
+          const last = changes.at(-1);
+          if (!last || changes.length < backfillBatchSize) return { jobs };
+          afterJobId = last.jobId;
+        }
       }),
   },
   handlerOptions,

@@ -23,11 +23,10 @@ import { JobCatalogStore } from "./store";
 export const structureJob = Effect.fn("structureJob")(function* (
   jobId: JobId,
 ): Effect.fn.Return<void, StructureJobError, JobCatalogStore.Service | StructuredJob.Service> {
-  const { markdown, structured } = yield* (yield* JobCatalogStore.Service).findJobPreparation(
-    jobId,
-  );
+  const store = yield* JobCatalogStore.Service;
+  const { markdown, structured } = yield* store.findJobPreparation(jobId);
   if (structured) return;
-  yield* (yield* JobCatalogStore.Service).saveJobPreparation(jobId, {
+  yield* store.saveJobPreparation(jobId, {
     structured: yield* (yield* StructuredJob.Service).extract(markdown),
     classifierResults: {},
   });
@@ -38,11 +37,11 @@ export const classifyJob = Effect.fn("classifyJob")(function* (
   jobId: JobId,
   classifier: JobClassifierId,
 ): Effect.fn.Return<void, ComputeResultError, JobCatalogStore.Service | Classify.Service> {
-  const { markdown, classifierResults } =
-    yield* (yield* JobCatalogStore.Service).findJobPreparation(jobId);
+  const store = yield* JobCatalogStore.Service;
+  const { markdown, classifierResults } = yield* store.findJobPreparation(jobId);
   if (classifierResults[classifier]) return;
   const result = yield* (yield* Classify.Service).classify({ classifier, jobMarkdown: markdown });
-  yield* (yield* JobCatalogStore.Service).saveJobPreparation(jobId, {
+  yield* store.saveJobPreparation(jobId, {
     classifierResults: { [classifier]: result },
   });
 });

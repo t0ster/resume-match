@@ -1,6 +1,6 @@
 /**
- * Persistence of job-search's tables: profile_jobs, resume_version_jobs, labels and
- * profile_job_labels.
+ * Persistence of job-search's tables: jobs (catalog job facts), profile_jobs, resume_version_jobs,
+ * labels and profile_job_labels.
  */
 export * as JobSearchStore from "./store";
 
@@ -8,8 +8,8 @@ import { and, asc, eq, exists, inArray, isNotNull, isNull, sql } from "drizzle-o
 import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
 import type { MatchClassifierId, MatchClassifierResults } from "#packages/classify/schema";
-import { labels, profileJobLabels, profileJobs, resumeVersionJobs } from "#packages/db/schema";
 import { Database, isDatabaseError } from "#packages/db/service";
+import type { JobChanged } from "#packages/job-catalog/schema";
 import {
   type CriterionAssessment,
   criterionAssessmentSchema,
@@ -26,6 +26,7 @@ import {
   type DeleteJobsOutput,
   type EmptyTrashInput,
   JobNotInJobList,
+  type JobListMatch,
   type Label,
   LabelNotFound,
   labelSchema,
@@ -46,6 +47,7 @@ import {
   type SetJobTrashedOutput,
   type Stage,
 } from "../schema";
+import { jobs, labels, profileJobLabels, profileJobs, resumeVersionJobs } from "./tables";
 
 /**
  * A match's criterion assessments and the month ("YYYY-MM") they are as of; stored
@@ -55,6 +57,19 @@ type DatedCriterionAssessments = {
   asOf: string;
   criterionAssessments: readonly CriterionAssessment[];
 };
+
+/** Criterion counts by importance and assessment, as the job list shows them. */
+type MatchSummary = NonNullable<JobListMatch["summary"]>;
+
+/** The summary columns, all NULL while criterion assessments are not stored. */
+const summaryColumns = (summary: MatchSummary | null) => ({
+  requiredMet: summary?.required.met ?? null,
+  requiredNotMet: summary?.required.not_met ?? null,
+  requiredUnknown: summary?.required.unknown ?? null,
+  preferredMet: summary?.preferred.met ?? null,
+  preferredNotMet: summary?.preferred.not_met ?? null,
+  preferredUnknown: summary?.preferred.unknown ?? null,
+});
 
 /**
  * A stored match: a resume version's criterion assessments against one job, once stored, and its
@@ -95,6 +110,11 @@ export interface StoredMatchStatus {
  * the domain errors in `../schema`.
  */
 export interface Interface {
+  /**
+   * Stores the event's job facts, unless the stored copy has the same or a higher revision, so
+   * repeated and out-of-order events never regress it.
+   */
+  readonly saveJobFacts: (event: JobChanged) => Effect.Effect<void>;
   /** Lists only this profile's labels, oldest first; legacy colorless labels display as zinc. */
   readonly listLabels: (profileId: ProfileId) => Effect.Effect<ReadonlyArray<Label>>;
   /**
@@ -193,13 +213,13 @@ export interface Interface {
     options: { recompute: boolean },
   ) => Effect.Effect<void>;
   /**
-   * Stores the criterion assessments and makes the match ready, unless assessments are stored: the
-   * stored ones win.
+   * Stores the criterion assessments with their summary and makes the match ready, unless
+   * assessments are stored: the stored ones win.
    */
   readonly storeCriterionAssessments: (
     resumeVersionId: ResumeVersionId,
     jobId: JobId,
-    assessments: DatedCriterionAssessments,
+    assessments: DatedCriterionAssessments & { summary: MatchSummary },
   ) => Effect.Effect<void>;
   /**
    * Marks matching as ended without criterion assessments: failed, unless assessments are stored,
@@ -353,6 +373,30 @@ export const layer = Layer.effect(
     });
 
     return Service.of({
+      saveJobFacts: Effect.fn("saveJobFacts")(function* ({ jobId, revision, job }) {
+        const facts = {
+          revision,
+          title: job.title,
+          company: job.company,
+          url: job.url.href,
+          datePosted: DateTime.toDateUtc(job.datePosted),
+          offline: job.offline,
+          salary: job.salary,
+          employmentType: job.employmentType,
+          locationTypes: [...job.locationTypes],
+          candidateCountries: [...job.candidateCountries],
+          prepared: job.prepared,
+          classifierResults: job.classifierResults,
+        };
+        yield* db
+          .insert(jobs)
+          .values({ jobId, ...facts })
+          .onConflictDoUpdate({
+            target: jobs.jobId,
+            set: facts,
+            setWhere: sql`excluded.revision > ${jobs.revision}`,
+          });
+      }, Effect.orDie),
       saveJob: Effect.fn("saveJob")(function* (profileId, jobId) {
         yield* db.insert(profileJobs).values({ profileId, jobId }).onConflictDoNothing();
         const active = yield* db
@@ -689,7 +733,12 @@ export const layer = Layer.effect(
           .onConflictDoUpdate({
             target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
             set: recompute
-              ? { assessmentStatus: "processing", assessedAsOf: null, criterionAssessments: null }
+              ? {
+                  assessmentStatus: "processing",
+                  assessedAsOf: null,
+                  criterionAssessments: null,
+                  ...summaryColumns(null),
+                }
               : { assessmentStatus: "processing" },
             ...(!recompute && { setWhere: assessmentsAbsent }),
           });
@@ -703,6 +752,7 @@ export const layer = Layer.effect(
           assessmentStatus: "ready" as const,
           assessedAsOf: assessments.asOf,
           criterionAssessments: assessments.criterionAssessments,
+          ...summaryColumns(assessments.summary),
         };
         return yield* db
           .insert(resumeVersionJobs)

@@ -13,6 +13,7 @@ import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
 import { JobCatalogRestateHandlers } from "#packages/job-catalog/restate.handlers";
+import { JobChangedListener } from "#packages/job-catalog/service";
 import { JobSearchRestate } from "#packages/job-search/restate";
 import { JobSearchRestateHandlers } from "#packages/job-search/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
@@ -23,6 +24,7 @@ import { ResumeReadyListener } from "#packages/profile/service";
 // ways over HTTP/2 (experimental in Bun.serve); without disableLogger every invocation attempt
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
 const resumeReadyMatching = Restate.client(JobSearchRestate.ResumeReadyMatching);
+const jobListSync = Restate.client(JobSearchRestate.JobListSync);
 
 // Profile's ResumeProcessing calls this inside its invocation, so the send is journaled there.
 const resumeReadyListenerLayer = Layer.succeed(
@@ -35,9 +37,18 @@ const resumeReadyListenerLayer = Layer.succeed(
   }),
 );
 
+// Job-catalog's handlers call this inside their invocations, so the send is journaled there.
+const jobChangedListenerLayer = Layer.succeed(
+  JobChangedListener,
+  JobChangedListener.of({
+    jobChanged: (event) =>
+      jobListSync.apply(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
+  }),
+);
+
 export const restateServerLayer = Layer.mergeAll(
   ProfileRestateHandlers.pipe(Layer.provide(resumeReadyListenerLayer)),
-  JobCatalogRestateHandlers,
+  JobCatalogRestateHandlers.pipe(Layer.provide(jobChangedListenerLayer)),
   JobSearchRestateHandlers,
 ).pipe(
   Layer.provide([Restate.layerHttp, FetchHttpClient.layer]),

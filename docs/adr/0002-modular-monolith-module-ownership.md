@@ -17,8 +17,10 @@ ready was matched only by a later import.
   - `job-search`: the job list (triage, labels), imports and matching.
 - Layers: endpoints → job-search → profile, job-catalog → libraries and `db`. Profile and
   job-catalog never import each other or job-search (`.dependency-cruiser.cjs`).
-- `db/schema.ts` stays one shared schema; by convention each store queries only its module's
-  tables.
+- Each module owns its tables in private `lib/tables.ts`, in its own Postgres schema (`profile`,
+  `catalog`, `search`), without foreign keys across modules. Job-search keeps a copy of catalog
+  job list facts (`search.jobs`), updated from job-catalog's `JobChanged` through
+  `JobChangedListener` and kept at the highest `revision`.
 - Job-search reads profile and job-catalog through their synchronous public services. Profile
   sends one durable notification, `ResumeReady`, after a resume is ready, through
   `ResumeReadyListener`; `endpoints/restate` wires it to job-search's `ResumeReadyMatching`, so

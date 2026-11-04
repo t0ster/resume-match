@@ -6,7 +6,8 @@
  * {@link JobImportBatch} for each; the batch reports its progress back to the user's object. The
  * batch runs one step service call per step: job-catalog's `JobFetching` and `JobPreparation`,
  * and {@link JobMatching} for each resume's results, so one step's retry never interrupts another.
- * {@link MatchRecomputation} recomputes one match on request.
+ * {@link MatchRecomputation} recomputes one match on request. {@link JobListSync} keeps the job
+ * list's copy of catalog job facts current from job-catalog's `JobChanged` events.
  *
  * Database failures are defects, which Restate retries; declared failures are final.
  */
@@ -18,6 +19,7 @@ import { Schema, Struct } from "effect";
 import { userIdSchema } from "#lib/auth";
 import { matchClassifierIdSchema } from "#packages/classify/schema";
 import { computeResultError } from "#packages/job-catalog/restate";
+import { jobChangedSchema } from "#packages/job-catalog/schema";
 import {
   ResumeNotFound,
   ResumeNotReady,
@@ -200,3 +202,13 @@ export const MatchRecomputation = Restate.service("MatchRecomputation", {
     options: { ingressPrivate: true },
   }),
 });
+
+/** Keeps job-search's copy of each catalog job's list facts current. */
+export const JobListSync = Restate.service(
+  "JobListSync",
+  {
+    /** Stores the event's job facts unless a stored copy has the same or a higher revision. */
+    apply: Restate.handler({ input: jobChangedSchema, success: Schema.Void }),
+  },
+  { ingressPrivate: true },
+);

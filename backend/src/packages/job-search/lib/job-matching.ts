@@ -9,12 +9,13 @@ import type { MatchClassifierId } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import type { ComputeResultError } from "#packages/job-catalog/restate";
 import { JobCatalog } from "#packages/job-catalog/service";
-import type { CriterionAssessment } from "#packages/matching-core/schema";
+import type { Assessment, CriterionAssessment } from "#packages/matching-core/schema";
 import { MatchingCore } from "#packages/matching-core/service";
 import type { ResumeVersionId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
-import type { JobId, StructuredJob } from "#packages/structured-job/schema";
+import type { JobCriterion, JobId, StructuredJob } from "#packages/structured-job/schema";
 
+import type { JobListMatch } from "../schema";
 import { JobSearchStore } from "./store";
 
 /*
@@ -24,6 +25,50 @@ import { JobSearchStore } from "./store";
  * the stored one; a resume no longer ready keeps its stored results.
  */
 
+/**
+ * A match's criterion counts by importance and assessment, as the job list shows them; null without
+ * assessments. Inconsistent matches are defects: never present partial or ambiguously attributed counts.
+ * Untraced: runs once per match row, so a span each would flood traces.
+ */
+export const summarizeJobMatch = Effect.fnUntraced(function* (
+  assessments: readonly { criterionId: string; assessment: Assessment }[] | null,
+  structuredJob: {
+    criterions: readonly { id: string; importance: JobCriterion["importance"] }[];
+  } | null,
+): Effect.fn.Return<JobListMatch["summary"]> {
+  if (assessments === null) return null;
+  if (structuredJob === null) {
+    return yield* Effect.die(new Error("Job match summary has assessments but no structured job"));
+  }
+  const criterions = new Map(
+    structuredJob.criterions.map((criterion) => [criterion.id, criterion]),
+  );
+  if (criterions.size !== structuredJob.criterions.length) {
+    return yield* Effect.die(
+      new Error("Job match summary has duplicate structured job criterion IDs"),
+    );
+  }
+  const summary = {
+    required: { met: 0, not_met: 0, unknown: 0 },
+    preferred: { met: 0, not_met: 0, unknown: 0 },
+  };
+  const assessedIds = new Set<string>();
+  for (const { criterionId, assessment } of assessments) {
+    const criterion = criterions.get(criterionId);
+    if (!criterion) {
+      return yield* Effect.die(new Error("Job match summary references an unknown criterion ID"));
+    }
+    if (assessedIds.has(criterionId)) {
+      return yield* Effect.die(new Error("Job match summary has duplicate criterion assessments"));
+    }
+    assessedIds.add(criterionId);
+    summary[criterion.importance][assessment]++;
+  }
+  if (assessedIds.size !== criterions.size) {
+    return yield* Effect.die(new Error("Job match summary is missing criterion assessments"));
+  }
+  return summary;
+});
 /**
  * Matches a ready resume against the job's stored structured job as of the current UTC month and
  * stores its criterion assessments, unless stored: stored assessments keep their month and are
@@ -62,7 +107,13 @@ export const assessCriterions = Effect.fn("assessCriterions")(function* (
     job: structured,
     asOf,
   });
-  yield* store.storeCriterionAssessments(resumeVersionId, jobId, { asOf, criterionAssessments });
+  const summary = yield* summarizeJobMatch(criterionAssessments, structured);
+  if (!summary) return yield* Effect.die(new Error("Criterion assessments have no summary"));
+  yield* store.storeCriterionAssessments(resumeVersionId, jobId, {
+    asOf,
+    criterionAssessments,
+    summary,
+  });
 });
 
 /**

@@ -3,7 +3,6 @@ export * as TodosStore from "./store";
 import { and, asc, desc, eq, gt, isNull, lt, type SQL, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 
-import { todos } from "#packages/db/schema";
 import { Database } from "#packages/db/service";
 
 import {
@@ -21,6 +20,7 @@ import {
   TodoNotFound,
   type TodoRef,
 } from "../schema";
+import { todos } from "./tables";
 
 /**
  * Todo persistence. Every query is scoped to the caller's user, and to live (not deleted) rows
