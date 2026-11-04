@@ -42,7 +42,8 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `structured-resume`: resume Markdown → numbered lines and stated roles (`StructuredResume.extract`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured resume + structured job → criterion assessments (`MatchingCore.assessCriterions`).
-- `job-catalog`: global jobs: crawling by URL (via `job-scraper`), normalizing, persisting and preparation (structured job, job classifiers); `listLatestJobs` for debugging.
+- `job-catalog`: global jobs: crawling by URL (via `job-scraper`), normalizing and persisting; a stored job is never refetched and keeps its stored Markdown, so its analysis and matches stay consistent; `listLatestJobs` for debugging.
+- `job-analysis`: each catalog job's structured job and job classifier results, computed as jobs change; only absent results are filled, stored ones are never refreshed.
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown).
 - `job-search`: the user's job list with shared triage and labels, URL imports, and each resume's matches.
@@ -82,7 +83,7 @@ Matching for a ready resume never ran or stopped: re-send its `ResumeReady` thro
 that were ready before automatic matching existed. An original version's ID is its resume ID:
 
 ```bash
-curl -X POST http://127.0.0.1:8082/ResumeReadyMatching/onResumeReady/send \
+curl -X POST http://127.0.0.1:8082/MatchingTriggers/onResumeReady/send \
   -H 'content-type: application/json' \
   -d '{"userId":"dev-user","resumeId":"<resume-id>","resumeVersionId":"<resume-id>"}'
 ```
@@ -126,9 +127,13 @@ POST JSON to service-owned operation paths:
   or owned by another user.
 - `/profile/listResumes`: `{ userId }` → `200 ResumeSummary[]`, oldest first, without content.
 - `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
-- `/job-search/listJobEntries`: `{ userId }` → `200 JobListEntry[]`: triage per job, with `matches` per resume.
+- `/profile/renameResume`: renames a resume.
+- `/job-catalog/listLatestJobs`: the latest catalog jobs, for debugging.
+- `/job-search/listJobEntries`: `{ userId, folder, sort, resumeId?, query?, cursor?, limit, counts }` → `200 { items, next, total, counts }`: one keyset page of job list entries (triage, `matches` per resume).
 - `/job-search/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
 - `/job-search/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each job is saved to the job list and, once analyzed, matched against the user's ready resumes in the background.
+- `/job-search/listImports`: the user's import batches.
+- Triage and labels: `/job-search/{listLabels,createLabel,setJobLabel,setJobSeen,setJobStage,setJobStarred,setJobArchived,setJobTrashed,setJobNote,deleteJobs,emptyTrash,getJob}`.
 - `/job-search/recomputeMatch`: `{ userId, resumeId, jobId }` → `204`; saves the job to the job list, then recomputes the match in the background; `404` for an absent resume, `412` for a resume not ready or a job not prepared.
 
 A resume that becomes ready is matched against the user's job list automatically; no re-import is needed.
