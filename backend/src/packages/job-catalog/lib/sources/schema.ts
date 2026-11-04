@@ -1,7 +1,4 @@
-/**
- * Side-effect-free job source contracts: fetched jobs and expected failures.
- * @packageDocumentation
- */
+/** Side-effect-free job source contracts: fetched jobs and expected failures. */
 import { Schema } from "effect";
 
 import type { JobPageError, JobPageIdError } from "#packages/job-scraper/schema";

@@ -4,8 +4,8 @@
  */
 import { Effect } from "effect";
 
-import { identifyJob } from "#packages/job-sources";
-import { JobSources } from "#packages/job-sources/service";
+import { identifyJob } from "./sources/identify-job";
+import { JobSources } from "./sources/service";
 import type { JobId } from "#packages/structured-job/schema";
 
 import type { FindJobError } from "../restate";

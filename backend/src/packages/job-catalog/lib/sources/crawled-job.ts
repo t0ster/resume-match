@@ -3,7 +3,7 @@ import { Effect, Result, Schema } from "effect";
 import { type CrawledJob, djinniJobMetaSchema } from "#packages/job-scraper/schema";
 import { type Job, jobSchema } from "#packages/structured-job/schema";
 
-import { JobConversionFailed } from "../schema";
+import { JobConversionFailed } from "./schema";
 import * as djinni from "./djinni";
 
 /**

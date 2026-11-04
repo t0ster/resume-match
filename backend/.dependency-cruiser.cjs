@@ -22,7 +22,7 @@ const PACKAGE_LAYERS = [
   ["endpoints/api", "endpoints/restate"],
   ["job-search"],
   ["profile", "job-catalog"],
-  ["matching-core", "job-sources", "todos"],
+  ["matching-core", "todos"],
   [
     "db",
     "structured-resume",

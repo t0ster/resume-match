@@ -8,7 +8,7 @@ import { Effect, Layer, Result, Schema } from "effect";
 
 import { jobClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
-import { JobSources } from "#packages/job-sources/service";
+import { JobSources } from "./lib/sources/service";
 import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 import { StructuredJob } from "#packages/structured-job/service";
 

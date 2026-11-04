@@ -23,7 +23,7 @@ import {
   NotAJobPageUrl,
   UnsupportedJobSite,
 } from "#packages/job-scraper/schema";
-import { JobConversionFailed } from "#packages/job-sources/schema";
+import { JobConversionFailed } from "./lib/sources/schema";
 import { jobIdSchema, StructuredJobEvidenceNotFound } from "#packages/structured-job/schema";
 
 import { prepareJobInputSchema } from "./schema";

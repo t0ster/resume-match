@@ -35,9 +35,10 @@ export interface Interface {
 }
 
 /**
- * Job catalog: global stored jobs (the `jobs` table, owned by job-catalog), fetched by URL and
- * prepared with their structured job and job classifier results. Preparation runs on Restate;
- * `prepareJob` returns once it is started. Infrastructure failures are defects.
+ * Job catalog: crawls job postings by URL (via job-scraper), normalizes them to jobs and persists
+ * them (the `jobs` table, owned by job-catalog) with their structured job and job classifier
+ * results. Preparation runs on Restate; `prepareJob` returns once it is started. Infrastructure
+ * failures are defects.
  */
 export class Service extends Context.Service<Service, Interface>()(
   "resume-match/job-catalog/JobCatalog",

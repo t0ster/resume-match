@@ -39,11 +39,10 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 
 - `pdf-to-markdown`: resume PDF → Markdown.
 - `job-scraper`: djinni.co job page URL → Markdown with Djinni job metadata; Djinni job list → job URLs.
-- `job-sources`: job page URL → source-independent job and the source's metadata (`JobSources.fetchJob`); no database.
 - `structured-resume`: resume Markdown → numbered lines and stated roles (`StructuredResume.extract`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured resume + structured job → criterion assessments (`MatchingCore.assessCriterions`).
-- `job-catalog`: global jobs: fetching by URL and preparation (structured job, job classifiers); `listLatestJobs` for debugging.
+- `job-catalog`: global jobs: crawling by URL (via `job-scraper`), normalizing, persisting and preparation (structured job, job classifiers); `listLatestJobs` for debugging.
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown).
 - `job-search`: the user's job list with shared triage and labels, URL imports, and each resume's matches.

@@ -1,17 +1,11 @@
-/**
- * Job sources: fetches a job page through `job-scraper` and converts the crawled job to a
- * source-independent job. job-sources owns source-to-job conversion; job-scraper owns site
- * recognition and page parsing. No database access. Expected HTTP, page and conversion failures are the errors in `./schema`;
- * unexpected failures are defects. A job's ID comes from its URL alone: the package's plain
- * `identifyJob`, not a service method.
- */
+/** The job sources service, its interface and layer. */
 export * as JobSources from "./service";
 
 import { Context, Effect, Layer } from "effect";
 
 import { JobScraper } from "#packages/job-scraper/service";
 
-import { crawledJobMetadata, crawledJobToJob } from "./lib/crawled-job";
+import { crawledJobMetadata, crawledJobToJob } from "./crawled-job";
 import type * as JobSourcesSchema from "./schema";
 
 export interface Interface {
@@ -21,9 +15,9 @@ export interface Interface {
   ) => Effect.Effect<JobSourcesSchema.FetchedJob, JobSourcesSchema.FetchJobError>;
 }
 
-/** Jobs of supported job sites, by URL. */
+/** Job sources: fetches job pages via job-scraper and converts them to jobs; no database; expected failures in `./schema`. */
 export class Service extends Context.Service<Service, Interface>()(
-  "resume-match/job-sources/JobSources",
+  "resume-match/job-catalog/JobSources",
 ) {}
 
 /** Fetches through `JobScraper.layer`, which requires the HTTP client. */
@@ -33,7 +27,7 @@ export const layer = Layer.effect(
     const jobScraper = yield* JobScraper.Service;
 
     return Service.of({
-      fetchJob: Effect.fn("JobSources.fetchJob")(function* (url) {
+      fetchJob: Effect.fn("fetchJob")(function* (url) {
         const crawled = yield* jobScraper.jobPageToMarkdown(url);
         const job = yield* crawledJobToJob(url, crawled);
         return { job, sourceMetadata: crawledJobMetadata(crawled) };

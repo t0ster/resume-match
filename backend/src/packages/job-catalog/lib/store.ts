@@ -6,7 +6,7 @@ import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
 import type { JobClassifierResults } from "#packages/classify/schema";
 import { Database } from "#packages/db/service";
-import type { FetchedJob } from "#packages/job-sources/schema";
+import type { FetchedJob } from "./sources/schema";
 import {
   type Job,
   type JobId,
