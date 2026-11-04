@@ -4,11 +4,9 @@
  * retries never interrupt another; a defect fails the invocation at once, and its caller dies too.
  */
 import { Restate } from "@t0ster/restate-effect";
-import { Array, Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 
 import { type UserId, userIdSchema } from "#lib/auth";
-import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm";
-import { matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import { JobCatalog } from "#packages/job-catalog/service";
 import { MatchingCore } from "#packages/matching-core/service";
@@ -23,18 +21,23 @@ import { Profile } from "#packages/profile/service";
 import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
 import { runImport } from "./lib/job-import";
-import { classifyMatch, assessCriterions } from "./lib/job-matching";
+import {
+  assessCriterionsStep,
+  classifyMatchStep,
+  fillMatch,
+  recomputeMatch,
+  requestFillMatches,
+  requestRecomputeMatch,
+} from "./lib/match";
 import { JobSearchStore } from "./lib/store";
 import {
   JobImportBatch,
   JobListSync,
   JobImports,
   JobMatching,
-  type MatchPair,
-  MatchingIncomplete,
   MatchRecomputation,
   PairMatching,
-  ResumeReadyMatching,
+  MatchingTriggers,
 } from "./restate";
 import {
   type ImportBatch,
@@ -43,12 +46,10 @@ import {
   type RecomputeMatchInput,
 } from "./schema";
 
-const jobMatching = Restate.client(JobMatching);
 const jobImportBatch = Restate.client(JobImportBatch);
 const jobImports = Restate.client(JobImports);
 const matchRecomputation = Restate.client(MatchRecomputation);
-const pairMatching = Restate.client(PairMatching);
-const jobListSync = Restate.client(JobListSync);
+const matchingTriggers = Restate.client(MatchingTriggers);
 
 /**
  * Every handler: steps get three attempts, the first retry after two seconds, then a defect fails
@@ -70,58 +71,11 @@ const isolatedHandlerOptions = {
 } as const;
 
 /**
- * Computes every absent result of one pair's match: its criterion assessments, then each match
- * classifier result, each its own `JobMatching` call, one after another. With `recompute`, stored
- * results are replaced. Fails with {@link MatchingIncomplete} when any result could not be
- * computed.
- */
-// Sequential, not `Restate.all`: a defect then stops before the next call starts, so no child
-// call is still running when the pair's invocation ends and the next one is admitted.
-const computeMatch = Effect.fn("computeMatch")(function* ({
-  resumeVersionId,
-  jobId,
-  recompute,
-}: MatchPair & { recompute: boolean }) {
-  const results = [
-    yield* Restate.result(jobMatching.assessCriterions({ resumeVersionId, jobId, recompute })),
-  ];
-  for (const classifier of matchClassifierIdSchema.literals) {
-    results.push(
-      yield* Restate.result(
-        jobMatching.classifyMatch({ resumeVersionId, jobId, classifier, recompute }),
-      ),
-    );
-  }
-  const errors = Array.getFailures(results);
-  if (errors.length > 0) {
-    return yield* new MatchingIncomplete({ failed: errors.length, total: results.length, errors });
-  }
-});
-
-/** The {@link PairMatching} key of a pair. */
-const pairKey = ({ resumeVersionId, jobId }: MatchPair) => JSON.stringify([resumeVersionId, jobId]);
-
-/**
- * Starts matching each pair's absent results without waiting: each pair is its own
- * {@link PairMatching} invocation, so its failure or defect never reaches this caller or another
- * pair.
- */
-const startPairMatching = (pairs: ReadonlyArray<MatchPair>) =>
-  Effect.forEach(
-    pairs,
-    (pair) => pairMatching.key(pairKey(pair)).matchMissing(pair, { discard: true }),
-    { discard: true },
-  );
-
-/** Model failures worth another step attempt; the handler layer's `runRetry` bounds attempts. */
-const modelRetry = { while: (error: ModelError) => isRetryableModelError(error) };
-
-/**
  * Saves a job to the user's job list unless an entry exists (creating the profile on first use),
  * then, after that write, only while the entry is not deleted and once the job copy has its
  * structured job, lists the user's ready resumes and starts matching each against the job, except
  * `except`. A job analyzed later is matched by `JobListSync.onJobAnalysisChanged`; a resume that becomes
- * ready later by {@link ResumeReadyMatching}.
+ * ready later by `MatchingTriggers.onResumeReady`.
  */
 const matchSavedJob = Effect.fn("matchSavedJob")(function* (
   userId: UserId,
@@ -147,7 +101,7 @@ const matchSavedJob = Effect.fn("matchSavedJob")(function* (
       .pipe(Effect.map((resumes) => resumes.map(({ resumeVersionId }) => resumeVersionId))),
     { success: Schema.Array(resumeVersionIdSchema), error: Schema.Never },
   );
-  yield* startPairMatching(
+  yield* requestFillMatches(
     resumeVersionIds
       .filter((resumeVersionId) => resumeVersionId !== except)
       .map((resumeVersionId) => ({ resumeVersionId, jobId })),
@@ -188,35 +142,7 @@ const ensureMatchReady = Effect.fn("ensureMatchReady")(function* (input: Recompu
 });
 
 const jobMatchingHandlers = JobMatching.toLayer(
-  {
-    assessCriterions: ({ resumeVersionId, jobId, recompute }) =>
-      Restate.run("assess-criterions", assessCriterions(resumeVersionId, jobId, recompute), {
-        success: Schema.Void,
-        error: modelErrorSchema,
-        retry: modelRetry,
-      }).pipe(
-        // Matching ended for good without criterion assessments: a declared failure or a defect.
-        Restate.onError(() =>
-          Effect.gen(function* () {
-            const store = yield* JobSearchStore.Service;
-            yield* Restate.run(
-              "mark-match-failed",
-              store.markMatchingFailed(resumeVersionId, jobId),
-              {
-                success: Schema.Void,
-                error: Schema.Never,
-              },
-            );
-          }).pipe(Effect.orDie),
-        ),
-      ),
-    classifyMatch: ({ resumeVersionId, jobId, classifier, recompute }) =>
-      Restate.run(
-        `classify-${classifier}`,
-        classifyMatch(resumeVersionId, jobId, classifier, recompute),
-        { success: Schema.Void, error: modelErrorSchema, retry: modelRetry },
-      ),
-  },
+  { assessCriterions: assessCriterionsStep, classifyMatch: classifyMatchStep },
   handlerOptions,
 );
 
@@ -299,7 +225,7 @@ const matchRecomputationHandlers = MatchRecomputation.toLayer(
     run: (input) =>
       Effect.gen(function* () {
         const pair = { resumeVersionId: yield* ensureMatchReady(input), jobId: input.jobId };
-        yield* pairMatching.key(pairKey(pair)).recompute(pair);
+        yield* requestRecomputeMatch(pair);
       }),
   },
   handlerOptions,
@@ -307,17 +233,24 @@ const matchRecomputationHandlers = MatchRecomputation.toLayer(
 
 const pairMatchingHandlers = PairMatching.toLayer(
   {
-    // Matching failures stay visible on the stored match; a defect fails only this pair.
-    matchMissing: (pair) =>
-      computeMatch({ ...pair, recompute: false }).pipe(
-        Effect.catchTag("MatchingIncomplete", () => Effect.void),
-      ),
-    recompute: (pair) => computeMatch({ ...pair, recompute: true }),
+    // A defect fails only this pair.
+    matchMissing: fillMatch,
+    recompute: recomputeMatch,
   },
   isolatedHandlerOptions,
 );
 
-const resumeReadyMatchingHandlers = ResumeReadyMatching.toLayer(
+/** Savers handled per `fanOutMatching` invocation. */
+const fanOutBatchSize = 200;
+
+/** Retries without an attempt limit, backing off to one minute. */
+const jobListSyncRetryPolicy = {
+  initialInterval: "1 second",
+  maxInterval: "1 minute",
+  exponentiationFactor: 2,
+} as const;
+
+const matchingTriggersHandlers = MatchingTriggers.toLayer(
   {
     onResumeReady: ({ userId, resumeId, resumeVersionId }) =>
       Effect.gen(function* () {
@@ -352,17 +285,8 @@ const resumeReadyMatchingHandlers = ResumeReadyMatching.toLayer(
           ),
           { success: Schema.Array(jobIdSchema), error: Schema.Never },
         );
-        yield* startPairMatching(structuredJobIds.map((jobId) => ({ resumeVersionId, jobId })));
+        yield* requestFillMatches(structuredJobIds.map((jobId) => ({ resumeVersionId, jobId })));
       }),
-  },
-  isolatedHandlerOptions,
-);
-
-/** Savers handled per `fanOutMatching` invocation. */
-const fanOutBatchSize = 200;
-
-const jobListSyncHandlers = JobListSync.toLayer(
-  {
     fanOutMatching: ({ jobId, afterProfileId }) =>
       Effect.gen(function* () {
         const store = yield* JobSearchStore.Service;
@@ -389,11 +313,11 @@ const jobListSyncHandlers = JobListSync.toLayer(
             error: Schema.Never,
           },
         );
-        yield* startPairMatching(
+        yield* requestFillMatches(
           batch.resumeVersionIds.map((resumeVersionId) => ({ resumeVersionId, jobId })),
         );
         if (batch.next !== null) {
-          yield* jobListSync.fanOutMatching(
+          yield* matchingTriggers.fanOutMatching(
             { jobId, afterProfileId: batch.next },
             { discard: true },
           );
@@ -405,7 +329,20 @@ const jobListSyncHandlers = JobListSync.toLayer(
           error: Schema.Never,
         });
       }),
+  },
+  // Per handler, so no service-level `maxAttempts` reaches `fanOutMatching`: a lost fan-out leaves
+  // the job unmatched until its next analysis event, so its steps (no step `retry`) and invocation
+  // retry without a limit, backing off, then pause (default `onDefect`), as `JobListSync`.
+  {
+    handlers: {
+      onResumeReady: isolatedHandlerOptions,
+      fanOutMatching: { retryPolicy: jobListSyncRetryPolicy },
+    },
+  },
+);
 
+const jobListSyncHandlers = JobListSync.toLayer(
+  {
     onJobChanged: (event) =>
       Effect.gen(function* () {
         const store = yield* JobSearchStore.Service;
@@ -427,7 +364,7 @@ const jobListSyncHandlers = JobListSync.toLayer(
           { success: Schema.Boolean, error: Schema.Never },
         );
         if (fanOut) {
-          yield* jobListSync.fanOutMatching(
+          yield* matchingTriggers.fanOutMatching(
             { jobId: event.jobId, afterProfileId: null },
             { discard: true },
           );
@@ -442,7 +379,7 @@ const jobListSyncHandlers = JobListSync.toLayer(
    */
   {
     runRetry: { initialInterval: "1 second", maxInterval: "1 minute", exponentiationFactor: 2 },
-    retryPolicy: { initialInterval: "1 second", maxInterval: "1 minute", exponentiationFactor: 2 },
+    retryPolicy: jobListSyncRetryPolicy,
   },
 );
 
@@ -453,7 +390,7 @@ export const JobSearchRestateHandlers = Layer.mergeAll(
   jobImportsHandlers,
   matchRecomputationHandlers,
   pairMatchingHandlers,
-  resumeReadyMatchingHandlers,
+  matchingTriggersHandlers,
   jobListSyncHandlers,
 ).pipe(
   Layer.provide([

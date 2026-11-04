@@ -140,16 +140,28 @@ export const JobImportBatch = Restate.service(
 );
 
 /**
- * Matches a newly ready resume against the user's saved, non-deleted jobs (trashed included) that
- * have their structured job; saved jobs analyzed later are matched by `JobListSync.onJobAnalysisChanged`. Reachable through
- * ingress, so operators can re-send or backfill a `ResumeReady`.
+ * Starts matching when either side of a pair becomes ready: a resume (`onResumeReady`) or a saved
+ * job's structured job (`fanOutMatching`, started by `JobListSync.onJobAnalysisChanged`).
+ * `onResumeReady` is reachable through ingress, so operators can re-send or backfill a `ResumeReady`.
  */
-export const ResumeReadyMatching = Restate.service("ResumeReadyMatching", {
+export const MatchingTriggers = Restate.service("MatchingTriggers", {
   /**
    * Checks that the event names a ready, non-deleted resume version of that user, doing nothing
-   * otherwise; then lists the saved prepared jobs and starts matching each pair without waiting.
+   * otherwise; then lists the user's saved, non-deleted jobs (trashed included) that have their
+   * structured job and starts matching each pair without waiting.
    */
   onResumeReady: Restate.handler({ input: resumeReadySchema, success: Schema.Void }),
+  /**
+   * Starts matching the job against the ready resumes of one page of profiles with the job saved
+   * (not deleted, trashed included, after `afterProfileId`) that have no match yet, then sends the
+   * next page to itself; after the last page's sends, records the fan-out as completed. Matching
+   * computes only absent results, one pair at a time, so overlapping chains are harmless.
+   */
+  fanOutMatching: Restate.handler({
+    input: Schema.Struct({ jobId: jobIdSchema, afterProfileId: Schema.NullOr(profileIdSchema) }),
+    success: Schema.Void,
+    options: { ingressPrivate: true },
+  }),
 });
 
 /** A user's URL import batches, keyed by user ID. */
@@ -216,20 +228,10 @@ export const JobListSync = Restate.service(
     /**
      * Stores the event's analysis unless a stored copy has the same or a higher analysis revision;
      * then, while the copy has its structured job and its matching fan-out has not completed,
-     * starts `fanOutMatching` for the job.
+     * starts `MatchingTriggers.fanOutMatching` for the job.
      */
     onJobAnalysisChanged: Restate.handler({
       input: jobAnalysisChangedSchema,
-      success: Schema.Void,
-    }),
-    /**
-     * Starts matching the job against the ready resumes of one page of profiles with the job saved
-     * (not deleted, trashed included, after `afterProfileId`) that have no match yet, then sends the
-     * next page to itself; after the last page's sends, records the fan-out as completed. Matching
-     * computes only absent results, one pair at a time, so overlapping chains are harmless.
-     */
-    fanOutMatching: Restate.handler({
-      input: Schema.Struct({ jobId: jobIdSchema, afterProfileId: Schema.NullOr(profileIdSchema) }),
       success: Schema.Void,
     }),
   },

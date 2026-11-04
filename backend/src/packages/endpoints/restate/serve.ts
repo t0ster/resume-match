@@ -26,7 +26,7 @@ import { ResumeReadyListener } from "#packages/profile/service";
 // fetch HTTP client. Restate streams both
 // ways over HTTP/2 (experimental in Bun.serve); without disableLogger every invocation attempt
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
-const resumeReadyMatching = Restate.client(JobSearchRestate.ResumeReadyMatching);
+const matchingTriggers = Restate.client(JobSearchRestate.MatchingTriggers);
 const jobListSync = Restate.client(JobSearchRestate.JobListSync);
 const jobAnalysis = Restate.client(JobAnalysisRestate.JobAnalysis);
 
@@ -35,7 +35,7 @@ const resumeReadyListenerLayer = Layer.succeed(
   ResumeReadyListener,
   ResumeReadyListener.of({
     resumeReady: (event) =>
-      resumeReadyMatching.onResumeReady(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
+      matchingTriggers.onResumeReady(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
   }),
 );
 

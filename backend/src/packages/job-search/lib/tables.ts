@@ -155,7 +155,7 @@ export const jobs = schema.table(
       .default({}),
     /**
      * When matching was dispatched for every saver of the structured job
-     * (`JobListSync.fanOutMatching`); NULL until then, so an interrupted fan-out is restarted by the next analysis event.
+     * (`MatchingTriggers.fanOutMatching`); NULL until then, so an interrupted fan-out is restarted by the next analysis event.
      */
     matchingFannedOutAt: timestamp("matching_fanned_out_at", { withTimezone: true }),
   },
