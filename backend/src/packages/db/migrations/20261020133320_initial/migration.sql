@@ -1,8 +1,18 @@
+CREATE SCHEMA "analysis";
+--> statement-breakpoint
 CREATE SCHEMA "catalog";
 --> statement-breakpoint
 CREATE SCHEMA "search";
 --> statement-breakpoint
 CREATE SCHEMA "profile";
+--> statement-breakpoint
+CREATE TABLE "analysis"."jobs" (
+	"job_id" text PRIMARY KEY,
+	"structured" jsonb,
+	"classifier_results" jsonb DEFAULT '{}' NOT NULL,
+	"revision" bigint DEFAULT 1 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
 --> statement-breakpoint
 CREATE TABLE "catalog"."jobs" (
 	"id" text PRIMARY KEY,
@@ -18,27 +28,27 @@ CREATE TABLE "catalog"."jobs" (
 	"location_types" text[] DEFAULT '{}'::text[] NOT NULL,
 	"candidate_countries" text[] DEFAULT '{}'::text[] NOT NULL,
 	"meta" jsonb DEFAULT '{}' NOT NULL,
-	"structured" jsonb,
-	"classifier_results" jsonb,
 	"revision" bigint DEFAULT 1 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "search"."jobs" (
 	"job_id" text PRIMARY KEY,
-	"revision" bigint NOT NULL,
-	"title" text NOT NULL,
-	"company" text NOT NULL,
-	"url" text NOT NULL,
-	"date_posted" timestamp with time zone NOT NULL,
-	"last_fetched_at" timestamp with time zone NOT NULL,
-	"offline" boolean NOT NULL,
+	"posting_revision" bigint,
+	"title" text,
+	"company" text,
+	"url" text,
+	"date_posted" timestamp with time zone,
+	"last_fetched_at" timestamp with time zone,
+	"offline" boolean,
 	"salary" jsonb,
 	"employment_type" text,
-	"location_types" text[] NOT NULL,
-	"candidate_countries" text[] NOT NULL,
-	"prepared" boolean NOT NULL,
-	"classifier_results" jsonb NOT NULL
+	"location_types" text[],
+	"candidate_countries" text[],
+	"analysis_revision" bigint,
+	"structured" jsonb,
+	"job_classifiers" jsonb DEFAULT '{}' NOT NULL,
+	"matching_fanned_out_at" timestamp with time zone
 );
 --> statement-breakpoint
 CREATE TABLE "search"."labels" (
@@ -132,7 +142,7 @@ CREATE TABLE "todos" (
 	CONSTRAINT "todos_pkey" PRIMARY KEY("user_id","id")
 );
 --> statement-breakpoint
-CREATE INDEX "jobs_date_posted_job_id_idx" ON "search"."jobs" ("date_posted" DESC,"job_id");--> statement-breakpoint
+CREATE INDEX "jobs_date_posted_job_id_idx" ON "search"."jobs" ("date_posted" DESC,"job_id") WHERE "posting_revision" is not null;--> statement-breakpoint
 CREATE INDEX "profile_job_labels_label_idx" ON "search"."profile_job_labels" ("profile_id","label_id","job_id");--> statement-breakpoint
 CREATE INDEX "profile_jobs_listed_idx" ON "search"."profile_jobs" ("profile_id") WHERE "deleted_at" is null;--> statement-breakpoint
 CREATE INDEX "resume_version_jobs_job_id_idx" ON "search"."resume_version_jobs" ("job_id","resume_version_id");--> statement-breakpoint

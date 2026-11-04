@@ -11,6 +11,18 @@
       "statementType": "create_schema",
       "statementTarget": [
         "schema",
+        "analysis"
+      ],
+      "writes": [
+        "s|sch|analysis",
+        "n|sch|analysis",
+        "e|sch|analysis"
+      ]
+    },
+    {
+      "statementType": "create_schema",
+      "statementTarget": [
+        "schema",
         "catalog"
       ],
       "writes": [
@@ -41,6 +53,25 @@
         "s|sch|profile",
         "n|sch|profile",
         "e|sch|profile"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "analysis",
+        "jobs"
+      ],
+      "writes": [
+        "s|tbl|analysis.jobs",
+        "n|tbl|analysis.jobs",
+        "e|tbl|analysis.jobs",
+        "n|rel|analysis.jobs",
+        "n|type|analysis.jobs",
+        "n|rel|analysis.jobs_pkey"
+      ],
+      "reads": [
+        "n|sch|analysis"
       ]
     },
     {
@@ -504,6 +535,10 @@
   ],
   "ddl": [
     {
+      "name": "analysis",
+      "entityType": "schemas"
+    },
+    {
       "name": "catalog",
       "entityType": "schemas"
     },
@@ -514,6 +549,12 @@
     {
       "name": "profile",
       "entityType": "schemas"
+    },
+    {
+      "schema": "analysis",
+      "name": "jobs",
+      "isRlsEnabled": false,
+      "entityType": "tables"
     },
     {
       "schema": "catalog",
@@ -574,6 +615,71 @@
       "name": "todos",
       "isRlsEnabled": false,
       "entityType": "tables"
+    },
+    {
+      "schema": "analysis",
+      "table": "jobs",
+      "name": "job_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "analysis",
+      "table": "jobs",
+      "name": "structured",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "analysis",
+      "table": "jobs",
+      "name": "classifier_results",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'{}'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "analysis",
+      "table": "jobs",
+      "name": "revision",
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "1",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "analysis",
+      "table": "jobs",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
     },
     {
       "schema": "catalog",
@@ -747,32 +853,6 @@
     {
       "schema": "catalog",
       "table": "jobs",
-      "name": "structured",
-      "type": "jsonb",
-      "typeSchema": null,
-      "notNull": false,
-      "dimensions": 0,
-      "default": null,
-      "generated": null,
-      "identity": null,
-      "entityType": "columns"
-    },
-    {
-      "schema": "catalog",
-      "table": "jobs",
-      "name": "classifier_results",
-      "type": "jsonb",
-      "typeSchema": null,
-      "notNull": false,
-      "dimensions": 0,
-      "default": null,
-      "generated": null,
-      "identity": null,
-      "entityType": "columns"
-    },
-    {
-      "schema": "catalog",
-      "table": "jobs",
       "name": "revision",
       "type": "bigint",
       "typeSchema": null,
@@ -812,10 +892,10 @@
     {
       "schema": "search",
       "table": "jobs",
-      "name": "revision",
+      "name": "posting_revision",
       "type": "bigint",
       "typeSchema": null,
-      "notNull": true,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -828,7 +908,7 @@
       "name": "title",
       "type": "text",
       "typeSchema": null,
-      "notNull": true,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -841,7 +921,7 @@
       "name": "company",
       "type": "text",
       "typeSchema": null,
-      "notNull": true,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -854,7 +934,7 @@
       "name": "url",
       "type": "text",
       "typeSchema": null,
-      "notNull": true,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -867,7 +947,7 @@
       "name": "date_posted",
       "type": "timestamp with time zone",
       "typeSchema": null,
-      "notNull": true,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -880,7 +960,7 @@
       "name": "last_fetched_at",
       "type": "timestamp with time zone",
       "typeSchema": null,
-      "notNull": true,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -893,7 +973,7 @@
       "name": "offline",
       "type": "boolean",
       "typeSchema": null,
-      "notNull": true,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -932,7 +1012,7 @@
       "name": "location_types",
       "type": "text",
       "typeSchema": null,
-      "notNull": true,
+      "notNull": false,
       "dimensions": 1,
       "default": null,
       "generated": null,
@@ -945,7 +1025,7 @@
       "name": "candidate_countries",
       "type": "text",
       "typeSchema": null,
-      "notNull": true,
+      "notNull": false,
       "dimensions": 1,
       "default": null,
       "generated": null,
@@ -955,10 +1035,10 @@
     {
       "schema": "search",
       "table": "jobs",
-      "name": "prepared",
-      "type": "boolean",
+      "name": "analysis_revision",
+      "type": "bigint",
       "typeSchema": null,
-      "notNull": true,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -968,10 +1048,36 @@
     {
       "schema": "search",
       "table": "jobs",
-      "name": "classifier_results",
+      "name": "structured",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "search",
+      "table": "jobs",
+      "name": "job_classifiers",
       "type": "jsonb",
       "typeSchema": null,
       "notNull": true,
+      "dimensions": 0,
+      "default": "'{}'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "search",
+      "table": "jobs",
+      "name": "matching_fanned_out_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -1815,7 +1921,7 @@
         }
       ],
       "isUnique": false,
-      "where": null,
+      "where": "\"posting_revision\" is not null",
       "with": "",
       "method": "btree",
       "concurrently": false,
@@ -2119,6 +2225,16 @@
       "columns": [
         "user_id",
         "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "analysis",
+      "table": "jobs",
+      "name": "jobs_pkey",
+      "columns": [
+        "job_id"
       ],
       "nameExplicit": false,
       "entityType": "pks"

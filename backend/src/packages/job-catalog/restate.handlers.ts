@@ -1,42 +1,22 @@
 /**
  * Implements the job catalog's Restate contracts; {@link JobCatalogRestateHandlers} registers
- * them with the Restate endpoint. Step services run one durable step per invocation, so a step's
- * retries never interrupt another; a defect fails the invocation at once, and its caller dies too.
+ * them with the Restate endpoint. A defect fails the invocation at once, and its caller dies too.
  */
 import { Restate } from "@t0ster/restate-effect";
-import { Effect, Layer, Result, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 
-import { jobClassifierIdSchema } from "#packages/classify/schema";
-import { Classify } from "#packages/classify/service";
-import { JobSources } from "./lib/sources/service";
 import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
-import { StructuredJob } from "#packages/structured-job/service";
 
-import { importStep } from "./lib/import-step";
 import { findOrFetchStoredJob } from "./lib/job-fetching";
-import { classifyJob, structureJob } from "./lib/job-preparation";
+import { JobSources } from "./lib/sources/service";
 import { JobCatalogStore } from "./lib/store";
-import {
-  computeResultError,
-  findJobError,
-  JobFetching,
-  JobPreparation,
-  JobUrlPreparation,
-  structureJobError,
-} from "./restate";
+import { type FindJobError, findJobError, JobCatalogBackfill, JobFetching } from "./restate";
 import { type JobChanged, jobChangedSchema } from "./schema";
 import { JobChangedListener } from "./service";
 
-/** One durable import step with the import pipeline's retry decisions; shared with job processing. */
-export { importStep };
-
-const jobFetching = Restate.client(JobFetching);
-const jobPreparation = Restate.client(JobPreparation);
-
 /**
  * Every handler: steps get three attempts, the first retry after two seconds, then a defect fails
- * the invocation at once, so callers die or get an error instead of waiting, and `Restate.onError`
- * cleanup runs.
+ * the invocation at once, so callers die or get an error instead of waiting.
  */
 const handlerOptions = {
   onDefect: "fail",
@@ -45,6 +25,20 @@ const handlerOptions = {
 
 /** Jobs read per journaled step by `backfillJobChanges`. */
 const backfillBatchSize = 100;
+
+/**
+ * Whether another attempt may succeed, per find-job failure tag: only temporary outages. Every
+ * tag must be listed, so a new error cannot compile without a retry decision.
+ */
+const retryableFindJobErrors = {
+  UnsupportedJobSite: false,
+  NotAJobPageUrl: false,
+  JobPageNotFound: false,
+  JobPageUnavailable: true,
+  JobPageRequestRejected: false,
+  JobPageUnreadable: false,
+  JobConversionFailed: false,
+} as const satisfies Record<FindJobError["_tag"], boolean>;
 
 /**
  * After a job write step (or one that skipped its write): reads the job's persisted list facts and
@@ -61,56 +55,20 @@ const notifyJobChanged = (jobId: JobId) =>
     yield* (yield* JobChangedListener).jobChanged(change);
   });
 
-/**
- * Computes every absent job classifier result, each its own `JobPreparation` call with its own
- * retries. Expected failures are not reported, so a later call computes what is still absent.
- */
-export const computeJobClassifierResults = (jobId: JobId) =>
-  Restate.all(
-    jobClassifierIdSchema.literals.map((classifier) =>
-      Restate.result(jobPreparation.classifyJob({ jobId, classifier })),
-    ),
-  ).pipe(Restate.asVoid);
-
 const jobFetchingHandlers = JobFetching.toLayer(
   {
     findOrFetchJob: (url) =>
-      importStep("find-or-fetch-job", findOrFetchStoredJob(url), {
+      Restate.run("find-or-fetch-job", findOrFetchStoredJob(url), {
         success: jobIdSchema,
         error: findJobError,
+        retry: { while: (error: FindJobError) => retryableFindJobErrors[error._tag] },
       }).pipe(Effect.tap(notifyJobChanged)),
   },
   handlerOptions,
 );
 
-const jobPreparationHandlers = JobPreparation.toLayer(
+const jobCatalogBackfillHandlers = JobCatalogBackfill.toLayer(
   {
-    structureJob: (jobId) =>
-      importStep("structure-job", structureJob(jobId), {
-        success: Schema.Void,
-        error: structureJobError,
-      }).pipe(Effect.andThen(notifyJobChanged(jobId))),
-    classifyJob: ({ jobId, classifier }) =>
-      importStep(`classify-${classifier}`, classifyJob(jobId, classifier), {
-        success: Schema.Void,
-        error: computeResultError,
-      }).pipe(Effect.andThen(notifyJobChanged(jobId))),
-  },
-  handlerOptions,
-);
-
-const jobUrlPreparationHandlers = JobUrlPreparation.toLayer(
-  {
-    prepareJob: ({ url }) =>
-      Effect.gen(function* () {
-        const jobId = yield* jobFetching.findOrFetchJob(url);
-        const [structured] = yield* Restate.all([
-          Restate.result(jobPreparation.structureJob(jobId)),
-          computeJobClassifierResults(jobId),
-        ]);
-        if (Result.isFailure(structured)) return yield* Effect.fail(structured.failure);
-        return { jobId };
-      }),
     backfillJobChanges: () =>
       Effect.gen(function* () {
         const store = yield* JobCatalogStore.Service;
@@ -137,8 +95,5 @@ const jobUrlPreparationHandlers = JobUrlPreparation.toLayer(
 /** The job catalog's Restate handlers, with their dependencies. */
 export const JobCatalogRestateHandlers = Layer.mergeAll(
   jobFetchingHandlers,
-  jobPreparationHandlers,
-  jobUrlPreparationHandlers,
-).pipe(
-  Layer.provide([JobCatalogStore.layer, StructuredJob.layer, Classify.layer, JobSources.layer]),
-);
+  jobCatalogBackfillHandlers,
+).pipe(Layer.provide([JobCatalogStore.layer, JobSources.layer]));

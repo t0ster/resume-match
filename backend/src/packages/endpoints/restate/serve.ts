@@ -12,6 +12,9 @@ import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
+import { JobAnalysisRestate } from "#packages/job-analysis/restate";
+import { JobAnalysisRestateHandlers } from "#packages/job-analysis/restate.handlers";
+import { JobAnalysisChangedListener } from "#packages/job-analysis/service";
 import { JobCatalogRestateHandlers } from "#packages/job-catalog/restate.handlers";
 import { JobChangedListener } from "#packages/job-catalog/service";
 import { JobSearchRestate } from "#packages/job-search/restate";
@@ -25,30 +28,45 @@ import { ResumeReadyListener } from "#packages/profile/service";
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
 const resumeReadyMatching = Restate.client(JobSearchRestate.ResumeReadyMatching);
 const jobListSync = Restate.client(JobSearchRestate.JobListSync);
+const jobAnalysis = Restate.client(JobAnalysisRestate.JobAnalysis);
 
 // Profile's ResumeProcessing calls this inside its invocation, so the send is journaled there.
 const resumeReadyListenerLayer = Layer.succeed(
   ResumeReadyListener,
   ResumeReadyListener.of({
     resumeReady: (event) =>
-      resumeReadyMatching
-        .handleResumeReady(event, { discard: true })
-        .pipe(Effect.asVoid, Effect.orDie),
+      resumeReadyMatching.onResumeReady(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
   }),
 );
 
-// Job-catalog's handlers call this inside their invocations, so the send is journaled there.
+// Job-catalog's handlers call this inside their invocations, so the sends are journaled there.
 const jobChangedListenerLayer = Layer.succeed(
   JobChangedListener,
   JobChangedListener.of({
     jobChanged: (event) =>
-      jobListSync.apply(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
+      Effect.all(
+        [
+          jobListSync.onJobChanged(event, { discard: true }),
+          jobAnalysis.key(event.jobId).onJobChanged(event, { discard: true }),
+        ],
+        { discard: true },
+      ).pipe(Effect.orDie),
+  }),
+);
+
+// Job-analysis's handlers call this inside their invocations, so the send is journaled there.
+const jobAnalysisChangedListenerLayer = Layer.succeed(
+  JobAnalysisChangedListener,
+  JobAnalysisChangedListener.of({
+    jobAnalysisChanged: (event) =>
+      jobListSync.onJobAnalysisChanged(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
   }),
 );
 
 export const restateServerLayer = Layer.mergeAll(
   ProfileRestateHandlers.pipe(Layer.provide(resumeReadyListenerLayer)),
   JobCatalogRestateHandlers.pipe(Layer.provide(jobChangedListenerLayer)),
+  JobAnalysisRestateHandlers.pipe(Layer.provide(jobAnalysisChangedListenerLayer)),
   JobSearchRestateHandlers,
 ).pipe(
   Layer.provide([Restate.layerHttp, FetchHttpClient.layer]),

@@ -101,7 +101,7 @@ export interface Interface {
 
 /**
  * Job search: a user's job list with shared triage and labels, matches of the user's resumes
- * against jobs with their evidence, and URL imports that fetch, prepare and match jobs. Owns job
+ * against jobs with their evidence, and URL imports that fetch and save jobs. Owns job
  * list entries, matches and labels; resumes come from profile, jobs from job-catalog. Imports and
  * matching run on Restate; those operations return once started. Infrastructure failures are
  * defects; callers see only the domain errors in `./schema`.

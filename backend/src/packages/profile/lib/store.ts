@@ -75,6 +75,10 @@ export interface Interface {
   readonly listReadyResumeVersions: (
     userId: UserId,
   ) => Effect.Effect<ReadonlyArray<{ resumeId: ResumeId; resumeVersionId: ResumeVersionId }>>;
+  /** The ready, non-deleted resumes' original versions of any of the profiles. */
+  readonly listProfilesReadyResumeVersionIds: (
+    profileIds: ReadonlyArray<ProfileId>,
+  ) => Effect.Effect<ReadonlyArray<ResumeVersionId>>;
   /**
    * One owned resume's original version and its status; absent, deleted and not-owned resumes all
    * return undefined.
@@ -336,6 +340,23 @@ export const layer = Layer.effect(
             resumeVersionId: decodeResumeVersionId(row.resumeVersionId),
           }),
         );
+      }, Effect.orDie),
+      listProfilesReadyResumeVersionIds: Effect.fn("listProfilesReadyResumeVersionIds")(function* (
+        profileIds,
+      ) {
+        if (profileIds.length === 0) return [];
+        const rows = yield* db
+          .select({ resumeVersionId: resumeVersions.id })
+          .from(resumes)
+          .innerJoin(resumeVersions, originalVersion)
+          .where(
+            and(
+              inArray(resumes.profileId, [...profileIds]),
+              eq(resumeVersions.status, "ready"),
+              isNull(resumes.deletedAt),
+            ),
+          );
+        return yield* Effect.forEach(rows, (row) => decodeResumeVersionId(row.resumeVersionId));
       }, Effect.orDie),
       findOwnedResumeVersion: Effect.fn("findOwnedResumeVersion")(function* (userId, resumeId) {
         const [row] = yield* db

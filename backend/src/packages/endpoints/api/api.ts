@@ -7,7 +7,7 @@
  */
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
-import { listLatestJobsOutputSchema, prepareJobInputSchema } from "#packages/job-catalog/schema";
+import { listLatestJobsOutputSchema } from "#packages/job-catalog/schema";
 import {
   createLabelInputSchema,
   getJobInputSchema,
@@ -113,14 +113,11 @@ export class ProfileApi extends HttpApiGroup.make("profile")
   )
   .prefix("/profile") {}
 
-/** Global stored jobs and their preparation by URL; preparation runs asynchronously after submission. */
+/** Global stored job postings. */
 export class JobCatalogApi extends HttpApiGroup.make("jobCatalog")
   .add(
     HttpApiEndpoint.post("listLatestJobs", "/listLatestJobs", {
       success: listLatestJobsOutputSchema,
-    }),
-    HttpApiEndpoint.post("prepareJob", "/prepareJob", {
-      payload: prepareJobInputSchema,
     }),
   )
   .prefix("/job-catalog") {}

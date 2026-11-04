@@ -1,6 +1,7 @@
 /**
  * Reads of the user's job list composed from their owners: entries, triage, labels, matches and
- * list facts from job-search's store, ready resumes from Profile, and full jobs from JobCatalog.
+ * list facts and job analyses from job-search's store, ready resumes from Profile, and job postings
+ * with their Markdown from JobCatalog.
  */
 import { Effect, Struct } from "effect";
 
@@ -125,17 +126,14 @@ export const findJob = Effect.fn("findJob")(function* (
     versions.map(({ resumeVersionId }) => resumeVersionId),
     [jobId],
   );
-  const catalog = yield* JobCatalog.Service;
-  const [job] = yield* catalog.getJobs([jobId]);
-  if (!job) return yield* Effect.die(new Error(`Job list entry ${jobId} has no stored job`));
-  const { markdown } = yield* catalog.findJobPreparation(jobId);
-  const { classifierResults, ...facts } = job;
+  const job = yield* (yield* JobCatalog.Service).getJob(jobId).pipe(Effect.orDie);
+  const { structured, jobClassifiers } = yield* store.findJobAnalysis(jobId);
   const { jobId: _, ...triage } = entry;
   return {
-    ...facts,
-    markdown,
+    ...job,
+    structured,
     ...triage,
-    jobClassifiers: classifierResults,
+    jobClassifiers,
     matches: toJobListMatches(versions, matches),
   };
 });
@@ -145,15 +143,11 @@ export const findMatch = Effect.fn("findMatch")(function* (
   userId: UserId,
   resumeId: ResumeId,
   jobId: JobId,
-): Effect.fn.Return<
-  Match,
-  MatchNotFound,
-  Profile.Service | JobSearchStore.Service | JobCatalog.Service
-> {
+): Effect.fn.Return<Match, MatchNotFound, Profile.Service | JobSearchStore.Service> {
   const profile = yield* Profile.Service;
   const profileId = yield* profile.findProfileId(userId);
   if (!profileId) return yield* new MatchNotFound({ resumeId, jobId });
-  // Own rows before Profile and JobCatalog, as in findJobEntries: a stored match's resume is ready
+  // Own rows before Profile, as in findJobEntries: a stored match's resume is ready
   // or later deleted, never processing.
   const match = yield* (yield* JobSearchStore.Service).findListedMatch(
     profileId,
@@ -165,8 +159,9 @@ export const findMatch = Effect.fn("findMatch")(function* (
     .getResume({ userId, resumeId })
     .pipe(Effect.catchTag("ResumeNotFound", () => Effect.succeed(undefined)));
   if (!resume) return yield* new MatchNotFound({ resumeId, jobId });
-  const [job] = yield* (yield* JobCatalog.Service).getJobs([jobId]);
-  const structuredJob = job?.structured ?? null;
+  const { structured: structuredJob } = yield* (yield* JobSearchStore.Service).findJobAnalysis(
+    jobId,
+  );
   const structuredResume = resume.status === "ready" ? resume.structured : null;
   const { criterionAssessments } = match;
   const citedResumeLines = new Set(

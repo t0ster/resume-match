@@ -5,11 +5,7 @@
  */
 import { Result } from "effect";
 
-import type {
-  FindJobError,
-  ImportStepError,
-  StructureJobError,
-} from "#packages/job-catalog/restate";
+import type { FindJobError } from "#packages/job-catalog/restate";
 import type { JobId } from "#packages/structured-job/schema";
 
 import type { ImportBatch } from "../schema";
@@ -23,33 +19,20 @@ const importFailureMessages = {
   JobPageRequestRejected: "Job page request was rejected",
   JobPageUnreadable: "Job page could not be read",
   JobConversionFailed: "Job posting could not be converted",
-  ModelUnavailable: "Model service is unavailable",
-  ModelRequestRejected: "Model request was rejected",
-  ModelRefused: "Model declined to process this content",
-  ModelOutputInvalid: "Model returned an unusable result",
-  StructuredJobEvidenceNotFound: "Extracted job evidence could not be verified",
-} as const satisfies Record<ImportStepError["_tag"], string>;
+} as const satisfies Record<FindJobError["_tag"], string>;
 
 /** Finds or fetches the job at one item's URL. */
 type FindJobStep = { kind: "find-job"; index: number; url: URL };
-/** Extracts a job's structured job. */
-type StructureJobStep = { kind: "structure-job"; jobId: JobId };
-/** Computes a job's absent job classifier results. */
-type ClassifyJobStep = { kind: "classify-job"; jobId: JobId };
-/** Saves a job with its structured job to the user's job list and starts matching it. */
+/** Saves a job to the user's job list and, once analyzed, starts matching it. */
 type MatchJobStep = { kind: "match-job"; jobId: JobId };
 
 /** One step of the plan; each runs once, and each object is the identity of its run. */
-export type ImportBatchStep = FindJobStep | StructureJobStep | ClassifyJobStep | MatchJobStep;
+export type ImportBatchStep = FindJobStep | MatchJobStep;
 
-/**
- * A step's outcome. Job classifier and matching outcomes are not reported, so they carry none: a
- * later import computes what is still absent.
- */
+/** A step's outcome. Saving never fails, and matching outcomes are not reported, so it carries none. */
 export type SettledImportBatchStep =
   | { step: FindJobStep; result: Result.Result<JobId, FindJobError> }
-  | { step: StructureJobStep; result: Result.Result<void, StructureJobError> }
-  | { step: ClassifyJobStep | MatchJobStep };
+  | { step: MatchJobStep };
 
 /** Steps to run next, and the batch's progress when it changed. */
 export interface ImportBatchPlanUpdate {
@@ -57,22 +40,19 @@ export interface ImportBatchPlanUpdate {
   progress?: ImportBatch;
 }
 
-/** A settled item's job: ready, or failed with a safe message. */
+/** A settled item's job: imported, or failed with a safe message. */
 type SettledItemJob = Exclude<ImportBatch["items"][number]["job"], { status: "pending" }>;
 
-/** A job within a batch: the items it serves, and its outcome once its structure step settled. */
+/** A job within a batch: the items it serves, and whether it was saved to the job list. */
 interface BatchJob {
   indexes: number[];
-  outcome?: SettledItemJob;
+  saved: boolean;
 }
 
 /**
- * Finds or fetches each URL's job and prepares it once, however many URLs lead to it: its
- * structured job and each job classifier result. Once the job has its structured job it is
- * matched, without waiting for job classifiers.
- *
- * An item is ready once its job has its structured job; failed when finding the job or its
- * structured job failed. The batch completes once every step settled.
+ * Finds or fetches each URL's job and saves it to the user's job list once, however many URLs
+ * lead to it. An item is ready (imported) once its job is saved; failed when finding the job
+ * failed. The batch completes once every step settled.
  */
 export class ImportBatchPlan {
   #progress: ImportBatch;
@@ -112,9 +92,8 @@ export class ImportBatchPlan {
     if (!this.#outstanding.delete(settled.step)) {
       throw new Error(`Import batch plan is not running step ${settled.step.kind}`);
     }
-    if (isJobFound(settled)) return this.#jobFound(settled.step, settled.result);
-    if (isJobStructured(settled)) return this.#jobStructured(settled.step, settled.result);
-    return this.#update([], false);
+    if ("result" in settled) return this.#jobFound(settled.step, settled.result);
+    return this.#jobSaved(settled.step);
   }
 
   /** The progress of a batch a defect stopped: failed, with its items as reported so far. */
@@ -135,28 +114,20 @@ export class ImportBatchPlan {
     const job = this.#jobs.get(jobId);
     if (job) {
       job.indexes.push(index);
-      if (!job.outcome) return this.#update([], false);
-      this.#setItems([index], job.outcome);
+      if (!job.saved) return this.#update([], false);
+      this.#setItems([index], { status: "ready", jobId });
       return this.#update([], true);
     }
-    this.#jobs.set(jobId, { indexes: [index] });
-    return this.#update(
-      [
-        { kind: "structure-job", jobId },
-        { kind: "classify-job", jobId },
-      ],
-      false,
-    );
+    this.#jobs.set(jobId, { indexes: [index], saved: false });
+    return this.#update([{ kind: "match-job", jobId }], false);
   }
 
-  #jobStructured({ jobId }: StructureJobStep, result: Result.Result<void, StructureJobError>) {
+  #jobSaved({ jobId }: MatchJobStep) {
     const job = this.#jobs.get(jobId);
-    if (!job) throw new Error(`Import batch plan is not preparing job ${jobId}`);
-    job.outcome = Result.isSuccess(result)
-      ? { status: "ready", jobId }
-      : { status: "failed", error: importFailureMessages[result.failure._tag] };
-    this.#setItems(job.indexes, job.outcome);
-    return this.#update(Result.isSuccess(result) ? [{ kind: "match-job", jobId }] : [], true);
+    if (!job) throw new Error(`Import batch plan is not saving job ${jobId}`);
+    job.saved = true;
+    this.#setItems(job.indexes, { status: "ready", jobId });
+    return this.#update([], true);
   }
 
   #setItems(indexes: readonly number[], job: SettledItemJob) {
@@ -178,16 +149,4 @@ export class ImportBatchPlan {
     }
     return progressed ? { steps, progress: this.#progress } : { steps };
   }
-}
-
-function isJobFound(
-  settled: SettledImportBatchStep,
-): settled is Extract<SettledImportBatchStep, { step: FindJobStep }> {
-  return settled.step.kind === "find-job";
-}
-
-function isJobStructured(
-  settled: SettledImportBatchStep,
-): settled is Extract<SettledImportBatchStep, { step: StructureJobStep }> {
-  return settled.step.kind === "structure-job";
 }

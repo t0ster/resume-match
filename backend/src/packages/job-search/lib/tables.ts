@@ -59,6 +59,19 @@ type AssessmentStatus = "processing" | "ready" | "failed";
 /** Resume line id: "L" + 1-based position. */
 type ResumeLineId = `L${number}`;
 
+/** resume-match `StructuredJob`: criterions and the job quotes they rest on. */
+interface StructuredJobColumn {
+  criterions: readonly {
+    id: string;
+    description: string;
+    importance: "required" | "preferred";
+    /** Keys into `evidence`. */
+    evidenceIds: readonly string[];
+  }[];
+  /** Exact job Markdown substrings by evidence ID. */
+  evidence: Record<string, { quote: string }>;
+}
+
 // ---------- classify results (shapes owned by `classify`) ----------
 
 /** One classifier's 0–1 score. */
@@ -109,33 +122,49 @@ interface CriterionAssessment {
 // ---------- jobs (job list read model) ----------
 
 /**
- * The list facts of each catalog job, copied from job-catalog's `JobChanged` events; a row is
- * replaced only by a higher revision, so late or repeated events never regress it.
+ * Each catalog job's list facts and analysis, copied from job-catalog's `JobChanged` and
+ * job-analysis's `JobAnalysisChanged` events; either event may create the row. Each half is
+ * replaced only by a higher revision of its own, so late or repeated events never regress it.
+ * Posting columns are NULL until the first `JobChanged`; such rows are not listed.
  */
 export const jobs = schema.table(
   "jobs",
   {
     /** Catalog job ID, e.g. "djinni:853571". */
     jobId: text("job_id").primaryKey(),
-    /** The catalog job's revision these facts are as of. */
-    revision: bigint("revision", { mode: "number" }).notNull(),
-    title: text("title").notNull(),
-    company: text("company").notNull(),
-    url: text("url").notNull(),
-    datePosted: timestamp("date_posted", { withTimezone: true }).notNull(),
-    lastFetchedAt: timestamp("last_fetched_at", { withTimezone: true }).notNull(),
-    offline: boolean("offline").notNull(),
+    /** The catalog job's revision the posting facts are as of; NULL before the first `JobChanged`. */
+    postingRevision: bigint("posting_revision", { mode: "number" }),
+    title: text("title"),
+    company: text("company"),
+    url: text("url"),
+    datePosted: timestamp("date_posted", { withTimezone: true }),
+    lastFetchedAt: timestamp("last_fetched_at", { withTimezone: true }),
+    offline: boolean("offline"),
     salary: jsonb("salary").$type<SalaryColumn>(),
     employmentType: text("employment_type").$type<EmploymentType>(),
-    locationTypes: text("location_types").$type<LocationType>().array().notNull(),
-    candidateCountries: text("candidate_countries").array().notNull(),
-    /** The catalog job has its structured job. */
-    prepared: boolean("prepared").notNull(),
+    locationTypes: text("location_types").$type<LocationType>().array(),
+    candidateCountries: text("candidate_countries").array(),
+    /** The job analysis's revision `structured` and `job_classifiers` are as of; NULL before the first `JobAnalysisChanged`. */
+    analysisRevision: bigint("analysis_revision", { mode: "number" }),
+    /** resume-match `StructuredJob`; NULL until extracted. */
+    structured: jsonb("structured").$type<StructuredJobColumn>(),
     /** Job classifier results by classifier id; shapes owned by `classify`. */
-    classifierResults: jsonb("classifier_results").$type<JobClassifierResultsColumn>().notNull(),
+    jobClassifiers: jsonb("job_classifiers")
+      .$type<JobClassifierResultsColumn>()
+      .notNull()
+      .default({}),
+    /**
+     * When matching was dispatched for every saver of the structured job
+     * (`JobListSync.fanOutMatching`); NULL until then, so an interrupted fan-out is restarted by the next analysis event.
+     */
+    matchingFannedOutAt: timestamp("matching_fanned_out_at", { withTimezone: true }),
   },
-  // Newest-first job list order and its keyset.
-  (t) => [index("jobs_date_posted_job_id_idx").on(t.datePosted.desc().nullsFirst(), t.jobId)],
+  // Newest-first job list order and its keyset, over listed rows only.
+  (t) => [
+    index("jobs_date_posted_job_id_idx")
+      .on(t.datePosted.desc().nullsFirst(), t.jobId)
+      .where(sql`${t.postingRevision} is not null`),
+  ],
 );
 
 // ---------- profile jobs (triage; stages are app-level, see Stage) ----------

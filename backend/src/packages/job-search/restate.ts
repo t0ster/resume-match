@@ -4,10 +4,12 @@
  *
  * {@link JobImports}, keyed by user ID, holds the user's import batches and starts
  * {@link JobImportBatch} for each; the batch reports its progress back to the user's object. The
- * batch runs one step service call per step: job-catalog's `JobFetching` and `JobPreparation`,
- * and {@link JobMatching} for each resume's results, so one step's retry never interrupts another.
- * {@link MatchRecomputation} recomputes one match on request. {@link JobListSync} keeps the job
- * list's copy of catalog job facts current from job-catalog's `JobChanged` events.
+ * batch fetches jobs through job-catalog's `JobFetching` and saves them to the job list.
+ * {@link JobMatching} computes each resume's results, one step per call, so one step's retry never
+ * interrupts another. {@link MatchRecomputation} recomputes one match on request.
+ * {@link JobListSync} keeps the job list's copy of catalog job facts and job analyses current from
+ * job-catalog's `JobChanged` and job-analysis's `JobAnalysisChanged` events, and starts matching
+ * a saved job once it has its structured job.
  *
  * Database failures are defects, which Restate retries; declared failures are final.
  */
@@ -17,10 +19,12 @@ import { Restate } from "@t0ster/restate-effect";
 import { Schema, Struct } from "effect";
 
 import { userIdSchema } from "#lib/auth";
+import { modelErrorSchema } from "#lib/llm";
 import { matchClassifierIdSchema } from "#packages/classify/schema";
-import { computeResultError } from "#packages/job-catalog/restate";
+import { jobAnalysisChangedSchema } from "#packages/job-analysis/schema";
 import { jobChangedSchema } from "#packages/job-catalog/schema";
 import {
+  profileIdSchema,
   ResumeNotFound,
   ResumeNotReady,
   resumeReadySchema,
@@ -47,7 +51,7 @@ export class MatchingIncomplete extends Schema.TaggedError<MatchingIncomplete>()
     /** Matching steps run. */
     total: Schema.Number,
     /** Each failed step's error. */
-    errors: Schema.Array(computeResultError),
+    errors: Schema.Array(modelErrorSchema),
   },
 ) {}
 
@@ -67,7 +71,7 @@ export const JobMatching = Restate.service(
         recompute: Schema.Boolean,
       }),
       success: Schema.Void,
-      error: computeResultError,
+      error: modelErrorSchema,
     }),
     /** Computes and stores one match classifier result, unless stored or `recompute`. */
     classifyMatch: Restate.handler({
@@ -78,7 +82,7 @@ export const JobMatching = Restate.service(
         recompute: Schema.Boolean,
       }),
       success: Schema.Void,
-      error: computeResultError,
+      error: modelErrorSchema,
     }),
   },
   { ingressPrivate: true },
@@ -118,10 +122,10 @@ export const PairMatching = Restate.object(
 );
 
 /**
- * Runs one import batch: finds or fetches each URL's job and prepares it; once a job has its
- * structured job, saves it to the user's job list, then starts matching it against the user's
- * resumes ready at that point. A URL is ready once its job has its structured job, failed if that
- * failed; classifier and matching failures are not reported. A defect stops the batch as failed.
+ * Runs one import batch: finds or fetches each URL's job and saves it to the user's job list; an
+ * already analyzed job is then matched against the user's resumes ready at that point (others once
+ * analyzed). A URL is ready once its job is saved, failed if finding the job failed; matching
+ * failures are not reported. A defect stops the batch as failed.
  */
 export const JobImportBatch = Restate.service(
   "JobImportBatch",
@@ -137,7 +141,7 @@ export const JobImportBatch = Restate.service(
 
 /**
  * Matches a newly ready resume against the user's saved, non-deleted jobs (trashed included) that
- * are prepared; saved jobs still being prepared are matched by their import. Reachable through
+ * have their structured job; saved jobs analyzed later are matched by `JobListSync.onJobAnalysisChanged`. Reachable through
  * ingress, so operators can re-send or backfill a `ResumeReady`.
  */
 export const ResumeReadyMatching = Restate.service("ResumeReadyMatching", {
@@ -145,7 +149,7 @@ export const ResumeReadyMatching = Restate.service("ResumeReadyMatching", {
    * Checks that the event names a ready, non-deleted resume version of that user, doing nothing
    * otherwise; then lists the saved prepared jobs and starts matching each pair without waiting.
    */
-  handleResumeReady: Restate.handler({ input: resumeReadySchema, success: Schema.Void }),
+  onResumeReady: Restate.handler({ input: resumeReadySchema, success: Schema.Void }),
 });
 
 /** A user's URL import batches, keyed by user ID. */
@@ -203,12 +207,31 @@ export const MatchRecomputation = Restate.service("MatchRecomputation", {
   }),
 });
 
-/** Keeps job-search's copy of each catalog job's list facts current. */
+/** Keeps job-search's copy of each catalog job's list facts and analysis current. */
 export const JobListSync = Restate.service(
   "JobListSync",
   {
-    /** Stores the event's job facts unless a stored copy has the same or a higher revision. */
-    apply: Restate.handler({ input: jobChangedSchema, success: Schema.Void }),
+    /** Stores the event's job facts unless a stored copy has the same or a higher posting revision. */
+    onJobChanged: Restate.handler({ input: jobChangedSchema, success: Schema.Void }),
+    /**
+     * Stores the event's analysis unless a stored copy has the same or a higher analysis revision;
+     * then, while the copy has its structured job and its matching fan-out has not completed,
+     * starts `fanOutMatching` for the job.
+     */
+    onJobAnalysisChanged: Restate.handler({
+      input: jobAnalysisChangedSchema,
+      success: Schema.Void,
+    }),
+    /**
+     * Starts matching the job against the ready resumes of one page of profiles with the job saved
+     * (not deleted, trashed included, after `afterProfileId`) that have no match yet, then sends the
+     * next page to itself; after the last page's sends, records the fan-out as completed. Matching
+     * computes only absent results, one pair at a time, so overlapping chains are harmless.
+     */
+    fanOutMatching: Restate.handler({
+      input: Schema.Struct({ jobId: jobIdSchema, afterProfileId: Schema.NullOr(profileIdSchema) }),
+      success: Schema.Void,
+    }),
   },
   { ingressPrivate: true },
 );

@@ -4,11 +4,11 @@
  */
 import { Effect } from "effect";
 
-import { identifyJob } from "./sources/identify-job";
-import { JobSources } from "./sources/service";
 import type { JobId } from "#packages/structured-job/schema";
 
 import type { FindJobError } from "../restate";
+import { identifyJob } from "./sources/identify-job";
+import { JobSources } from "./sources/service";
 import { JobCatalogStore } from "./store";
 
 /**

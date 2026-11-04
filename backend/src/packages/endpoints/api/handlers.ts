@@ -43,7 +43,6 @@ const jobCatalogHandlers = HttpApiBuilder.group(
     const jobCatalog = yield* JobCatalog.Service;
     return handlers.handleAll({
       listLatestJobs: () => jobCatalog.listLatestJobs(),
-      prepareJob: ({ payload }) => jobCatalog.prepareJob(payload),
     });
   }),
 ).pipe(Layer.provide(JobCatalog.layer));

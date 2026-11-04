@@ -1,5 +1,5 @@
 /**
- * Persistence of job-search's tables: jobs (catalog job facts), profile_jobs, resume_version_jobs,
+ * Persistence of job-search's tables: jobs (catalog job facts and analysis), profile_jobs, resume_version_jobs,
  * labels and profile_job_labels.
  */
 export * as JobSearchStore from "./store";
@@ -31,6 +31,7 @@ import {
   type MatchClassifierResults,
 } from "#packages/classify/schema";
 import { Database, isDatabaseError } from "#packages/db/service";
+import type { JobAnalysisChanged } from "#packages/job-analysis/schema";
 import type { JobChanged } from "#packages/job-catalog/schema";
 import {
   type CriterionAssessment,
@@ -38,10 +39,16 @@ import {
 } from "#packages/matching-core/schema";
 import {
   type ProfileId,
+  profileIdSchema,
   type ResumeVersionId,
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
-import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
+import {
+  type JobId,
+  jobIdSchema,
+  type StructuredJob,
+  structuredJobSchema,
+} from "#packages/structured-job/schema";
 
 import {
   type DeleteJobsInput,
@@ -188,20 +195,46 @@ export interface StoredMatchStatus {
  */
 export interface Interface {
   /**
-   * Stores the event's job facts, unless the stored copy has the same or a higher revision, so
-   * repeated and out-of-order events never regress it.
+   * Stores the event's posting facts, unless the stored copy has the same or a higher posting
+   * revision, so repeated and out-of-order events never regress it; analysis columns are untouched.
    */
-  readonly saveJobFacts: (event: JobChanged) => Effect.Effect<void>;
+  readonly saveJobPosting: (event: JobChanged) => Effect.Effect<void>;
+  /**
+   * Stores the event's analysis, unless the stored copy has the same or a higher analysis
+   * revision; posting columns are untouched.
+   */
+  readonly saveJobAnalysis: (event: JobAnalysisChanged) => Effect.Effect<void>;
+  /** Whether the job copy has its structured job and its matching fan-out has not completed. */
+  readonly needsMatchingFanOut: (jobId: JobId) => Effect.Effect<boolean>;
+  /** Records that the job's matching fan-out completed; later savers are matched by `saveJob`. */
+  readonly markMatchingFannedOut: (jobId: JobId) => Effect.Effect<void>;
+  /**
+   * Up to `limit` profiles with the job saved (not deleted, trashed included), by profile ID,
+   * after `afterProfileId` when given (keyset).
+   */
+  readonly listJobSavers: (
+    jobId: JobId,
+    afterProfileId: ProfileId | null,
+    limit: number,
+  ) => Effect.Effect<ReadonlyArray<ProfileId>>;
+  /** The job copy's structured job and job classifier results; empty while not analyzed. */
+  readonly findJobAnalysis: (
+    jobId: JobId,
+  ) => Effect.Effect<{ structured: StructuredJob | null; jobClassifiers: JobClassifierResults }>;
   /** Lists only this profile's labels, oldest first; legacy colorless labels display as zinc. */
   readonly listLabels: (profileId: ProfileId) => Effect.Effect<ReadonlyArray<Label>>;
   /**
    * Saves the job to the profile's job list unless an entry exists; never changes an existing
-   * entry, so triage, trash and deletion are kept. Whether the entry is active: not deleted
-   * (trashed counts as active).
+   * entry, so triage, trash and deletion are kept. Whether the entry is active (not deleted;
+   * trashed counts as active), and whether the job copy has its structured job, read after any
+   * concurrent {@link Interface.saveJobAnalysis} committed: one of the two sees the other's write.
    */
-  readonly saveJob: (profileId: ProfileId, jobId: JobId) => Effect.Effect<boolean>;
-  /** The profile's saved jobs that are not deleted, trashed ones included. */
-  readonly listSavedJobIds: (profileId: ProfileId) => Effect.Effect<ReadonlyArray<JobId>>;
+  readonly saveJob: (
+    profileId: ProfileId,
+    jobId: JobId,
+  ) => Effect.Effect<{ active: boolean; structured: boolean }>;
+  /** The profile's saved jobs that are not deleted (trashed included) and have a structured job. */
+  readonly listStructuredSavedJobIds: (profileId: ProfileId) => Effect.Effect<ReadonlyArray<JobId>>;
   /** Creates a label under the profile. */
   readonly createLabel: (
     profileId: ProfileId,
@@ -531,9 +564,9 @@ export const layer = Layer.effect(
     });
 
     return Service.of({
-      saveJobFacts: Effect.fn("saveJobFacts")(function* ({ jobId, revision, job }) {
-        const facts = {
-          revision,
+      saveJobPosting: Effect.fn("saveJobPosting")(function* ({ jobId, revision, job }) {
+        const posting = {
+          postingRevision: revision,
           title: job.title,
           company: job.company,
           url: job.url.href,
@@ -544,17 +577,75 @@ export const layer = Layer.effect(
           employmentType: job.employmentType,
           locationTypes: [...job.locationTypes],
           candidateCountries: [...job.candidateCountries],
-          prepared: job.prepared,
-          classifierResults: job.classifierResults,
         };
         yield* db
           .insert(jobs)
-          .values({ jobId, ...facts })
+          .values({ jobId, ...posting })
           .onConflictDoUpdate({
             target: jobs.jobId,
-            set: facts,
-            setWhere: sql`excluded.revision > ${jobs.revision}`,
+            set: posting,
+            setWhere: sql`${jobs.postingRevision} is null or excluded.posting_revision > ${jobs.postingRevision}`,
           });
+      }, Effect.orDie),
+      saveJobAnalysis: Effect.fn("saveJobAnalysis")(function* ({
+        jobId,
+        revision,
+        structured,
+        classifiers,
+      }) {
+        const analysis = { analysisRevision: revision, structured, jobClassifiers: classifiers };
+        yield* db
+          .insert(jobs)
+          .values({ jobId, ...analysis })
+          .onConflictDoUpdate({
+            target: jobs.jobId,
+            set: analysis,
+            setWhere: sql`${jobs.analysisRevision} is null or excluded.analysis_revision > ${jobs.analysisRevision}`,
+          });
+      }, Effect.orDie),
+      needsMatchingFanOut: Effect.fn("needsMatchingFanOut")(function* (jobId) {
+        const rows = yield* db
+          .select({ jobId: jobs.jobId })
+          .from(jobs)
+          .where(
+            and(
+              eq(jobs.jobId, jobId),
+              isNotNull(jobs.structured),
+              isNull(jobs.matchingFannedOutAt),
+            ),
+          );
+        return rows.length > 0;
+      }, Effect.orDie),
+      markMatchingFannedOut: Effect.fn("markMatchingFannedOut")(function* (jobId) {
+        yield* db
+          .update(jobs)
+          .set({ matchingFannedOutAt: sql`coalesce(${jobs.matchingFannedOutAt}, now())` })
+          .where(eq(jobs.jobId, jobId));
+      }, Effect.orDie),
+      listJobSavers: Effect.fn("listJobSavers")(function* (jobId, afterProfileId, limit) {
+        const rows = yield* db
+          .select({ profileId: profileJobs.profileId })
+          .from(profileJobs)
+          .where(
+            and(
+              eq(profileJobs.jobId, jobId),
+              isNull(profileJobs.deletedAt),
+              afterProfileId === null ? undefined : gt(profileJobs.profileId, afterProfileId),
+            ),
+          )
+          .orderBy(asc(profileJobs.profileId))
+          .limit(limit);
+        return yield* Effect.forEach(rows, (row) => decodeProfileId(row.profileId));
+      }, Effect.orDie),
+      findJobAnalysis: Effect.fn("findJobAnalysis")(function* (jobId) {
+        const [row] = yield* db
+          .select({ structured: jobs.structured, jobClassifiers: jobs.jobClassifiers })
+          .from(jobs)
+          .where(eq(jobs.jobId, jobId));
+        return {
+          structured: row?.structured ? yield* decodeStructuredJob(row.structured) : null,
+          jobClassifiers: row ? yield* decodeJobClassifiers(row.jobClassifiers) : {},
+        };
       }, Effect.orDie),
       saveJob: Effect.fn("saveJob")(function* (profileId, jobId) {
         yield* db.insert(profileJobs).values({ profileId, jobId }).onConflictDoNothing();
@@ -562,13 +653,28 @@ export const layer = Layer.effect(
           .select({ jobId: profileJobs.jobId })
           .from(profileJobs)
           .where(entriesOf(profileId, [jobId]));
-        return active.length > 0;
+        // After the entry committed: the insert waits for a concurrent analysis insert of the copy,
+        // the shared lock for a concurrent analysis update, so a missed entry is seen as structured.
+        yield* db.insert(jobs).values({ jobId }).onConflictDoNothing();
+        const [copy] = yield* db
+          .select({ structured: sql<boolean>`${jobs.structured} is not null` })
+          .from(jobs)
+          .where(eq(jobs.jobId, jobId))
+          .for("share");
+        return { active: active.length > 0, structured: copy?.structured ?? false };
       }, Effect.orDie),
-      listSavedJobIds: Effect.fn("listSavedJobIds")(function* (profileId) {
+      listStructuredSavedJobIds: Effect.fn("listStructuredSavedJobIds")(function* (profileId) {
         const rows = yield* db
           .select({ jobId: profileJobs.jobId })
           .from(profileJobs)
-          .where(and(eq(profileJobs.profileId, profileId), isNull(profileJobs.deletedAt)));
+          .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+          .where(
+            and(
+              eq(profileJobs.profileId, profileId),
+              isNull(profileJobs.deletedAt),
+              isNotNull(jobs.structured),
+            ),
+          );
         return yield* Effect.forEach(rows, (row) => decodeJobId(row.jobId));
       }, Effect.orDie),
       listLabels: Effect.fn("listLabels")(function* (profileId) {
@@ -689,7 +795,7 @@ export const layer = Layer.effect(
                     }),
                   })
                   .from(profileJobs)
-                  .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                  .innerJoin(jobs, listedJobCopy)
                   .$dynamic();
                 const rows = yield* (
                   page.sort === "best-match"
@@ -742,7 +848,7 @@ export const layer = Layer.effect(
                         tx
                           .select({ n: countInt })
                           .from(profileJobs)
-                          .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                          .innerJoin(jobs, listedJobCopy)
                           .where(and(base, inFolder, matchesQuery)),
                       )
                     : null;
@@ -781,7 +887,7 @@ export const layer = Layer.effect(
                     ),
                   )
                   .from(profileJobs)
-                  .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                  .innerJoin(jobs, listedJobCopy)
                   .where(base);
                 // Grouped by label: one join, not a membership lookup per job and label.
                 const labelCountRows = yield* tx
@@ -791,7 +897,7 @@ export const layer = Layer.effect(
                     unseen: sql<number>`(count(*) filter (where ${profileJobs.seenAt} is null))::int`,
                   })
                   .from(profileJobs)
-                  .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                  .innerJoin(jobs, listedJobCopy)
                   .innerJoin(
                     profileJobLabels,
                     and(
@@ -806,7 +912,7 @@ export const layer = Layer.effect(
                   tx
                     .select({ n: countInt })
                     .from(profileJobs)
-                    .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                    .innerJoin(jobs, listedJobCopy)
                     .where(listed),
                 );
                 const resumeRows = yield* tx
@@ -815,7 +921,7 @@ export const layer = Layer.effect(
                     total: countInt,
                   })
                   .from(profileJobs)
-                  .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                  .innerJoin(jobs, listedJobCopy)
                   .innerJoin(resumeVersionJobs, eq(resumeVersionJobs.jobId, profileJobs.jobId))
                   .where(
                     and(
@@ -836,7 +942,7 @@ export const layer = Layer.effect(
                   tx
                     .select({ n: countInt })
                     .from(profileJobs)
-                    .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+                    .innerJoin(jobs, listedJobCopy)
                     .innerJoin(resumeVersionJobs, eq(resumeVersionJobs.jobId, profileJobs.jobId))
                     .where(
                       and(
@@ -1235,6 +1341,10 @@ const decodeResumeVersionId = (id: string) =>
   Schema.decodeUnknownEffect(resumeVersionIdSchema)(id).pipe(Effect.orDie);
 const decodeLabelId = (id: string) =>
   Schema.decodeUnknownEffect(labelSchema.fields.id)(id).pipe(Effect.orDie);
+const decodeProfileId = (id: string) =>
+  Schema.decodeUnknownEffect(profileIdSchema)(id).pipe(Effect.orDie);
+const decodeStructuredJob = (value: unknown) =>
+  Schema.decodeUnknownEffect(structuredJobSchema)(value).pipe(Effect.orDie);
 const decodeCriterionAssessments = (value: unknown) =>
   Schema.decodeUnknownEffect(Schema.Array(criterionAssessmentSchema))(value).pipe(Effect.orDie);
 
@@ -1265,6 +1375,9 @@ const summaryOf = (row: {
     preferred: { met: pm, not_met: pn, unknown: pu },
   });
 };
+
+/** Joins a job list entry to its job copy, once the copy has posting facts. */
+const listedJobCopy = and(eq(jobs.jobId, profileJobs.jobId), isNotNull(jobs.postingRevision));
 
 /** A second reference to the matches table, for subqueries correlated with a listed job. */
 const scopeMatches = alias(resumeVersionJobs, "scope_matches");
@@ -1314,7 +1427,7 @@ const jobFactColumns = {
   employmentType: jobs.employmentType,
   locationTypes: jobs.locationTypes,
   candidateCountries: jobs.candidateCountries,
-  classifierResults: jobs.classifierResults,
+  jobClassifiers: jobs.jobClassifiers,
 };
 
 const decodeJobListJob = Schema.decodeUnknownEffect(jobListJobSchema);
@@ -1324,9 +1437,9 @@ const decodeJobClassifiers = Schema.decodeUnknownEffect(jobClassifierResultsSche
 const decodeJobFacts = (
   row: {
     jobId: string;
-    datePosted: Date;
-    lastFetchedAt: Date;
-    classifierResults: unknown;
+    datePosted: Date | null;
+    lastFetchedAt: Date | null;
+    jobClassifiers: unknown;
   } & Record<string, unknown>,
 ) =>
   Effect.all({
@@ -1335,15 +1448,15 @@ const decodeJobFacts = (
       title: row.title,
       company: row.company,
       url: row.url,
-      datePosted: row.datePosted.toISOString(),
-      lastFetchedAt: row.lastFetchedAt.toISOString(),
+      datePosted: row.datePosted?.toISOString(),
+      lastFetchedAt: row.lastFetchedAt?.toISOString(),
       offline: row.offline,
       salary: row.salary,
       employmentType: row.employmentType,
       locationTypes: row.locationTypes,
       candidateCountries: row.candidateCountries,
     }),
-    jobClassifiers: decodeJobClassifiers(row.classifierResults),
+    jobClassifiers: decodeJobClassifiers(row.jobClassifiers),
   }).pipe(Effect.orDie);
 
 /** The sort keys after which a cursor continues: date and job ID, best match with the score first. */

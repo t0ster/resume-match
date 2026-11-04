@@ -32,47 +32,11 @@ type SalaryColumn =
     }
   | { level: number; maxLevel: number };
 
-/** resume-match `StructuredJob`: criterions and the job quotes they rest on. */
-interface StructuredJobColumn {
-  criterions: readonly {
-    id: string;
-    description: string;
-    importance: "required" | "preferred";
-    /** Keys into `evidence`. */
-    evidenceIds: readonly string[];
-  }[];
-  /** Exact job Markdown substrings by evidence ID. */
-  evidence: Record<string, { quote: string }>;
-}
-
-// ---------- classify results (shapes owned by `classify`) ----------
-
-/** One classifier's 0–1 score. */
-interface ClassifierScore {
-  score: number;
-}
-
-/** Job classifier results by classifier ID; absent keys mean no result. */
-interface JobClassifierResultsColumn {
-  "job-professionalism"?: ClassifierScore;
-  "job-professionalism-extended"?: ClassifierScore & {
-    aspects: {
-      roleSpecificity: ClassifierScore;
-      requirementAssessability: ClassifierScore;
-      requirementPriority: ClassifierScore;
-      requirementRelevance: ClassifierScore;
-      organizationalContext: ClassifierScore;
-      realisticExpectationDisclosure: ClassifierScore;
-      internalConsistency: ClassifierScore;
-    };
-  };
-}
-
 // ---------- jobs (global, shared) ----------
 
 /**
- * A global job from a job source: posting facts, Job Markdown, structured job and job classifier
- * results; shared by every profile.
+ * A global job posting from a job source: posting facts and Job Markdown; shared by every profile.
+ * Its analysis (structured job, job classifiers) is owned by job-analysis.
  */
 export const jobs = schema.table("jobs", {
   /** Source-supplied job ID (resume-match `Job.id`), e.g. "djinni:853571". */
@@ -98,10 +62,6 @@ export const jobs = schema.table("jobs", {
   candidateCountries: text("candidate_countries").array().notNull().default([]),
   /** The job source's own metadata, as crawled (e.g. Djinni frontmatter). */
   meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
-  /** resume-match `StructuredJob`: criterions and evidence; NULL = not computed yet. */
-  structured: jsonb("structured").$type<StructuredJobColumn>(),
-  /** Job classifier results by classifier id, shared across resumes; shapes owned by `classify`. */
-  classifierResults: jsonb("classifier_results").$type<JobClassifierResultsColumn>(),
   /** Incremented by every write in the same statement; orders `JobChanged` events per job. */
   revision: bigint("revision", { mode: "number" }).notNull().default(1),
   createdAt: createdAt(),

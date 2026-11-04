@@ -5,9 +5,9 @@
  */
 import { DateTime, Effect } from "effect";
 
+import type { ModelError } from "#lib/llm";
 import type { MatchClassifierId } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
-import type { ComputeResultError } from "#packages/job-catalog/restate";
 import { JobCatalog } from "#packages/job-catalog/service";
 import type { Assessment, CriterionAssessment } from "#packages/matching-core/schema";
 import { MatchingCore } from "#packages/matching-core/service";
@@ -70,7 +70,7 @@ export const summarizeJobMatch = Effect.fnUntraced(function* (
   return summary;
 });
 /**
- * Matches a ready resume against the job's stored structured job as of the current UTC month and
+ * Matches a ready resume against the job copy's structured job as of the current UTC month and
  * stores its criterion assessments, unless stored: stored assessments keep their month and are
  * checked against the structured job. Skips a resume no longer ready, such as a deleted one; the
  * job must have its structured job. Marks processing only after loading the resume.
@@ -81,11 +81,11 @@ export const assessCriterions = Effect.fn("assessCriterions")(function* (
   recompute: boolean,
 ): Effect.fn.Return<
   void,
-  ComputeResultError,
-  JobSearchStore.Service | JobCatalog.Service | Profile.Service | MatchingCore.Service
+  ModelError,
+  JobSearchStore.Service | Profile.Service | MatchingCore.Service
 > {
   const store = yield* JobSearchStore.Service;
-  const { structured } = yield* (yield* JobCatalog.Service).findJobPreparation(jobId);
+  const { structured } = yield* store.findJobAnalysis(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
   if (!recompute) {
     const stored = yield* store.findStoredMatch(resumeVersionId, jobId);
@@ -128,7 +128,7 @@ export const classifyMatch = Effect.fn("classifyMatch")(function* (
   recompute: boolean,
 ): Effect.fn.Return<
   void,
-  ComputeResultError,
+  ModelError,
   JobSearchStore.Service | JobCatalog.Service | Profile.Service | Classify.Service
 > {
   const store = yield* JobSearchStore.Service;
@@ -138,7 +138,7 @@ export const classifyMatch = Effect.fn("classifyMatch")(function* (
   }
   const resume = yield* (yield* Profile.Service).findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
-  const { markdown } = yield* (yield* JobCatalog.Service).findJobPreparation(jobId);
+  const { markdown } = yield* (yield* JobCatalog.Service).getJob(jobId).pipe(Effect.orDie);
   const result = yield* (yield* Classify.Service).classify({
     classifier,
     jobMarkdown: markdown,

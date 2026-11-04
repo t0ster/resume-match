@@ -100,6 +100,30 @@ export type ModelError =
   | ModelOutputInvalid
   | ModelRefused;
 
+/** Expected failures of a model call, as a schema: declared errors of model-calling handlers. */
+export const modelErrorSchema = Schema.Union([
+  ModelUnavailable,
+  ModelRequestRejected,
+  ModelOutputInvalid,
+  ModelRefused,
+]);
+
+/**
+ * Whether another attempt may succeed, per model failure tag: temporary outages, and outputs a
+ * fresh attempt may get right. Every tag is listed, so a new error cannot compile without a
+ * retry decision.
+ */
+const retryableModelErrors = {
+  ModelUnavailable: true,
+  ModelRequestRejected: false,
+  ModelRefused: false,
+  ModelOutputInvalid: true,
+} as const satisfies Record<ModelError["_tag"], boolean>;
+
+/** Whether another attempt of a failed model call may succeed; for `Restate.run`'s `retry.while`. */
+export const isRetryableModelError = (error: ModelError): boolean =>
+  retryableModelErrors[error._tag];
+
 /**
  * Translates a model call's rejection into a {@link ModelError}, for `Effect.catch` after
  * `Effect.tryPromise`. HTTP failures follow the AI SDK's `isRetryable`; a successful status

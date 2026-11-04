@@ -82,7 +82,7 @@ Matching for a ready resume never ran or stopped: re-send its `ResumeReady` thro
 that were ready before automatic matching existed. An original version's ID is its resume ID:
 
 ```bash
-curl -X POST http://127.0.0.1:8082/ResumeReadyMatching/handleResumeReady/send \
+curl -X POST http://127.0.0.1:8082/ResumeReadyMatching/onResumeReady/send \
   -H 'content-type: application/json' \
   -d '{"userId":"dev-user","resumeId":"<resume-id>","resumeVersionId":"<resume-id>"}'
 ```
@@ -91,10 +91,13 @@ The handler ignores an event that does not name a ready, non-deleted resume of t
 Re-sending is safe: matching computes only absent results, one pair at a time.
 
 The job list's copy of catalog jobs (`search.jobs`) is stale or empty: re-send every job's
-`JobChanged`. Repeating it is harmless; older revisions are ignored:
+`JobChanged` (posting facts; also starts analysis of unanalyzed jobs) and every analysis's
+`JobAnalysisChanged` (structured job and job classifiers). Repeating them is harmless; older
+revisions are ignored:
 
 ```bash
-curl -X POST http://127.0.0.1:8082/JobUrlPreparation/backfillJobChanges/send
+curl -X POST http://127.0.0.1:8082/JobCatalogBackfill/backfillJobChanges/send
+curl -X POST http://127.0.0.1:8082/JobAnalysisBackfill/backfillJobAnalysisChanges/send
 ```
 
 Cutover when handlers' steps change: drain in-flight Restate invocations, deploy, re-register the
@@ -125,9 +128,8 @@ POST JSON to service-owned operation paths:
 - `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
 - `/job-search/listJobEntries`: `{ userId }` → `200 JobListEntry[]`: triage per job, with `matches` per resume.
 - `/job-search/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
-- `/job-search/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each prepared job is saved to the job list and matched against the user's ready resumes in the background.
+- `/job-search/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each job is saved to the job list and, once analyzed, matched against the user's ready resumes in the background.
 - `/job-search/recomputeMatch`: `{ userId, resumeId, jobId }` → `204`; saves the job to the job list, then recomputes the match in the background; `404` for an absent resume, `412` for a resume not ready or a job not prepared.
-- `/job-catalog/prepareJob`: `{ requestId, url }` → `204`; prepares the job at a URL without a user or matching.
 
 A resume that becomes ready is matched against the user's job list automatically; no re-import is needed.
 

@@ -65,6 +65,10 @@ export interface Interface {
       resumeVersionId: ProfileSchema.ResumeVersionId;
     }>
   >;
+  /** The ready, non-deleted resumes' original versions of any of the profiles; matching reads them. */
+  readonly listProfilesReadyResumeVersionIds: (
+    profileIds: ReadonlyArray<ProfileSchema.ProfileId>,
+  ) => Effect.Effect<ReadonlyArray<ProfileSchema.ResumeVersionId>>;
   /**
    * One of the user's non-deleted resumes: its original version and that version's status;
    * undefined for absent, deleted and other users' resumes.
@@ -121,6 +125,9 @@ export const layer = Layer.effect(
       ),
       listReadyResumeVersions: Effect.fn("Profile.listReadyResumeVersions")((userId) =>
         store.listReadyResumeVersions(userId),
+      ),
+      listProfilesReadyResumeVersionIds: Effect.fn("Profile.listProfilesReadyResumeVersionIds")(
+        (profileIds) => store.listProfilesReadyResumeVersionIds(profileIds),
       ),
       findOwnedResumeVersion: Effect.fn("Profile.findOwnedResumeVersion")((userId, resumeId) =>
         store.findOwnedResumeVersion(userId, resumeId),
