@@ -488,8 +488,8 @@ const jobOutcomeSchema = Schema.Union([
 ]);
 
 /**
- * Import URLs for a user supplied by the authenticated server. The batch snapshots ready,
- * non-deleted resumes when it starts. Processing resumes require a later import.
+ * Import URLs for a user supplied by the authenticated server. Each job is saved to the user's job
+ * list first; matching against their ready resumes starts automatically afterwards.
  */
 export const importUrlsInputSchema = Schema.Struct({
   userId: userIdSchema,

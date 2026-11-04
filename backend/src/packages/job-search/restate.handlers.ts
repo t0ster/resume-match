@@ -10,7 +10,6 @@ import { type UserId, userIdSchema } from "#lib/auth";
 import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm";
 import { matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
-import { JobFetching } from "#packages/job-catalog/restate";
 import { JobCatalog } from "#packages/job-catalog/service";
 import { MatchingCore } from "#packages/matching-core/service";
 import {
@@ -23,12 +22,7 @@ import {
 import { Profile } from "#packages/profile/service";
 import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
-import {
-  ImportBatchPlan,
-  type ImportBatchPlanUpdate,
-  type ImportBatchStep,
-  type SettledImportBatchStep,
-} from "./lib/import-batch-plan";
+import { runImport } from "./lib/job-import";
 import { classifyMatch, assessCriterions } from "./lib/job-matching";
 import { JobSearchStore } from "./lib/store";
 import {
@@ -49,7 +43,6 @@ import {
   type RecomputeMatchInput,
 } from "./schema";
 
-const jobFetching = Restate.client(JobFetching);
 const jobMatching = Restate.client(JobMatching);
 const jobImportBatch = Restate.client(JobImportBatch);
 const jobImports = Restate.client(JobImports);
@@ -227,61 +220,14 @@ const jobMatchingHandlers = JobMatching.toLayer(
   handlerOptions,
 );
 
-/** Starts a fetching step; its outcome never fails, and a defect stops the batch. */
-const runStep = (
-  step: Extract<ImportBatchStep, { kind: "find-job" }>,
-): Restate.Durable<SettledImportBatchStep, never, Restate.Invocation> =>
-  Restate.result(jobFetching.findOrFetchJob(step.url)).pipe(
-    Restate.map((result) => ({ step, result })),
-  );
-
-/**
- * Runs each step the plan returns and publishes the progress it reports. Fetching steps run
- * concurrently; a match step runs inline (save the job, then for an analyzed job list ready resumes
- * and start pair matching) and settles once matching is started.
- */
-const runPlan = Effect.fn("runPlan")(function* (userId: UserId, plan: ImportBatchPlan) {
-  const pending = new Map<ImportBatchStep, Restate.Fiber<SettledImportBatchStep, never>>();
-  const updates: ImportBatchPlanUpdate[] = [];
-  const apply = Effect.fn(function* () {
-    for (let update = updates.shift(); update; update = updates.shift()) {
-      for (const step of update.steps) {
-        if (step.kind === "match-job") {
-          yield* matchSavedJob(userId, step.jobId);
-          updates.push(plan.settle({ step }));
-        } else pending.set(step, yield* Restate.fork(runStep(step)));
-      }
-      if (update.progress) {
-        yield* jobImports.key(userId).saveProgress(update.progress, { discard: true });
-      }
-    }
-  });
-  updates.push(plan.start());
-  yield* apply();
-  while (pending.size > 0) {
-    const settled = yield* Restate.raceAll([...pending.values()].map(Restate.join));
-    pending.delete(settled.step);
-    updates.push(plan.settle(settled));
-    yield* apply();
-  }
-});
-
 const jobImportBatchHandlers = JobImportBatch.toLayer(
   {
-    run: ({ userId, batch }) => {
-      const plan = new ImportBatchPlan(batch);
-      return runPlan(userId, plan).pipe(
-        Restate.onError(() =>
-          Effect.gen(function* () {
-            yield* Effect.logError("Import batch stopped", {
-              batchId: batch.id,
-              invocationId: yield* Restate.currentInvocationId,
-            });
-            yield* jobImports.key(userId).saveProgress(plan.stop());
-          }).pipe(Effect.orDie),
-        ),
-      );
-    },
+    run: ({ userId, batch }) =>
+      runImport(batch, {
+        saveJob: (jobId) => matchSavedJob(userId, jobId).pipe(Effect.orDie),
+        saveProgress: (progress) =>
+          jobImports.key(userId).saveProgress(progress, { discard: true }).pipe(Effect.orDie),
+      }),
   },
   handlerOptions,
 );
