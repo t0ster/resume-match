@@ -46,7 +46,7 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `job-analysis`: each posting's structured job and job classifier results, computed when a job is imported; only absent results are filled, stored ones are never refreshed.
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown).
-- `job-search`: the user's job list with shared triage and labels, URL imports, and each resume's matches.
+- `job-list`: the user's job list with shared triage and labels, URL imports, and each resume's matches.
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable
@@ -109,7 +109,7 @@ curl -X POST http://127.0.0.1:8082/JobAnalysisBackfill/analyzeMissing \
   -H 'content-type: application/json' -d '{"limit":20}'
 ```
 
-The job list's copy of analyses (`search.jobs`) is stale: re-send every analysis's
+The job list's copy of analyses (`job_list.jobs`) is stale: re-send every analysis's
 `JobAnalysisChanged` (structured job and job classifiers); older revisions are ignored. It makes
 no analysis calls, but an event for a structured job not yet matched starts its matching fan-out
 (paid), so check pending matches first. Posting facts are copied by imports.
@@ -147,11 +147,11 @@ POST JSON to service-owned operation paths:
 - `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
 - `/profile/renameResume`: renames a resume.
 - `/postings/listLatestJobs`: the 100 latest `StoredPosting { jobId, revision, posting }`, for debugging.
-- `/job-search/listJobEntries`: `{ userId, folder, sort, resumeId?, query?, cursor?, limit, counts }` → `200 { items, next, total, counts }`: one keyset page of job list entries (triage, `matches` per resume).
-- `/job-search/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
-- `/job-search/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each job is saved to the job list and, once analyzed, matched against the user's ready resumes in the background.
-- `/job-search/listImports`: the user's import batches.
-- Triage and labels: `/job-search/{listLabels,createLabel,setJobLabel,setJobSeen,setJobStage,setJobStarred,setJobArchived,setJobTrashed,setJobNote,deleteJobs,emptyTrash,getJob}`.
+- `/job-list/listJobEntries`: `{ userId, folder, sort, resumeId?, query?, cursor?, limit, counts }` → `200 { items, next, total, counts }`: one keyset page of job list entries (triage, `matches` per resume).
+- `/job-list/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
+- `/job-list/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each job is saved to the job list and, once analyzed, matched against the user's ready resumes in the background.
+- `/job-list/listImports`: the user's import batches.
+- Triage and labels: `/job-list/{listLabels,createLabel,setJobLabel,setJobSeen,setJobStage,setJobStarred,setJobArchived,setJobTrashed,setJobNote,deleteJobs,emptyTrash,getJob}`.
 
 A resume that becomes ready is matched against the user's job list automatically; no re-import is needed.
 

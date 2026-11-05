@@ -3,7 +3,7 @@ import type {
   JobListCounts as JobListCountsOutput,
   JobListEntry,
   JobListMatch,
-} from "@repo/backend/job-search/schema"
+} from "@repo/backend/job-list/schema"
 import type { ResumeSummary } from "@repo/backend/profile/schema"
 import { encodeFolder } from "#pages/app/model/folders.ts"
 import type { Folder } from "#pages/app/model/folders.ts"

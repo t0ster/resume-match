@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { JobListSort } from "@repo/backend/job-search/schema"
+import type { JobListSort } from "@repo/backend/job-list/schema"
 import {
   jobActionMutationKey,
   jobQueryKey,

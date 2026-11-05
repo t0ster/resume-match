@@ -7,7 +7,7 @@ import {
 import { cn } from "cn"
 import { BriefcaseBusiness, LoaderCircle } from "lucide-react"
 import { DateTime } from "effect"
-import type { Match } from "@repo/backend/job-search/schema"
+import type { Match } from "@repo/backend/job-list/schema"
 import type { StoredPosting } from "@repo/backend/postings/schema"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import {

@@ -14,8 +14,8 @@ import { FetchHttpClient, HttpRouter } from "effect/http";
 import { settings } from "#lib/config";
 import { JobAnalysisRestateHandlers } from "#packages/job-analysis/restate.handlers";
 import { JobAnalysisChangedListener } from "#packages/job-analysis/service";
-import { JobSearchRestate } from "#packages/job-search/restate";
-import { JobSearchRestateHandlers } from "#packages/job-search/restate.handlers";
+import { JobListRestate } from "#packages/job-list/restate";
+import { JobListRestateHandlers } from "#packages/job-list/restate.handlers";
 import { PostingsRestateHandlers } from "#packages/postings/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 import { ResumeReadyListener } from "#packages/profile/service";
@@ -24,8 +24,8 @@ import { ResumeReadyListener } from "#packages/profile/service";
 // fetch HTTP client. Restate streams both
 // ways over HTTP/2 (experimental in Bun.serve); without disableLogger every invocation attempt
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
-const matchingTriggers = Restate.client(JobSearchRestate.MatchingTriggers);
-const jobListSync = Restate.client(JobSearchRestate.JobListSync);
+const matchingTriggers = Restate.client(JobListRestate.MatchingTriggers);
+const jobListSync = Restate.client(JobListRestate.JobListSync);
 
 // Profile's ResumeProcessing calls this inside its invocation, so the send is journaled there.
 const resumeReadyListenerLayer = Layer.succeed(
@@ -49,7 +49,7 @@ export const restateServerLayer = Layer.mergeAll(
   ProfileRestateHandlers.pipe(Layer.provide(resumeReadyListenerLayer)),
   PostingsRestateHandlers,
   JobAnalysisRestateHandlers.pipe(Layer.provide(jobAnalysisChangedListenerLayer)),
-  JobSearchRestateHandlers,
+  JobListRestateHandlers,
 ).pipe(
   Layer.provide([Restate.layerHttp, FetchHttpClient.layer]),
   (handlers) => HttpRouter.serve(handlers, { disableLogger: true }),

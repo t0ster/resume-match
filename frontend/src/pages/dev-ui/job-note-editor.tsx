@@ -3,7 +3,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query"
-import type { JobListEntry } from "@repo/backend/job-search/schema"
+import type { JobListEntry } from "@repo/backend/job-list/schema"
 import { Button } from "#components/ui/button"
 import { Field, FieldLabel } from "#components/ui/field"
 import { Textarea } from "#components/ui/textarea"

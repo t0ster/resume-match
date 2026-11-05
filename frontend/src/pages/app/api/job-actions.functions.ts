@@ -9,7 +9,7 @@ import {
   setJobTrashedInputSchema,
   deleteJobsInputSchema,
   setJobNoteInputSchema,
-} from "@repo/backend/job-search/schema"
+} from "@repo/backend/job-list/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
@@ -22,7 +22,7 @@ export const setJobLabel = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch.setJobLabel({ payload: { ...data, userId: profileUserId } })
+      api.jobList.setJobLabel({ payload: { ...data, userId: profileUserId } })
     )
   )
 
@@ -35,7 +35,7 @@ export const setJobSeen = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch.setJobSeen({ payload: { ...data, userId: profileUserId } })
+      api.jobList.setJobSeen({ payload: { ...data, userId: profileUserId } })
     )
   )
 
@@ -48,7 +48,7 @@ export const setJobStage = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch.setJobStage({ payload: { ...data, userId: profileUserId } })
+      api.jobList.setJobStage({ payload: { ...data, userId: profileUserId } })
     )
   )
 
@@ -61,7 +61,7 @@ export const setJobStarred = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch.setJobStarred({
+      api.jobList.setJobStarred({
         payload: {
           ...data,
           userId: profileUserId,
@@ -79,7 +79,7 @@ export const setJobArchived = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch.setJobArchived({
+      api.jobList.setJobArchived({
         payload: {
           ...data,
           userId: profileUserId,
@@ -97,7 +97,7 @@ export const setJobTrashed = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch.setJobTrashed({
+      api.jobList.setJobTrashed({
         payload: {
           ...data,
           userId: profileUserId,
@@ -115,14 +115,14 @@ export const deleteJobs = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch.deleteJobs({ payload: { ...data, userId: profileUserId } })
+      api.jobList.deleteJobs({ payload: { ...data, userId: profileUserId } })
     )
   )
 
 /** Deletes every job in the development user's trash for good. */
 export const emptyTrash = createServerFn({ method: "POST" }).handler(async () =>
   callBackend((api) =>
-    api.jobSearch.emptyTrash({ payload: { userId: profileUserId } })
+    api.jobList.emptyTrash({ payload: { userId: profileUserId } })
   )
 )
 
@@ -135,6 +135,6 @@ export const setJobNote = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch.setJobNote({ payload: { ...data, userId: profileUserId } })
+      api.jobList.setJobNote({ payload: { ...data, userId: profileUserId } })
     )
   )

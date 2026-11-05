@@ -4,7 +4,7 @@ import {
   createLabelInputSchema,
   getMatchInputSchema,
   listJobEntriesInputSchema,
-} from "@repo/backend/job-search/schema"
+} from "@repo/backend/job-list/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
@@ -17,7 +17,7 @@ import type { JobDetail, JobListItem } from "#pages/app/model/types.ts"
 /** Reads the server-selected profile's labels; browser input cannot choose an owner. */
 export const listLabels = createServerFn({ method: "GET" }).handler(async () =>
   callBackend((api) =>
-    api.jobSearch.listLabels({ payload: { userId: profileUserId } })
+    api.jobList.listLabels({ payload: { userId: profileUserId } })
   )
 )
 
@@ -30,7 +30,7 @@ export const createLabel = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch.createLabel({ payload: { ...data, userId: profileUserId } })
+      api.jobList.createLabel({ payload: { ...data, userId: profileUserId } })
     )
   )
 
@@ -55,7 +55,7 @@ export const listJobItems = createServerFn({ method: "GET" })
   )
   .handler(async ({ data }) => {
     const page = await callBackend((api) =>
-      api.jobSearch.listJobEntries({
+      api.jobList.listJobEntries({
         payload: { ...data, userId: profileUserId },
       })
     )
@@ -78,13 +78,13 @@ export const getJobDetail = createServerFn({ method: "GET" })
     ({
       data: { resumeId, jobId },
     }): Promise<{ item: JobListItem; detail: JobDetail } | null> =>
-      callBackend(({ jobSearch }) =>
+      callBackend(({ jobList }) =>
         Effect.all(
           [
-            jobSearch.getJob({ payload: { userId: profileUserId, jobId } }),
+            jobList.getJob({ payload: { userId: profileUserId, jobId } }),
             resumeId === undefined
               ? Effect.succeed(null)
-              : jobSearch
+              : jobList
                   .getMatch({
                     payload: { userId: profileUserId, resumeId, jobId },
                   })

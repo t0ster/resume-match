@@ -3,7 +3,7 @@
  * only; `./restate.handlers` implements them.
  *
  * {@link JobFetching} runs one durable step per invocation, so its retries never interrupt another
- * step; job search's import batches call it.
+ * step; job-list's import batches call it.
  *
  * Database failures are defects, which Restate retries; declared failures are final.
  */

@@ -1,5 +1,5 @@
 /**
- * Implements job search's Restate contracts; {@link JobSearchRestateHandlers} registers
+ * Implements the job list's Restate contracts; {@link JobListRestateHandlers} registers
  * them with the Restate endpoint. Step services run one durable step per invocation, so a step's
  * retries never interrupt another; a defect fails the invocation at once, and its caller dies too.
  */
@@ -22,7 +22,7 @@ import {
   fillMatch,
   requestFillMatches,
 } from "./lib/match";
-import { JobSearchStore } from "./lib/store";
+import { JobListStore } from "./lib/store";
 import {
   JobImportBatch,
   JobListSync,
@@ -64,7 +64,7 @@ const isolatedHandlerOptions = {
  * ready later by `MatchingTriggers.onResumeReady`.
  */
 const matchSavedJob = Effect.fn("matchSavedJob")(function* (userId: UserId, jobId: JobId) {
-  const store = yield* JobSearchStore.Service;
+  const store = yield* JobListStore.Service;
   const profile = yield* Profile.Service;
   const { active, structured } = yield* Restate.run(
     "save-job",
@@ -99,7 +99,7 @@ const jobImportBatchHandlers = JobImportBatch.toLayer(
       runImport(batch, {
         saveJob: (stored) =>
           Effect.gen(function* () {
-            const store = yield* JobSearchStore.Service;
+            const store = yield* JobListStore.Service;
             yield* Restate.run("save-job-posting", store.saveJobPosting(stored), {
               success: Schema.Void,
               error: Schema.Never,
@@ -193,7 +193,7 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
     onResumeReady: ({ userId, resumeId, resumeVersionId }) =>
       Effect.gen(function* () {
         const profile = yield* Profile.Service;
-        const store = yield* JobSearchStore.Service;
+        const store = yield* JobListStore.Service;
         // The event may come from an operator through ingress: act only on the user's own ready version.
         const owned = yield* Restate.run(
           "check-ready-resume",
@@ -227,7 +227,7 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
       }),
     fanOutMatching: ({ jobId, afterProfileId }) =>
       Effect.gen(function* () {
-        const store = yield* JobSearchStore.Service;
+        const store = yield* JobListStore.Service;
         const profile = yield* Profile.Service;
         const batch = yield* Restate.run(
           "list-unmatched-resumes",
@@ -283,7 +283,7 @@ const jobListSyncHandlers = JobListSync.toLayer(
   {
     onJobAnalysisChanged: (event) =>
       Effect.gen(function* () {
-        const store = yield* JobSearchStore.Service;
+        const store = yield* JobListStore.Service;
         yield* Restate.run("save-job-analysis", store.saveJobAnalysis(event), {
           success: Schema.Void,
           error: Schema.Never,
@@ -313,8 +313,8 @@ const jobListSyncHandlers = JobListSync.toLayer(
   },
 );
 
-/** Job search's Restate handlers, with their dependencies. */
-export const JobSearchRestateHandlers = Layer.mergeAll(
+/** The job list's Restate handlers, with their dependencies. */
+export const JobListRestateHandlers = Layer.mergeAll(
   jobMatchingHandlers,
   jobImportBatchHandlers,
   jobImportsHandlers,
@@ -323,7 +323,7 @@ export const JobSearchRestateHandlers = Layer.mergeAll(
   jobListSyncHandlers,
 ).pipe(
   Layer.provide([
-    JobSearchStore.layer,
+    JobListStore.layer,
     Profile.layer,
     Postings.layer,
     Classify.layer,

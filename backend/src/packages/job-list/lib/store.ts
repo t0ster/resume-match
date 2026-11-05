@@ -1,8 +1,8 @@
 /**
- * Persistence of job-search's tables: jobs (posting facts and analysis), profile_jobs, resume_version_jobs,
- * labels and profile_job_labels.
+ * Persistence of job-list's tables: jobs (posting facts and analysis), entries, resume_version_jobs,
+ * labels and entry_labels.
  */
-export * as JobSearchStore from "./store";
+export * as JobListStore from "./store";
 
 import { createHash } from "node:crypto";
 
@@ -86,7 +86,7 @@ import {
   type Stage,
   stageSchema,
 } from "../schema";
-import { jobs, labels, profileJobLabels, profileJobs, resumeVersionJobs } from "./tables";
+import { jobs, labels, entryLabels, entries, resumeVersionJobs } from "./tables";
 
 /**
  * A match's criterion assessments and the month ("YYYY-MM") they are as of; stored
@@ -188,8 +188,8 @@ export interface StoredMatchStatus {
 }
 
 /**
- * Persistence of job-search's tables: `profile_jobs` (job list entries and triage),
- * `resume_version_jobs` (matches), `labels` and `profile_job_labels`. Profiles, resumes and jobs
+ * Persistence of job-list's tables: `entries` (job list entries and triage),
+ * `resume_version_jobs` (matches), `labels` and `entry_labels`. Profiles, resumes and jobs
  * are read by callers from their owners. Database failures are defects; methods fail only with
  * the domain errors in `../schema`.
  */
@@ -221,7 +221,7 @@ export interface Interface {
   readonly findJobAnalysis: (
     jobId: JobId,
   ) => Effect.Effect<{ structured: StructuredJob | null; jobClassifiers: JobClassifierResults }>;
-  /** Lists only this profile's labels, oldest first; legacy colorless labels display as zinc. */
+  /** Lists only this profile's labels, oldest first. */
   readonly listLabels: (profileId: ProfileId) => Effect.Effect<ReadonlyArray<Label>>;
   /**
    * Saves the job to the profile's job list unless an entry exists; never changes an existing
@@ -350,9 +350,9 @@ export interface Interface {
   ) => Effect.Effect<void>;
 }
 
-/** Job-search persistence; transactions and SQL representations stay in this file. */
+/** Job-list persistence; transactions and SQL representations stay in this file. */
 export class Service extends Context.Service<Service, Interface>()(
-  "resume-match/job-search/JobSearchStore",
+  "resume-match/job-list/JobListStore",
 ) {}
 
 /** The store backed by the database. */
@@ -378,7 +378,7 @@ export const layer = Layer.effect(
       input: Pick<SetJobSeenInput, "jobIds">,
       save: (
         tx: JobActionTransaction,
-        entries: ReturnType<typeof entriesOf>,
+        selected: ReturnType<typeof entriesOf>,
         profileId: ProfileId,
       ) => Effect.Effect<T, E>,
     ) {
@@ -386,15 +386,15 @@ export const layer = Layer.effect(
       return db
         .transaction((tx) =>
           Effect.gen(function* () {
-            const entries = entriesOf(profileId, jobIds);
+            const selected = entriesOf(profileId, jobIds);
             const locked = yield* tx
-              .select({ jobId: profileJobs.jobId })
-              .from(profileJobs)
-              .where(entries)
-              .orderBy(asc(profileJobs.jobId))
+              .select({ jobId: entries.jobId })
+              .from(entries)
+              .where(selected)
+              .orderBy(asc(entries.jobId))
               .for("update");
             if (locked.length !== jobIds.length) return yield* new JobNotInJobList();
-            return yield* save(tx, entries, profileId);
+            return yield* save(tx, selected, profileId);
           }),
         )
         .pipe(Effect.catchIf(isDatabaseError, Effect.die));
@@ -403,9 +403,9 @@ export const layer = Layer.effect(
     /** The profile's job list entries for these jobs; deleted entries are not in the list. */
     function entriesOf(profileId: ProfileId, jobIds: ReadonlyArray<JobId>) {
       return and(
-        eq(profileJobs.profileId, profileId),
-        inArray(profileJobs.jobId, jobIds),
-        isNull(profileJobs.deletedAt),
+        eq(entries.profileId, profileId),
+        inArray(entries.jobId, jobIds),
+        isNull(entries.deletedAt),
       );
     }
 
@@ -451,15 +451,15 @@ export const layer = Layer.effect(
       };
     });
     const entryColumns = {
-      jobId: profileJobs.jobId,
-      seenAt: profileJobs.seenAt,
-      stage: profileJobs.stage,
-      stageChangedAt: profileJobs.stageChangedAt,
-      archivedAt: profileJobs.archivedAt,
-      trashedAt: profileJobs.trashedAt,
-      starredAt: profileJobs.starredAt,
-      appliedAt: profileJobs.appliedAt,
-      note: profileJobs.note,
+      jobId: entries.jobId,
+      seenAt: entries.seenAt,
+      stage: entries.stage,
+      stageChangedAt: entries.stageChangedAt,
+      archivedAt: entries.archivedAt,
+      trashedAt: entries.trashedAt,
+      starredAt: entries.starredAt,
+      appliedAt: entries.appliedAt,
+      note: entries.note,
     };
     const decodeEntry = Effect.fnUntraced(function* (row: {
       jobId: string;
@@ -496,19 +496,19 @@ export const layer = Layer.effect(
       if (jobIds.length === 0) return byJob;
       const rows = yield* reader
         .select({
-          jobId: profileJobLabels.jobId,
-          labelId: profileJobLabels.labelId,
+          jobId: entryLabels.jobId,
+          labelId: entryLabels.labelId,
         })
-        .from(profileJobLabels)
-        .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
+        .from(entryLabels)
+        .innerJoin(labels, eq(labels.id, entryLabels.labelId))
         .where(
           and(
-            eq(profileJobLabels.profileId, profileId),
-            inArray(profileJobLabels.jobId, [...jobIds]),
+            eq(entryLabels.profileId, profileId),
+            inArray(entryLabels.jobId, [...jobIds]),
             eq(labels.profileId, profileId),
           ),
         )
-        .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
+        .orderBy(asc(entryLabels.addedAt), asc(entryLabels.labelId));
       for (const row of rows) {
         const jobId = yield* decodeJobId(row.jobId);
         byJob.set(jobId, [...(byJob.get(jobId) ?? []), yield* decodeLabelId(row.labelId)]);
@@ -619,16 +619,16 @@ export const layer = Layer.effect(
       }, Effect.orDie),
       listJobSavers: Effect.fn("listJobSavers")(function* (jobId, afterProfileId, limit) {
         const rows = yield* db
-          .select({ profileId: profileJobs.profileId })
-          .from(profileJobs)
+          .select({ profileId: entries.profileId })
+          .from(entries)
           .where(
             and(
-              eq(profileJobs.jobId, jobId),
-              isNull(profileJobs.deletedAt),
-              afterProfileId === null ? undefined : gt(profileJobs.profileId, afterProfileId),
+              eq(entries.jobId, jobId),
+              isNull(entries.deletedAt),
+              afterProfileId === null ? undefined : gt(entries.profileId, afterProfileId),
             ),
           )
-          .orderBy(asc(profileJobs.profileId))
+          .orderBy(asc(entries.profileId))
           .limit(limit);
         return yield* Effect.forEach(rows, (row) => decodeProfileId(row.profileId));
       }, Effect.orDie),
@@ -643,10 +643,10 @@ export const layer = Layer.effect(
         };
       }, Effect.orDie),
       saveJob: Effect.fn("saveJob")(function* (profileId, jobId) {
-        yield* db.insert(profileJobs).values({ profileId, jobId }).onConflictDoNothing();
+        yield* db.insert(entries).values({ profileId, jobId }).onConflictDoNothing();
         const active = yield* db
-          .select({ jobId: profileJobs.jobId })
-          .from(profileJobs)
+          .select({ jobId: entries.jobId })
+          .from(entries)
           .where(entriesOf(profileId, [jobId]));
         // After the entry committed: the insert waits for a concurrent analysis insert of the copy,
         // the shared lock for a concurrent analysis update, so a missed entry is seen as structured.
@@ -660,13 +660,13 @@ export const layer = Layer.effect(
       }, Effect.orDie),
       listStructuredSavedJobIds: Effect.fn("listStructuredSavedJobIds")(function* (profileId) {
         const rows = yield* db
-          .select({ jobId: profileJobs.jobId })
-          .from(profileJobs)
-          .innerJoin(jobs, eq(jobs.jobId, profileJobs.jobId))
+          .select({ jobId: entries.jobId })
+          .from(entries)
+          .innerJoin(jobs, eq(jobs.jobId, entries.jobId))
           .where(
             and(
-              eq(profileJobs.profileId, profileId),
-              isNull(profileJobs.deletedAt),
+              eq(entries.profileId, profileId),
+              isNull(entries.deletedAt),
               isNotNull(jobs.structured),
             ),
           );
@@ -683,7 +683,7 @@ export const layer = Layer.effect(
           Effect.map(decodeLabelId(row.id), (id): Label => ({
             id,
             name: row.name,
-            color: (row.color ?? "zinc") as Label["color"],
+            color: row.color as Label["color"],
           })),
         );
       }, Effect.orDie),
@@ -702,7 +702,7 @@ export const layer = Layer.effect(
       findJobEntry: Effect.fn("findJobEntry")(function* (profileId, jobId) {
         const [row] = yield* db
           .select(entryColumns)
-          .from(profileJobs)
+          .from(entries)
           .where(entriesOf(profileId, [jobId]));
         if (!row) return undefined;
         const labelIds = yield* findLabelIds(db, profileId, [jobId]);
@@ -717,7 +717,7 @@ export const layer = Layer.effect(
           page.cursor === undefined
             ? undefined
             : yield* decodeCursor(page.cursor, page.sort, filter);
-        const listed = and(eq(profileJobs.profileId, profileId), isNull(profileJobs.deletedAt));
+        const listed = and(eq(entries.profileId, profileId), isNull(entries.deletedAt));
         const versions = page.scope ?? page.readyVersionIds;
         const inScope =
           page.scope === undefined
@@ -728,7 +728,7 @@ export const layer = Layer.effect(
                   .from(scopeMatches)
                   .where(
                     and(
-                      eq(scopeMatches.jobId, profileJobs.jobId),
+                      eq(scopeMatches.jobId, entries.jobId),
                       inArray(scopeMatches.resumeVersionId, [...page.scope]),
                     ),
                   ),
@@ -789,12 +789,12 @@ export const layer = Layer.effect(
                       score: sql<string | null>`${score}::text`,
                     }),
                   })
-                  .from(profileJobs)
+                  .from(entries)
                   .innerJoin(jobs, listedJobCopy)
                   .$dynamic();
                 const rows = yield* (
                   page.sort === "best-match"
-                    ? listedJobs.leftJoin(scores, eq(scores.jobId, profileJobs.jobId))
+                    ? listedJobs.leftJoin(scores, eq(scores.jobId, entries.jobId))
                     : listedJobs
                 )
                   .where(and(base, inFolder, matchesQuery, afterCursor))
@@ -842,7 +842,7 @@ export const layer = Layer.effect(
                     ? yield* countOf(
                         tx
                           .select({ n: countInt })
-                          .from(profileJobs)
+                          .from(entries)
                           .innerJoin(jobs, listedJobCopy)
                           .where(and(base, inFolder, matchesQuery)),
                       )
@@ -875,38 +875,38 @@ export const layer = Layer.effect(
                           [`t${index}`, sql<number>`(count(*) filter (where ${where}))::int`],
                           [
                             `u${index}`,
-                            sql<number>`(count(*) filter (where ${where} and ${profileJobs.seenAt} is null))::int`,
+                            sql<number>`(count(*) filter (where ${where} and ${entries.seenAt} is null))::int`,
                           ],
                         ];
                       }),
                     ),
                   )
-                  .from(profileJobs)
+                  .from(entries)
                   .innerJoin(jobs, listedJobCopy)
                   .where(base);
                 // Grouped by label: one join, not a membership lookup per job and label.
                 const labelCountRows = yield* tx
                   .select({
-                    labelId: profileJobLabels.labelId,
+                    labelId: entryLabels.labelId,
                     total: countInt,
-                    unseen: sql<number>`(count(*) filter (where ${profileJobs.seenAt} is null))::int`,
+                    unseen: sql<number>`(count(*) filter (where ${entries.seenAt} is null))::int`,
                   })
-                  .from(profileJobs)
+                  .from(entries)
                   .innerJoin(jobs, listedJobCopy)
                   .innerJoin(
-                    profileJobLabels,
+                    entryLabels,
                     and(
-                      eq(profileJobLabels.profileId, profileJobs.profileId),
-                      eq(profileJobLabels.jobId, profileJobs.jobId),
+                      eq(entryLabels.profileId, entries.profileId),
+                      eq(entryLabels.jobId, entries.jobId),
                     ),
                   )
-                  .where(and(base, isNull(profileJobs.trashedAt)))
-                  .groupBy(profileJobLabels.labelId);
+                  .where(and(base, isNull(entries.trashedAt)))
+                  .groupBy(entryLabels.labelId);
                 const labelCounts = new Map(labelCountRows.map((row) => [row.labelId, row]));
                 const all = yield* countOf(
                   tx
                     .select({ n: countInt })
-                    .from(profileJobs)
+                    .from(entries)
                     .innerJoin(jobs, listedJobCopy)
                     .where(listed),
                 );
@@ -915,9 +915,9 @@ export const layer = Layer.effect(
                     resumeVersionId: resumeVersionJobs.resumeVersionId,
                     total: countInt,
                   })
-                  .from(profileJobs)
+                  .from(entries)
                   .innerJoin(jobs, listedJobCopy)
-                  .innerJoin(resumeVersionJobs, eq(resumeVersionJobs.jobId, profileJobs.jobId))
+                  .innerJoin(resumeVersionJobs, eq(resumeVersionJobs.jobId, entries.jobId))
                   .where(
                     and(
                       listed,
@@ -930,15 +930,15 @@ export const layer = Layer.effect(
                 const trashAll = yield* countOf(
                   tx
                     .select({ n: countInt })
-                    .from(profileJobs)
-                    .where(and(listed, isNotNull(profileJobs.trashedAt))),
+                    .from(entries)
+                    .where(and(listed, isNotNull(entries.trashedAt))),
                 );
                 const processing = yield* countOf(
                   tx
                     .select({ n: countInt })
-                    .from(profileJobs)
+                    .from(entries)
                     .innerJoin(jobs, listedJobCopy)
-                    .innerJoin(resumeVersionJobs, eq(resumeVersionJobs.jobId, profileJobs.jobId))
+                    .innerJoin(resumeVersionJobs, eq(resumeVersionJobs.jobId, entries.jobId))
                     .where(
                       and(
                         listed,
@@ -993,8 +993,8 @@ export const layer = Layer.effect(
               matchKey(resumeVersionId, jobId),
               exists(
                 db
-                  .select({ jobId: profileJobs.jobId })
-                  .from(profileJobs)
+                  .select({ jobId: entries.jobId })
+                  .from(entries)
                   .where(entriesOf(profileId, [jobId])),
               ),
             ),
@@ -1012,12 +1012,12 @@ export const layer = Layer.effect(
             if (!label) return yield* new LabelNotFound({ labelId: input.labelId });
             const jobIds = [...new Set(input.jobIds)];
             const memberships = and(
-              eq(profileJobLabels.profileId, profileId),
-              inArray(profileJobLabels.jobId, jobIds),
+              eq(entryLabels.profileId, profileId),
+              inArray(entryLabels.jobId, jobIds),
             );
             if (input.present) {
               yield* tx
-                .insert(profileJobLabels)
+                .insert(entryLabels)
                 .values(
                   jobIds.map((jobId) => ({
                     profileId,
@@ -1028,18 +1028,18 @@ export const layer = Layer.effect(
                 .onConflictDoNothing();
             } else {
               yield* tx
-                .delete(profileJobLabels)
-                .where(and(memberships, eq(profileJobLabels.labelId, label.id)));
+                .delete(entryLabels)
+                .where(and(memberships, eq(entryLabels.labelId, label.id)));
             }
             const rows = yield* tx
               .select({
-                jobId: profileJobLabels.jobId,
-                labelId: profileJobLabels.labelId,
+                jobId: entryLabels.jobId,
+                labelId: entryLabels.labelId,
               })
-              .from(profileJobLabels)
-              .innerJoin(labels, eq(labels.id, profileJobLabels.labelId))
+              .from(entryLabels)
+              .innerJoin(labels, eq(labels.id, entryLabels.labelId))
               .where(and(memberships, eq(labels.profileId, profileId)))
-              .orderBy(asc(profileJobLabels.addedAt), asc(profileJobLabels.labelId));
+              .orderBy(asc(entryLabels.addedAt), asc(entryLabels.labelId));
             const byJob = Map.groupBy(rows, (row) => row.jobId);
             return yield* Effect.forEach(jobIds, (jobId) =>
               Effect.map(
@@ -1051,17 +1051,17 @@ export const layer = Layer.effect(
         );
       }),
       saveJobSeen: Effect.fn("saveJobSeen")(function* (profileId, input) {
-        return yield* withJobEntries(profileId, input, (tx, entries) =>
+        return yield* withJobEntries(profileId, input, (tx, selected) =>
           Effect.gen(function* () {
             const rows = yield* tx
-              .update(profileJobs)
+              .update(entries)
               .set({
-                seenAt: input.seen ? sql`coalesce(${profileJobs.seenAt}, now())` : null,
+                seenAt: input.seen ? sql`coalesce(${entries.seenAt}, now())` : null,
               })
-              .where(entries)
+              .where(selected)
               .returning({
-                jobId: profileJobs.jobId,
-                seenAt: profileJobs.seenAt,
+                jobId: entries.jobId,
+                seenAt: entries.seenAt,
               });
             return yield* Effect.forEach(rows, (row) =>
               Effect.map(decodeJobId(row.jobId), (jobId) => ({
@@ -1073,30 +1073,30 @@ export const layer = Layer.effect(
         );
       }),
       saveJobStage: Effect.fn("saveJobStage")(function* (profileId, input) {
-        return yield* withJobEntries(profileId, input, (tx, entries) =>
+        return yield* withJobEntries(profileId, input, (tx, selected) =>
           Effect.gen(function* () {
-            const changed = sql`${profileJobs.stage} is distinct from ${input.stage}`;
+            const changed = sql`${entries.stage} is distinct from ${input.stage}`;
             const rows = yield* tx
-              .update(profileJobs)
+              .update(entries)
               .set({
                 stage: input.stage,
-                stageChangedAt: sql`case when ${changed} then now() else ${profileJobs.stageChangedAt} end`,
+                stageChangedAt: sql`case when ${changed} then now() else ${entries.stageChangedAt} end`,
                 // Setting any stage, including the Inbox (null), takes a job out of the archive.
                 archivedAt: null,
                 appliedAt:
                   input.stage === "applied"
-                    ? sql`case when ${changed} then now() else ${profileJobs.appliedAt} end`
-                    : profileJobs.appliedAt,
-                seenAt: sql`case when ${changed} then coalesce(${profileJobs.seenAt}, now()) else ${profileJobs.seenAt} end`,
+                    ? sql`case when ${changed} then now() else ${entries.appliedAt} end`
+                    : entries.appliedAt,
+                seenAt: sql`case when ${changed} then coalesce(${entries.seenAt}, now()) else ${entries.seenAt} end`,
               })
-              .where(entries)
+              .where(selected)
               .returning({
-                jobId: profileJobs.jobId,
-                stage: profileJobs.stage,
-                stageChangedAt: profileJobs.stageChangedAt,
-                archivedAt: profileJobs.archivedAt,
-                appliedAt: profileJobs.appliedAt,
-                seenAt: profileJobs.seenAt,
+                jobId: entries.jobId,
+                stage: entries.stage,
+                stageChangedAt: entries.stageChangedAt,
+                archivedAt: entries.archivedAt,
+                appliedAt: entries.appliedAt,
+                seenAt: entries.seenAt,
               });
             return yield* Effect.forEach(rows, (row) =>
               Effect.map(decodeJobId(row.jobId), (jobId) => ({
@@ -1112,17 +1112,17 @@ export const layer = Layer.effect(
         );
       }),
       saveJobStarred: Effect.fn("saveJobStarred")(function* (profileId, input) {
-        return yield* withJobEntries(profileId, input, (tx, entries) =>
+        return yield* withJobEntries(profileId, input, (tx, selected) =>
           Effect.gen(function* () {
             const rows = yield* tx
-              .update(profileJobs)
+              .update(entries)
               .set({
-                starredAt: input.starred ? sql`coalesce(${profileJobs.starredAt}, now())` : null,
+                starredAt: input.starred ? sql`coalesce(${entries.starredAt}, now())` : null,
               })
-              .where(entries)
+              .where(selected)
               .returning({
-                jobId: profileJobs.jobId,
-                starredAt: profileJobs.starredAt,
+                jobId: entries.jobId,
+                starredAt: entries.starredAt,
               });
             return yield* Effect.forEach(rows, (row) =>
               Effect.map(decodeJobId(row.jobId), (jobId) => ({
@@ -1134,19 +1134,19 @@ export const layer = Layer.effect(
         );
       }),
       saveJobArchived: Effect.fn("saveJobArchived")(function* (profileId, input) {
-        return yield* withJobEntries(profileId, input, (tx, entries) =>
+        return yield* withJobEntries(profileId, input, (tx, selected) =>
           Effect.gen(function* () {
             const rows = yield* tx
-              .update(profileJobs)
+              .update(entries)
               .set({
-                archivedAt: input.archived ? sql`coalesce(${profileJobs.archivedAt}, now())` : null,
-                seenAt: sql`coalesce(${profileJobs.seenAt}, now())`,
+                archivedAt: input.archived ? sql`coalesce(${entries.archivedAt}, now())` : null,
+                seenAt: sql`coalesce(${entries.seenAt}, now())`,
               })
-              .where(entries)
+              .where(selected)
               .returning({
-                jobId: profileJobs.jobId,
-                archivedAt: profileJobs.archivedAt,
-                seenAt: profileJobs.seenAt,
+                jobId: entries.jobId,
+                archivedAt: entries.archivedAt,
+                seenAt: entries.seenAt,
               });
             return yield* Effect.forEach(rows, (row) =>
               Effect.map(decodeJobId(row.jobId), (jobId) => ({
@@ -1159,19 +1159,19 @@ export const layer = Layer.effect(
         );
       }),
       saveJobTrashed: Effect.fn("saveJobTrashed")(function* (profileId, input) {
-        return yield* withJobEntries(profileId, input, (tx, entries) =>
+        return yield* withJobEntries(profileId, input, (tx, selected) =>
           Effect.gen(function* () {
             const rows = yield* tx
-              .update(profileJobs)
+              .update(entries)
               .set({
-                trashedAt: input.trashed ? sql`coalesce(${profileJobs.trashedAt}, now())` : null,
-                seenAt: sql`coalesce(${profileJobs.seenAt}, now())`,
+                trashedAt: input.trashed ? sql`coalesce(${entries.trashedAt}, now())` : null,
+                seenAt: sql`coalesce(${entries.seenAt}, now())`,
               })
-              .where(entries)
+              .where(selected)
               .returning({
-                jobId: profileJobs.jobId,
-                trashedAt: profileJobs.trashedAt,
-                seenAt: profileJobs.seenAt,
+                jobId: entries.jobId,
+                trashedAt: entries.trashedAt,
+                seenAt: entries.seenAt,
               });
             return yield* Effect.forEach(rows, (row) =>
               Effect.map(decodeJobId(row.jobId), (jobId) => ({
@@ -1185,32 +1185,30 @@ export const layer = Layer.effect(
       }),
       deleteTrashedJobs: Effect.fn("deleteTrashedJobs")(function* (profileId, input) {
         const rows = yield* db
-          .update(profileJobs)
-          .set({ deletedAt: sql`coalesce(${profileJobs.deletedAt}, now())` })
+          .update(entries)
+          .set({ deletedAt: sql`coalesce(${entries.deletedAt}, now())` })
           .where(
             and(
-              eq(profileJobs.profileId, profileId),
-              "jobIds" in input
-                ? inArray(profileJobs.jobId, [...new Set(input.jobIds)])
-                : undefined,
-              isNotNull(profileJobs.trashedAt),
-              isNull(profileJobs.deletedAt),
+              eq(entries.profileId, profileId),
+              "jobIds" in input ? inArray(entries.jobId, [...new Set(input.jobIds)]) : undefined,
+              isNotNull(entries.trashedAt),
+              isNull(entries.deletedAt),
             ),
           )
-          .returning({ jobId: profileJobs.jobId })
+          .returning({ jobId: entries.jobId })
           .pipe(Effect.orDie);
         return yield* Effect.forEach(rows, (row) => decodeJobId(row.jobId));
       }),
       saveJobNote: Effect.fn("saveJobNote")(function* (profileId, input) {
-        return yield* withJobEntries(profileId, { jobIds: [input.jobId] }, (tx, entries) =>
+        return yield* withJobEntries(profileId, { jobIds: [input.jobId] }, (tx, selected) =>
           Effect.gen(function* () {
             const [row] = yield* tx
-              .update(profileJobs)
+              .update(entries)
               .set({ note: input.note.trim() ? input.note : null })
-              .where(entries)
+              .where(selected)
               .returning({
-                jobId: profileJobs.jobId,
-                note: profileJobs.note,
+                jobId: entries.jobId,
+                note: entries.note,
               });
             if (!row) return yield* Effect.die(new Error("Job note update returned no row"));
             return { ...row, jobId: yield* decodeJobId(row.jobId) };
@@ -1360,7 +1358,7 @@ const summaryOf = (row: {
 };
 
 /** Joins a job list entry to its job copy, once the copy has posting facts. */
-const listedJobCopy = and(eq(jobs.jobId, profileJobs.jobId), isNotNull(jobs.postingRevision));
+const listedJobCopy = and(eq(jobs.jobId, entries.jobId), isNotNull(jobs.postingRevision));
 
 /** A second reference to the matches table, for subqueries correlated with a listed job. */
 const scopeMatches = alias(resumeVersionJobs, "scope_matches");
@@ -1374,23 +1372,23 @@ const countOf = <E, R>(query: Effect.Effect<ReadonlyArray<{ n: number }>, E, R>)
 /** The folder's condition on a listed job; undefined for "any". */
 function folderWhere(folder: JobListFolder): SQL | undefined {
   if (folder.kind === "any") return undefined;
-  if (folder.kind === "trash") return isNotNull(profileJobs.trashedAt);
-  const untrashed = isNull(profileJobs.trashedAt);
+  if (folder.kind === "trash") return isNotNull(entries.trashedAt);
+  const untrashed = isNull(entries.trashedAt);
   switch (folder.kind) {
     case "inbox":
-      return and(untrashed, isNull(profileJobs.stage), isNull(profileJobs.archivedAt));
+      return and(untrashed, isNull(entries.stage), isNull(entries.archivedAt));
     case "archive":
-      return and(untrashed, isNotNull(profileJobs.archivedAt));
+      return and(untrashed, isNotNull(entries.archivedAt));
     case "starred":
-      return and(untrashed, isNotNull(profileJobs.starredAt));
+      return and(untrashed, isNotNull(entries.starredAt));
     case "all":
       return untrashed;
     case "stage":
-      return and(untrashed, eq(profileJobs.stage, folder.stage));
+      return and(untrashed, eq(entries.stage, folder.stage));
     case "label":
       return and(
         untrashed,
-        sql`exists (select 1 from ${profileJobLabels} where ${profileJobLabels.profileId} = ${profileJobs.profileId} and ${profileJobLabels.jobId} = ${profileJobs.jobId} and ${profileJobLabels.labelId} = ${folder.labelId})`,
+        sql`exists (select 1 from ${entryLabels} where ${entryLabels.profileId} = ${entries.profileId} and ${entryLabels.jobId} = ${entries.jobId} and ${entryLabels.labelId} = ${folder.labelId})`,
       );
   }
 }
@@ -1398,7 +1396,7 @@ function folderWhere(folder: JobListFolder): SQL | undefined {
 /** A LIKE pattern containing `text` literally; backslash is Postgres's default LIKE escape. */
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 
-/** The job facts a list row reads from job-search's copy. */
+/** The job facts a list row reads from job-list's copy. */
 const jobFactColumns = {
   title: jobs.title,
   company: jobs.company,

@@ -8,7 +8,7 @@ import {
 import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
 import { DateTime } from "effect"
-import type { JobListEntry } from "@repo/backend/job-search/schema"
+import type { JobListEntry } from "@repo/backend/job-list/schema"
 import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import { Checkbox } from "#components/ui/checkbox"

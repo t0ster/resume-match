@@ -4,7 +4,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
-import type { Label, SetJobLabelInput } from "@repo/backend/job-search/schema"
+import type { Label, SetJobLabelInput } from "@repo/backend/job-list/schema"
 import {
   deleteJobs,
   emptyTrash,

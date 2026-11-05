@@ -9,7 +9,7 @@ import type {
   GetJobOutput,
   Match,
   Stage,
-} from "@repo/backend/job-search/schema"
+} from "@repo/backend/job-list/schema"
 import type { ResumeSummary } from "@repo/backend/profile/schema"
 
 /** Saved label shape used by the main app; no membership writes implied. */

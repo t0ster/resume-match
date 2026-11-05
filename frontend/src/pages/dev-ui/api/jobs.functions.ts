@@ -4,7 +4,7 @@ import {
   getJobInputSchema,
   getMatchInputSchema,
   listJobEntriesInputSchema,
-} from "@repo/backend/job-search/schema"
+} from "@repo/backend/job-list/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
@@ -25,7 +25,7 @@ export const getMatch = createServerFn({ method: "GET" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch
+      api.jobList
         .getMatch({ payload: { userId: profileUserId, ...data } })
         .pipe(Effect.catchTag("MatchNotFound", () => Effect.succeed(null)))
     )
@@ -43,7 +43,7 @@ export const listJobEntries = createServerFn({ method: "GET" })
   )
   .handler(async ({ data: { cursor } }) =>
     callBackend((api) =>
-      api.jobSearch.listJobEntries({
+      api.jobList.listJobEntries({
         payload: {
           userId: profileUserId,
           folder: { kind: "any" },
@@ -65,7 +65,7 @@ export const getJob = createServerFn({ method: "GET" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobSearch
+      api.jobList
         .getJob({ payload: { userId: profileUserId, ...data } })
         .pipe(Effect.catchTag("JobNotInJobList", () => Effect.succeed(null)))
     )

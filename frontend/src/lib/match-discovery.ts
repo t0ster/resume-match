@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
 import { Struct } from "effect"
-import { jobListMatchSchema } from "@repo/backend/job-search/schema"
-import type { JobListMatch } from "@repo/backend/job-search/schema"
+import { jobListMatchSchema } from "@repo/backend/job-list/schema"
+import type { JobListMatch } from "@repo/backend/job-list/schema"
 
 const matchClassifierIds = Struct.keys(
   jobListMatchSchema.fields.classifiers.fields

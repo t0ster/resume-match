@@ -1,4 +1,4 @@
-import type { Stage } from "@repo/backend/job-search/schema"
+import type { Stage } from "@repo/backend/job-list/schema"
 import { stageLabels, stages } from "./display"
 import type { FolderCount, JobListItem, SavedLabel } from "./types"
 

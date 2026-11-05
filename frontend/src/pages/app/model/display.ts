@@ -1,6 +1,6 @@
 /** Display names for contract values. */
-import { stageSchema } from "@repo/backend/job-search/schema"
-import type { Stage } from "@repo/backend/job-search/schema"
+import { stageSchema } from "@repo/backend/job-list/schema"
+import type { Stage } from "@repo/backend/job-list/schema"
 import type { JobDetailFacts, LocationType, RowScores } from "./types"
 
 /** Pipeline stages in board order. */

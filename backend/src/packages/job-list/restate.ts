@@ -1,5 +1,5 @@
 /**
- * Restate contracts of job search: URL imports and matching. Schemas and declared failures
+ * Restate contracts of the job list: URL imports and matching. Schemas and declared failures
  * only; `./restate.handlers` implements them.
  *
  * {@link JobImports}, keyed by user ID, holds the user's import batches and starts
@@ -14,7 +14,7 @@
  *
  * Database failures are defects, which Restate retries; declared failures are final.
  */
-export * as JobSearchRestate from "./restate";
+export * as JobListRestate from "./restate";
 
 import { Restate } from "@t0ster/restate-effect";
 import { Schema, Struct } from "effect";
@@ -170,7 +170,7 @@ export const JobImports = Restate.object("JobImports", {
   }),
 });
 
-/** Keeps job-search's copy of each posting's analysis current. */
+/** Keeps job-list's copy of each posting's analysis current. */
 export const JobListSync = Restate.service(
   "JobListSync",
   {

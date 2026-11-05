@@ -1,8 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
-import type {
-  JobListCursor,
-  JobListEntry,
-} from "@repo/backend/job-search/schema"
+import type { JobListCursor, JobListEntry } from "@repo/backend/job-list/schema"
 import {
   getJob,
   getMatch,

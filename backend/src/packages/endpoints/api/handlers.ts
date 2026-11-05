@@ -12,7 +12,7 @@ import { HttpRouter } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
 import { settings } from "#lib/config";
-import { JobSearch } from "#packages/job-search/service";
+import { JobList } from "#packages/job-list/service";
 import { Postings } from "#packages/postings/service";
 import { Profile } from "#packages/profile/service";
 import { Todos } from "#packages/todos/service";
@@ -47,31 +47,31 @@ const postingsHandlers = HttpApiBuilder.group(
   }),
 ).pipe(Layer.provide(Postings.layer));
 
-const jobSearchHandlers = HttpApiBuilder.group(
+const jobListHandlers = HttpApiBuilder.group(
   BackendApi,
-  "jobSearch",
+  "jobList",
   Effect.fn(function* (handlers) {
-    const jobSearch = yield* JobSearch.Service;
+    const jobList = yield* JobList.Service;
     return handlers.handleAll({
-      listLabels: ({ payload }) => jobSearch.listLabels(payload),
-      createLabel: ({ payload }) => jobSearch.createLabel(payload),
-      setJobLabel: ({ payload }) => jobSearch.setJobLabel(payload),
-      setJobSeen: ({ payload }) => jobSearch.setJobSeen(payload),
-      setJobStage: ({ payload }) => jobSearch.setJobStage(payload),
-      setJobStarred: ({ payload }) => jobSearch.setJobStarred(payload),
-      setJobArchived: ({ payload }) => jobSearch.setJobArchived(payload),
-      setJobTrashed: ({ payload }) => jobSearch.setJobTrashed(payload),
-      deleteJobs: ({ payload }) => jobSearch.deleteJobs(payload),
-      emptyTrash: ({ payload }) => jobSearch.emptyTrash(payload),
-      setJobNote: ({ payload }) => jobSearch.setJobNote(payload),
-      getJob: ({ payload }) => jobSearch.getJob(payload),
-      getMatch: ({ payload }) => jobSearch.getMatch(payload),
-      listJobEntries: ({ payload }) => jobSearch.listJobEntries(payload),
-      importUrls: ({ payload }) => jobSearch.importUrls(payload),
-      listImports: ({ payload }) => jobSearch.listImports(payload),
+      listLabels: ({ payload }) => jobList.listLabels(payload),
+      createLabel: ({ payload }) => jobList.createLabel(payload),
+      setJobLabel: ({ payload }) => jobList.setJobLabel(payload),
+      setJobSeen: ({ payload }) => jobList.setJobSeen(payload),
+      setJobStage: ({ payload }) => jobList.setJobStage(payload),
+      setJobStarred: ({ payload }) => jobList.setJobStarred(payload),
+      setJobArchived: ({ payload }) => jobList.setJobArchived(payload),
+      setJobTrashed: ({ payload }) => jobList.setJobTrashed(payload),
+      deleteJobs: ({ payload }) => jobList.deleteJobs(payload),
+      emptyTrash: ({ payload }) => jobList.emptyTrash(payload),
+      setJobNote: ({ payload }) => jobList.setJobNote(payload),
+      getJob: ({ payload }) => jobList.getJob(payload),
+      getMatch: ({ payload }) => jobList.getMatch(payload),
+      listJobEntries: ({ payload }) => jobList.listJobEntries(payload),
+      importUrls: ({ payload }) => jobList.importUrls(payload),
+      listImports: ({ payload }) => jobList.listImports(payload),
     });
   }),
-).pipe(Layer.provide(JobSearch.layer));
+).pipe(Layer.provide(JobList.layer));
 
 const todosHandlers = HttpApiBuilder.group(
   BackendApi,
@@ -88,7 +88,7 @@ const todosHandlers = HttpApiBuilder.group(
 ).pipe(Layer.provide(Todos.layer));
 
 const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
-  Layer.provide([profileHandlers, postingsHandlers, jobSearchHandlers, todosHandlers]),
+  Layer.provide([profileHandlers, postingsHandlers, jobListHandlers, todosHandlers]),
 );
 
 export const apiServerLayer = HttpRouter.serve(apiRoutes).pipe(

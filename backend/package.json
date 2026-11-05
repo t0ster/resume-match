@@ -11,7 +11,7 @@
   "exports": {
     "./api/client": "./src/packages/endpoints/api/client.ts",
     "./postings/schema": "./src/packages/postings/schema.ts",
-    "./job-search/schema": "./src/packages/job-search/schema.ts",
+    "./job-list/schema": "./src/packages/job-list/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
     "./structured-resume/schema": "./src/packages/structured-resume/schema.ts",
     "./todos/schema": "./src/packages/todos/schema.ts"

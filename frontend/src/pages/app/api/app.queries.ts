@@ -1,8 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
-import type {
-  JobListCursor,
-  JobListSort,
-} from "@repo/backend/job-search/schema"
+import type { JobListCursor, JobListSort } from "@repo/backend/job-list/schema"
 import { toJobListCounts } from "#pages/app/api/app.mappers.ts"
 import { encodeFolder } from "#pages/app/model/folders.ts"
 import type { Folder } from "#pages/app/model/folders.ts"

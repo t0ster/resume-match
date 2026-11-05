@@ -1,6 +1,6 @@
 CREATE SCHEMA "analysis";
 --> statement-breakpoint
-CREATE SCHEMA "search";
+CREATE SCHEMA "job_list";
 --> statement-breakpoint
 CREATE SCHEMA "postings";
 --> statement-breakpoint
@@ -14,7 +14,31 @@ CREATE TABLE "analysis"."jobs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "search"."jobs" (
+CREATE TABLE "job_list"."entries" (
+	"profile_id" uuid,
+	"job_id" text,
+	"seen_at" timestamp with time zone,
+	"stage" text,
+	"stage_changed_at" timestamp with time zone,
+	"archived_at" timestamp with time zone,
+	"trashed_at" timestamp with time zone,
+	"deleted_at" timestamp with time zone,
+	"starred_at" timestamp with time zone,
+	"applied_at" timestamp with time zone,
+	"note" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "entries_pkey" PRIMARY KEY("profile_id","job_id")
+);
+--> statement-breakpoint
+CREATE TABLE "job_list"."entry_labels" (
+	"profile_id" uuid,
+	"job_id" text,
+	"label_id" uuid,
+	"added_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "entry_labels_pkey" PRIMARY KEY("profile_id","job_id","label_id")
+);
+--> statement-breakpoint
+CREATE TABLE "job_list"."jobs" (
 	"job_id" text PRIMARY KEY,
 	"posting_revision" bigint,
 	"title" text,
@@ -33,39 +57,15 @@ CREATE TABLE "search"."jobs" (
 	"matching_fanned_out_at" timestamp with time zone
 );
 --> statement-breakpoint
-CREATE TABLE "search"."labels" (
+CREATE TABLE "job_list"."labels" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 	"profile_id" uuid NOT NULL,
 	"name" text NOT NULL,
-	"color" text,
+	"color" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "search"."profile_job_labels" (
-	"profile_id" uuid,
-	"job_id" text,
-	"label_id" uuid,
-	"added_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "profile_job_labels_pkey" PRIMARY KEY("profile_id","job_id","label_id")
-);
---> statement-breakpoint
-CREATE TABLE "search"."profile_jobs" (
-	"profile_id" uuid,
-	"job_id" text,
-	"seen_at" timestamp with time zone,
-	"stage" text,
-	"stage_changed_at" timestamp with time zone,
-	"archived_at" timestamp with time zone,
-	"trashed_at" timestamp with time zone,
-	"deleted_at" timestamp with time zone,
-	"starred_at" timestamp with time zone,
-	"applied_at" timestamp with time zone,
-	"note" text,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "profile_jobs_pkey" PRIMARY KEY("profile_id","job_id")
-);
---> statement-breakpoint
-CREATE TABLE "search"."resume_version_jobs" (
+CREATE TABLE "job_list"."resume_version_jobs" (
 	"resume_version_id" text,
 	"job_id" text,
 	"assessment_status" text NOT NULL,
@@ -142,15 +142,15 @@ CREATE TABLE "todos" (
 	CONSTRAINT "todos_pkey" PRIMARY KEY("user_id","id")
 );
 --> statement-breakpoint
-CREATE INDEX "jobs_date_posted_job_id_idx" ON "search"."jobs" ("date_posted" DESC,"job_id") WHERE "posting_revision" is not null;--> statement-breakpoint
-CREATE INDEX "profile_job_labels_label_idx" ON "search"."profile_job_labels" ("profile_id","label_id","job_id");--> statement-breakpoint
-CREATE INDEX "profile_jobs_listed_idx" ON "search"."profile_jobs" ("profile_id") WHERE "deleted_at" is null;--> statement-breakpoint
-CREATE INDEX "resume_version_jobs_job_id_idx" ON "search"."resume_version_jobs" ("job_id","resume_version_id");--> statement-breakpoint
+CREATE INDEX "entries_listed_idx" ON "job_list"."entries" ("profile_id") WHERE "deleted_at" is null;--> statement-breakpoint
+CREATE INDEX "entry_labels_label_idx" ON "job_list"."entry_labels" ("profile_id","label_id","job_id");--> statement-breakpoint
+CREATE INDEX "jobs_date_posted_job_id_idx" ON "job_list"."jobs" ("date_posted" DESC,"job_id") WHERE "posting_revision" is not null;--> statement-breakpoint
+CREATE INDEX "resume_version_jobs_job_id_idx" ON "job_list"."resume_version_jobs" ("job_id","resume_version_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "resume_versions_one_original_per_resume" ON "profile"."resume_versions" ("resume_id") WHERE ("parent_id" is null);--> statement-breakpoint
 CREATE INDEX "todos_live_user_seq_idx" ON "todos" ("user_id","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
 CREATE INDEX "todos_live_user_completed_seq_idx" ON "todos" ("user_id","completed","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
-ALTER TABLE "search"."profile_job_labels" ADD CONSTRAINT "profile_job_labels_label_id_labels_id_fkey" FOREIGN KEY ("label_id") REFERENCES "search"."labels"("id") ON DELETE CASCADE;--> statement-breakpoint
-ALTER TABLE "search"."profile_job_labels" ADD CONSTRAINT "profile_job_labels_profile_job_fk" FOREIGN KEY ("profile_id","job_id") REFERENCES "search"."profile_jobs"("profile_id","job_id") ON DELETE CASCADE;--> statement-breakpoint
+ALTER TABLE "job_list"."entry_labels" ADD CONSTRAINT "entry_labels_label_id_labels_id_fkey" FOREIGN KEY ("label_id") REFERENCES "job_list"."labels"("id") ON DELETE CASCADE;--> statement-breakpoint
+ALTER TABLE "job_list"."entry_labels" ADD CONSTRAINT "entry_labels_entry_fk" FOREIGN KEY ("profile_id","job_id") REFERENCES "job_list"."entries"("profile_id","job_id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "profile"."resume_versions" ADD CONSTRAINT "resume_versions_resume_id_resumes_id_fkey" FOREIGN KEY ("resume_id") REFERENCES "profile"."resumes"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "profile"."resume_versions" ADD CONSTRAINT "resume_versions_parent_fk" FOREIGN KEY ("resume_id","parent_id") REFERENCES "profile"."resume_versions"("resume_id","id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "profile"."resumes" ADD CONSTRAINT "resumes_profile_id_profiles_id_fkey" FOREIGN KEY ("profile_id") REFERENCES "profile"."profiles"("id") ON DELETE CASCADE;

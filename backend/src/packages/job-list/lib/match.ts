@@ -20,7 +20,7 @@ import type { JobCriterion, JobId, StructuredJob } from "#packages/structured-jo
 
 import { JobMatching, type MatchPair, PairMatching } from "../restate";
 import type { JobListMatch } from "../schema";
-import { JobSearchStore } from "./store";
+import { JobListStore } from "./store";
 
 /*
  * Each operation below computes one logical result and is one durable step: it reads what is
@@ -84,9 +84,9 @@ const assessCriterions = Effect.fn("assessCriterions")(function* (
 ): Effect.fn.Return<
   void,
   ModelError,
-  JobSearchStore.Service | Profile.Service | MatchingCore.Service
+  JobListStore.Service | Profile.Service | MatchingCore.Service
 > {
-  const store = yield* JobSearchStore.Service;
+  const store = yield* JobListStore.Service;
   const { structured } = yield* store.findJobAnalysis(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
   const stored = yield* store.findStoredMatch(resumeVersionId, jobId);
@@ -124,9 +124,9 @@ const classifyMatch = Effect.fn("classifyMatch")(function* (
 ): Effect.fn.Return<
   void,
   ModelError,
-  JobSearchStore.Service | Postings.Service | Profile.Service | Classify.Service
+  JobListStore.Service | Postings.Service | Profile.Service | Classify.Service
 > {
-  const store = yield* JobSearchStore.Service;
+  const store = yield* JobListStore.Service;
   const stored = yield* store.findStoredMatch(resumeVersionId, jobId);
   if (stored?.classifierResults[classifier]) return;
   const resume = yield* (yield* Profile.Service).findReadyResumeVersion(resumeVersionId);
@@ -182,7 +182,7 @@ export const requestFillMatches = (pairs: ReadonlyArray<MatchPair>) =>
  * journaled step and starts nothing. Failures stay visible on the stored Match.
  */
 export const fillMatch = Effect.fn("fillMatch")(function* (pair: MatchPair) {
-  const store = yield* JobSearchStore.Service;
+  const store = yield* JobListStore.Service;
   const complete = yield* Restate.run(
     "read-match",
     Effect.map(
@@ -217,7 +217,7 @@ export const assessCriterionsStep = ({ resumeVersionId, jobId }: MatchPair) =>
   }).pipe(
     Restate.onError(() =>
       Effect.gen(function* () {
-        const store = yield* JobSearchStore.Service;
+        const store = yield* JobListStore.Service;
         yield* Restate.run("mark-match-failed", store.markMatchingFailed(resumeVersionId, jobId), {
           success: Schema.Void,
           error: Schema.Never,

@@ -16,7 +16,7 @@ import {
   listImportsOutputSchema,
   getJobOutputSchema,
   getMatchInputSchema,
-  InvalidCursor as JobSearchInvalidCursor,
+  InvalidCursor as JobListInvalidCursor,
   JobNotInJobList,
   labelSchema,
   LabelNotFound,
@@ -43,7 +43,7 @@ import {
   setJobStageOutputSchema,
   setJobStarredInputSchema,
   setJobStarredOutputSchema,
-} from "#packages/job-search/schema";
+} from "#packages/job-list/schema";
 import { listLatestJobsOutputSchema } from "#packages/postings/schema";
 import {
   createResumeInputSchema,
@@ -120,7 +120,7 @@ export class PostingsApi extends HttpApiGroup.make("postings")
   .prefix("/postings") {}
 
 /** The user's job list (reads, triage and labels), matches, and URL imports. */
-export class JobSearchApi extends HttpApiGroup.make("jobSearch")
+export class JobListApi extends HttpApiGroup.make("jobList")
   .add(
     HttpApiEndpoint.post("importUrls", "/importUrls", {
       payload: importUrlsInputSchema,
@@ -194,10 +194,10 @@ export class JobSearchApi extends HttpApiGroup.make("jobSearch")
     HttpApiEndpoint.post("listJobEntries", "/listJobEntries", {
       payload: listJobEntriesInputSchema,
       success: listJobEntriesOutputSchema,
-      error: JobSearchInvalidCursor,
+      error: JobListInvalidCursor,
     }),
   )
-  .prefix("/job-search") {}
+  .prefix("/job-list") {}
 
 /** The user's todos: keyset pages and repeat-safe mutations on browser-generated IDs. */
 export class TodosApi extends HttpApiGroup.make("todos")
@@ -228,6 +228,6 @@ export class TodosApi extends HttpApiGroup.make("todos")
 export class BackendApi extends HttpApi.make("backend").add(
   ProfileApi,
   PostingsApi,
-  JobSearchApi,
+  JobListApi,
   TodosApi,
 ) {}

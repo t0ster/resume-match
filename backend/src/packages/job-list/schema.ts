@@ -1,5 +1,5 @@
 /**
- * Side-effect-free job search contracts: the user's job list and triage, matches, URL imports and
+ * Side-effect-free job list contracts: the user's job list and triage, matches, URL imports and
  * matching on request; shared by the service and HTTP clients.
  * @packageDocumentation
  */
@@ -70,7 +70,7 @@ export type ProfileUserInput = typeof profileUserInputSchema.Type;
 
 /**
  * Posting facts for a job list, without description or extracted criterions; read from
- * job-search's copy of postings.
+ * job-list's copy of postings.
  */
 export const jobListJobSchema = jobSchema.mapFields(Struct.omit(["markdown", "structured"]));
 

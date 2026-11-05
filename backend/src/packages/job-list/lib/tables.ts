@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 /**
- * Job-search's tables, in the `search` Postgres schema; private to job-search. Profiles, resume
+ * Job-list's tables, in the `job_list` Postgres schema; private to job-list. Profiles, resume
  * versions and postings are referenced by ID only, without foreign keys: other modules own them.
  */
 import {
@@ -17,7 +17,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const schema = pgSchema("search");
+export const schema = pgSchema("job_list");
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -176,8 +176,8 @@ export const jobs = schema.table(
  * trashed_at set => in the trash; never hard-delete, or the job resurfaces.
  * deleted_at set => deleted from the trash; hidden everywhere, kept so imports do not re-add it.
  */
-export const profileJobs = schema.table(
-  "profile_jobs",
+export const entries = schema.table(
+  "entries",
   {
     profileId: uuid("profile_id").notNull(),
     jobId: text("job_id").notNull(),
@@ -195,7 +195,7 @@ export const profileJobs = schema.table(
   (t) => [
     primaryKey({ columns: [t.profileId, t.jobId] }),
     // shortcut: no trigram index for job list search; add pg_trgm once a profile exceeds ~20k jobs.
-    index("profile_jobs_listed_idx")
+    index("entries_listed_idx")
       .on(t.profileId)
       .where(sql`${t.deletedAt} is null`),
   ],
@@ -249,13 +249,13 @@ export const labels = schema.table("labels", {
   id: uuid("id").primaryKey().defaultRandom(),
   profileId: uuid("profile_id").notNull(),
   name: text("name").notNull(),
-  color: text("color"),
+  color: text("color").notNull(),
   createdAt: createdAt(),
 });
 
 /** Labels on a profile job. */
-export const profileJobLabels = schema.table(
-  "profile_job_labels",
+export const entryLabels = schema.table(
+  "entry_labels",
   {
     profileId: uuid("profile_id").notNull(),
     jobId: text("job_id").notNull(),
@@ -267,11 +267,11 @@ export const profileJobLabels = schema.table(
   (t) => [
     primaryKey({ columns: [t.profileId, t.jobId, t.labelId] }),
     // Label folders and label counts.
-    index("profile_job_labels_label_idx").on(t.profileId, t.labelId, t.jobId),
+    index("entry_labels_label_idx").on(t.profileId, t.labelId, t.jobId),
     foreignKey({
-      name: "profile_job_labels_profile_job_fk",
+      name: "entry_labels_entry_fk",
       columns: [t.profileId, t.jobId],
-      foreignColumns: [profileJobs.profileId, profileJobs.jobId],
+      foreignColumns: [entries.profileId, entries.jobId],
     }).onDelete("cascade"),
   ],
 );

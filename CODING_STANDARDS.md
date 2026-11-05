@@ -20,9 +20,9 @@ Before changing package exports, read `backend/src/packages/README.md`. Import p
 
 Project convention, not an Effect requirement: a package's named `Effect.fn` spans tell public operations from implementation steps.
 
-- **Public operations** — functions reachable through a package entry point (a root file), including service methods and re-exported implementations wherever they are defined — are named `<Package>.<operation>`: the owning package's PascalCase name, never an internal subsystem or store name (`JobSearch.importUrls`, not `JobImports.importUrls`).
+- **Public operations** — functions reachable through a package entry point (a root file), including service methods and re-exported implementations wherever they are defined — are named `<Package>.<operation>`: the owning package's PascalCase name, never an internal subsystem or store name (`JobList.importUrls`, not `JobImports.importUrls`).
 - **Private functions** use their bare function name: `lib/` code, including internal services such as stores and functions exported only between internal files, and local helpers in entry-point files (`matchSavedJob` in `restate.handlers.ts`).
-- A public wrapper and the same-named private implementation keep separate spans: `JobSearch.createLabel` calls the store's `createLabel`.
+- A public wrapper and the same-named private implementation keep separate spans: `JobList.createLabel` calls the store's `createLabel`.
 - Infrastructure-generated names, such as Restate service and handler spans, stay as generated.
 
 ## Derive, don't restate
