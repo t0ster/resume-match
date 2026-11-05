@@ -338,7 +338,8 @@ function readJobPage(
       .some((banner) => textOf(banner) === "The job ad is no longer active");
   for (const badge of offlineBadges) badge.remove();
 
-  const jsonLd = page.querySelector('script[type="application/ld+json"]')?.text;
+  // Script text is raw: entities in it are literal JSON content, never decoded.
+  const jsonLd = page.querySelector('script[type="application/ld+json"]')?.rawText;
   const posting = jsonLd
     ? Schema.decodeUnknownResult(jobPostingSchema)(parseJson(jsonLd))
     : undefined;
