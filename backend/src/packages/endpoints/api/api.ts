@@ -10,7 +10,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 import {
   createLabelInputSchema,
   getJobInputSchema,
-  getJobOutputSchema,
+  jobEntryDetailSchema,
   getMatchInputSchema,
   InvalidCursor as JobListInvalidCursor,
   JobNotInJobList,
@@ -20,7 +20,7 @@ import {
   listJobEntriesOutputSchema,
   listLabelsInputSchema,
   listLabelsOutputSchema,
-  matchSchema,
+  resumeMatchSchema,
   MatchNotFound,
   setJobArchivedInputSchema,
   setJobArchivedOutputSchema,
@@ -192,12 +192,12 @@ export class JobListApi extends HttpApiGroup.make("jobList")
     }),
     HttpApiEndpoint.post("getJobEntry", "/getJobEntry", {
       payload: getJobInputSchema,
-      success: getJobOutputSchema,
+      success: jobEntryDetailSchema,
       error: JobNotInJobList,
     }),
     HttpApiEndpoint.post("getMatch", "/getMatch", {
       payload: getMatchInputSchema,
-      success: matchSchema,
+      success: resumeMatchSchema,
       error: MatchNotFound,
     }),
     HttpApiEndpoint.post("listJobEntries", "/listJobEntries", {

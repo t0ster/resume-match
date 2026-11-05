@@ -13,12 +13,12 @@ import {
 } from "#packages/classify/schema";
 import { criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { assessmentStatusSchema, matchSummarySchema } from "#packages/pipeline/schema";
+import { postingFactsSchema, postingSchema } from "#packages/postings/schema";
 import { resumeIdSchema } from "#packages/profile/schema";
 import {
   criterionIdSchema,
   jobCriterionSchema,
   jobIdSchema,
-  jobSchema,
   structuredJobSchema,
 } from "#packages/structured-job/schema";
 import { resumeLineIdSchema } from "#packages/structured-resume/schema";
@@ -67,15 +67,6 @@ export const profileUserInputSchema = Schema.Struct({ userId: userIdSchema });
 
 /** Whose job list to write. */
 export type ProfileUserInput = typeof profileUserInputSchema.Type;
-
-/**
- * Posting facts for a job list, without description or extracted criterions; read from
- * job-list's copy of postings.
- */
-export const jobListJobSchema = jobSchema.mapFields(Struct.omit(["markdown", "structured"]));
-
-/** Shared posting facts in a job list entry. */
-export type JobListJob = typeof jobListJobSchema.Type;
 
 /** Pipeline stage; null on an entry means untriaged (inbox). */
 export const stageSchema = Schema.Literals([
@@ -146,9 +137,9 @@ export const listJobEntriesInputSchema = Schema.Struct({
 export type ListJobEntriesInput = typeof listJobEntriesInputSchema.Type;
 
 /** One resume's match against a job in the job list, with its match classifier results. */
-export const jobListMatchSchema = Schema.Struct({
+export const entryMatchSchema = Schema.Struct({
   resumeId: resumeIdSchema,
-  status: assessmentStatusSchema,
+  assessmentStatus: assessmentStatusSchema,
   /** Month of the retained assessments; null while assessments are absent. */
   asOf: Schema.NullOr(yearMonthSchema),
   /** Criterion counts by importance and assessment; null while assessments are absent. */
@@ -158,11 +149,13 @@ export const jobListMatchSchema = Schema.Struct({
 });
 
 /** One resume's match in a job list entry. */
-export type JobListMatch = typeof jobListMatchSchema.Type;
+export type EntryMatch = typeof entryMatchSchema.Type;
 
-/** One job's posting facts, the user's triage and each active resume's match. */
-export const jobListEntrySchema = Schema.Struct({
-  job: jobListJobSchema,
+/** One job of the user's job list: its posting facts, the user's triage and each live resume's match. */
+export const jobEntrySchema = Schema.Struct({
+  jobId: jobIdSchema,
+  /** List facts from job-list's copy of the posting. */
+  posting: postingFactsSchema,
   /** Job classifier results; empty until any are stored. */
   jobClassifiers: jobClassifierResultsSchema,
   seenAt: Schema.NullOr(Schema.DateTimeUtcFromString),
@@ -178,11 +171,11 @@ export const jobListEntrySchema = Schema.Struct({
    * One per resume that is not deleted and has a match, oldest resume first; empty when none,
    * and the job is still listed.
    */
-  matches: Schema.Array(jobListMatchSchema),
+  matches: Schema.Array(entryMatchSchema),
 });
 
 /** One job in the user's job list; timestamps are `DateTime.Utc`. */
-export type JobListEntry = typeof jobListEntrySchema.Type;
+export type JobEntry = typeof jobEntrySchema.Type;
 
 const countSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -215,7 +208,7 @@ export type JobListCounts = typeof jobListCountsSchema.Type;
 
 /** A page of the job list, in the requested order. */
 export const listJobEntriesOutputSchema = Schema.Struct({
-  items: Schema.Array(jobListEntrySchema),
+  items: Schema.Array(jobEntrySchema),
   /** Reads the next page; null at the end. */
   next: Schema.NullOr(jobListCursorSchema),
   /** Jobs in the folder, scope and query; null on later pages (input `cursor` set). */
@@ -253,11 +246,9 @@ const jobIdsInputFields = {
 };
 
 /** One job's persisted triage fields after an edit. */
-function jobTriageSchema<const K extends keyof typeof jobListEntrySchema.fields>(
-  keys: readonly K[],
-) {
+function jobTriageSchema<const K extends keyof typeof jobEntrySchema.fields>(keys: readonly K[]) {
   return Schema.Struct({
-    ...Struct.pick(jobListEntrySchema.fields, keys),
+    ...Struct.pick(jobEntrySchema.fields, keys),
     jobId: getJobInputSchema.fields.jobId,
   });
 }
@@ -391,18 +382,23 @@ export const setJobNoteOutputSchema = jobTriageSchema(["note"]);
 /** The job's stored note, a single object rather than a bulk response. */
 export type SetJobNoteOutput = typeof setJobNoteOutputSchema.Type;
 
-/** Full job with the user's triage, note, labels, job classifiers and ready resumes' matches. */
-export const getJobOutputSchema = Schema.Struct({
-  ...jobSchema.fields,
-  ...Struct.omit(jobListEntrySchema.fields, ["job"]),
+/** Full job entry: the posting with its Job Markdown, structured job, triage, note, labels, job classifiers and live resumes' matches. */
+export const jobEntryDetailSchema = Schema.Struct({
+  ...jobEntrySchema.fields,
+  /** The posting with its Job Markdown. */
+  posting: postingSchema,
+  /** The job's structured job; null until extracted. */
+  structured: Schema.NullOr(structuredJobSchema),
 });
 
-/** A job in the user's job list; the note is the user's, not the shared job's. */
-export type GetJobOutput = typeof getJobOutputSchema.Type;
+/** A job in the user's job list with its Job Markdown and structured job. */
+export type JobEntryDetail = typeof jobEntryDetailSchema.Type;
 
-/** A match: its status, criterion assessments and the job's criterions they refer to. */
-export const matchSchema = Schema.Struct({
-  status: assessmentStatusSchema,
+/** A match of one of the user's resumes: its assessment status, criterion assessments and the job's criterions they refer to. */
+export const resumeMatchSchema = Schema.Struct({
+  resumeId: resumeIdSchema,
+  jobId: jobIdSchema,
+  assessmentStatus: assessmentStatusSchema,
   /**
    * Month the criterion assessments are as of, "YYYY-MM"; null while assessments are absent. Durations of
    * current roles count up to it, so assessments from an earlier month may be outdated.
@@ -421,7 +417,7 @@ export const matchSchema = Schema.Struct({
 });
 
 /** A match of one resume against one job. */
-export type Match = typeof matchSchema.Type;
+export type ResumeMatch = typeof resumeMatchSchema.Type;
 
 /** A requested job is not in the user's job list; does not say which, or whether it exists. */
 export class JobNotInJobList extends Schema.TaggedError<JobNotInJobList>()(

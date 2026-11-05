@@ -1,5 +1,5 @@
 /** Joins backend evidence dictionaries into reading-pane rows; corrupt references are defects. */
-import type { GetJobOutput, Match } from "@repo/backend/job-list/schema"
+import type { JobEntryDetail, ResumeMatch } from "@repo/backend/job-list/schema"
 import { toJobScores } from "#pages/app/api/app.mappers.ts"
 import type {
   CriterionResult,
@@ -12,14 +12,17 @@ import type {
  * Builds a flat detail whose counts are computed from its own displayed criterion results; null
  * match: no resume inspected, or its match is gone.
  */
-export function toJobDetail(job: GetJobOutput, match: Match | null): JobDetail {
+export function toJobDetail(
+  job: JobEntryDetail,
+  match: ResumeMatch | null
+): JobDetail {
   const facts: JobDetailFacts = {
-    url: job.url,
-    lastFetchedAt: job.lastFetchedAt,
-    employmentType: job.employmentType,
-    candidateCountries: job.candidateCountries,
+    url: job.posting.url,
+    lastFetchedAt: job.posting.lastFetchedAt,
+    employmentType: job.posting.employmentType,
+    candidateCountries: job.posting.candidateCountries,
     note: job.note,
-    jobMarkdown: job.markdown,
+    jobMarkdown: job.posting.markdown,
     scores: toJobScores(job.jobClassifiers),
     jobClassifierResults: job.jobClassifiers,
   }
@@ -31,12 +34,12 @@ export function toJobDetail(job: GetJobOutput, match: Match | null): JobDetail {
       counts: null,
       criteria: null,
     }
-  if (match.status !== "ready") {
+  if (match.assessmentStatus !== "ready") {
     if (match.asOf !== null || match.criterionAssessments !== null)
       throw new Error("Job detail has assessments on an unfinished match")
     return {
       ...facts,
-      matchStatus: match.status,
+      matchStatus: match.assessmentStatus,
       asOf: null,
       counts: null,
       criteria: null,

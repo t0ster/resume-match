@@ -7,7 +7,7 @@ import {
 import { cn } from "cn"
 import { BriefcaseBusiness, LoaderCircle } from "lucide-react"
 import { DateTime } from "effect"
-import type { Match } from "@repo/backend/job-list/schema"
+import type { ResumeMatch } from "@repo/backend/job-list/schema"
 import type { StoredPosting } from "@repo/backend/postings/schema"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import {
@@ -168,8 +168,11 @@ export function DevUiPage() {
           key={resume.id}
           resumeId={resume.id}
           selectedJobId={job?.jobId}
-          onSelect={({ id, title, company }) =>
-            setJob({ jobId: id, posting: { title, company } })
+          onSelect={({ jobId, posting }) =>
+            setJob({
+              jobId,
+              posting: { title: posting.title, company: posting.company },
+            })
           }
           noteDraft={noteDrafts[noteDraftKey]}
           onNoteDraftChange={(draft) =>
@@ -213,7 +216,7 @@ function MatchPanel({ resumeId, job }: { resumeId: string; job: SelectedJob }) {
           <span>
             {job.posting.title} · {job.posting.company}
           </span>
-          {match.data && <MatchStatus status={match.data.status} />}
+          {match.data && <MatchStatus status={match.data.assessmentStatus} />}
         </CardTitle>
         <p className="text-xs text-muted-foreground">{job.jobId}</p>
       </CardHeader>
@@ -234,13 +237,13 @@ function MatchPanel({ resumeId, job }: { resumeId: string; job: SelectedJob }) {
   )
 }
 
-const matchStatusLabels: Record<Match["status"], string> = {
+const matchStatusLabels: Record<ResumeMatch["assessmentStatus"], string> = {
   processing: "Processing",
   ready: "Ready",
   failed: "Failed",
 }
 
-function MatchStatus({ status }: { status: Match["status"] }) {
+function MatchStatus({ status }: { status: ResumeMatch["assessmentStatus"] }) {
   return (
     <span
       className={cn(
@@ -261,9 +264,9 @@ function MatchStatus({ status }: { status: Match["status"] }) {
   )
 }
 
-function MatchCriteria({ match }: { match: Match }) {
+function MatchCriteria({ match }: { match: ResumeMatch }) {
   if (!match.criterionAssessments) {
-    if (match.status === "failed") {
+    if (match.assessmentStatus === "failed") {
       return (
         <p role="alert" className="text-red-700 dark:text-red-300">
           Matching failed.

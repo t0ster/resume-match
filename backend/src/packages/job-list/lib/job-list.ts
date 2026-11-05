@@ -3,7 +3,7 @@
  * postings, job classifiers and matches from job-list's store, resume versions from Profile, job
  * postings with their Markdown from Postings, structured jobs and match details from Pipeline.
  */
-import { Effect, Struct } from "effect";
+import { Effect } from "effect";
 
 import type { UserId } from "#lib/auth";
 import { Pipeline } from "#packages/pipeline/service";
@@ -18,14 +18,14 @@ import { Profile } from "#packages/profile/service";
 import type { JobId } from "#packages/structured-job/schema";
 
 import {
-  type GetJobOutput,
+  type EntryMatch,
   type InvalidCursor,
-  type JobListMatch,
+  type JobEntryDetail,
   JobNotInJobList,
   type ListJobEntriesInput,
   type ListJobEntriesOutput,
-  type Match,
   MatchNotFound,
+  type ResumeMatch,
 } from "../schema";
 import { JobListStore, type StoredMatchSummary } from "./store";
 
@@ -94,9 +94,9 @@ export const findJobEntries = Effect.fn("findJobEntries")(function* ({
             .map(({ resumeVersionId }) => resumeVersionId),
   });
   return {
-    items: result.items.map(({ matches, ...item }) => ({
-      ...Struct.omit(item, ["jobId"]),
-      matches: toJobListMatches(versions, matches),
+    items: result.items.map((item) => ({
+      ...item,
+      matches: toEntryMatches(versions, item.matches),
     })),
     next: result.next,
     total: result.total,
@@ -111,19 +111,19 @@ export const findJobEntries = Effect.fn("findJobEntries")(function* ({
 });
 
 /** The job's matches as the job list shows them: one per ready resume with one, oldest resume first. */
-function toJobListMatches(
+function toEntryMatches(
   versions: ReadonlyArray<{
     resumeId: ResumeId;
     resumeVersionId: ResumeVersionId;
   }>,
   matches: ReadonlyArray<StoredMatchSummary>,
-): Array<JobListMatch> {
+): Array<EntryMatch> {
   return versions.flatMap(({ resumeId, resumeVersionId }) =>
     matches
       .filter((match) => match.resumeVersionId === resumeVersionId)
       .map(({ assessmentStatus, asOf, summary, classifiers }) => ({
         resumeId,
-        status: assessmentStatus,
+        assessmentStatus,
         asOf,
         summary,
         classifiers,
@@ -136,7 +136,7 @@ export const findJob = Effect.fn("findJob")(function* (
   userId: UserId,
   jobId: JobId,
 ): Effect.fn.Return<
-  GetJobOutput,
+  JobEntryDetail,
   JobNotInJobList,
   Profile.Service | JobListStore.Service | Postings.Service | Pipeline.Service
 > {
@@ -151,17 +151,15 @@ export const findJob = Effect.fn("findJob")(function* (
     versions.map(({ resumeVersionId }) => resumeVersionId),
     [jobId],
   );
-  const { jobId: id, posting } = yield* (yield* Postings.Service).getJob(jobId).pipe(Effect.orDie);
+  const { posting } = yield* (yield* Postings.Service).getJob(jobId).pipe(Effect.orDie);
   const [analysis] = yield* (yield* Pipeline.Service).listJobAnalyses([jobId]);
   const jobClassifiers = yield* store.findJobClassifiers(jobId);
-  const { jobId: _, ...triage } = entry;
   return {
-    id,
-    ...posting,
+    ...entry,
+    posting,
     structured: analysis?.structured ?? null,
-    ...triage,
     jobClassifiers,
-    matches: toJobListMatches(versions, matches),
+    matches: toEntryMatches(versions, matches),
   };
 });
 
@@ -171,7 +169,7 @@ export const findMatch = Effect.fn("findMatch")(function* (
   resumeId: ResumeId,
   jobId: JobId,
 ): Effect.fn.Return<
-  Match,
+  ResumeMatch,
   MatchNotFound,
   Profile.Service | JobListStore.Service | Pipeline.Service
 > {
@@ -198,7 +196,9 @@ export const findMatch = Effect.fn("findMatch")(function* (
     criterionAssessments?.flatMap((assessment) => assessment.resumeEvidenceIds),
   );
   return {
-    status: match.assessmentStatus,
+    resumeId,
+    jobId,
+    assessmentStatus: match.assessmentStatus,
     asOf: match.asOf,
     criterionAssessments,
     criterions: structuredJob

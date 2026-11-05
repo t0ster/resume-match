@@ -37,6 +37,7 @@ import type {
   MatchChanged,
   MatchSummary,
 } from "#packages/pipeline/schema";
+import { type PostingFacts, postingFactsSchema } from "#packages/postings/schema";
 import {
   type ProfileId,
   type ResumeVersionId,
@@ -53,12 +54,10 @@ import {
   type JobListCursor,
   jobListCursorSchema,
   type JobListFolder,
-  type JobListJob,
-  jobListJobSchema,
   type JobListSort,
   type ListJobEntriesInput,
   JobNotInJobList,
-  type JobListMatch,
+  type EntryMatch,
   type Label,
   LabelNotFound,
   labelSchema,
@@ -100,7 +99,7 @@ export interface StoredMatchSummary {
   resumeVersionId: ResumeVersionId;
   assessmentStatus: AssessmentStatus;
   asOf: string | null;
-  summary: JobListMatch["summary"];
+  summary: EntryMatch["summary"];
   classifiers: MatchClassifierResults;
 }
 
@@ -118,7 +117,7 @@ export interface JobListPageQuery extends Pick<
 
 /** One listed job: triage, list facts, labels and the ready versions' matches. */
 export interface StoredListedJob extends StoredJobEntry {
-  job: JobListJob;
+  posting: PostingFacts;
   jobClassifiers: JobClassifierResults;
   labelIds: ReadonlyArray<Label["id"]>;
   matches: ReadonlyArray<StoredMatchSummary>;
@@ -1104,7 +1103,7 @@ const jobFactColumns = {
   jobClassifiers: jobs.jobClassifiers,
 };
 
-const decodeJobListJob = Schema.decodeUnknownEffect(jobListJobSchema);
+const decodePostingFacts = Schema.decodeUnknownEffect(postingFactsSchema);
 const decodeJobClassifiers = Schema.decodeUnknownEffect(jobClassifierResultsSchema);
 
 /** A stored copy's facts as the job list contract shows them; bad stored facts are defects. */
@@ -1117,8 +1116,7 @@ const decodeJobFacts = (
   } & Record<string, unknown>,
 ) =>
   Effect.all({
-    job: decodeJobListJob({
-      id: row.jobId,
+    posting: decodePostingFacts({
       title: row.title,
       company: row.company,
       url: row.url,

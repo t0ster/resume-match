@@ -1,8 +1,8 @@
 /** Builds the page's own shapes from backend contracts; runs in server functions. */
 import type {
   JobListCounts as JobListCountsOutput,
-  JobListEntry,
-  JobListMatch,
+  JobEntry,
+  EntryMatch,
 } from "@repo/backend/job-list/schema"
 import type { ResumeSummary } from "@repo/backend/profile/schema"
 import { encodeFolder } from "#pages/app/model/folders.ts"
@@ -46,10 +46,10 @@ export function toJobListCounts(counts: JobListCountsOutput): JobListCounts {
   }
 }
 
-export function toJobListItem(entry: JobListEntry): JobListItem {
-  const { job } = entry
+export function toJobListItem(entry: JobEntry): JobListItem {
+  const { posting: job } = entry
   return {
-    id: job.id,
+    id: entry.jobId,
     title: job.title,
     company: job.company,
     datePosted: job.datePosted,
@@ -66,7 +66,7 @@ export function toJobListItem(entry: JobListEntry): JobListItem {
   }
 }
 
-function toResumeMatchItem(match: JobListMatch): ResumeMatchItem {
+function toResumeMatchItem(match: EntryMatch): ResumeMatchItem {
   const cvRelevance = match.classifiers["cv-relevance"]?.score
   const seniorityFit = match.classifiers["seniority-fit"]?.score
   return {
@@ -85,7 +85,7 @@ function toResumeMatchItem(match: JobListMatch): ResumeMatchItem {
  * professionalism is the extended classifier's equal-weight aspect average.
  */
 export function toJobScores(
-  classifiers: JobListEntry["jobClassifiers"]
+  classifiers: JobEntry["jobClassifiers"]
 ): Pick<RowScores, "jobProfessionalism"> {
   const jobProfessionalism = classifiers["job-professionalism-extended"]?.score
   return jobProfessionalism === undefined ? {} : { jobProfessionalism }
@@ -95,7 +95,11 @@ export function toJobScores(
  * A ready match always has criterion assessments, so a summary; processing and failed ones never
  * do. Any other combination is a backend defect.
  */
-function toMatchState({ status, asOf, summary }: JobListMatch): MatchState {
+function toMatchState({
+  assessmentStatus: status,
+  asOf,
+  summary,
+}: EntryMatch): MatchState {
   if (status === "ready" && asOf !== null && summary !== null)
     return { kind: "matched", asOf, counts: matchCounts(summary) }
   if (status !== "ready" && asOf === null && summary === null)
@@ -106,7 +110,7 @@ function toMatchState({ status, asOf, summary }: JobListMatch): MatchState {
 function matchCounts({
   required,
   preferred,
-}: NonNullable<JobListMatch["summary"]>): MatchCounts {
+}: NonNullable<EntryMatch["summary"]>): MatchCounts {
   const met = required.met + preferred.met
   const notMet = required.not_met + preferred.not_met
   const unknown = required.unknown + preferred.unknown
