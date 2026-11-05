@@ -10,6 +10,6 @@ import type { JobPageIdError } from "./schema";
 export const jobPageId = Effect.fn("JobScraper.jobPageId")(function* (
   url: URL,
 ): Effect.fn.Return<string, JobPageIdError> {
-  const { site } = yield* jobSite(url);
+  const site = yield* jobSite(url);
   return yield* site.jobPageId(url);
 });

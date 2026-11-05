@@ -1,28 +1,27 @@
 import { DateTime, Effect, Result, Schema, type Types } from "effect";
 import { HttpClient } from "effect/http";
 import { NodeHtmlMarkdown } from "node-html-markdown";
-import { type HTMLElement, parse } from "node-html-parser";
+import type { HTMLElement } from "node-html-parser";
 
 import type { MarkdownWithMeta } from "#lib/markdown";
 
+import type {
+  CompanyType,
+  DjinniJobMeta,
+  DjinniSalary,
+  LanguageLevel,
+  LocationType,
+} from "../djinni.schema";
 import {
-  type CompanyType,
-  type DjinniJobMeta,
-  type DjinniSalary,
-  employmentTypeSchema,
-  JobPageNotFound,
-  JobPageUnavailable,
-  JobPageRequestRejected,
-  JobPageUnreadable,
-  type LanguageLevel,
-  type LocationType,
+  type JobPageNotFound,
+  type JobPageUnavailable,
+  type JobPageRequestRejected,
+  type JobPageUnreadable,
   NotAJobListUrl,
   NotAJobPageUrl,
-  salaryPeriodSchema,
 } from "../schema";
-
-/** Page content that is missing or not recognized; becomes {@link JobPageUnreadable}. */
-class UnrecognizedContent extends Error {}
+import { fetchPage, parseJson, readPage, resolveLink, textOf, UnrecognizedContent } from "./page";
+import { employmentTypeSchema, salaryPeriodSchema } from "./schema-org";
 
 /** Fields used from the page's schema.org JobPosting JSON-LD. */
 const jobPostingSchema = Schema.Struct({
@@ -257,7 +256,7 @@ export const listJobUrls = Effect.fn("listJobUrls")(function* (
   while (pageUrl && !visitedPages.has(pageUrl.href)) {
     visitedPages.add(pageUrl.href);
     const listPageUrl: URL = pageUrl;
-    const page: HTMLElement = yield* fetchDjinniPage(listPageUrl);
+    const page: HTMLElement = yield* fetchPage(listPageUrl);
     const listPage = yield* readPage(listPageUrl, () => readJobList(page, listPageUrl));
     for (const jobUrl of listPage.jobUrls) jobUrls.set(jobUrl.href, jobUrl);
     pageUrl = listPage.nextPageUrl;
@@ -281,27 +280,6 @@ function readJobList(page: HTMLElement, pageUrl: URL): { jobUrls: URL[]; nextPag
     jobUrls,
     nextPageUrl: nextHref && nextHref !== "#" ? resolveLink(nextHref, pageUrl) : undefined,
   };
-}
-
-/**
- * Runs a reader of a fetched page: {@link UnrecognizedContent} becomes {@link JobPageUnreadable};
- * other exceptions are defects.
- */
-function readPage<A>(url: URL, read: () => A): Effect.Effect<A, JobPageUnreadable> {
-  return Effect.try({ try: read, catch: (cause) => cause }).pipe(
-    Effect.catch((cause) =>
-      cause instanceof UnrecognizedContent
-        ? Effect.fail(new JobPageUnreadable({ url: url.href, reason: cause.message }))
-        : Effect.die(cause),
-    ),
-  );
-}
-
-/** A link on a page, resolved against the page's URL; throws {@link UnrecognizedContent} if malformed. */
-function resolveLink(href: string, pageUrl: URL): URL {
-  const url = URL.parse(href, pageUrl.href);
-  if (!url) throw new UnrecognizedContent(`Malformed link "${href}"`);
-  return url;
 }
 
 /**
@@ -332,7 +310,7 @@ export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (
   HttpClient.HttpClient
 > {
   const id = yield* jobPageId(url);
-  const page = yield* fetchDjinniPage(url);
+  const page = yield* fetchPage(url);
   const lastFetchedAt = yield* DateTime.now;
   return yield* readPage(url, () => readJobPage(page, url, id, lastFetchedAt));
 });
@@ -434,66 +412,6 @@ function readJobPage(
   };
 }
 
-/** Undefined when the text is not JSON. */
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Classifies fetch failures before HTTP details leave the scraper. */
-function jobPageFetchFailure(
-  url: string,
-  status: number | undefined,
-  cause?: unknown,
-): JobPageUnavailable | JobPageRequestRejected {
-  const transient =
-    status === undefined ||
-    status === 408 ||
-    status === 425 ||
-    status === 429 ||
-    (status >= 500 && status <= 599);
-  return transient
-    ? new JobPageUnavailable({ url, status, cause })
-    : new JobPageRequestRejected({ url, status, cause });
-}
-
-/**
- * Fetches and parses a Djinni page with the HTTP client. Times out after 30 seconds, aborting the
- * request.
- */
-const fetchDjinniPage = Effect.fn("fetchDjinniPage")(function* (
-  url: URL,
-): Effect.fn.Return<
-  HTMLElement,
-  JobPageNotFound | JobPageUnavailable | JobPageRequestRejected,
-  HttpClient.HttpClient
-> {
-  const body = yield* Effect.gen(function* () {
-    const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-    const response = yield* client.get(url);
-    const { status } = response;
-    if (status === 404 || status === 410) {
-      return yield* Effect.fail(new JobPageNotFound({ url: url.href, status }));
-    }
-    if (status < 200 || status >= 300) {
-      return yield* Effect.fail(jobPageFetchFailure(url.href, status));
-    }
-    return yield* response.text;
-  }).pipe(
-    Effect.scoped,
-    Effect.timeout("30 seconds"),
-    Effect.catchTags({
-      HttpClientError: (cause) =>
-        Effect.fail(jobPageFetchFailure(url.href, cause.response?.status, cause)),
-      TimeoutError: (cause) => Effect.fail(new JobPageUnavailable({ url: url.href, cause })),
-    }),
-  );
-  return parse(body);
-});
-
 /** Whether the text is a valid local date-time without an offset, as Djinni publishes them. */
 function isKyivDateTime(text: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text)) return false;
@@ -510,8 +428,4 @@ function kyivToUtc(localDateTime: string): DateTime.Utc {
   return DateTime.makeUnsafe(
     Temporal.PlainDateTime.from(localDateTime).toZonedDateTime("Europe/Kyiv").epochMilliseconds,
   );
-}
-
-function textOf(element: HTMLElement | null | undefined): string {
-  return element?.text.replace(/\s+/g, " ").trim() ?? "";
 }

@@ -7,7 +7,7 @@ import type { Job } from "#packages/structured-job/schema";
 /** A fetched job: the source-independent job and the source's own metadata, as published. */
 export interface FetchedJob {
   readonly job: Job;
-  /** The job source's own metadata (e.g. Djinni frontmatter), kept as-is in `jobs.meta`. */
+  /** The job source's own metadata (e.g. Djinni or Built In frontmatter), kept as-is in `jobs.meta`. */
   readonly sourceMetadata: Record<string, unknown>;
 }
 

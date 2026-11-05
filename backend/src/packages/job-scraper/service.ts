@@ -1,5 +1,5 @@
 /**
- * Job scraper: reads job pages and job lists of supported job sites (Djinni) over HTTP and converts
+ * Job scraper: reads job pages and job lists of supported job sites (Djinni, Built In) over HTTP and converts
  * pages to Markdown with the site's own metadata. Dispatches on the URL's hostname. Expected HTTP
  * and page failures are the errors in `./schema`; unexpected failures are defects. A job page's ID
  * comes from its URL alone: the package's plain `jobPageId`, not a service method.
@@ -37,11 +37,11 @@ export const layer = Layer.effect(
 
     return Service.of({
       jobPageToMarkdown: Effect.fn("JobScraper.jobPageToMarkdown")(function* (url) {
-        const { source, site } = yield* jobSite(url);
-        return { source, ...(yield* site.jobPageToMarkdown(url).pipe(withHttpClient)) };
+        const site = yield* jobSite(url);
+        return yield* site.jobPageToMarkdown(url).pipe(withHttpClient);
       }),
       listJobUrls: Effect.fn("JobScraper.listJobUrls")(function* (listUrl) {
-        const { site } = yield* jobSite(listUrl);
+        const site = yield* jobSite(listUrl);
         return yield* site.listJobUrls(listUrl).pipe(withHttpClient);
       }),
     });
