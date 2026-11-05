@@ -13,10 +13,10 @@ import { HttpApiBuilder } from "effect/http-api";
 
 import { settings } from "#lib/config";
 import { JobList } from "#packages/job-list/service";
+import { Notes } from "#packages/notes/service";
 import { Pipeline } from "#packages/pipeline/service";
 import { Postings } from "#packages/postings/service";
 import { Profile } from "#packages/profile/service";
-import { Todos } from "#packages/todos/service";
 
 import { BackendApi } from "./api";
 
@@ -84,19 +84,21 @@ const jobListHandlers = HttpApiBuilder.group(
   }),
 ).pipe(Layer.provide(JobList.layer));
 
-const todosHandlers = HttpApiBuilder.group(
+const notesHandlers = HttpApiBuilder.group(
   BackendApi,
-  "todos",
+  "notes",
   Effect.fn(function* (handlers) {
-    const todos = yield* Todos.Service;
+    const notes = yield* Notes.Service;
     return handlers.handleAll({
-      listTodos: ({ payload }) => todos.listTodos(payload),
-      createTodo: ({ payload }) => todos.createTodo(payload),
-      setTodoCompleted: ({ payload }) => todos.setTodoCompleted(payload),
-      deleteTodo: ({ payload }) => todos.deleteTodo(payload),
+      listNotes: ({ payload }) => notes.listNotes(payload),
+      getNote: ({ payload }) => notes.getNote(payload),
+      createNote: ({ payload }) => notes.createNote(payload),
+      updateNote: ({ payload }) => notes.updateNote(payload),
+      setNoteTag: ({ payload }) => notes.setNoteTag(payload),
+      deleteNote: ({ payload }) => notes.deleteNote(payload),
     });
   }),
-).pipe(Layer.provide(Todos.layer));
+).pipe(Layer.provide(Notes.layer));
 
 const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
   Layer.provide([
@@ -104,7 +106,7 @@ const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
     postingsHandlers,
     pipelineHandlers,
     jobListHandlers,
-    todosHandlers,
+    notesHandlers,
   ]),
 );
 

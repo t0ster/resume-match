@@ -23,7 +23,7 @@ const PACKAGE_LAYERS = [
   ["job-list"],
   ["pipeline"],
   ["profile", "postings"],
-  ["matching-core", "todos"],
+  ["matching-core", "notes"],
   [
     "db",
     "structured-resume",

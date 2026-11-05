@@ -14,8 +14,8 @@
     "./job-list/schema": "./src/packages/job-list/schema.ts",
     "./pipeline/schema": "./src/packages/pipeline/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
-    "./structured-resume/schema": "./src/packages/structured-resume/schema.ts",
-    "./todos/schema": "./src/packages/todos/schema.ts"
+    "./notes/schema": "./src/packages/notes/schema.ts",
+    "./structured-resume/schema": "./src/packages/structured-resume/schema.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

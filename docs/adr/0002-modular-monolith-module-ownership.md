@@ -19,7 +19,7 @@ ready was matched only by a later import.
   A module never imports a higher one; profile and postings never import each other
   (`backend/.dependency-cruiser.cjs`).
 - Each module owns its tables in private `lib/tables.ts`, in its own Postgres schema (`profile`,
-  `postings`, `pipeline`, `job_list`; `todos` stays in `public`). drizzle-kit reads
+  `postings`, `pipeline`, `job_list`; `notes` stays in `public`). drizzle-kit reads
   `src/packages/*/lib/tables.ts`; `db` holds only the connection and migrations. No foreign keys
   cross modules: modules keep each other's IDs only.
 - Small or owner-held data is read synchronously through public services, e.g. job-list reads
