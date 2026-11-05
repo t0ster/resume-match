@@ -24,6 +24,7 @@
     "eval:structured-resume-v0": "bun run --cwd backend eval:structured-resume-v0",
     "eval:pdf-to-markdown": "bun run --cwd backend eval:pdf-to-markdown",
     "eval:structured-job": "bun run --cwd backend eval:structured-job",
+    "eval:postings": "bun run --cwd backend eval:postings",
     "eval:matching-core": "bun run --cwd backend eval:matching-core",
     "eval:classify:seniority-fit": "bun run --cwd backend eval:classify:seniority-fit",
     "eval:view": "bun run --cwd backend eval:view"

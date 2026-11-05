@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: postings salary (Job Markdown → base pay ranges)
+
+# Label only; the provider reads vars directly.
+prompts:
+  - postings-salary
+
+providers:
+  - id: file://provider.ts
+    label: postings-salary
+
+# One test per jobs/<name>.md: YAML header (candidate countries + answer `key`) and Markdown body.
+tests: file://tests.ts
+
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://answer-key.ts

@@ -31,6 +31,7 @@
     "eval:structured-resume-v0": "promptfoo eval --env-file .env -c src/packages/structured-resume-v0/evals/promptfooconfig.yaml",
     "eval:pdf-to-markdown": "promptfoo eval --env-file .env -c src/packages/pdf-to-markdown/evals/promptfooconfig.yaml",
     "eval:structured-job": "promptfoo eval --env-file .env -c src/packages/structured-job/evals/promptfooconfig.yaml",
+    "eval:postings": "promptfoo eval --env-file .env -c src/packages/postings/evals/promptfooconfig.yaml",
     "eval:matching-core": "promptfoo eval --env-file .env -c src/packages/matching-core/evals/promptfooconfig.yaml",
     "eval:classify:seniority-fit": "promptfoo eval --env-file .env -c src/packages/classify/evals/seniority-fit/promptfooconfig.yaml",
     "eval:view": "promptfoo view"
