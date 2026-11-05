@@ -3,7 +3,7 @@ import { Star, WifiOff } from "lucide-react"
 import { cn } from "cn"
 import { Checkbox } from "#components/ui/checkbox"
 import { locationTypeLabels, stageLabels } from "../../model/display"
-import { salaryLabel, shortDate } from "../../model/format"
+import { salaryLabel, postingDate } from "../../model/format"
 import type { ResumeScope } from "../../model/resume-scope"
 import type { JobListItem, ResumePickerItem } from "../../model/types"
 import { IconAction } from "../shared/icon-action"
@@ -101,7 +101,7 @@ export function JobRow({
               unseen ? "font-semibold text-foreground" : "text-muted-foreground"
             )}
           >
-            {shortDate(item.datePosted, now)}
+            {postingDate(item.datePosted, now)}
           </time>
         </div>
         <p

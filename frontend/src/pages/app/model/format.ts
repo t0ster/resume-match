@@ -75,22 +75,22 @@ export function utcDate(dateTime: DateTime.Utc): string {
   return utcDateFormat.format(DateTime.toDate(dateTime))
 }
 
+const utcMonthDayFormat = new Intl.DateTimeFormat("en", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+})
+
 /**
- * Gmail-style date in the reader's time zone: time today, "Oct 9" this year, otherwise a full
- * date. Without `now` (server render and hydration), the UTC date.
+ * Gmail-style posting date as a UTC calendar date, never a time of day (postings may be
+ * date-only): "Oct 9" in the current UTC year, otherwise a full date. Without `now` (server
+ * render and hydration), the full date.
  */
-export function shortDate(dateTime: DateTime.Utc, now: Date | null): string {
-  if (!now) return utcDate(dateTime)
+export function postingDate(dateTime: DateTime.Utc, now: Date | null): string {
   const date = DateTime.toDate(dateTime)
-  if (date.toDateString() === now.toDateString())
-    return date.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })
-  if (date.getFullYear() === now.getFullYear())
-    return date.toLocaleDateString("en", { month: "short", day: "numeric" })
-  return date.toLocaleDateString("en", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  })
+  return now && date.getUTCFullYear() === now.getUTCFullYear()
+    ? utcMonthDayFormat.format(date)
+    : utcDate(dateTime)
 }
 
 /** Date and time in the reader's time zone; render only on the client. */

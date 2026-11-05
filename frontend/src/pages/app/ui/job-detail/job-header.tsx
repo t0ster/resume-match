@@ -10,7 +10,12 @@ import {
 } from "lucide-react"
 import { buttonVariants } from "#components/ui/button"
 import { employmentTypeLabels, locationTypeLabels } from "../../model/display"
-import { countryLabel, longDate, salaryLines } from "../../model/format"
+import {
+  countryLabel,
+  longDate,
+  salaryLines,
+  utcDate,
+} from "../../model/format"
 import type { JobDetail, JobListItem } from "../../model/types"
 import { JobLabelChips } from "../shared/label-chip"
 
@@ -96,7 +101,7 @@ export function JobHeader({
         )}
         <Fact icon={<CalendarDays />} term="Posted">
           <time dateTime={DateTime.formatIso(item.datePosted)}>
-            {longDate(item.datePosted)}
+            {utcDate(item.datePosted)}
           </time>
         </Fact>
       </dl>
