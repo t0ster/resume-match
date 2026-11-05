@@ -11,22 +11,31 @@ export const salaryPeriodSchema = Schema.Literals(["hour", "day", "week", "month
 export type SalaryPeriod = typeof salaryPeriodSchema.Type;
 
 /**
- * Salary: a published range (`consideredMax`: the employer still considers up to this), or, when
- * unpublished, the source's level relative to its other jobs (e.g. Djinni: 1 below average … 4
- * top range).
+ * One salary range: `location` as written in the posting; `currency` an ISO 4217 code, absent
+ * when unknown; `consideredMax`: the employer still considers up to this.
+ */
+export const salaryRangeSchema = Schema.Struct({
+  location: Schema.optional(Schema.String),
+  min: Schema.Finite,
+  max: Schema.Finite,
+  currency: Schema.optional(Schema.String),
+  period: salaryPeriodSchema,
+  consideredMax: Schema.optional(Schema.Number),
+});
+
+/** One salary range, e.g. one location's. */
+export type SalaryRange = typeof salaryRangeSchema.Type;
+
+/**
+ * Salary: published ranges, one per location or role variant, or, when unpublished, the source's
+ * level relative to its other jobs (e.g. Djinni: 1 below average … 4 top range).
  */
 export const jobSalarySchema = Schema.Union([
-  Schema.Struct({
-    min: Schema.Number,
-    max: Schema.Number,
-    consideredMax: Schema.optional(Schema.Number),
-    currency: Schema.String,
-    period: salaryPeriodSchema,
-  }),
+  Schema.NonEmptyArray(salaryRangeSchema),
   Schema.Struct({ level: Schema.Number, maxLevel: Schema.Number }),
 ]);
 
-/** A job's salary: a published range, or the source's relative level. */
+/** A job's salary: published ranges, or the source's relative level. */
 export type JobSalary = typeof jobSalarySchema.Type;
 
 /** Stable source-supplied job ID, e.g. "djinni:853571"; decoded from `jobPageId` by `identifyJob`. */

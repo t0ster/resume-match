@@ -10,7 +10,7 @@ import {
 } from "lucide-react"
 import { buttonVariants } from "#components/ui/button"
 import { employmentTypeLabels, locationTypeLabels } from "../../model/display"
-import { countryLabel, longDate, salaryLabel } from "../../model/format"
+import { countryLabel, longDate, salaryLines } from "../../model/format"
 import type { JobDetail, JobListItem } from "../../model/types"
 import { JobLabelChips } from "../shared/label-chip"
 
@@ -77,7 +77,11 @@ export function JobHeader({
         )}
         {item.salary && (
           <Fact icon={<Banknote />} term="Salary">
-            <span className="tabular-nums">{salaryLabel(item.salary)}</span>
+            <span className="flex flex-col tabular-nums">
+              {salaryLines(item.salary).map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </span>
           </Fact>
         )}
         {detail?.employmentType && (

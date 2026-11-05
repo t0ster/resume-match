@@ -40,16 +40,20 @@ type EmploymentType =
 /** Work arrangement; "telecommute" is remote. */
 type LocationType = "telecommute" | "onsite" | "hybrid";
 
-/** resume-match `JobSalary`: a published range, or the source's relative level. */
+/** resume-match `JobSalary`: published ranges, or the source's relative level. */
 type SalaryColumn =
-  | {
-      min: number;
-      max: number;
-      consideredMax?: number;
-      currency: string;
-      period: "hour" | "day" | "week" | "month" | "year";
-    }
+  | readonly [SalaryRangeColumn, ...SalaryRangeColumn[]]
   | { level: number; maxLevel: number };
+
+/** One salary range; `currency`: ISO 4217, absent when unknown. */
+interface SalaryRangeColumn {
+  location?: string;
+  min: number;
+  max: number;
+  currency?: string;
+  period: "hour" | "day" | "week" | "month" | "year";
+  consideredMax?: number;
+}
 
 /** Assessment status as pipeline reports it in `MatchChanged`. */
 type AssessmentStatus = "processing" | "ready" | "failed";

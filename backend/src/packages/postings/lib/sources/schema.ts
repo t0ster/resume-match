@@ -1,6 +1,7 @@
 /** Side-effect-free job source contracts: fetched jobs and expected failures. */
 import { Schema } from "effect";
 
+import type { ModelError } from "#lib/llm";
 import type { JobPageError, JobPageIdError } from "#packages/job-scraper/schema";
 import type { Job } from "#packages/structured-job/schema";
 
@@ -21,8 +22,29 @@ export class JobConversionFailed extends Schema.TaggedError<JobConversionFailed>
   }
 }
 
+/**
+ * An extracted salary quote is blank or not an exact substring of the Job Markdown, or does not
+ * contain the range's currency marker; another model call may succeed.
+ */
+export class SalaryEvidenceNotFound extends Schema.TaggedError<SalaryEvidenceNotFound>()(
+  "SalaryEvidenceNotFound",
+  { quote: Schema.String, currency: Schema.optional(Schema.String) },
+) {
+  override get message() {
+    return this.currency === undefined
+      ? "Salary quote not found in Job Markdown"
+      : "Salary currency not found in its quote";
+  }
+}
+
 /** Expected failures of identifying a job by URL: an unsupported site or not a job page. */
 export type IdentifyJobError = JobPageIdError;
 
-/** Expected failures of fetching a job: reading its page, then converting it to a job. */
-export type FetchJobError = JobPageError | JobConversionFailed;
+/** Expected failures of extracting a salary from Job Markdown. */
+export type ExtractSalaryError = ModelError | SalaryEvidenceNotFound;
+
+/**
+ * Expected failures of fetching a job: reading its page, converting it to a job, then, when the
+ * source states no salary, extracting one.
+ */
+export type FetchJobError = JobPageError | JobConversionFailed | ExtractSalaryError;

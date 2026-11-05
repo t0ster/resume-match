@@ -79,12 +79,14 @@ export function documentToJob({
       // Built In mislabels some annual salaries as hourly (e.g. 39400–50240 "HOUR").
       salary:
         salary && !(salary.value.unitText === "HOUR" && salary.value.maxValue > 1000)
-          ? {
-              min: salary.value.minValue,
-              max: salary.value.maxValue,
-              currency: salary.currency,
-              period: lower(salary.value.unitText),
-            }
+          ? [
+              {
+                min: salary.value.minValue,
+                max: salary.value.maxValue,
+                currency: salary.currency,
+                period: lower(salary.value.unitText),
+              },
+            ]
           : null,
       employmentType: posting.employmentType ? lower(posting.employmentType) : null,
       locationTypes: (metadata.header.arrangement?.split(" or ") ?? []).map((label) => {

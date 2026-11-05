@@ -21,7 +21,8 @@ const handlerOptions = {
 } as const;
 
 /**
- * Whether another attempt may succeed, per find-job failure tag: only temporary outages. Every
+ * Whether another attempt may succeed, per find-job failure tag: temporary outages, and salary
+ * extraction outputs a fresh model call may get right. Every
  * tag must be listed, so a new error cannot compile without a retry decision.
  */
 const retryableFindJobErrors = {
@@ -32,6 +33,11 @@ const retryableFindJobErrors = {
   JobPageRequestRejected: false,
   JobPageUnreadable: false,
   JobConversionFailed: false,
+  ModelUnavailable: true,
+  ModelRequestRejected: false,
+  ModelRefused: false,
+  ModelOutputInvalid: true,
+  SalaryEvidenceNotFound: true,
 } as const satisfies Record<FindJobError["_tag"], boolean>;
 
 const jobFetchingHandlers = JobFetching.toLayer(

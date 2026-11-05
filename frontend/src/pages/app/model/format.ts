@@ -14,10 +14,10 @@ export function countryLabel(code: string): string {
   return regionLabels[code] ?? countryNames.of(code) ?? code
 }
 
-const salaryPeriods: Record<
-  Extract<JobSalary, { period: unknown }>["period"],
-  string
-> = {
+/** One published salary range. */
+type SalaryRange = Extract<JobSalary, ReadonlyArray<unknown>>[number]
+
+const salaryPeriods: Record<SalaryRange["period"], string> = {
   hour: "hr",
   day: "day",
   week: "wk",
@@ -25,19 +25,44 @@ const salaryPeriods: Record<
   year: "yr",
 }
 
-/** A range, e.g. "$6,000–$7,500 / mo", or a source level, e.g. "Salary level 3 of 4". */
+/**
+ * The list row's salary: one range, e.g. "$6,000–$7,500 / mo", "N location-specific pay ranges"
+ * for several, or a source level, e.g. "Salary level 3 of 4".
+ */
 export function salaryLabel(salary: JobSalary): string {
   if ("level" in salary)
     return `Salary level ${salary.level} of ${salary.maxLevel}`
-  const format = new Intl.NumberFormat("en", {
-    style: "currency",
-    currency: salary.currency,
-    maximumFractionDigits: 0,
-  })
-  const range = `${format.format(salary.min)}–${format.format(salary.max)} / ${salaryPeriods[salary.period]}`
-  return salary.consideredMax === undefined
-    ? range
-    : `${range}, up to ${format.format(salary.consideredMax)}`
+  return salary.length === 1
+    ? salaryRangeLabel(salary[0])
+    : `${salary.length} location-specific pay ranges`
+}
+
+/** Each range with its location, e.g. "Germany: €90,100–€152,500 / yr"; a level as one line. */
+export function salaryLines(salary: JobSalary): Array<string> {
+  if ("level" in salary) return [salaryLabel(salary)]
+  return salary.map((range) =>
+    range.location === undefined
+      ? salaryRangeLabel(range)
+      : `${range.location}: ${salaryRangeLabel(range)}`
+  )
+}
+
+/** A range; plain numbers when its currency is unknown. */
+function salaryRangeLabel(range: SalaryRange): string {
+  const format = new Intl.NumberFormat(
+    "en",
+    range.currency === undefined
+      ? { maximumFractionDigits: 0 }
+      : {
+          style: "currency",
+          currency: range.currency,
+          maximumFractionDigits: 0,
+        }
+  )
+  const label = `${format.format(range.min)}–${format.format(range.max)} / ${salaryPeriods[range.period]}`
+  return range.consideredMax === undefined
+    ? label
+    : `${label}, up to ${format.format(range.consideredMax)}`
 }
 
 const utcDateFormat = new Intl.DateTimeFormat("en", {

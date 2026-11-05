@@ -12,6 +12,7 @@ export * as PostingsRestate from "./restate";
 import { Restate } from "@t0ster/restate-effect";
 import { Schema } from "effect";
 
+import { ModelOutputInvalid, ModelRefused, ModelRequestRejected, ModelUnavailable } from "#lib/llm";
 import {
   JobPageNotFound,
   JobPageRequestRejected,
@@ -21,7 +22,7 @@ import {
   UnsupportedJobSite,
 } from "#packages/job-scraper/schema";
 
-import { JobConversionFailed } from "./lib/sources/schema";
+import { JobConversionFailed, SalaryEvidenceNotFound } from "./lib/sources/schema";
 import { importUrlSchema, storedPostingSchema } from "./schema";
 
 /** Failures of finding or fetching a job by URL. */
@@ -33,6 +34,11 @@ export const findJobError = Schema.Union([
   JobPageRequestRejected,
   JobPageUnreadable,
   JobConversionFailed,
+  ModelUnavailable,
+  ModelRequestRejected,
+  ModelOutputInvalid,
+  ModelRefused,
+  SalaryEvidenceNotFound,
 ]);
 
 /** Failures of finding or fetching a job by URL. */

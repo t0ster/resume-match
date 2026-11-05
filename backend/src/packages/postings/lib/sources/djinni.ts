@@ -27,7 +27,7 @@ export function documentToJob({
     salary: salary
       ? "level" in salary
         ? salary
-        : { ...salary, period: lower(salary.period) }
+        : [{ ...salary, period: lower(salary.period) }]
       : null,
     employmentType: metadata.employmentType ? lower(metadata.employmentType) : null,
     locationTypes: metadata.locationTypes?.map(lower) ?? [],

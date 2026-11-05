@@ -23,6 +23,11 @@ const importFailureMessages = {
   JobPageRequestRejected: "Job page request was rejected",
   JobPageUnreadable: "Job page could not be read",
   JobConversionFailed: "Job posting could not be converted",
+  ModelUnavailable: "Model service is unavailable",
+  ModelRequestRejected: "Model request was rejected",
+  ModelRefused: "Model declined to process this content",
+  ModelOutputInvalid: "Model returned an unusable result",
+  SalaryEvidenceNotFound: "Extracted salary could not be verified",
 } as const satisfies Record<FindJobError["_tag"], string>;
 
 /** A settled item's job: imported, or failed with a safe message. */
