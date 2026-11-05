@@ -26,6 +26,10 @@ Imports only point down: `page.tsx` and `ui/` → `atoms.ts` → `lib/`, `atoms.
 
 ## Known limits
 
+- A row's controls are disabled while its own change saves; other rows stay usable. A second
+  change on the same row is not possible until the first settles. Disabling does not order writes
+  after an ambiguous network failure: a request that failed in the browser may still commit on the
+  server.
 - Paging is live: others' changes can cause skips or late appearances, never duplicates. Rows
   keep cached values until read again. No cross-tab/live sync; refresh rereads the first page.
 - Own changed rows and tombstones accumulate for the session; only read rows are bounded.
