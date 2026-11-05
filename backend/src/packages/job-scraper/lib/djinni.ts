@@ -145,7 +145,9 @@ function parseSidebar(items: HTMLElement[]): SidebarFields {
     if (text.endsWith("Countries where we consider candidates")) {
       fields.candidateCountries = locationText
         .split(/, | or /)
-        .map((name) => candidateRegions[name] ?? countryCode(name));
+        .map((name) =>
+          Object.hasOwn(candidateRegions, name) ? candidateRegions[name]! : countryCode(name),
+        );
     } else if (text.startsWith("Office: ")) {
       fields.offices = locationText.split(/,\s*(?![^()]*\))/).map((office) => {
         const [, country = "", cities] = /^(.+?)(?: \((.+)\))?$/.exec(office) ?? [];
@@ -156,9 +158,10 @@ function parseSidebar(items: HTMLElement[]): SidebarFields {
       fields.specializations = textOf(item.querySelector(".fw-medium")).split(", ");
     } else if (item.querySelector("strong.d-block")) {
       fields.locationTypes = text.split(", ").map((name) => {
-        const type = locationTypes[name];
-        if (!type) throw new UnrecognizedContent(`Unknown work arrangement "${name}"`);
-        return type;
+        if (!Object.hasOwn(locationTypes, name)) {
+          throw new UnrecognizedContent(`Unknown work arrangement "${name}"`);
+        }
+        return locationTypes[name]!;
       });
     } else if (/years? of experience|^No experience$/.test(text)) {
       const considered = / Considering with (.+?)(?: of experience)?$/.exec(text)?.[1];
@@ -170,8 +173,8 @@ function parseSidebar(items: HTMLElement[]): SidebarFields {
     } else if (text.startsWith("$")) {
       const consideredMax = /Considering up to \$(\d+)$/.exec(text)?.[1];
       if (consideredMax) fields.consideredMaxSalary = Number(consideredMax);
-    } else if (companyTypes[text]) {
-      fields.companyType = companyTypes[text];
+    } else if (Object.hasOwn(companyTypes, text)) {
+      fields.companyType = companyTypes[text]!;
     } else if (text === "Test task is needed") {
       fields.testTask = true;
     } else if (!/^(Employment|Domain): /.test(text)) {
@@ -350,7 +353,9 @@ function readJobPage(
   const company = textOf(companyLink);
   if (!company) throw new UnrecognizedContent("No company");
   const salaryBadge = textOf(page.querySelector('span[title^="Salary level"]'));
-  const salaryLevel = salaryLevels[salaryBadge];
+  const salaryLevel = Object.hasOwn(salaryLevels, salaryBadge)
+    ? salaryLevels[salaryBadge]
+    : undefined;
   if (salaryBadge && !salaryLevel) {
     throw new UnrecognizedContent(`Unknown salary level "${salaryBadge}"`);
   }
