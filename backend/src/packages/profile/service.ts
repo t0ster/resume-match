@@ -16,11 +16,11 @@ import { ProfileRestate } from "./restate";
 import type * as ProfileSchema from "./schema";
 
 export interface Interface {
-  /** The user's candidate facts and preferences. */
+  /** The user's candidate facts and preferences; null before the user's first profile write or resume. */
   readonly getProfile: (
     input: ProfileSchema.GetProfileInput,
-  ) => Effect.Effect<ProfileSchema.Profile, ProfileSchema.ProfileNotFound>;
-  /** Replaces the user's candidate facts and preferences; returns the stored profile. */
+  ) => Effect.Effect<ProfileSchema.Profile | null>;
+  /** Applies a patch to the user's candidate facts and preferences, creating the profile on first write; returns the stored profile. */
   readonly updateProfile: (
     input: ProfileSchema.UpdateProfileInput,
   ) => Effect.Effect<ProfileSchema.Profile>;
@@ -94,7 +94,7 @@ export const layer = Layer.effect(
     );
 
     return Service.of({
-      getProfile: Effect.fn("Profile.getProfile")(({ userId }) => store.findProfile(userId)),
+      getProfile: Effect.fn("Profile.getProfile")(({ userId }) => store.getProfile(userId)),
       updateProfile: Effect.fn("Profile.updateProfile")(({ userId, ...profile }) =>
         store.saveProfile(userId, profile),
       ),

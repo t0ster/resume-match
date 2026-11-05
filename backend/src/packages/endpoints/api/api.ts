@@ -5,6 +5,7 @@
  *
  * @packageDocumentation
  */
+import { Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
 import {
@@ -67,7 +68,6 @@ import {
   listResumesInputSchema,
   listResumesOutputSchema,
   profileSchema,
-  ProfileNotFound,
   renameResumeInputSchema,
   ResumeAlreadyExists,
   ResumeNotFound,
@@ -81,8 +81,7 @@ export class ProfileApi extends HttpApiGroup.make("profile")
   .add(
     HttpApiEndpoint.post("getProfile", "/getProfile", {
       payload: getProfileInputSchema,
-      success: profileSchema,
-      error: ProfileNotFound,
+      success: Schema.NullOr(profileSchema),
     }),
     HttpApiEndpoint.post("updateProfile", "/updateProfile", {
       payload: updateProfileInputSchema,

@@ -3,7 +3,7 @@
  * clients. Error statuses apply when an error crosses the HTTP API.
  * @packageDocumentation
  */
-import { Schema } from "effect";
+import { Schema, Struct } from "effect";
 
 import { userIdSchema } from "#lib/auth";
 import {
@@ -87,13 +87,25 @@ export const getProfileInputSchema = Schema.Struct({ userId: userIdSchema });
 /** Whose profile to read. */
 export type GetProfileInput = typeof getProfileInputSchema.Type;
 
-/** A user's complete profile, replacing the stored one. */
-export const updateProfileInputSchema = Schema.Struct({
-  ...profileSchema.fields,
-  userId: userIdSchema,
-});
+/** The editable profile fields; absent fields are kept. */
+export const profilePatchSchema = Schema.Struct(
+  Struct.map(profileSchema.fields, Schema.optionalKey),
+);
 
-/** A user's complete profile, replacing the stored one. */
+/** The editable profile fields; absent fields are kept. */
+export type ProfilePatch = typeof profilePatchSchema.Type;
+
+/** A patch of the user's profile with at least one field; the profile is created on the first write. */
+export const updateProfileInputSchema = Schema.Struct({
+  ...profilePatchSchema.fields,
+  userId: userIdSchema,
+}).check(
+  Schema.makeFilter((input) => Object.keys(input).some((key) => key !== "userId"), {
+    expected: "at least one profile field",
+  }),
+);
+
+/** A patch of the user's profile. */
 export type UpdateProfileInput = typeof updateProfileInputSchema.Type;
 
 /** A new titled resume whose original version is made from `source`. */
@@ -184,13 +196,6 @@ export const listResumesOutputSchema = Schema.Array(resumeSummarySchema);
 
 /** One listed resume, without Markdown or structured content. */
 export type ResumeSummary = typeof resumeSummarySchema.Type;
-
-/** The user has no profile yet; one is created with their first profile update or resume. */
-export class ProfileNotFound extends Schema.TaggedError<ProfileNotFound>()(
-  "ProfileNotFound",
-  { userId: userIdSchema },
-  { httpApiStatus: 404 },
-) {}
 
 /** The resume is absent, deleted or not the user's; these cases are indistinguishable. */
 export class ResumeNotFound extends Schema.TaggedError<ResumeNotFound>()(

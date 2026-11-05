@@ -30,7 +30,8 @@ hardcoded user ID `dev-user`, and server-only
 Both are thin wrappers over the corresponding client methods: callers provide the API input
 without `userId`, and receive the API result unchanged. Creation enforces a 10 MB decoded PDF
 limit in its server-function validator and accepts `{ requestId, resumeId, title, source }`;
-preferences are read and replaced with `getProfile` / `updateProfile`. Upload adaptation belongs
+preferences are read with `getProfile` and partially updated with `updateProfile` (only the
+changed fields are sent). Upload adaptation belongs
 at the caller, not in these wrappers.
 
 ## Usage
@@ -136,8 +137,9 @@ Run `bun run serve` for the API only. `API_PORT` defaults to `47382`; configurat
 This server-to-server API trusts the caller-supplied `userId`; it does not authenticate users.
 POST JSON to service-owned operation paths:
 
-- `/profile/getProfile`: `{ userId }` → `200 Profile`; an empty profile for unknown users.
-- `/profile/updateProfile`: `{ userId, country, employmentTypes, locationTypes, languages }` → `200 Profile`; replaces the profile.
+- `/profile/getProfile`: `{ userId }` → `200 Profile`, or `null` before the user's profile is created (by a
+  preference update, a resume, an import or a label).
+- `/profile/updateProfile`: `{ userId, country?, employmentTypes?, locationTypes?, languages? }` → `200 Profile`; applies the given fields (at least one, else `400`), keeps the others, and creates the profile on first write.
 - `/profile/createResume`: `{ requestId, userId, resumeId, title, source }` (`source`: `{ markdown }` or
   `{ pdfBase64 }`) → `200 { resumeId }`, or `409` for a taken resume ID. Creates a processing resume
   and returns while it is processed; retries reuse `requestId` as the Restate idempotency key.

@@ -14,8 +14,8 @@ import {
   type CreateResumeInput,
   originalVersionId,
   type Profile,
+  type ProfilePatch,
   type ProfileId,
-  ProfileNotFound,
   profileIdSchema,
   type RenameResumeInput,
   ResumeAlreadyExists,
@@ -49,14 +49,14 @@ export interface StoredResumeVersion {
  * domain errors in `../schema`.
  */
 export interface Interface {
-  /** The user's stored profile; absent before the user's first profile write or resume. */
-  readonly findProfile: (userId: UserId) => Effect.Effect<Profile, ProfileNotFound>;
+  /** The user's stored profile; null before the user's first profile write or resume. */
+  readonly getProfile: (userId: UserId) => Effect.Effect<Profile | null>;
   /** The user's profile ID; undefined before the user's first profile write or resume. */
   readonly getProfileId: (userId: UserId) => Effect.Effect<ProfileId | undefined>;
   /** The user's profile ID, inserting an empty profile on first use. */
   readonly ensureProfileId: (userId: UserId) => Effect.Effect<ProfileId>;
-  /** Replaces the user's profile, inserting it on first use. */
-  readonly saveProfile: (userId: UserId, profile: Profile) => Effect.Effect<Profile>;
+  /** Applies the patch to the user's profile, inserting it on first use; absent fields are kept. */
+  readonly saveProfile: (userId: UserId, patch: ProfilePatch) => Effect.Effect<Profile>;
   /**
    * Creates the user's profile on first use, a resume and its processing original version, or
    * recovers the same creation invocation. Reports whether the original version still needs
@@ -167,15 +167,13 @@ export const layer = Layer.effect(
       and(inArray(resumes.profileId, profileIdsOf(userId)), isNull(resumes.deletedAt));
 
     return Service.of({
-      findProfile: Effect.fn("findProfile")(function* (userId) {
+      getProfile: Effect.fn("getProfile")(function* (userId) {
         const [row] = yield* db
           .select(profileColumns)
           .from(profiles)
-          .where(eq(profiles.userId, userId))
-          .pipe(Effect.orDie);
-        if (!row) return yield* new ProfileNotFound({ userId });
-        return row;
-      }),
+          .where(eq(profiles.userId, userId));
+        return row ?? null;
+      }, Effect.orDie),
       getProfileId: Effect.fn("getProfileId")(function* (userId) {
         const [row] = yield* profileIdsOf(userId);
         return row && (yield* decodeProfileId(row.id));
@@ -189,16 +187,18 @@ export const layer = Layer.effect(
         if (!row) return yield* Effect.die(new Error("Profile insert returned no row"));
         return yield* decodeProfileId(row.id);
       }, Effect.orDie),
-      saveProfile: Effect.fn("saveProfile")(function* (userId, profile) {
+      saveProfile: Effect.fn("saveProfile")(function* (userId, patch) {
+        const { employmentTypes, locationTypes, ...rest } = patch;
         const columns = {
-          ...profile,
-          employmentTypes: [...profile.employmentTypes],
-          locationTypes: [...profile.locationTypes],
+          ...rest,
+          ...(employmentTypes && { employmentTypes: [...employmentTypes] }),
+          ...(locationTypes && { locationTypes: [...locationTypes] }),
         };
+        // An empty patch still returns the (possibly new) profile: a no-op update yields the row.
         const [row] = yield* db
           .insert(profiles)
           .values({ userId, ...columns })
-          .onConflictDoUpdate({ target: profiles.userId, set: columns })
+          .onConflictDoUpdate({ target: profiles.userId, set: { userId, ...columns } })
           .returning(profileColumns);
         if (!row)
           return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
