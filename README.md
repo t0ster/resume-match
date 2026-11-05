@@ -54,9 +54,10 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable
 source-qualified IDs such as `djinni:853571`.
 
-Package APIs exchange `MarkdownWithMeta<M>` (`{ markdown, metadata }`), not YAML-bearing strings.
-File adapters (`backend/src/lib/markdown.ts`) parse frontmatter; job and resume packages receive
-separate metadata.
+Scraped documents use `MarkdownWithMeta<M>` (`{ markdown, metadata }`), not YAML-bearing strings:
+`job-scraper` output and the legacy `structured-resume-v0` input. File adapters
+(`backend/src/lib/markdown.ts`) parse frontmatter. `structured-job` and `structured-resume` take
+Markdown strings; `matching-core` takes a structured resume and a structured job.
 
 ### Restate backend
 
