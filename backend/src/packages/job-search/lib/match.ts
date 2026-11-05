@@ -11,9 +11,9 @@ import { DateTime, Effect, Schema } from "effect";
 import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm";
 import { type MatchClassifierId, matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
-import { JobCatalog } from "#packages/job-catalog/service";
 import type { Assessment, CriterionAssessment } from "#packages/matching-core/schema";
 import { MatchingCore } from "#packages/matching-core/service";
+import { Postings } from "#packages/postings/service";
 import type { ResumeVersionId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobCriterion, JobId, StructuredJob } from "#packages/structured-job/schema";
@@ -124,14 +124,16 @@ const classifyMatch = Effect.fn("classifyMatch")(function* (
 ): Effect.fn.Return<
   void,
   ModelError,
-  JobSearchStore.Service | JobCatalog.Service | Profile.Service | Classify.Service
+  JobSearchStore.Service | Postings.Service | Profile.Service | Classify.Service
 > {
   const store = yield* JobSearchStore.Service;
   const stored = yield* store.findStoredMatch(resumeVersionId, jobId);
   if (stored?.classifierResults[classifier]) return;
   const resume = yield* (yield* Profile.Service).findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
-  const { markdown } = yield* (yield* JobCatalog.Service).getJob(jobId).pipe(Effect.orDie);
+  const {
+    posting: { markdown },
+  } = yield* (yield* Postings.Service).getJob(jobId).pipe(Effect.orDie);
   const result = yield* (yield* Classify.Service).classify({
     classifier,
     jobMarkdown: markdown,
@@ -207,10 +209,7 @@ export const fillMatch = Effect.fn("fillMatch")(function* (pair: MatchPair) {
  * `JobMatching.assessCriterions`: one step; when it ends for good without criterion assessments
  * (a declared failure or a defect), the Match is marked failed unless assessments are stored.
  */
-export const assessCriterionsStep = ({
-  resumeVersionId,
-  jobId,
-}: MatchPair) =>
+export const assessCriterionsStep = ({ resumeVersionId, jobId }: MatchPair) =>
   Restate.run("assess-criterions", assessCriterions(resumeVersionId, jobId), {
     success: Schema.Void,
     error: modelErrorSchema,

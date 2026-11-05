@@ -1,7 +1,7 @@
 /** Persistence of the `analysis.jobs` table: the store service, its interface and layer. */
 export * as JobAnalysisStore from "./store";
 
-import { asc, eq, gt, type SQL, sql } from "drizzle-orm";
+import { asc, eq, gt, inArray, type SQL, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 
 import type { JobClassifierId, JobClassifierResults } from "#packages/classify/schema";
@@ -27,6 +27,10 @@ export interface Interface {
     classifier: K,
     result: NonNullable<JobClassifierResults[K]>,
   ) => Effect.Effect<void>;
+  /** The stored analyses of any of the jobs; jobs without one are left out. */
+  readonly findJobAnalyses: (
+    jobIds: ReadonlyArray<JobId>,
+  ) => Effect.Effect<ReadonlyArray<JobAnalysisChanged>>;
   /** Up to `limit` stored analyses, by job ID, after `afterJobId` when given (keyset). */
   readonly listJobAnalyses: (
     afterJobId: JobId | null,
@@ -83,6 +87,14 @@ export const layer = Layer.effect(
           ),
         Effect.orDie,
       ),
+      findJobAnalyses: Effect.fn("findJobAnalyses")(function* (jobIds) {
+        if (jobIds.length === 0) return [];
+        const rows = yield* db
+          .select(analysisColumns)
+          .from(jobs)
+          .where(inArray(jobs.jobId, [...jobIds]));
+        return yield* Effect.forEach(rows, decodeAnalysis);
+      }, Effect.orDie),
       listJobAnalyses: Effect.fn("listJobAnalyses")(function* (afterJobId, limit) {
         const rows = yield* db
           .select(analysisColumns)

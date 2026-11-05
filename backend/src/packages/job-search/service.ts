@@ -4,7 +4,7 @@ export * as JobSearch from "./service";
 import { Restate } from "@t0ster/restate-effect";
 import { Context, Effect, Layer } from "effect";
 
-import { JobCatalog } from "#packages/job-catalog/service";
+import { Postings } from "#packages/postings/service";
 import { Profile } from "#packages/profile/service";
 
 import { findJob, findJobEntries, findMatch } from "./lib/job-list";
@@ -94,7 +94,7 @@ export interface Interface {
 /**
  * Job search: a user's job list with shared triage and labels, matches of the user's resumes
  * against jobs with their evidence, and URL imports that fetch and save jobs. Owns job
- * list entries, matches and labels; resumes come from profile, jobs from job-catalog. Imports and
+ * list entries, matches and labels; resumes come from profile, jobs from postings. Imports and
  * matching run on Restate; those operations return once started. Infrastructure failures are
  * defects; callers see only the domain errors in `./schema`.
  */
@@ -102,14 +102,14 @@ export class Service extends Context.Service<Service, Interface>()(
   "resume-match/job-search/JobSearch",
 ) {}
 
-/** Job search backed by its store, Profile, JobCatalog and Restate ingress clients. */
+/** Job search backed by its store, Profile, Postings and Restate ingress clients. */
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* JobSearchStore.Service;
     const profile = yield* Profile.Service;
     const context = yield* Effect.context<
-      Profile.Service | JobSearchStore.Service | JobCatalog.Service
+      Profile.Service | JobSearchStore.Service | Postings.Service
     >();
     // Bound to the process transport (ingress): calls are never journaled, even inside a handler.
     const jobImports = Restate.Client.orDie(yield* Restate.makeClient(JobSearchRestate.JobImports));
@@ -173,4 +173,4 @@ export const layer = Layer.effect(
       ),
     });
   }),
-).pipe(Layer.provide(Layer.mergeAll(JobSearchStore.layer, Profile.layer, JobCatalog.layer)));
+).pipe(Layer.provide(Layer.mergeAll(JobSearchStore.layer, Profile.layer, Postings.layer)));

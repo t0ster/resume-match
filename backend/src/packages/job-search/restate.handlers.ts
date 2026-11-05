@@ -8,12 +8,10 @@ import { Effect, Layer, Schema } from "effect";
 
 import { type UserId, userIdSchema } from "#lib/auth";
 import { Classify } from "#packages/classify/service";
-import { JobCatalog } from "#packages/job-catalog/service";
+import { JobAnalysisRestate } from "#packages/job-analysis/restate";
 import { MatchingCore } from "#packages/matching-core/service";
-import {
-  profileIdSchema,
-  resumeVersionIdSchema,
-} from "#packages/profile/schema";
+import { Postings } from "#packages/postings/service";
+import { profileIdSchema, resumeVersionIdSchema } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
@@ -38,6 +36,7 @@ import { type ImportBatch, listImportsOutputSchema } from "./schema";
 const jobImportBatch = Restate.client(JobImportBatch);
 const jobImports = Restate.client(JobImports);
 const matchingTriggers = Restate.client(MatchingTriggers);
+const jobAnalysis = Restate.client(JobAnalysisRestate.JobAnalysis);
 
 /**
  * Every handler: steps get three attempts, the first retry after two seconds, then a defect fails
@@ -64,10 +63,7 @@ const isolatedHandlerOptions = {
  * structured job, lists the user's ready resumes and starts matching each against the job. A job analyzed later is matched by `JobListSync.onJobAnalysisChanged`; a resume that becomes
  * ready later by `MatchingTriggers.onResumeReady`.
  */
-const matchSavedJob = Effect.fn("matchSavedJob")(function* (
-  userId: UserId,
-  jobId: JobId,
-) {
+const matchSavedJob = Effect.fn("matchSavedJob")(function* (userId: UserId, jobId: JobId) {
   const store = yield* JobSearchStore.Service;
   const profile = yield* Profile.Service;
   const { active, structured } = yield* Restate.run(
@@ -87,7 +83,9 @@ const matchSavedJob = Effect.fn("matchSavedJob")(function* (
       .pipe(Effect.map((resumes) => resumes.map(({ resumeVersionId }) => resumeVersionId))),
     { success: Schema.Array(resumeVersionIdSchema), error: Schema.Never },
   );
-  yield* requestFillMatches(resumeVersionIds.map((resumeVersionId) => ({ resumeVersionId, jobId })));
+  yield* requestFillMatches(
+    resumeVersionIds.map((resumeVersionId) => ({ resumeVersionId, jobId })),
+  );
 });
 
 const jobMatchingHandlers = JobMatching.toLayer(
@@ -99,7 +97,17 @@ const jobImportBatchHandlers = JobImportBatch.toLayer(
   {
     run: ({ userId, batch }) =>
       runImport(batch, {
-        saveJob: (jobId) => matchSavedJob(userId, jobId).pipe(Effect.orDie),
+        saveJob: (stored) =>
+          Effect.gen(function* () {
+            const store = yield* JobSearchStore.Service;
+            yield* Restate.run("save-job-posting", store.saveJobPosting(stored), {
+              success: Schema.Void,
+              error: Schema.Never,
+            });
+            yield* matchSavedJob(userId, stored.jobId);
+            // Computes only absent results: retries a known job's incomplete analysis.
+            yield* jobAnalysis.key(stored.jobId).analyze(undefined, { discard: true });
+          }).pipe(Effect.orDie),
         saveProgress: (progress) =>
           jobImports.key(userId).saveProgress(progress, { discard: true }).pipe(Effect.orDie),
       }),
@@ -273,14 +281,6 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
 
 const jobListSyncHandlers = JobListSync.toLayer(
   {
-    onJobChanged: (event) =>
-      Effect.gen(function* () {
-        const store = yield* JobSearchStore.Service;
-        yield* Restate.run("save-job-facts", store.saveJobPosting(event), {
-          success: Schema.Void,
-          error: Schema.Never,
-        });
-      }),
     onJobAnalysisChanged: (event) =>
       Effect.gen(function* () {
         const store = yield* JobSearchStore.Service;
@@ -325,7 +325,7 @@ export const JobSearchRestateHandlers = Layer.mergeAll(
   Layer.provide([
     JobSearchStore.layer,
     Profile.layer,
-    JobCatalog.layer,
+    Postings.layer,
     Classify.layer,
     MatchingCore.layer,
   ]),

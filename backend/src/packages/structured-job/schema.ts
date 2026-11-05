@@ -127,5 +127,5 @@ export const jobSchema = Schema.Struct({
   structured: Schema.NullOr(structuredJobSchema),
 });
 
-/** A job: posting facts and Job Markdown, stored by job-catalog; structured job, stored by job-analysis. */
+/** A job: posting facts and Job Markdown, stored by postings; structured job, stored by job-analysis. */
 export type Job = typeof jobSchema.Type;

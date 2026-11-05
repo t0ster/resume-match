@@ -1,5 +1,5 @@
 /**
- * Side-effect-free job analysis contracts. A catalog job's analysis is its structured job and job
+ * Side-effect-free job analysis contracts. A posting's analysis is its structured job and job
  * classifier results, owned by job-analysis.
  * @packageDocumentation
  */

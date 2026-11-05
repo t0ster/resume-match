@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 /**
  * Job-search's tables, in the `search` Postgres schema; private to job-search. Profiles, resume
- * versions and catalog jobs are referenced by ID only, without foreign keys: other modules own them.
+ * versions and postings are referenced by ID only, without foreign keys: other modules own them.
  */
 import {
   bigint,
@@ -121,17 +121,17 @@ interface CriterionAssessment {
 // ---------- jobs (job list read model) ----------
 
 /**
- * Each catalog job's list facts and analysis, copied from job-catalog's `JobChanged` and
- * job-analysis's `JobAnalysisChanged` events; either event may create the row. Each half is
+ * Each posting's list facts and analysis: the posting copied by imports from postings'
+ * `JobFetching` result, the analysis from job-analysis's `JobAnalysisChanged`; either may create the row. Each half is
  * replaced only by a higher revision of its own, so late or repeated events never regress it.
- * Posting columns are NULL until the first `JobChanged`; such rows are not listed.
+ * Posting columns are NULL until the posting is first copied; such rows are not listed.
  */
 export const jobs = schema.table(
   "jobs",
   {
-    /** Catalog job ID, e.g. "djinni:853571". */
+    /** Job ID, e.g. "djinni:853571". */
     jobId: text("job_id").primaryKey(),
-    /** The catalog job's revision the posting facts are as of; NULL before the first `JobChanged`. */
+    /** The posting's revision the posting facts are as of; NULL before the posting is copied. */
     postingRevision: bigint("posting_revision", { mode: "number" }),
     title: text("title"),
     company: text("company"),

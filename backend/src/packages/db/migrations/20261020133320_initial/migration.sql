@@ -1,8 +1,8 @@
 CREATE SCHEMA "analysis";
 --> statement-breakpoint
-CREATE SCHEMA "catalog";
---> statement-breakpoint
 CREATE SCHEMA "search";
+--> statement-breakpoint
+CREATE SCHEMA "postings";
 --> statement-breakpoint
 CREATE SCHEMA "profile";
 --> statement-breakpoint
@@ -10,24 +10,6 @@ CREATE TABLE "analysis"."jobs" (
 	"job_id" text PRIMARY KEY,
 	"structured" jsonb,
 	"classifier_results" jsonb DEFAULT '{}' NOT NULL,
-	"revision" bigint DEFAULT 1 NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
-CREATE TABLE "catalog"."jobs" (
-	"id" text PRIMARY KEY,
-	"title" text NOT NULL,
-	"company" text NOT NULL,
-	"url" text NOT NULL,
-	"date_posted" timestamp with time zone NOT NULL,
-	"last_fetched_at" timestamp with time zone NOT NULL,
-	"offline" boolean DEFAULT false NOT NULL,
-	"markdown" text NOT NULL,
-	"salary" jsonb,
-	"employment_type" text,
-	"location_types" text[] DEFAULT '{}'::text[] NOT NULL,
-	"candidate_countries" text[] DEFAULT '{}'::text[] NOT NULL,
-	"meta" jsonb DEFAULT '{}' NOT NULL,
 	"revision" bigint DEFAULT 1 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -98,6 +80,24 @@ CREATE TABLE "search"."resume_version_jobs" (
 	"preferred_unknown" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "resume_version_jobs_pkey" PRIMARY KEY("resume_version_id","job_id")
+);
+--> statement-breakpoint
+CREATE TABLE "postings"."jobs" (
+	"id" text PRIMARY KEY,
+	"title" text NOT NULL,
+	"company" text NOT NULL,
+	"url" text NOT NULL,
+	"date_posted" timestamp with time zone NOT NULL,
+	"last_fetched_at" timestamp with time zone NOT NULL,
+	"offline" boolean DEFAULT false NOT NULL,
+	"markdown" text NOT NULL,
+	"salary" jsonb,
+	"employment_type" text,
+	"location_types" text[] DEFAULT '{}'::text[] NOT NULL,
+	"candidate_countries" text[] DEFAULT '{}'::text[] NOT NULL,
+	"meta" jsonb DEFAULT '{}' NOT NULL,
+	"revision" bigint DEFAULT 1 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "profile"."profiles" (

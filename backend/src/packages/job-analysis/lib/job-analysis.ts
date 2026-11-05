@@ -9,17 +9,17 @@ import { Effect } from "effect";
 import type { ModelError } from "#lib/llm";
 import type { JobClassifierId } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
-import { JobCatalog } from "#packages/job-catalog/service";
+import { Postings } from "#packages/postings/service";
 import type { JobId } from "#packages/structured-job/schema";
 import { StructuredJob } from "#packages/structured-job/service";
 
 import type { StructureJobError } from "../restate";
 import { JobAnalysisStore } from "./store";
 
-/** The job's Job Markdown from job-catalog; an absent job is a defect. */
+/** The job's Job Markdown from postings; an absent job is a defect. */
 const readJobMarkdown = Effect.fnUntraced(function* (jobId: JobId) {
-  const job = yield* (yield* JobCatalog.Service).getJob(jobId).pipe(Effect.orDie);
-  return job.markdown;
+  const { posting } = yield* (yield* Postings.Service).getJob(jobId).pipe(Effect.orDie);
+  return posting.markdown;
 });
 
 /** Extracts and stores the job's structured job from its Job Markdown, unless stored. */
@@ -28,7 +28,7 @@ export const structureJob = Effect.fn("structureJob")(function* (
 ): Effect.fn.Return<
   void,
   StructureJobError,
-  JobAnalysisStore.Service | JobCatalog.Service | StructuredJob.Service
+  JobAnalysisStore.Service | Postings.Service | StructuredJob.Service
 > {
   const store = yield* JobAnalysisStore.Service;
   if ((yield* store.getJobAnalysis(jobId))?.structured) return;
@@ -43,7 +43,7 @@ export const classifyJob = Effect.fn("classifyJob")(function* (
 ): Effect.fn.Return<
   void,
   ModelError,
-  JobAnalysisStore.Service | JobCatalog.Service | Classify.Service
+  JobAnalysisStore.Service | Postings.Service | Classify.Service
 > {
   const store = yield* JobAnalysisStore.Service;
   if ((yield* store.getJobAnalysis(jobId))?.classifiers[classifier]) return;

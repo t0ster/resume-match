@@ -38,11 +38,11 @@ interface JobClassifierResultsColumn {
 }
 
 /**
- * A catalog job's analysis: its structured job and job classifier results, computed from the
- * job's Markdown. The job is referenced by ID only, without a foreign key: job-catalog owns it.
+ * A posting's analysis: its structured job and job classifier results, computed from the
+ * job's Markdown. The job is referenced by ID only, without a foreign key: postings owns it.
  */
 export const jobs = schema.table("jobs", {
-  /** Catalog job ID, e.g. "djinni:853571". */
+  /** Job ID, e.g. "djinni:853571". */
   jobId: text("job_id").primaryKey(),
   /** resume-match `StructuredJob`: criterions and evidence; NULL = not computed yet. */
   structured: jsonb("structured").$type<StructuredJobColumn>(),

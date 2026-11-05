@@ -1,4 +1,4 @@
-# Module ownership: profile, job-catalog, job-analysis, job-search
+# Module ownership: profile, postings, job-analysis, job-search
 
 Status: accepted (2026-11-03)
 
@@ -12,29 +12,31 @@ ready was matched only by a later import.
 
 - Four backend modules, each owning its data and lifecycle:
   - `profile`: profiles and the complete resume lifecycle.
-  - `job-catalog`: global job postings: crawling, normalizing and persisting them.
+  - `postings`: global job postings: crawling, normalizing and persisting them; publishes no events.
   - `job-analysis`: each job's structured job and job classifier results.
   - `job-search`: the user's job list (triage, labels), imports and matches.
-- Layers: endpoints → job-search → job-analysis → profile, job-catalog → libraries and `db`.
-  A module never imports a higher one; profile and job-catalog never import each other
+- Layers: endpoints → job-search → job-analysis → profile, postings → libraries and `db`.
+  A module never imports a higher one; profile and postings never import each other
   (`backend/.dependency-cruiser.cjs`).
 - Each module owns its tables in private `lib/tables.ts`, in its own Postgres schema (`profile`,
-  `catalog`, `analysis`, `search`; `todos` stays in `public`). drizzle-kit reads
+  `postings`, `analysis`, `search`; `todos` stays in `public`). drizzle-kit reads
   `src/packages/*/lib/tables.ts`; `db` holds only the connection and migrations. No foreign keys
   cross modules: modules keep each other's IDs only.
 - Small or owner-held data is read synchronously through public services, e.g. job-search reads
-  profile's ready resume versions; job-analysis reads catalog jobs through `JobCatalog.getJob`.
+  profile's ready resume versions; job-analysis reads postings through `Postings.getJob`.
 - Facts cross modules as durable one-way Restate sends. A producer declares an `<Event>Listener`
   service with an `<event>()` method; `endpoints/restate` wires it to the consumers' `on<Event>`
   handlers, so producers never depend on consumers:
   - `ResumeReady` → `MatchingTriggers.onResumeReady`;
-  - `JobChanged` → `JobListSync.onJobChanged` and `JobAnalysis.onJobChanged`;
   - `JobAnalysisChanged` → `JobListSync.onJobAnalysisChanged`.
-- `ResumeReady` carries IDs only. `JobChanged` and `JobAnalysisChanged` carry state and a
-  per-source `revision` (event-carried state transfer): after every write step, including one that
-  skipped its write, the producer reads its persisted snapshot in its own journaled step and sends it: `JobChanged` carries a job's list facts, `JobAnalysisChanged` the
-  full structured job and job classifier results. Revisions order events from concurrent writers,
-  and let later work detect matches made against stale job facts.
+- An import gets the stored posting (`StoredPosting { jobId, revision, posting }`) from
+  `JobFetching.findOrFetchJob`, upserts job-search's copy of it, saves the job to the job list,
+  then sends `JobAnalysis.analyze` (keyed by job).
+- `ResumeReady` carries IDs only. `JobAnalysisChanged` carries state and a per-source `revision`
+  (event-carried state transfer): after every write step, including one that skipped its write,
+  the producer reads its persisted snapshot in its own journaled step and sends it: the full
+  structured job and job classifier results. Revisions, of postings and analyses, order copies from
+  concurrent writers, and let later work detect matches made against stale job facts.
 - Analysis inputs stay fixed, so analyses and matches stay consistent with them: a stored job is
   never fetched again, a conflicting write keeps its stored Markdown, and analysis fills only absent
   results, never refreshing stored ones.
@@ -60,16 +62,16 @@ ready was matched only by a later import.
 - The job list is server-side paged SQL over the `search` schema: keyset pages by newest or best
   match, counts, and match summaries stored with each match.
 - Event consumers never fail for good: `JobListSync` and `JobAnalysis` retry without limit and
-  pause on persistent defects. `JobCatalogBackfill.backfillJobChanges` and
-  `JobAnalysisBackfill.backfillJobAnalysisChanges` re-send every job's current events (README,
-  Recovery).
+  pause on persistent defects. `JobAnalysisBackfill.analyzeMissing` sends `JobAnalysis.analyze` for
+  every posting with an incomplete analysis, and `JobAnalysisBackfill.backfillJobAnalysisChanges`
+  re-sends every analysis's current event (README, Recovery).
 
 ## Consequences
 
-- `search.jobs` is eventually consistent with the catalog and analyses: the job list may briefly
+- `search.jobs` is eventually consistent with postings and analyses: the job list may briefly
   show older facts. Reads across modules are separate queries, not one snapshot.
 - Changing step order or step shapes, or removing a service, can break replay of in-flight
   invocations: drain them before deploying such changes.
 - Restate object and workflow names are kept, since Restate keys durable state by them; plain
   services are renamed or removed only after draining.
-- HTTP paths follow ownership (`/profile/*`, `/job-catalog/*`, `/job-search/*`), without aliases.
+- HTTP paths follow ownership (`/profile/*`, `/postings/*`, `/job-search/*`), without aliases.

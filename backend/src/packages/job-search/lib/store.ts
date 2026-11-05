@@ -1,5 +1,5 @@
 /**
- * Persistence of job-search's tables: jobs (catalog job facts and analysis), profile_jobs, resume_version_jobs,
+ * Persistence of job-search's tables: jobs (posting facts and analysis), profile_jobs, resume_version_jobs,
  * labels and profile_job_labels.
  */
 export * as JobSearchStore from "./store";
@@ -32,11 +32,11 @@ import {
 } from "#packages/classify/schema";
 import { Database, isDatabaseError } from "#packages/db/service";
 import type { JobAnalysisChanged } from "#packages/job-analysis/schema";
-import type { JobChanged } from "#packages/job-catalog/schema";
 import {
   type CriterionAssessment,
   criterionAssessmentSchema,
 } from "#packages/matching-core/schema";
+import type { StoredPosting } from "#packages/postings/schema";
 import {
   type ProfileId,
   profileIdSchema,
@@ -195,10 +195,10 @@ export interface StoredMatchStatus {
  */
 export interface Interface {
   /**
-   * Stores the event's posting facts, unless the stored copy has the same or a higher posting
-   * revision, so repeated and out-of-order events never regress it; analysis columns are untouched.
+   * Stores the posting's facts, unless the stored copy has the same or a higher posting revision,
+   * so repeated and out-of-order copies never regress it; analysis columns are untouched.
    */
-  readonly saveJobPosting: (event: JobChanged) => Effect.Effect<void>;
+  readonly saveJobPosting: (stored: StoredPosting) => Effect.Effect<void>;
   /**
    * Stores the event's analysis, unless the stored copy has the same or a higher analysis
    * revision; posting columns are untouched.
@@ -559,7 +559,7 @@ export const layer = Layer.effect(
     });
 
     return Service.of({
-      saveJobPosting: Effect.fn("saveJobPosting")(function* ({ jobId, revision, job }) {
+      saveJobPosting: Effect.fn("saveJobPosting")(function* ({ jobId, revision, posting: job }) {
         const posting = {
           postingRevision: revision,
           title: job.title,

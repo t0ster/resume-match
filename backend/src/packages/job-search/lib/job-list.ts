@@ -1,12 +1,12 @@
 /**
  * Reads of the user's job list composed from their owners: entries, triage, labels, matches and
  * list facts and job analyses from job-search's store, ready resumes from Profile, and job postings
- * with their Markdown from JobCatalog.
+ * with their Markdown from Postings.
  */
 import { Effect, Struct } from "effect";
 
 import type { UserId } from "#lib/auth";
-import { JobCatalog } from "#packages/job-catalog/service";
+import { Postings } from "#packages/postings/service";
 import { originalVersionId, type ResumeId, type ResumeVersionId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobId } from "#packages/structured-job/schema";
@@ -113,7 +113,7 @@ export const findJob = Effect.fn("findJob")(function* (
 ): Effect.fn.Return<
   GetJobOutput,
   JobNotInJobList,
-  Profile.Service | JobSearchStore.Service | JobCatalog.Service
+  Profile.Service | JobSearchStore.Service | Postings.Service
 > {
   const profile = yield* Profile.Service;
   const profileId = yield* profile.findProfileId(userId);
@@ -126,11 +126,12 @@ export const findJob = Effect.fn("findJob")(function* (
     versions.map(({ resumeVersionId }) => resumeVersionId),
     [jobId],
   );
-  const job = yield* (yield* JobCatalog.Service).getJob(jobId).pipe(Effect.orDie);
+  const { jobId: id, posting } = yield* (yield* Postings.Service).getJob(jobId).pipe(Effect.orDie);
   const { structured, jobClassifiers } = yield* store.findJobAnalysis(jobId);
   const { jobId: _, ...triage } = entry;
   return {
-    ...job,
+    id,
+    ...posting,
     structured,
     ...triage,
     jobClassifiers,

@@ -12,8 +12,8 @@ import { HttpRouter } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
 import { settings } from "#lib/config";
-import { JobCatalog } from "#packages/job-catalog/service";
 import { JobSearch } from "#packages/job-search/service";
+import { Postings } from "#packages/postings/service";
 import { Profile } from "#packages/profile/service";
 import { Todos } from "#packages/todos/service";
 
@@ -36,16 +36,16 @@ const profileHandlers = HttpApiBuilder.group(
   }),
 ).pipe(Layer.provide(Profile.layer));
 
-const jobCatalogHandlers = HttpApiBuilder.group(
+const postingsHandlers = HttpApiBuilder.group(
   BackendApi,
-  "jobCatalog",
+  "postings",
   Effect.fn(function* (handlers) {
-    const jobCatalog = yield* JobCatalog.Service;
+    const postings = yield* Postings.Service;
     return handlers.handleAll({
-      listLatestJobs: () => jobCatalog.listLatestJobs(),
+      listLatestJobs: () => postings.listLatestJobs(),
     });
   }),
-).pipe(Layer.provide(JobCatalog.layer));
+).pipe(Layer.provide(Postings.layer));
 
 const jobSearchHandlers = HttpApiBuilder.group(
   BackendApi,
@@ -88,7 +88,7 @@ const todosHandlers = HttpApiBuilder.group(
 ).pipe(Layer.provide(Todos.layer));
 
 const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
-  Layer.provide([profileHandlers, jobCatalogHandlers, jobSearchHandlers, todosHandlers]),
+  Layer.provide([profileHandlers, postingsHandlers, jobSearchHandlers, todosHandlers]),
 );
 
 export const apiServerLayer = HttpRouter.serve(apiRoutes).pipe(

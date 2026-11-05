@@ -1,7 +1,7 @@
-/** Job-catalog's tables, in the `catalog` Postgres schema; private to job-catalog. */
+/** Postings' tables, in the `postings` Postgres schema; private to postings. */
 import { bigint, boolean, jsonb, pgSchema, text, timestamp } from "drizzle-orm/pg-core";
 
-export const schema = pgSchema("catalog");
+export const schema = pgSchema("postings");
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -62,7 +62,7 @@ export const jobs = schema.table("jobs", {
   candidateCountries: text("candidate_countries").array().notNull().default([]),
   /** The job source's own metadata, as crawled (e.g. Djinni frontmatter). */
   meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
-  /** Incremented by every write in the same statement; orders `JobChanged` events per job. */
+  /** Incremented by every write in the same statement; orders copies of the posting. */
   revision: bigint("revision", { mode: "number" }).notNull().default(1),
   createdAt: createdAt(),
 });

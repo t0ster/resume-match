@@ -10,7 +10,7 @@
   },
   "exports": {
     "./api/client": "./src/packages/endpoints/api/client.ts",
-    "./job-catalog/schema": "./src/packages/job-catalog/schema.ts",
+    "./postings/schema": "./src/packages/postings/schema.ts",
     "./job-search/schema": "./src/packages/job-search/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
     "./structured-resume/schema": "./src/packages/structured-resume/schema.ts",

@@ -1,12 +1,13 @@
 /**
- * One URL import batch, end to end: fetches each URL's job through job-catalog's `JobFetching`
+ * One URL import batch, end to end: fetches each URL's job through postings' `JobFetching`
  * concurrently, saves each found job to the job list once (however many URLs lead to it), and
  * reports progress with safe error messages; `JobImportBatch.run` runs it.
  */
 import { Restate } from "@t0ster/restate-effect";
 import { Effect, Result } from "effect";
 
-import { type FindJobError, JobFetching } from "#packages/job-catalog/restate";
+import { type FindJobError, JobFetching } from "#packages/postings/restate";
+import type { StoredPosting } from "#packages/postings/schema";
 import type { JobId } from "#packages/structured-job/schema";
 
 import type { ImportBatch } from "../schema";
@@ -29,8 +30,8 @@ type SettledItemJob = Exclude<ImportBatch["items"][number]["job"], { status: "pe
 
 /** The durable operations an import needs from its runner; both are journaled by the caller. */
 export interface ImportIo<R> {
-  /** Saves a found job to the user's job list (and starts matching an analyzed job). */
-  readonly saveJob: (jobId: JobId) => Effect.Effect<void, never, R>;
+  /** Saves a found posting to the user's job list (and starts its analysis and matching). */
+  readonly saveJob: (stored: StoredPosting) => Effect.Effect<void, never, R>;
   /** Publishes the batch's progress. */
   readonly saveProgress: (progress: ImportBatch) => Effect.Effect<void, never, R>;
 }
@@ -72,9 +73,9 @@ export const runImport = <R>(batch: ImportBatch, io: ImportIo<R>) => {
       if (Result.isFailure(result)) {
         setItems([index], { status: "failed", error: importFailureMessages[result.failure._tag] });
       } else {
-        const jobId = result.success;
+        const { jobId } = result.success;
         if (!saved.has(jobId)) {
-          yield* io.saveJob(jobId);
+          yield* io.saveJob(result.success);
           saved.add(jobId);
         }
         setItems([index], { status: "ready", jobId });

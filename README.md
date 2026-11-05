@@ -42,8 +42,8 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `structured-resume`: resume Markdown → numbered lines and stated roles (`StructuredResume.extract`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured resume + structured job → criterion assessments (`MatchingCore.assessCriterions`).
-- `job-catalog`: global jobs: crawling by URL (via `job-scraper`), normalizing and persisting; a stored job is never refetched and keeps its stored Markdown, so its analysis and matches stay consistent; `listLatestJobs` for debugging.
-- `job-analysis`: each catalog job's structured job and job classifier results, computed as jobs change; only absent results are filled, stored ones are never refreshed.
+- `postings`: global job postings: crawling by URL (via `job-scraper`), normalizing and persisting; a stored job is never refetched and keeps its stored Markdown, so its analysis and matches stay consistent; `listLatestJobs` for debugging.
+- `job-analysis`: each posting's structured job and job classifier results, computed when a job is imported; only absent results are filled, stored ones are never refreshed.
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown).
 - `job-search`: the user's job list with shared triage and labels, URL imports, and each resume's matches.
@@ -91,18 +91,36 @@ curl -X POST http://127.0.0.1:8082/MatchingTriggers/onResumeReady/send \
 The handler ignores an event that does not name a ready, non-deleted resume of that user.
 Re-sending is safe: matching computes only absent results, one pair at a time.
 
-The job list's copy of catalog jobs (`search.jobs`) is stale or empty: re-send every job's
-`JobChanged` (posting facts; also starts analysis of unanalyzed jobs) and every analysis's
-`JobAnalysisChanged` (structured job and job classifiers). Repeating them is harmless; older
-revisions are ignored:
+A posting's analysis is incomplete (no structured job or a missing job classifier result): start
+`JobAnalysis.analyze` for such postings with `analyzeMissing`. It makes paid model calls, so run a
+dry run first and compare `jobs`, `missingStructured` and `missingClassifierResults` with the
+budget, counting matching too: a job that becomes structured is matched against the ready resumes of
+every user who saved it (assessments plus each match classifier per pair). Then run the same `limit` and
+`afterJobId` for real; only after that, pass its `next` (null at the end) as the next page's
+`afterJobId`. `limit` (1–500) bounds the sends. Only absent results are computed, but a failed analysis stays
+absent, so a re-run pays for it again. Dispatch is asynchronous: `jobs` counts sends, not finished
+analyses.
 
 ```bash
-curl -X POST http://127.0.0.1:8082/JobCatalogBackfill/backfillJobChanges/send
+# 1. preview a page; 2. run the same page; 3. repeat with afterJobId = the run's next
+curl -X POST http://127.0.0.1:8082/JobAnalysisBackfill/analyzeMissing \
+  -H 'content-type: application/json' -d '{"limit":20,"dryRun":true}'
+curl -X POST http://127.0.0.1:8082/JobAnalysisBackfill/analyzeMissing \
+  -H 'content-type: application/json' -d '{"limit":20}'
+```
+
+The job list's copy of analyses (`search.jobs`) is stale: re-send every analysis's
+`JobAnalysisChanged` (structured job and job classifiers); older revisions are ignored. It makes
+no analysis calls, but an event for a structured job not yet matched starts its matching fan-out
+(paid), so check pending matches first. Posting facts are copied by imports.
+
+```bash
 curl -X POST http://127.0.0.1:8082/JobAnalysisBackfill/backfillJobAnalysisChanges/send
 ```
 
 Cutover when handlers' steps change: drain in-flight Restate invocations, deploy, re-register the
-deployment (`restate deployments register`), then run both backfills above.
+deployment (`restate deployments register`), then run `backfillJobAnalysisChanges` and an
+`analyzeMissing` dry run above.
 
 Paused invocations, with the Restate CLI (admin API at `RESTATE_ADMIN_URL`, `http://127.0.0.1:9070`):
 
@@ -128,7 +146,7 @@ POST JSON to service-owned operation paths:
 - `/profile/listResumes`: `{ userId }` → `200 ResumeSummary[]`, oldest first, without content.
 - `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
 - `/profile/renameResume`: renames a resume.
-- `/job-catalog/listLatestJobs`: the latest catalog jobs, for debugging.
+- `/postings/listLatestJobs`: the 100 latest `StoredPosting { jobId, revision, posting }`, for debugging.
 - `/job-search/listJobEntries`: `{ userId, folder, sort, resumeId?, query?, cursor?, limit, counts }` → `200 { items, next, total, counts }`: one keyset page of job list entries (triage, `matches` per resume).
 - `/job-search/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
 - `/job-search/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each job is saved to the job list and, once analyzed, matched against the user's ready resumes in the background.

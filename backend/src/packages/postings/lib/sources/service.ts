@@ -17,7 +17,7 @@ export interface Interface {
 
 /** Job sources: fetches job pages via job-scraper and converts them to jobs; no database; expected failures in `./schema`. */
 export class Service extends Context.Service<Service, Interface>()(
-  "resume-match/job-catalog/JobSources",
+  "resume-match/postings/JobSources",
 ) {}
 
 /** Fetches through `JobScraper.layer`, which requires the HTTP client. */

@@ -7,7 +7,6 @@
  */
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
-import { listLatestJobsOutputSchema } from "#packages/job-catalog/schema";
 import {
   createLabelInputSchema,
   getJobInputSchema,
@@ -45,6 +44,7 @@ import {
   setJobStarredInputSchema,
   setJobStarredOutputSchema,
 } from "#packages/job-search/schema";
+import { listLatestJobsOutputSchema } from "#packages/postings/schema";
 import {
   createResumeInputSchema,
   createResumeOutputSchema,
@@ -111,15 +111,15 @@ export class ProfileApi extends HttpApiGroup.make("profile")
   .prefix("/profile") {}
 
 /** Global stored job postings. */
-export class JobCatalogApi extends HttpApiGroup.make("jobCatalog")
+export class PostingsApi extends HttpApiGroup.make("postings")
   .add(
     HttpApiEndpoint.post("listLatestJobs", "/listLatestJobs", {
       success: listLatestJobsOutputSchema,
     }),
   )
-  .prefix("/job-catalog") {}
+  .prefix("/postings") {}
 
-/** The user's job list (reads, triage and labels), matches, URL imports and matching on request. */
+/** The user's job list (reads, triage and labels), matches, and URL imports. */
 export class JobSearchApi extends HttpApiGroup.make("jobSearch")
   .add(
     HttpApiEndpoint.post("importUrls", "/importUrls", {
@@ -227,7 +227,7 @@ export class TodosApi extends HttpApiGroup.make("todos")
 /** The backend HTTP API: serve it with `apiServerLayer`, call it through `HttpApiClient`. */
 export class BackendApi extends HttpApi.make("backend").add(
   ProfileApi,
-  JobCatalogApi,
+  PostingsApi,
   JobSearchApi,
   TodosApi,
 ) {}

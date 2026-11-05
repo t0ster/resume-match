@@ -8,7 +8,7 @@ import { cn } from "cn"
 import { BriefcaseBusiness, LoaderCircle } from "lucide-react"
 import { DateTime } from "effect"
 import type { Match } from "@repo/backend/job-search/schema"
-import type { JobSummary } from "@repo/backend/job-catalog/schema"
+import type { StoredPosting } from "@repo/backend/postings/schema"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import {
   Combobox,
@@ -70,12 +70,12 @@ export function DevUiPage() {
   const { data: resumes } = useSuspenseQuery(resumesQueryOptions)
   const { data: jobs } = useSuspenseQuery(jobsQueryOptions)
   const [resumeId, setResumeId] = useState(() => resumes.at(0)?.id ?? "")
-  const [job, setJob] = useState<JobSummary | null>(null)
+  const [job, setJob] = useState<SelectedJob | null>(null)
   // Keep failed and unsaved notes when selecting another job or resume within this page.
   const [noteDrafts, setNoteDrafts] = useState<
     Record<string, string | undefined>
   >({})
-  const noteDraftKey = JSON.stringify([resumeId, job?.id ?? ""])
+  const noteDraftKey = JSON.stringify([resumeId, job?.jobId ?? ""])
   const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
   const resume = resumes.find((item) => item.id === resumeId)
 
@@ -129,12 +129,12 @@ export function DevUiPage() {
             disabled={writing}
             modal={false}
             items={jobs}
-            value={job}
+            value={jobs.find((item) => item.jobId === job?.jobId) ?? null}
             onValueChange={setJob}
             itemToStringLabel={(item) =>
-              `${item.title} · ${item.company} · ${item.id}`
+              `${item.posting.title} · ${item.posting.company} · ${item.jobId}`
             }
-            itemToStringValue={(item) => item.id}
+            itemToStringValue={(item) => item.jobId}
           >
             <ComboboxInput
               disabled={writing}
@@ -147,12 +147,12 @@ export function DevUiPage() {
             <ComboboxContent role="region" aria-label="Job search results">
               <ComboboxEmpty>No jobs found.</ComboboxEmpty>
               <ComboboxList aria-label="Jobs">
-                {(item: JobSummary) => (
-                  <ComboboxItem key={item.id} value={item}>
+                {(item: StoredPosting) => (
+                  <ComboboxItem key={item.jobId} value={item}>
                     <span className="truncate">
-                      {item.title}{" "}
+                      {item.posting.title}{" "}
                       <span className="text-muted-foreground">
-                        · {item.company} · {item.id}
+                        · {item.posting.company} · {item.jobId}
                       </span>
                     </span>
                   </ComboboxItem>
@@ -167,8 +167,10 @@ export function DevUiPage() {
         <JobEntriesPanel
           key={resume.id}
           resumeId={resume.id}
-          selectedJobId={job?.id}
-          onSelect={setJob}
+          selectedJobId={job?.jobId}
+          onSelect={({ id, title, company }) =>
+            setJob({ jobId: id, posting: { title, company } })
+          }
           noteDraft={noteDrafts[noteDraftKey]}
           onNoteDraftChange={(draft) =>
             setNoteDrafts((current) => ({ ...current, [noteDraftKey]: draft }))
@@ -178,7 +180,7 @@ export function DevUiPage() {
 
       {resume && job ? (
         <MatchPanel
-          key={`${resume.id}|${job.id}`}
+          key={`${resume.id}|${job.jobId}`}
           resumeId={resume.id}
           job={job}
         />
@@ -195,19 +197,25 @@ export function DevUiPage() {
  * One match of a resume: status and criterion assessments, with resume
  * evidence lines; polls while processing.
  */
-function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
-  const match = useQuery(matchQueryOptions(resumeId, job.id))
+/** The selected job: a latest stored posting, or a job list entry's job. */
+type SelectedJob = {
+  jobId: StoredPosting["jobId"]
+  posting: Pick<StoredPosting["posting"], "title" | "company">
+}
+
+function MatchPanel({ resumeId, job }: { resumeId: string; job: SelectedJob }) {
+  const match = useQuery(matchQueryOptions(resumeId, job.jobId))
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-3">
           <span>
-            {job.title} · {job.company}
+            {job.posting.title} · {job.posting.company}
           </span>
           {match.data && <MatchStatus status={match.data.status} />}
         </CardTitle>
-        <p className="text-xs text-muted-foreground">{job.id}</p>
+        <p className="text-xs text-muted-foreground">{job.jobId}</p>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         {match.isPending ? (

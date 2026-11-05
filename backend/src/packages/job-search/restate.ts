@@ -4,11 +4,12 @@
  *
  * {@link JobImports}, keyed by user ID, holds the user's import batches and starts
  * {@link JobImportBatch} for each; the batch reports its progress back to the user's object. The
- * batch fetches jobs through job-catalog's `JobFetching` and saves them to the job list.
+ * batch fetches jobs through postings' `JobFetching`, copies each posting and saves it to the job
+ * list, then starts job-analysis's `JobAnalysis`.
  * {@link JobMatching} computes each resume's results, one step per call, so one step's retry never
  * interrupts another.
- * {@link JobListSync} keeps the job list's copy of catalog job facts and job analyses current from
- * job-catalog's `JobChanged` and job-analysis's `JobAnalysisChanged` events, and starts matching
+ * {@link JobListSync} keeps the job list's copy of job analyses current from job-analysis's
+ * `JobAnalysisChanged` events, and starts matching
  * a saved job once it has its structured job.
  *
  * Database failures are defects, which Restate retries; declared failures are final.
@@ -22,7 +23,6 @@ import { userIdSchema } from "#lib/auth";
 import { modelErrorSchema } from "#lib/llm";
 import { matchClassifierIdSchema } from "#packages/classify/schema";
 import { jobAnalysisChangedSchema } from "#packages/job-analysis/schema";
-import { jobChangedSchema } from "#packages/job-catalog/schema";
 import {
   profileIdSchema,
   resumeReadySchema,
@@ -97,8 +97,8 @@ export const PairMatching = Restate.object(
 );
 
 /**
- * Runs one import batch: finds or fetches each URL's job and saves it to the user's job list; an
- * already analyzed job is then matched against the user's resumes ready at that point (others once
+ * Runs one import batch: finds or fetches each URL's posting, copies it to the job list, saves it
+ * to the user's job list and starts its analysis (`JobAnalysis.analyze`); an already analyzed job is then matched against the user's resumes ready at that point (others once
  * analyzed). A URL is ready once its job is saved, failed if finding the job failed; matching
  * failures are not reported. A defect stops the batch as failed.
  */
@@ -170,12 +170,10 @@ export const JobImports = Restate.object("JobImports", {
   }),
 });
 
-/** Keeps job-search's copy of each catalog job's list facts and analysis current. */
+/** Keeps job-search's copy of each posting's analysis current. */
 export const JobListSync = Restate.service(
   "JobListSync",
   {
-    /** Stores the event's job facts unless a stored copy has the same or a higher posting revision. */
-    onJobChanged: Restate.handler({ input: jobChangedSchema, success: Schema.Void }),
     /**
      * Stores the event's analysis unless a stored copy has the same or a higher analysis revision;
      * then, while the copy has its structured job and its matching fan-out has not completed,

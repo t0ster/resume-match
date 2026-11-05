@@ -8,8 +8,8 @@ import { Effect, Layer, Result, Schema } from "effect";
 import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm";
 import { jobClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
-import { JobCatalog } from "#packages/job-catalog/service";
-import type { JobId } from "#packages/structured-job/schema";
+import { Postings } from "#packages/postings/service";
+import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 import { StructuredJob } from "#packages/structured-job/service";
 
 import { classifyJob, structureJob } from "./lib/job-analysis";
@@ -25,6 +25,18 @@ import { type JobAnalysisChanged, jobAnalysisChangedSchema } from "./schema";
 import { JobAnalysisChangedListener } from "./service";
 
 const jobPreparation = Restate.client(JobPreparation);
+const jobAnalysis = Restate.client(JobAnalysis);
+
+/** Whether a stored analysis has its structured job and every job classifier result. */
+const isComplete = (analysis: JobAnalysisChanged | undefined) =>
+  analysis?.structured != null &&
+  jobClassifierIdSchema.literals.every((classifier) => analysis.classifiers[classifier]);
+
+/** The `JobAnalysis` key: the job ID; a key that is not one is a defect. */
+const currentJobId = Restate.key.pipe(
+  Effect.flatMap(Schema.decodeEffect(jobIdSchema)),
+  Effect.orDie,
+);
 
 /**
  * `JobPreparation` and backfill: no `runRetry` and no step `retry`, so a failed `Restate.run`
@@ -77,7 +89,7 @@ const runWithDeclaredRetries = <
     }
   });
 
-/** Analyses read per journaled step by `backfillJobAnalysisChanges`. */
+/** Jobs or analyses read per journaled step by the backfills. */
 const backfillBatchSize = 100;
 
 /** Whether another structuring attempt may succeed: a fresh extraction may quote correctly. */
@@ -126,8 +138,9 @@ const jobPreparationHandlers = JobPreparation.toLayer(
 
 const jobAnalysisHandlers = JobAnalysis.toLayer(
   {
-    onJobChanged: ({ jobId }) =>
+    analyze: () =>
       Effect.gen(function* () {
+        const jobId = yield* currentJobId;
         const store = yield* JobAnalysisStore.Service;
         const stored = yield* Restate.run("read-job-analysis", store.getJobAnalysis(jobId), {
           success: Schema.UndefinedOr(jobAnalysisChangedSchema),
@@ -144,7 +157,7 @@ const jobAnalysisHandlers = JobAnalysis.toLayer(
       }),
   },
   /*
-   * A dropped event would leave the job unanalyzed until the next event or backfill, so never fail
+   * A dropped request would leave the job unanalyzed until the next import or backfill, so never fail
    * for good: retry without an attempt limit, backing off to one minute; a persistent defect
    * retries, then pauses. Failed analysis steps are expected failures here: their results stay
    * absent.
@@ -157,6 +170,66 @@ const jobAnalysisHandlers = JobAnalysis.toLayer(
 
 const jobAnalysisBackfillHandlers = JobAnalysisBackfill.toLayer(
   {
+    analyzeMissing: ({ limit, afterJobId, dryRun }) =>
+      Effect.gen(function* () {
+        const postings = yield* Postings.Service;
+        const store = yield* JobAnalysisStore.Service;
+        let after: JobId | null = afterJobId ?? null;
+        const missing: Array<{ jobId: JobId; structured: boolean; classifiers: number }> = [];
+        for (let batch = 0; missing.length < limit; batch++) {
+          const jobIds: ReadonlyArray<JobId> = yield* Restate.run(
+            `read-job-ids-${batch}`,
+            postings.listJobIds(after, backfillBatchSize),
+            { success: Schema.Array(jobIdSchema), error: Schema.Never },
+          );
+          const incomplete = yield* Restate.run(
+            `find-incomplete-${batch}`,
+            Effect.map(store.findJobAnalyses(jobIds), (analyses) => {
+              const byJob = new Map(analyses.map((analysis) => [analysis.jobId, analysis]));
+              return jobIds.flatMap((jobId) => {
+                const analysis = byJob.get(jobId);
+                if (isComplete(analysis)) return [];
+                const classifiers = jobClassifierIdSchema.literals.filter(
+                  (classifier) => !analysis?.classifiers[classifier],
+                ).length;
+                return [{ jobId, structured: analysis?.structured == null, classifiers }];
+              });
+            }),
+            {
+              success: Schema.Array(
+                Schema.Struct({
+                  jobId: jobIdSchema,
+                  structured: Schema.Boolean,
+                  classifiers: Schema.Number,
+                }),
+              ),
+              error: Schema.Never,
+            },
+          );
+          missing.push(...incomplete.slice(0, limit - missing.length));
+          const last = jobIds.at(-1);
+          if (missing.length >= limit) {
+            after = missing.at(-1)!.jobId;
+            break;
+          }
+          if (!last || jobIds.length < backfillBatchSize) {
+            after = null;
+            break;
+          }
+          after = last;
+        }
+        if (!dryRun) {
+          for (const { jobId } of missing) {
+            yield* jobAnalysis.key(jobId).analyze(undefined, { discard: true });
+          }
+        }
+        return {
+          jobs: missing.length,
+          missingStructured: missing.filter((job) => job.structured).length,
+          missingClassifierResults: missing.reduce((sum, job) => sum + job.classifiers, 0),
+          next: after,
+        };
+      }),
     backfillJobAnalysisChanges: () =>
       Effect.gen(function* () {
         const store = yield* JobAnalysisStore.Service;
@@ -186,5 +259,5 @@ export const JobAnalysisRestateHandlers = Layer.mergeAll(
   jobAnalysisHandlers,
   jobAnalysisBackfillHandlers,
 ).pipe(
-  Layer.provide([JobAnalysisStore.layer, JobCatalog.layer, StructuredJob.layer, Classify.layer]),
+  Layer.provide([JobAnalysisStore.layer, Postings.layer, StructuredJob.layer, Classify.layer]),
 );

@@ -11,8 +11,8 @@ import {
   jobClassifierResultsSchema,
   matchClassifierResultsSchema,
 } from "#packages/classify/schema";
-import { importUrlSchema } from "#packages/job-catalog/schema";
 import { assessmentSchema, criterionAssessmentSchema } from "#packages/matching-core/schema";
+import { importUrlSchema } from "#packages/postings/schema";
 import { resumeIdSchema } from "#packages/profile/schema";
 import {
   criterionIdSchema,
@@ -70,7 +70,7 @@ export type ProfileUserInput = typeof profileUserInputSchema.Type;
 
 /**
  * Posting facts for a job list, without description or extracted criterions; read from
- * job-search's copy of catalog jobs.
+ * job-search's copy of postings.
  */
 export const jobListJobSchema = jobSchema.mapFields(Struct.omit(["markdown", "structured"]));
 

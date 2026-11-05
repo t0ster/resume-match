@@ -12,13 +12,11 @@ import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
-import { JobAnalysisRestate } from "#packages/job-analysis/restate";
 import { JobAnalysisRestateHandlers } from "#packages/job-analysis/restate.handlers";
 import { JobAnalysisChangedListener } from "#packages/job-analysis/service";
-import { JobCatalogRestateHandlers } from "#packages/job-catalog/restate.handlers";
-import { JobChangedListener } from "#packages/job-catalog/service";
 import { JobSearchRestate } from "#packages/job-search/restate";
 import { JobSearchRestateHandlers } from "#packages/job-search/restate.handlers";
+import { PostingsRestateHandlers } from "#packages/postings/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 import { ResumeReadyListener } from "#packages/profile/service";
 
@@ -28,7 +26,6 @@ import { ResumeReadyListener } from "#packages/profile/service";
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
 const matchingTriggers = Restate.client(JobSearchRestate.MatchingTriggers);
 const jobListSync = Restate.client(JobSearchRestate.JobListSync);
-const jobAnalysis = Restate.client(JobAnalysisRestate.JobAnalysis);
 
 // Profile's ResumeProcessing calls this inside its invocation, so the send is journaled there.
 const resumeReadyListenerLayer = Layer.succeed(
@@ -36,21 +33,6 @@ const resumeReadyListenerLayer = Layer.succeed(
   ResumeReadyListener.of({
     resumeReady: (event) =>
       matchingTriggers.onResumeReady(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
-  }),
-);
-
-// Job-catalog's handlers call this inside their invocations, so the sends are journaled there.
-const jobChangedListenerLayer = Layer.succeed(
-  JobChangedListener,
-  JobChangedListener.of({
-    jobChanged: (event) =>
-      Effect.all(
-        [
-          jobListSync.onJobChanged(event, { discard: true }),
-          jobAnalysis.key(event.jobId).onJobChanged(event, { discard: true }),
-        ],
-        { discard: true },
-      ).pipe(Effect.orDie),
   }),
 );
 
@@ -65,7 +47,7 @@ const jobAnalysisChangedListenerLayer = Layer.succeed(
 
 export const restateServerLayer = Layer.mergeAll(
   ProfileRestateHandlers.pipe(Layer.provide(resumeReadyListenerLayer)),
-  JobCatalogRestateHandlers.pipe(Layer.provide(jobChangedListenerLayer)),
+  PostingsRestateHandlers,
   JobAnalysisRestateHandlers.pipe(Layer.provide(jobAnalysisChangedListenerLayer)),
   JobSearchRestateHandlers,
 ).pipe(

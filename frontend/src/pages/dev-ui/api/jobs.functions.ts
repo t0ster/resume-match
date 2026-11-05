@@ -8,9 +8,9 @@ import {
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
-/** The 100 latest stored jobs, newest posting first. */
+/** The 100 latest stored postings, newest posting first. */
 export const listLatestJobs = createServerFn({ method: "GET" }).handler(
-  async () => callBackend((api) => api.jobCatalog.listLatestJobs())
+  async () => callBackend((api) => api.postings.listLatestJobs())
 )
 
 /**
