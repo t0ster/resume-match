@@ -151,8 +151,8 @@ POST JSON to service-owned operation paths:
 - `/job-list/listJobEntries`: `{ userId, folder, sort, resumeId?, query?, cursor?, limit, counts }` → `200 { items, next, total, counts }`: one keyset page of job list entries (triage, `matches` per resume).
 - `/job-list/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
 - `/job-list/getJobEntry`: `{ userId, jobId }` → `200` the job with the user's triage and matches, or `404`.
-- `/pipeline/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each job is added to the user's job list and, once analyzed, matched against the user's ready resumes in the background.
-- `/pipeline/listImports`: the user's import batches.
+- `/pipeline/importUrls`: `{ userId, batchId, urls }` → `200 ImportBatch` (`{ batchId, createdAt, urls }`, each URL `pending`, `imported` with `jobId`, or `failed` with `error`); each job is added to the user's job list and, once analyzed, matched against the user's ready resumes in the background.
+- `/pipeline/listImports`: the user's import batches, newest first; a batch is complete once no URL is pending.
 - Triage and labels: `/job-list/{listLabels,createLabel,setJobLabel,setJobSeen,setJobStage,setJobStarred,setJobArchived,setJobTrashed,setJobNote,deleteJobs,emptyTrash}`.
 
 A resume that becomes ready is matched against the user's job list automatically; no re-import is needed.

@@ -31,7 +31,6 @@ import {
   importBatchIdSchema,
   importBatchSchema,
   importUrlsInputSchema,
-  importUrlsOutputSchema,
   listImportsOutputSchema,
 } from "./schema";
 
@@ -227,20 +226,20 @@ export const MatchingTriggers = Restate.service("MatchingTriggers", {
 /** A user's URL import batches, keyed by user ID. */
 export const JobImports = Restate.object("JobImports", {
   /**
-   * Starts importing URLs and returns without waiting; the batch is listed at once. Resubmitting
-   * a listed batch ID starts nothing; the first submission's URLs win.
+   * Starts importing URLs and returns the batch without waiting; the batch is listed at once.
+   * Resubmitting a listed batch ID starts nothing and returns the listed batch.
    */
   importUrls: Restate.handler({
     input: importUrlsInputSchema.mapFields(Struct.omit(["userId"])),
-    success: importUrlsOutputSchema,
+    success: importBatchSchema,
   }),
-  /** The user's batches, newest submission first: running, and recently completed or failed. */
+  /** The user's batches, newest submission first: pending, and recently completed. */
   listImports: Restate.shared(
     Restate.handler({ input: Schema.Void, success: listImportsOutputSchema }),
   ),
   /**
-   * Replaces a running batch's progress; finished batches cannot regress, and are removed a day
-   * after they finish.
+   * Replaces a batch's outcomes while it has pending URLs; a completed batch cannot regress and is
+   * removed a day after it completes.
    */
   saveProgress: Restate.handler({
     input: importBatchSchema,

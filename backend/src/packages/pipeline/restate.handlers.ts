@@ -25,7 +25,7 @@ import { StructuredJob } from "#packages/structured-job/service";
 import { StructuredResume as StructuredResumeService } from "#packages/structured-resume/service";
 
 import { classifyJob, structureJob } from "./lib/job-analysis";
-import { runImport } from "./lib/job-import";
+import { isBatchComplete, runImport } from "./lib/job-import";
 import {
   assessCriterionsStep,
   classifyMatchStep,
@@ -396,37 +396,40 @@ const jobImportsHandlers = JobImports.toLayer(
     importUrls: ({ batchId, urls }) =>
       Effect.gen(function* () {
         const batches = yield* getBatches;
-        if (batches.some((batch) => batch.id === batchId)) return { batchId };
+        const listed = batches.find((batch) => batch.batchId === batchId);
+        if (listed) return listed;
         const batch: ImportBatch = {
-          id: batchId,
-          submittedAt: yield* Restate.now,
-          status: "running",
-          items: [...new Map(urls.map((url) => [url.href, url])).values()].map((url) => ({
+          batchId,
+          createdAt: yield* Restate.now,
+          urls: [...new Map(urls.map((url) => [url.href, url])).values()].map((url) => ({
             url,
-            job: { status: "pending" },
+            status: "pending" as const,
           })),
         };
         yield* setBatches([batch, ...batches]);
         yield* jobImportBatch.run({ userId: yield* currentUserId, batch }, { discard: true });
-        return { batchId };
+        return batch;
       }),
     listImports: () => getBatches,
     saveProgress: (progress) =>
       Effect.gen(function* () {
         const batches = yield* getBatches;
-        if (batches.find((batch) => batch.id === progress.id)?.status !== "running") return;
-        yield* setBatches(batches.map((batch) => (batch.id === progress.id ? progress : batch)));
-        if (progress.status !== "running") {
+        const listed = batches.find((batch) => batch.batchId === progress.batchId);
+        if (!listed || isBatchComplete(listed)) return;
+        yield* setBatches(
+          batches.map((batch) => (batch.batchId === progress.batchId ? progress : batch)),
+        );
+        if (isBatchComplete(progress)) {
           // A finished batch stays listed, and its batch ID deduplicated, for a day.
           yield* jobImports
             .key(yield* Restate.key)
-            .removeBatch(progress.id, { discard: true, delay: "1 day" });
+            .removeBatch(progress.batchId, { discard: true, delay: "1 day" });
         }
       }),
     removeBatch: (batchId) =>
       Effect.gen(function* () {
         const batches = yield* getBatches;
-        yield* setBatches(batches.filter((batch) => batch.id !== batchId));
+        yield* setBatches(batches.filter((batch) => batch.batchId !== batchId));
       }),
   },
   handlerOptions,

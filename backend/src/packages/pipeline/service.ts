@@ -19,7 +19,7 @@ export interface Interface {
    */
   readonly importUrls: (
     input: PipelineSchema.ImportUrlsInput,
-  ) => Effect.Effect<PipelineSchema.ImportUrlsOutput>;
+  ) => Effect.Effect<PipelineSchema.ImportBatch>;
   /** The user's import batches, newest submission first: running, and recently finished. */
   readonly listImports: (
     input: PipelineSchema.ListImportsInput,

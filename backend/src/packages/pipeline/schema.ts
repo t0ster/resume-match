@@ -140,15 +140,22 @@ export const importBatchIdSchema = Schema.String.check(Schema.isUUID()).pipe(
 /** Identifies one import batch, not an individual execution attempt. */
 export type ImportBatchId = typeof importBatchIdSchema.Type;
 
-/** A job outcome: pending, ready with the job ID, or failed with an error message. */
-const jobOutcomeSchema = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("pending") }),
-  Schema.Struct({ status: Schema.Literal("ready"), jobId: jobIdSchema }),
+/**
+ * One URL of an import batch: pending until its job is found, imported with the job ID, or failed
+ * with a safe error message (also when an internal failure stopped the batch).
+ */
+export const importOutcomeSchema = Schema.Union([
+  Schema.Struct({ url: importUrlSchema, status: Schema.Literal("pending") }),
+  Schema.Struct({ url: importUrlSchema, status: Schema.Literal("imported"), jobId: jobIdSchema }),
   Schema.Struct({
+    url: importUrlSchema,
     status: Schema.Literal("failed"),
     error: Schema.NonEmptyString,
   }),
 ]);
+
+/** One URL of an import batch. */
+export type ImportOutcome = typeof importOutcomeSchema.Type;
 
 /**
  * Import URLs for a user supplied by the authenticated server. Each job is added to the user's
@@ -163,24 +170,13 @@ export const importUrlsInputSchema = Schema.Struct({
 /** A user's URL import submission. */
 export type ImportUrlsInput = typeof importUrlsInputSchema.Type;
 
-/** A durable submission receipt, returned without waiting for import or matching. */
-export const importUrlsOutputSchema = Schema.Struct({
-  batchId: importBatchIdSchema,
-});
-
-/** The first accepted submission wins for a batch ID, including its URLs. */
-export type ImportUrlsOutput = typeof importUrlsOutputSchema.Type;
-
-/**
- * URL import progress: completed means all attempts settled; failed means an internal failure
- * stopped the batch. Pending items in a failed batch did not report an outcome.
- */
+/** An import batch: complete once no URL is pending. */
 export const importBatchSchema = Schema.Struct({
-  id: importBatchIdSchema,
+  batchId: importBatchIdSchema,
   /** When the batch was submitted. */
-  submittedAt: Schema.DateTimeUtcFromString,
-  status: Schema.Literals(["running", "completed", "failed"]),
-  items: Schema.Array(Schema.Struct({ url: importUrlSchema, job: jobOutcomeSchema })),
+  createdAt: Schema.DateTimeUtcFromString,
+  /** One outcome per distinct submitted URL, in submission order. */
+  urls: Schema.Array(importOutcomeSchema),
 });
 
 /** User-visible progress of one import batch. */

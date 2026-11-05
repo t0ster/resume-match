@@ -53,8 +53,8 @@ import {
   updateNoteInputSchema,
 } from "#packages/notes/schema";
 import {
+  importBatchSchema,
   importUrlsInputSchema,
-  importUrlsOutputSchema,
   listImportsInputSchema,
   listImportsOutputSchema,
 } from "#packages/pipeline/schema";
@@ -127,7 +127,7 @@ export class PipelineApi extends HttpApiGroup.make("pipeline")
   .add(
     HttpApiEndpoint.post("importUrls", "/importUrls", {
       payload: importUrlsInputSchema,
-      success: importUrlsOutputSchema,
+      success: importBatchSchema,
     }),
     HttpApiEndpoint.post("listImports", "/listImports", {
       payload: listImportsInputSchema,
