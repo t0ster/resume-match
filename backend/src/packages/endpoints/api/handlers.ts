@@ -14,28 +14,67 @@ import { HttpApiBuilder } from "effect/http-api";
 import { settings } from "#lib/config";
 import { JobList } from "#packages/job-list/service";
 import { Notes } from "#packages/notes/service";
+import { type ResumeAnalysis } from "#packages/pipeline/schema";
 import { Pipeline } from "#packages/pipeline/service";
 import { Postings } from "#packages/postings/service";
+import { originalVersionId, type TextStatus } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 
 import { BackendApi } from "./api";
+
+/**
+ * A resume's status as the API shows it, from profile's text status and pipeline's analysis of
+ * its original version: processing while either runs, failed when either failed, else ready.
+ */
+const resumeStatus = (
+  textStatus: TextStatus,
+  analysis: ResumeAnalysis | undefined,
+): "processing" | "ready" | "failed" =>
+  textStatus === "failed" || analysis?.status === "failed"
+    ? "failed"
+    : textStatus === "ready" && analysis?.status === "ready"
+      ? "ready"
+      : "processing";
 
 const profileHandlers = HttpApiBuilder.group(
   BackendApi,
   "profile",
   Effect.fn(function* (handlers) {
     const profile = yield* Profile.Service;
+    const pipeline = yield* Pipeline.Service;
     return handlers.handleAll({
       getProfile: ({ payload }) => profile.getProfile(payload),
       updateProfile: ({ payload }) => profile.updateProfile(payload),
       createResume: ({ payload }) => profile.createResume(payload),
-      getResume: ({ payload }) => profile.getResume(payload),
-      listResumes: ({ payload }) => profile.listResumes(payload),
+      getResume: ({ payload }) =>
+        Effect.gen(function* () {
+          const { textStatus, markdown, ...resume } = yield* profile.getResume(payload);
+          const [analysis] = yield* pipeline.listResumeAnalyses([originalVersionId(resume.id)]);
+          const status = resumeStatus(textStatus, analysis);
+          if (status !== "ready") return { ...resume, status };
+          if (markdown === null || !analysis?.structured) {
+            return yield* Effect.die(new Error(`Ready resume ${resume.id} has no content`));
+          }
+          return { ...resume, status, markdown, structured: analysis.structured };
+        }),
+      listResumes: ({ payload }) =>
+        Effect.gen(function* () {
+          const resumes = yield* profile.listResumes(payload);
+          const analyses = new Map(
+            (yield* pipeline.listResumeAnalyses(
+              resumes.map(({ id }) => originalVersionId(id)),
+            )).map((analysis) => [analysis.resumeVersionId, analysis]),
+          );
+          return resumes.map(({ textStatus, ...resume }) => ({
+            ...resume,
+            status: resumeStatus(textStatus, analyses.get(originalVersionId(resume.id))),
+          }));
+        }),
       deleteResume: ({ payload }) => profile.deleteResume(payload),
       renameResume: ({ payload }) => profile.renameResume(payload),
     });
   }),
-).pipe(Layer.provide(Profile.layer));
+).pipe(Layer.provide([Profile.layer, Pipeline.layer]));
 
 const postingsHandlers = HttpApiBuilder.group(
   BackendApi,

@@ -22,7 +22,7 @@ import { modelErrorSchema } from "#lib/llm";
 import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
 import {
   profileIdSchema,
-  resumeReadySchema,
+  resumeVersionAddedSchema,
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
 import { jobIdSchema, StructuredJobEvidenceNotFound } from "#packages/structured-job/schema";
@@ -181,17 +181,37 @@ export const JobImportBatch = Restate.service(
 );
 
 /**
- * Starts matching when either side of a pair becomes ready: a resume (`onResumeReady`) or an
- * imported job's structured job (`matchJob`, sent right after the structured job is stored).
- * `onResumeReady` is reachable through ingress, so operators can re-send a `ResumeReady`.
+ * Structures resume versions, keyed by resume version ID: one version's requests run one at a
+ * time. Reachable through ingress, so operators can re-send a `ResumeVersionAdded`.
+ */
+export const ResumeAnalysis = Restate.object("ResumeAnalysis", {
+  /**
+   * Checks that the version belongs to `profileId` and has ready text, doing nothing otherwise;
+   * then structures it unless its analysis is ready (also retrying a failed one), and, once ready,
+   * starts `MatchingTriggers.matchResumeVersion`, also when the analysis already existed.
+   */
+  onResumeVersionAdded: Restate.handler({ input: resumeVersionAddedSchema, success: Schema.Void }),
+});
+
+/**
+ * Starts matching when either side of a pair becomes ready: a resume version's analysis
+ * (`matchResumeVersion`) or an imported job's structured job (`matchJob`, sent right after the
+ * structured job is stored).
  */
 export const MatchingTriggers = Restate.service("MatchingTriggers", {
   /**
-   * Checks that the event names a ready, non-deleted resume version of that user, doing nothing
-   * otherwise; then lists the user's imported jobs that have their structured job and starts
-   * matching each pair without waiting.
+   * Starts matching the analyzed resume version against one page of its profile's imported jobs
+   * that have their structured job (after `afterJobId`), then sends the next page to itself;
+   * `PairMatching.matchMissing` skips complete pairs and retries failed or incomplete ones.
    */
-  onResumeReady: Restate.handler({ input: resumeReadySchema, success: Schema.Void }),
+  matchResumeVersion: Restate.handler({
+    input: Schema.Struct({
+      resumeVersionId: resumeVersionIdSchema,
+      afterJobId: Schema.NullOr(jobIdSchema),
+    }),
+    success: Schema.Void,
+    options: { ingressPrivate: true },
+  }),
   /**
    * Starts matching the job against the ready resumes, without a match yet, of one page of profiles
    * that imported it (after `afterProfileId`), then sends the next page to itself. Matching

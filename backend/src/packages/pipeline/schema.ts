@@ -19,6 +19,7 @@ import {
   jobIdSchema,
   structuredJobSchema,
 } from "#packages/structured-job/schema";
+import { structuredResumeSchema } from "#packages/structured-resume/schema";
 
 const revisionSchema = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1));
 
@@ -46,6 +47,29 @@ export const jobAnalysisChangedSchema = jobAnalysisSchema.mapFields(Struct.omit(
 
 /** A job's job classifier results as of one revision. */
 export type JobAnalysisChanged = typeof jobAnalysisChangedSchema.Type;
+
+// ---------- resume analyses ----------
+
+/**
+ * A job's or resume version's analysis status: processing until its structured resume is stored,
+ * then ready; failed when analysis ended without it.
+ */
+export const analysisStatusSchema = Schema.Literals(["processing", "ready", "failed"]);
+
+/** An analysis status. */
+export type AnalysisStatus = typeof analysisStatusSchema.Type;
+
+/** A resume version's stored analysis. */
+export const resumeAnalysisSchema = Schema.Struct({
+  resumeVersionId: resumeVersionIdSchema,
+  profileId: profileIdSchema,
+  status: analysisStatusSchema,
+  /** Null until ready. */
+  structured: Schema.NullOr(structuredResumeSchema),
+});
+
+/** A resume version's stored analysis. */
+export type ResumeAnalysis = typeof resumeAnalysisSchema.Type;
 
 // ---------- matches ----------
 

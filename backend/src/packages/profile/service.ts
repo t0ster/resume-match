@@ -1,6 +1,6 @@
 /**
  * User profiles (candidate facts and preferences) and their resumes. Resume creation returns
- * while processing continues in Restate; resumes are soft-deleted. Operations take the external
+ * while text extraction continues in Restate; resumes are soft-deleted. Operations take the external
  * user ID; the profile is created with its first write or resume. Infrastructure failures are
  * defects; callers see only the domain errors in `./schema`.
  */
@@ -10,9 +10,8 @@ import { Restate } from "@t0ster/restate-effect";
 import { Context, Effect, Layer } from "effect";
 
 import type { UserId } from "#lib/auth";
-import type { StructuredResume } from "#packages/structured-resume/schema";
 
-import { ProfileStore } from "./lib/store";
+import { ProfileStore, type StoredResume, type StoredResumeVersion } from "./lib/store";
 import { ProfileRestate } from "./restate";
 import type * as ProfileSchema from "./schema";
 
@@ -32,14 +31,14 @@ export interface Interface {
   readonly createResume: (
     input: ProfileSchema.CreateResumeInput,
   ) => Effect.Effect<ProfileSchema.CreateResumeOutput, ProfileSchema.ResumeAlreadyExists>;
-  /** One of the user's resumes that is not deleted. */
+  /** One of the user's resumes that is not deleted, with its original version's text. */
   readonly getResume: (
     input: ProfileSchema.ResumeRef,
-  ) => Effect.Effect<ProfileSchema.Resume, ProfileSchema.ResumeNotFound>;
-  /** The user's resumes that are not deleted, oldest first; empty for unknown users. */
+  ) => Effect.Effect<StoredResume & { markdown: string | null }, ProfileSchema.ResumeNotFound>;
+  /** The user's resumes that are not deleted, oldest first, without text; empty for unknown users. */
   readonly listResumes: (
     input: ProfileSchema.ListResumesInput,
-  ) => Effect.Effect<ReadonlyArray<ProfileSchema.ResumeSummary>>;
+  ) => Effect.Effect<ReadonlyArray<StoredResume>>;
   /** Changes only the display title of an owned, nondeleted resume. */
   readonly renameResume: (
     input: ProfileSchema.RenameResumeInput,
@@ -56,16 +55,13 @@ export interface Interface {
   /** The user's profile ID, creating an empty profile on first use. */
   readonly ensureProfileId: (userId: UserId) => Effect.Effect<ProfileSchema.ProfileId>;
   /**
-   * The user's non-deleted resumes whose original version is ready, oldest resume first, with that
-   * version; processing and failed resumes are skipped.
+   * The profile's non-deleted resumes' original versions with their text status, oldest resume
+   * first; job-list maps versions to resumes and scopes by them.
    */
-  readonly listReadyResumeVersions: (userId: UserId) => Effect.Effect<
-    ReadonlyArray<{
-      resumeId: ProfileSchema.ResumeId;
-      resumeVersionId: ProfileSchema.ResumeVersionId;
-    }>
-  >;
-  /** The ready, non-deleted resumes' original versions of any of the profiles, with their owner; matching reads them. */
+  readonly listResumeVersions: (
+    profileId: ProfileSchema.ProfileId,
+  ) => Effect.Effect<ReadonlyArray<StoredResumeVersion>>;
+  /** The original versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
   readonly listProfilesReadyResumeVersionIds: (
     profileIds: ReadonlyArray<ProfileSchema.ProfileId>,
   ) => Effect.Effect<
@@ -75,12 +71,12 @@ export interface Interface {
     }>
   >;
   /**
-   * What matching reads of a resume version: its Markdown and structured resume; undefined unless
-   * the version is ready and its resume is not deleted.
+   * One version of a non-deleted resume with its text; pipeline reads it to structure and match
+   * the resume. Its `profileId` is the ownership check. Undefined otherwise.
    */
-  readonly findReadyResumeVersion: (
+  readonly getResumeVersion: (
     resumeVersionId: ProfileSchema.ResumeVersionId,
-  ) => Effect.Effect<{ markdown: string; structured: StructuredResume } | undefined>;
+  ) => Effect.Effect<(StoredResumeVersion & { markdown: string | null }) | undefined>;
 }
 
 /** Profiles and their resumes. */
@@ -117,32 +113,32 @@ export const layer = Layer.effect(
       ensureProfileId: Effect.fn("Profile.ensureProfileId")((userId) =>
         store.ensureProfileId(userId),
       ),
-      listReadyResumeVersions: Effect.fn("Profile.listReadyResumeVersions")((userId) =>
-        store.listReadyResumeVersions(userId),
+      listResumeVersions: Effect.fn("Profile.listResumeVersions")((profileId) =>
+        store.listResumeVersions(profileId),
       ),
       listProfilesReadyResumeVersionIds: Effect.fn("Profile.listProfilesReadyResumeVersionIds")(
         (profileIds) => store.listProfilesReadyResumeVersionIds(profileIds),
       ),
-      findReadyResumeVersion: Effect.fn("Profile.findReadyResumeVersion")((resumeVersionId) =>
-        store.findReadyResumeVersion(resumeVersionId),
+      getResumeVersion: Effect.fn("Profile.getResumeVersion")((resumeVersionId) =>
+        store.getResumeVersion(resumeVersionId),
       ),
     });
   }),
 ).pipe(Layer.provide(ProfileStore.layer));
 
 /** Reacts to resume events from profile's durable resume processing. */
-export interface ResumeReadyListenerInterface {
+export interface ResumeVersionAddedListenerInterface {
   /**
-   * Called once a resume's original version is ready, from inside `ResumeProcessing.run`; the
+   * Called once a resume version's Markdown is stored, from inside `ResumeProcessing.run`; the
    * Restate transport resolves per invocation, so the listener's Restate calls are journaled.
    */
-  readonly resumeReady: (
-    event: ProfileSchema.ResumeReady,
+  readonly resumeVersionAdded: (
+    event: ProfileSchema.ResumeVersionAdded,
   ) => Effect.Effect<void, never, Restate.Transport>;
 }
 
-/** Receives {@link ProfileSchema.ResumeReady}; provided by the Restate endpoint that serves profile. */
-export class ResumeReadyListener extends Context.Service<
-  ResumeReadyListener,
-  ResumeReadyListenerInterface
->()("resume-match/profile/ResumeReadyListener") {}
+/** Receives {@link ProfileSchema.ResumeVersionAdded}; provided by the Restate endpoint that serves profile. */
+export class ResumeVersionAddedListener extends Context.Service<
+  ResumeVersionAddedListener,
+  ResumeVersionAddedListenerInterface
+>()("resume-match/profile/ResumeVersionAddedListener") {}

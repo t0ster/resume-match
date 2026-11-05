@@ -249,6 +249,25 @@
       "statementType": "create_table",
       "statementTarget": [
         "table",
+        "pipeline",
+        "resume_analyses"
+      ],
+      "writes": [
+        "s|tbl|pipeline.resume_analyses",
+        "n|tbl|pipeline.resume_analyses",
+        "e|tbl|pipeline.resume_analyses",
+        "n|rel|pipeline.resume_analyses",
+        "n|type|pipeline.resume_analyses",
+        "n|rel|pipeline.resume_analyses_pkey"
+      ],
+      "reads": [
+        "n|sch|pipeline"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
         "postings",
         "jobs"
       ],
@@ -517,6 +536,27 @@
       "statementType": "create_index",
       "statementTarget": [
         "index",
+        "pipeline",
+        "resume_analyses",
+        "resume_analyses_profile_id_idx"
+      ],
+      "writes": [
+        "s|idx|pipeline.resume_analyses_profile_id_idx",
+        "n|idx|pipeline.resume_analyses_profile_id_idx",
+        "e|idx|pipeline.resume_analyses_profile_id_idx",
+        "n|rel|pipeline.resume_analyses_profile_id_idx"
+      ],
+      "reads": [
+        "n|tbl|pipeline.resume_analyses",
+        "n|sch|pipeline",
+        "n|col|pipeline.resume_analyses.profile_id",
+        "n|col|pipeline.resume_analyses.resume_version_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
         "profile",
         "resume_versions",
         "resume_versions_one_original_per_resume"
@@ -752,6 +792,12 @@
     {
       "schema": "pipeline",
       "name": "matches",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "pipeline",
+      "name": "resume_analyses",
       "isRlsEnabled": false,
       "entityType": "tables"
     },
@@ -1894,6 +1940,71 @@
       "entityType": "columns"
     },
     {
+      "schema": "pipeline",
+      "table": "resume_analyses",
+      "name": "resume_version_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "resume_analyses",
+      "name": "profile_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "resume_analyses",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "resume_analyses",
+      "name": "structured",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "resume_analyses",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
       "schema": "postings",
       "table": "jobs",
       "name": "id",
@@ -2208,7 +2319,7 @@
     {
       "schema": "profile",
       "table": "resume_versions",
-      "name": "status",
+      "name": "text_status",
       "type": "text",
       "typeSchema": null,
       "notNull": true,
@@ -2223,19 +2334,6 @@
       "table": "resume_versions",
       "name": "markdown",
       "type": "text",
-      "typeSchema": null,
-      "notNull": false,
-      "dimensions": 0,
-      "default": null,
-      "generated": null,
-      "identity": null,
-      "entityType": "columns"
-    },
-    {
-      "schema": "profile",
-      "table": "resume_versions",
-      "name": "structured",
-      "type": "jsonb",
       "typeSchema": null,
       "notNull": false,
       "dimensions": 0,
@@ -2595,6 +2693,34 @@
       "entityType": "indexes"
     },
     {
+      "schema": "pipeline",
+      "table": "resume_analyses",
+      "name": "resume_analyses_profile_id_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "profile_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "resume_version_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "entityType": "indexes"
+    },
+    {
       "schema": "profile",
       "table": "resume_versions",
       "name": "resume_versions_one_original_per_resume",
@@ -2828,6 +2954,16 @@
       "name": "job_analyses_pkey",
       "columns": [
         "job_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "pipeline",
+      "table": "resume_analyses",
+      "name": "resume_analyses_pkey",
+      "columns": [
+        "resume_version_id"
       ],
       "nameExplicit": false,
       "entityType": "pks"

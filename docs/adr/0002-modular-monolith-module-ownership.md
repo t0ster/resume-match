@@ -11,9 +11,9 @@ ready was matched only by a later import.
 ## Decision
 
 - Four backend modules, each owning its data and lifecycle:
-  - `profile`: profiles and the complete resume lifecycle.
+  - `profile`: profiles, resumes and their text extraction.
   - `postings`: global job postings: crawling, normalizing and persisting them; publishes no events.
-  - `pipeline`: imports, each job's structured job and job classifier results, and matches.
+  - `pipeline`: imports, each job's structured job and job classifier results, each resume version's structured resume, and matches.
   - `job-list`: the user's job list (triage, labels) over its copies of postings, job classifiers and match list items.
 - Layers: endpoints → job-list → pipeline → profile, postings → libraries and `db`.
   A module never imports a higher one; profile and postings never import each other
@@ -23,11 +23,11 @@ ready was matched only by a later import.
   `src/packages/*/lib/tables.ts`; `db` holds only the connection and migrations. No foreign keys
   cross modules: modules keep each other's IDs only.
 - Small or owner-held data is read synchronously through public services, e.g. job-list reads
-  profile's ready resume versions; pipeline reads postings through `Postings.getJob`; job-list reads structured jobs and match details through `Pipeline`.
+  profile's resume versions and pipeline's resume analyses; pipeline reads postings through `Postings.getJob`; job-list reads structured jobs and match details through `Pipeline`.
 - Facts cross modules as durable one-way Restate sends. A producer declares an `<Event>Listener`
   service with an `<event>()` method; `endpoints/restate` wires it to the consumers' `on<Event>`
   handlers, so producers never depend on consumers:
-  - `ResumeReady` → `MatchingTriggers.onResumeReady`;
+  - `ResumeVersionAdded` → `ResumeAnalysis.onResumeVersionAdded`;
   - `JobImported` → `JobListSync.onJobImported`;
   - `JobAnalysisChanged` → `JobListSync.onJobAnalysisChanged`;
   - `MatchChanged` → `JobListSync.onMatchChanged`.
@@ -35,7 +35,7 @@ ready was matched only by a later import.
   `JobFetching.findOrFetchJob`, records the import in `pipeline.import_log`, publishes
   `JobImported` (job-list copies the posting and adds the entry), then sends `JobAnalysis.analyze`
   (keyed by job).
-- `ResumeReady` carries IDs only. `JobImported`, `JobAnalysisChanged` and `MatchChanged` carry state and a per-source `revision`
+- `ResumeVersionAdded` carries IDs only. `JobImported`, `JobAnalysisChanged` and `MatchChanged` carry state and a per-source `revision`
   (event-carried state transfer): after every write step, including one that skipped its write,
   the producer reads its persisted snapshot in its own journaled step and sends it: job classifier results, or a match's list facts. Revisions, of postings and analyses, order copies from
   concurrent writers, and let later work detect matches made against stale job facts.
@@ -55,9 +55,10 @@ ready was matched only by a later import.
   - an import: once the job has its structured job, against the user's ready resumes;
   - storing the structured job: `MatchingTriggers.matchJob` handles one keyset page of importers
     per invocation and sends itself the next page;
-  - `ResumeReady`: `onResumeReady` checks, in a journaled step, that the event names a ready,
-    non-deleted resume version of that user (it is ingress-reachable for re-sends), then matches
-    the user's imported, analyzed jobs.
+  - analyzing a resume version: `ResumeAnalysis.onResumeVersionAdded` checks, in a journaled step,
+    that the version is the profile's and has ready text (it is ingress-reachable for re-sends),
+    structures it unless ready, then `MatchingTriggers.matchResumeVersion` matches the profile's
+    imported, structured jobs.
 - Each resume–job pair is serialized by `PairMatching`, keyed by the pair. Automatic matching
   computes only absent results and sends without waiting, so one pair's failure never affects
   another. A pair's `JobMatching` calls run one after another, not in parallel: a defect stops

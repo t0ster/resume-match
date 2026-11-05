@@ -128,6 +128,14 @@ CREATE TABLE "pipeline"."matches" (
 	CONSTRAINT "matches_pkey" PRIMARY KEY("resume_version_id","job_id")
 );
 --> statement-breakpoint
+CREATE TABLE "pipeline"."resume_analyses" (
+	"resume_version_id" text PRIMARY KEY,
+	"profile_id" uuid NOT NULL,
+	"status" text NOT NULL,
+	"structured" jsonb,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "postings"."jobs" (
 	"id" text PRIMARY KEY,
 	"title" text NOT NULL,
@@ -159,9 +167,8 @@ CREATE TABLE "profile"."resume_versions" (
 	"id" text PRIMARY KEY,
 	"resume_id" text NOT NULL,
 	"parent_id" text,
-	"status" text NOT NULL,
+	"text_status" text NOT NULL,
 	"markdown" text,
-	"structured" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "resume_versions_resume_id_id_unique" UNIQUE("resume_id","id")
 );
@@ -184,6 +191,7 @@ CREATE INDEX "note_tags_user_tag_seq_idx" ON "note_tags" ("user_id","tag","note_
 CREATE INDEX "notes_live_user_seq_idx" ON "notes" ("user_id","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
 CREATE INDEX "import_log_job_id_profile_id_idx" ON "pipeline"."import_log" ("job_id","profile_id");--> statement-breakpoint
 CREATE INDEX "matches_job_id_idx" ON "pipeline"."matches" ("job_id","resume_version_id");--> statement-breakpoint
+CREATE INDEX "resume_analyses_profile_id_idx" ON "pipeline"."resume_analyses" ("profile_id","resume_version_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "resume_versions_one_original_per_resume" ON "profile"."resume_versions" ("resume_id") WHERE ("parent_id" is null);--> statement-breakpoint
 ALTER TABLE "job_list"."entry_labels" ADD CONSTRAINT "entry_labels_label_id_labels_id_fkey" FOREIGN KEY ("label_id") REFERENCES "job_list"."labels"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "job_list"."entry_labels" ADD CONSTRAINT "entry_labels_entry_fk" FOREIGN KEY ("profile_id","job_id") REFERENCES "job_list"."entries"("profile_id","job_id") ON DELETE CASCADE;--> statement-breakpoint
