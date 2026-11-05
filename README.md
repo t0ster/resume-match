@@ -134,7 +134,6 @@ POST JSON to service-owned operation paths:
 - `/job-search/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each job is saved to the job list and, once analyzed, matched against the user's ready resumes in the background.
 - `/job-search/listImports`: the user's import batches.
 - Triage and labels: `/job-search/{listLabels,createLabel,setJobLabel,setJobSeen,setJobStage,setJobStarred,setJobArchived,setJobTrashed,setJobNote,deleteJobs,emptyTrash,getJob}`.
-- `/job-search/recomputeMatch`: `{ userId, resumeId, jobId }` → `204`; saves the job to the job list, then recomputes the match in the background; `404` for an absent resume, `412` for a resume not ready or a job not prepared.
 
 A resume that becomes ready is matched against the user's job list automatically; no re-import is needed.
 

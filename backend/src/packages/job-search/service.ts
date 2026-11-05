@@ -5,7 +5,6 @@ import { Restate } from "@t0ster/restate-effect";
 import { Context, Effect, Layer } from "effect";
 
 import { JobCatalog } from "#packages/job-catalog/service";
-import type { ResumeNotFound, ResumeNotReady } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 
 import { findJob, findJobEntries, findMatch } from "./lib/job-list";
@@ -90,13 +89,6 @@ export interface Interface {
   readonly listImports: (
     input: JobSearchSchema.ListImportsInput,
   ) => Effect.Effect<ReadonlyArray<JobSearchSchema.ImportBatch>>;
-  /**
-   * Starts matching a prepared job against one of the user's ready resumes, recomputing stored
-   * results; each match's outcome appears in the job list.
-   */
-  readonly recomputeMatch: (
-    input: JobSearchSchema.RecomputeMatchInput,
-  ) => Effect.Effect<void, ResumeNotFound | ResumeNotReady | JobSearchSchema.JobNotPrepared>;
 }
 
 /**
@@ -121,9 +113,6 @@ export const layer = Layer.effect(
     >();
     // Bound to the process transport (ingress): calls are never journaled, even inside a handler.
     const jobImports = Restate.Client.orDie(yield* Restate.makeClient(JobSearchRestate.JobImports));
-    const matchRecomputation = Restate.Client.orDie(
-      yield* Restate.makeClient(JobSearchRestate.MatchRecomputation),
-    );
     /** The user's profile ID; jobs of a user without a profile are not in any job list. */
     const requireProfileId = (userId: Parameters<typeof profile.findProfileId>[0]) =>
       Effect.flatMap(profile.findProfileId(userId), (profileId) =>
@@ -181,9 +170,6 @@ export const layer = Layer.effect(
       ),
       listImports: Effect.fn("JobSearch.listImports")(({ userId }) =>
         jobImports.key(userId).listImports(undefined),
-      ),
-      recomputeMatch: Effect.fn("JobSearch.recomputeMatch")((input) =>
-        matchRecomputation.start(input),
       ),
     });
   }),

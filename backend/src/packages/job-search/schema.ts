@@ -531,23 +531,3 @@ export type ListImportsInput = typeof listImportsInputSchema.Type;
 
 /** Visible import batches, newest submission first; this is not a permanent activity history. */
 export const listImportsOutputSchema = Schema.Array(importBatchSchema);
-
-/**
- * Match a prepared job (one with its structured job) against one ready resume owned by the user.
- * The authenticated server supplies the user ID.
- */
-export const recomputeMatchInputSchema = Schema.Struct({
-  userId: userIdSchema,
-  resumeId: resumeIdSchema,
-  jobId: jobIdSchema,
-});
-
-/** One of the user's resumes and a prepared job to match it against. */
-export type RecomputeMatchInput = typeof recomputeMatchInputSchema.Type;
-
-/** The job is not stored with its structured job, so it cannot be matched yet. */
-export class JobNotPrepared extends Schema.TaggedError<JobNotPrepared>()(
-  "JobNotPrepared",
-  { jobId: jobIdSchema },
-  { httpApiStatus: 412 },
-) {}

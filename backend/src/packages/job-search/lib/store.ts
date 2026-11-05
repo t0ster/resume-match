@@ -100,14 +100,14 @@ type DatedCriterionAssessments = {
 /** Criterion counts by importance and assessment, as the job list shows them. */
 type MatchSummary = NonNullable<JobListMatch["summary"]>;
 
-/** The summary columns, all NULL while criterion assessments are not stored. */
-const summaryColumns = (summary: MatchSummary | null) => ({
-  requiredMet: summary?.required.met ?? null,
-  requiredNotMet: summary?.required.not_met ?? null,
-  requiredUnknown: summary?.required.unknown ?? null,
-  preferredMet: summary?.preferred.met ?? null,
-  preferredNotMet: summary?.preferred.not_met ?? null,
-  preferredUnknown: summary?.preferred.unknown ?? null,
+/** The summary columns of stored criterion assessments; NULL while none are stored. */
+const summaryColumns = (summary: MatchSummary) => ({
+  requiredMet: summary.required.met,
+  requiredNotMet: summary.required.not_met,
+  requiredUnknown: summary.required.unknown,
+  preferredMet: summary.preferred.met,
+  preferredNotMet: summary.preferred.not_met,
+  preferredUnknown: summary.preferred.unknown,
 });
 
 /**
@@ -317,14 +317,10 @@ export interface Interface {
   ) => Effect.Effect<Match | undefined>;
   /**
    * Marks matching as started: stores the version's match for the job as processing, or makes a
-   * failed match processing again. Stored criterion assessments keep the match ready, unless
-   * `recompute`, which removes them; match classifier results are kept.
+   * failed match processing again. Stored criterion assessments keep the match ready; match
+   * classifier results are kept.
    */
-  readonly startMatching: (
-    resumeVersionId: ResumeVersionId,
-    jobId: JobId,
-    options: { recompute: boolean },
-  ) => Effect.Effect<void>;
+  readonly startMatching: (resumeVersionId: ResumeVersionId, jobId: JobId) => Effect.Effect<void>;
   /**
    * Stores the criterion assessments with their summary and makes the match ready, unless
    * assessments are stored: the stored ones win.
@@ -344,14 +340,13 @@ export interface Interface {
   ) => Effect.Effect<void>;
   /**
    * Stores one match classifier result, storing the match as processing when absent; the
-   * assessment status is otherwise kept. A stored result wins, unless `replace`.
+   * assessment status is otherwise kept. A stored result wins.
    */
   readonly storeClassifierResult: <K extends MatchClassifierId>(
     resumeVersionId: ResumeVersionId,
     jobId: JobId,
     classifier: K,
     result: NonNullable<MatchClassifierResults[K]>,
-    options: { replace: boolean },
   ) => Effect.Effect<void>;
 }
 
@@ -417,7 +412,7 @@ export const layer = Layer.effect(
     /*
      * These writes own the assessment status: processing before criterion assessments, ready once
      * they are stored, failed when matching ends without them. Stored assessments keep the match
-     * ready until recompute starts. They never touch the job list.
+     * ready. They never touch the job list.
      */
     const matchKey = (resumeVersionId: ResumeVersionId, jobId: JobId) =>
       and(
@@ -1247,21 +1242,14 @@ export const layer = Layer.effect(
           classifierResults: classifierResults ?? {},
         };
       }, Effect.orDie),
-      startMatching: Effect.fn("startMatching")(function* (resumeVersionId, jobId, { recompute }) {
+      startMatching: Effect.fn("startMatching")(function* (resumeVersionId, jobId) {
         return yield* db
           .insert(resumeVersionJobs)
           .values({ resumeVersionId, jobId, assessmentStatus: "processing" })
           .onConflictDoUpdate({
             target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-            set: recompute
-              ? {
-                  assessmentStatus: "processing",
-                  assessedAsOf: null,
-                  criterionAssessments: null,
-                  ...summaryColumns(null),
-                }
-              : { assessmentStatus: "processing" },
-            ...(!recompute && { setWhere: assessmentsAbsent }),
+            set: { assessmentStatus: "processing" },
+            setWhere: assessmentsAbsent,
           });
       }, Effect.orDie),
       storeCriterionAssessments: Effect.fn("storeCriterionAssessments")(function* (
@@ -1301,7 +1289,6 @@ export const layer = Layer.effect(
         jobId: JobId,
         classifier: K,
         result: NonNullable<MatchClassifierResults[K]>,
-        { replace }: { replace: boolean },
       ) {
         const stored = sql`coalesce(${resumeVersionJobs.classifierResults}, '{}'::jsonb)`;
         const computed = sql`excluded.classifier_results`;
@@ -1317,12 +1304,8 @@ export const layer = Layer.effect(
           })
           .onConflictDoUpdate({
             target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-            // jsonb `||` keeps the right operand's keys.
-            set: {
-              classifierResults: replace
-                ? sql`${stored} || ${computed}`
-                : sql`${computed} || ${stored}`,
-            },
+            // jsonb `||` keeps the right operand's keys: a stored result wins.
+            set: { classifierResults: sql`${computed} || ${stored}` },
           });
       }, Effect.orDie),
     });

@@ -69,7 +69,6 @@ const jobSearchHandlers = HttpApiBuilder.group(
       listJobEntries: ({ payload }) => jobSearch.listJobEntries(payload),
       importUrls: ({ payload }) => jobSearch.importUrls(payload),
       listImports: ({ payload }) => jobSearch.listImports(payload),
-      recomputeMatch: ({ payload }) => jobSearch.recomputeMatch(payload),
     });
   }),
 ).pipe(Layer.provide(JobSearch.layer));

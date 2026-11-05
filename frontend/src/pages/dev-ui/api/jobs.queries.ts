@@ -13,10 +13,6 @@ import {
 /** How often a processing match, or a job list while matches may appear, is read again. */
 export const processingPollMs = 3_000
 
-/** After matching starts, how often and how long a match is read until it shows as processing. */
-const startPollMs = 1_000
-const startWindowMs = 15_000
-
 /** Root key of all dev UI queries. */
 export const devUiQueryKey = ["devUi"] as const
 
@@ -32,24 +28,14 @@ export const jobsQueryOptions = queryOptions({
 
 /**
  * A match, possibly processing or failed without assessments; null when absent or inaccessible.
- * Polled while processing, and briefly after matchStartedAt (epoch ms) since matching starts
- * asynchronously.
+ * Polled while processing.
  */
-export function matchQueryOptions(
-  resumeId: string,
-  jobId: string,
-  matchStartedAt?: number
-) {
+export function matchQueryOptions(resumeId: string, jobId: string) {
   return queryOptions({
     queryKey: [...devUiQueryKey, "match", resumeId, jobId],
     queryFn: () => getMatch({ data: { resumeId, jobId } }),
     refetchInterval: (query) =>
-      query.state.data?.status === "processing"
-        ? processingPollMs
-        : matchStartedAt !== undefined &&
-            Date.now() - matchStartedAt < startWindowMs
-          ? startPollMs
-          : false,
+      query.state.data?.status === "processing" ? processingPollMs : false,
   })
 }
 

@@ -93,7 +93,7 @@ export function toJobScores(
 
 /**
  * A ready match always has criterion assessments, so a summary; processing and failed ones never
- * do, since a recompute clears them. Any other combination is a backend defect.
+ * do. Any other combination is a backend defect.
  */
 function toMatchState({ status, asOf, summary }: JobListMatch): MatchState {
   if (status === "ready" && asOf !== null && summary !== null)

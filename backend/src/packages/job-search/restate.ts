@@ -6,7 +6,7 @@
  * {@link JobImportBatch} for each; the batch reports its progress back to the user's object. The
  * batch fetches jobs through job-catalog's `JobFetching` and saves them to the job list.
  * {@link JobMatching} computes each resume's results, one step per call, so one step's retry never
- * interrupts another. {@link MatchRecomputation} recomputes one match on request.
+ * interrupts another.
  * {@link JobListSync} keeps the job list's copy of catalog job facts and job analyses current from
  * job-catalog's `JobChanged` and job-analysis's `JobAnalysisChanged` events, and starts matching
  * a saved job once it has its structured job.
@@ -25,8 +25,6 @@ import { jobAnalysisChangedSchema } from "#packages/job-analysis/schema";
 import { jobChangedSchema } from "#packages/job-catalog/schema";
 import {
   profileIdSchema,
-  ResumeNotFound,
-  ResumeNotReady,
   resumeReadySchema,
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
@@ -37,23 +35,8 @@ import {
   importBatchSchema,
   importUrlsInputSchema,
   importUrlsOutputSchema,
-  JobNotPrepared,
   listImportsOutputSchema,
-  recomputeMatchInputSchema,
 } from "./schema";
-
-/** Some results of matching a job against resumes could not be computed; others are stored. */
-export class MatchingIncomplete extends Schema.TaggedError<MatchingIncomplete>()(
-  "MatchingIncomplete",
-  {
-    /** Matching steps that failed. */
-    failed: Schema.Number,
-    /** Matching steps run. */
-    total: Schema.Number,
-    /** Each failed step's error. */
-    errors: Schema.Array(modelErrorSchema),
-  },
-) {}
 
 /** Computes a resume version's absent results for a prepared job, each its own invocation. */
 export const JobMatching = Restate.service(
@@ -61,25 +44,23 @@ export const JobMatching = Restate.service(
   {
     /**
      * Matches a ready resume version against the job's structured job and stores the criterion
-     * assessments, unless stored or `recompute`. The match is processing meanwhile, and failed
+     * assessments, unless stored. The match is processing meanwhile, and failed
      * when matching ends without storing them.
      */
     assessCriterions: Restate.handler({
       input: Schema.Struct({
         resumeVersionId: resumeVersionIdSchema,
         jobId: jobIdSchema,
-        recompute: Schema.Boolean,
       }),
       success: Schema.Void,
       error: modelErrorSchema,
     }),
-    /** Computes and stores one match classifier result, unless stored or `recompute`. */
+    /** Computes and stores one match classifier result, unless stored. */
     classifyMatch: Restate.handler({
       input: Schema.Struct({
         resumeVersionId: resumeVersionIdSchema,
         jobId: jobIdSchema,
         classifier: matchClassifierIdSchema,
-        recompute: Schema.Boolean,
       }),
       success: Schema.Void,
       error: modelErrorSchema,
@@ -111,12 +92,6 @@ export const PairMatching = Restate.object(
      * each missing match classifier result. Failures stay visible on the stored match.
      */
     matchMissing: Restate.handler({ input: matchPairSchema, success: Schema.Void }),
-    /** Recomputes every result of the pair, replacing stored ones. */
-    recompute: Restate.handler({
-      input: matchPairSchema,
-      success: Schema.Void,
-      error: MatchingIncomplete,
-    }),
   },
   { ingressPrivate: true },
 );
@@ -191,30 +166,6 @@ export const JobImports = Restate.object("JobImports", {
   removeBatch: Restate.handler({
     input: importBatchIdSchema,
     success: Schema.Void,
-    options: { ingressPrivate: true },
-  }),
-});
-
-/**
- * Matches one prepared job against one of the user's ready resumes on request: saves the job to
- * the user's job list, then recomputes its criterion assessments and every match classifier
- * result through {@link PairMatching}, replacing stored ones, unlike an import batch.
- */
-export const MatchRecomputation = Restate.service("MatchRecomputation", {
-  /** Checks the resume and the job, saves the job to the job list, then starts `run` without waiting. */
-  start: Restate.handler({
-    input: recomputeMatchInputSchema,
-    success: Schema.Void,
-    error: Schema.Union([ResumeNotFound, ResumeNotReady, JobNotPrepared]),
-  }),
-  /**
-   * Rechecks the resume and the job, then recomputes every result and returns once each is
-   * stored; the last computation wins.
-   */
-  run: Restate.handler({
-    input: recomputeMatchInputSchema,
-    success: Schema.Void,
-    error: Schema.Union([ResumeNotFound, ResumeNotReady, JobNotPrepared, MatchingIncomplete]),
     options: { ingressPrivate: true },
   }),
 });

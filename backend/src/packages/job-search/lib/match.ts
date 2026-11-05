@@ -1,12 +1,12 @@
 /**
- * The Match lifecycle: how one resume version's Match for a job is filled or recomputed. A Match is
+ * The Match lifecycle: how one resume version's Match for a job is filled. A Match is
  * processing from when matching starts, ready once its criterion assessments are stored, failed
  * when computing them ended for good; each match classifier result is stored on its own, and a
  * classifier failure leaves only that result missing. Pairs are serialized by `PairMatching`
  * (keyed by {@link pairKey}); each result is computed by one `JobMatching` step invocation.
  */
 import { Restate } from "@t0ster/restate-effect";
-import { Array, DateTime, Effect, Schema } from "effect";
+import { DateTime, Effect, Schema } from "effect";
 
 import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm";
 import { type MatchClassifierId, matchClassifierIdSchema } from "#packages/classify/schema";
@@ -18,15 +18,14 @@ import type { ResumeVersionId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobCriterion, JobId, StructuredJob } from "#packages/structured-job/schema";
 
-import { JobMatching, type MatchPair, MatchingIncomplete, PairMatching } from "../restate";
+import { JobMatching, type MatchPair, PairMatching } from "../restate";
 import type { JobListMatch } from "../schema";
 import { JobSearchStore } from "./store";
 
 /*
  * Each operation below computes one logical result and is one durable step: it reads what is
  * stored, skips work already done, and stores only what is absent. Stored results win over
- * concurrent candidates. With `recompute`, an operation computes its result again and replaces
- * the stored one; a resume no longer ready keeps its stored results.
+ * concurrent candidates; a resume no longer ready keeps its stored results.
  */
 
 /**
@@ -82,7 +81,6 @@ const summarizeJobMatch = Effect.fnUntraced(function* (
 const assessCriterions = Effect.fn("assessCriterions")(function* (
   resumeVersionId: ResumeVersionId,
   jobId: JobId,
-  recompute: boolean,
 ): Effect.fn.Return<
   void,
   ModelError,
@@ -91,20 +89,14 @@ const assessCriterions = Effect.fn("assessCriterions")(function* (
   const store = yield* JobSearchStore.Service;
   const { structured } = yield* store.findJobAnalysis(jobId);
   if (!structured) return yield* Effect.die(new Error(`Job ${jobId} has no structured job`));
-  if (!recompute) {
-    const stored = yield* store.findStoredMatch(resumeVersionId, jobId);
-    if (stored?.assessments) {
-      assertAssessesCriterions(
-        stored.assessments.criterionAssessments,
-        structured.criterions,
-        jobId,
-      );
-      return;
-    }
+  const stored = yield* store.findStoredMatch(resumeVersionId, jobId);
+  if (stored?.assessments) {
+    assertAssessesCriterions(stored.assessments.criterionAssessments, structured.criterions, jobId);
+    return;
   }
   const resume = yield* (yield* Profile.Service).findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
-  yield* store.startMatching(resumeVersionId, jobId, { recompute });
+  yield* store.startMatching(resumeVersionId, jobId);
   const asOf = DateTime.formatIso(yield* DateTime.now).slice(0, 7);
   const criterionAssessments = yield* (yield* MatchingCore.Service).assessCriterions({
     resume: resume.structured,
@@ -129,17 +121,14 @@ const classifyMatch = Effect.fn("classifyMatch")(function* (
   resumeVersionId: ResumeVersionId,
   jobId: JobId,
   classifier: MatchClassifierId,
-  recompute: boolean,
 ): Effect.fn.Return<
   void,
   ModelError,
   JobSearchStore.Service | JobCatalog.Service | Profile.Service | Classify.Service
 > {
   const store = yield* JobSearchStore.Service;
-  if (!recompute) {
-    const stored = yield* store.findStoredMatch(resumeVersionId, jobId);
-    if (stored?.classifierResults[classifier]) return;
-  }
+  const stored = yield* store.findStoredMatch(resumeVersionId, jobId);
+  if (stored?.classifierResults[classifier]) return;
   const resume = yield* (yield* Profile.Service).findReadyResumeVersion(resumeVersionId);
   if (!resume) return;
   const { markdown } = yield* (yield* JobCatalog.Service).getJob(jobId).pipe(Effect.orDie);
@@ -148,9 +137,7 @@ const classifyMatch = Effect.fn("classifyMatch")(function* (
     jobMarkdown: markdown,
     resumeMarkdown: resume.markdown,
   });
-  yield* store.storeClassifierResult(resumeVersionId, jobId, classifier, result, {
-    replace: recompute,
-  });
+  yield* store.storeClassifierResult(resumeVersionId, jobId, classifier, result);
 });
 
 /** Stored criterion assessments cover exactly the structured job's criterions, or a defect. */
@@ -187,37 +174,6 @@ export const requestFillMatches = (pairs: ReadonlyArray<MatchPair>) =>
     { discard: true },
   );
 
-/** Recomputes the pair's Match through `PairMatching` and waits until every result settled. */
-export const requestRecomputeMatch = (pair: MatchPair) =>
-  pairMatching.key(pairKey(pair)).recompute(pair);
-
-/**
- * Computes the Match's results one `JobMatching` call after another: criterion assessments, then
- * each match classifier. Fails with {@link MatchingIncomplete} when any could not be computed.
- */
-// Sequential, not `Restate.all`: a defect then stops before the next call starts, so no child
-// call is still running when the pair's invocation ends and the next one is admitted.
-const computeMatch = Effect.fn("computeMatch")(function* ({
-  resumeVersionId,
-  jobId,
-  recompute,
-}: MatchPair & { recompute: boolean }) {
-  const results = [
-    yield* Restate.result(jobMatching.assessCriterions({ resumeVersionId, jobId, recompute })),
-  ];
-  for (const classifier of matchClassifierIdSchema.literals) {
-    results.push(
-      yield* Restate.result(
-        jobMatching.classifyMatch({ resumeVersionId, jobId, classifier, recompute }),
-      ),
-    );
-  }
-  const errors = Array.getFailures(results);
-  if (errors.length > 0) {
-    return yield* new MatchingIncomplete({ failed: errors.length, total: results.length, errors });
-  }
-});
-
 /**
  * `PairMatching.matchMissing`: computes only the Match's absent results (also retrying failed
  * assessments). A complete Match (assessments and every match classifier stored) is read in one
@@ -238,13 +194,14 @@ export const fillMatch = Effect.fn("fillMatch")(function* (pair: MatchPair) {
     { success: Schema.Boolean, error: Schema.Never },
   );
   if (complete) return;
-  yield* computeMatch({ ...pair, recompute: false }).pipe(
-    Effect.catchTag("MatchingIncomplete", () => Effect.void),
-  );
+  // Sequential, not `Restate.all`: a defect then stops before the next call starts, so no child
+  // call is still running when the pair's invocation ends and the next one is admitted. Each
+  // call's failure is ignored: it stays visible on the stored Match.
+  yield* Restate.result(jobMatching.assessCriterions(pair));
+  for (const classifier of matchClassifierIdSchema.literals) {
+    yield* Restate.result(jobMatching.classifyMatch({ ...pair, classifier }));
+  }
 });
-
-/** `PairMatching.recompute`: replaces every result of the Match; assessments are cleared first. */
-export const recomputeMatch = (pair: MatchPair) => computeMatch({ ...pair, recompute: true });
 
 /**
  * `JobMatching.assessCriterions`: one step; when it ends for good without criterion assessments
@@ -253,9 +210,8 @@ export const recomputeMatch = (pair: MatchPair) => computeMatch({ ...pair, recom
 export const assessCriterionsStep = ({
   resumeVersionId,
   jobId,
-  recompute,
-}: MatchPair & { recompute: boolean }) =>
-  Restate.run("assess-criterions", assessCriterions(resumeVersionId, jobId, recompute), {
+}: MatchPair) =>
+  Restate.run("assess-criterions", assessCriterions(resumeVersionId, jobId), {
     success: Schema.Void,
     error: modelErrorSchema,
     retry: modelRetry,
@@ -276,10 +232,9 @@ export const classifyMatchStep = ({
   resumeVersionId,
   jobId,
   classifier,
-  recompute,
-}: MatchPair & { classifier: MatchClassifierId; recompute: boolean }) =>
-  Restate.run(
-    `classify-${classifier}`,
-    classifyMatch(resumeVersionId, jobId, classifier, recompute),
-    { success: Schema.Void, error: modelErrorSchema, retry: modelRetry },
-  );
+}: MatchPair & { classifier: MatchClassifierId }) =>
+  Restate.run(`classify-${classifier}`, classifyMatch(resumeVersionId, jobId, classifier), {
+    success: Schema.Void,
+    error: modelErrorSchema,
+    retry: modelRetry,
+  });

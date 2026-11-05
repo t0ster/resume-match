@@ -183,13 +183,6 @@ export class ResumeNotFound extends Schema.TaggedError<ResumeNotFound>()(
   { httpApiStatus: 404 },
 ) {}
 
-/** The resume is not ready, still processing or failed, so it cannot be matched. */
-export class ResumeNotReady extends Schema.TaggedError<ResumeNotReady>()(
-  "ResumeNotReady",
-  { resumeId: resumeIdSchema },
-  { httpApiStatus: 412 },
-) {}
-
 /** Another creation request already took the resume ID; does not reveal its owner. */
 export class ResumeAlreadyExists extends Schema.TaggedError<ResumeAlreadyExists>()(
   "ResumeAlreadyExists",

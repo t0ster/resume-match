@@ -13,10 +13,8 @@ import {
   getJobInputSchema,
   importUrlsInputSchema,
   importUrlsOutputSchema,
-  JobNotPrepared,
   listImportsInputSchema,
   listImportsOutputSchema,
-  recomputeMatchInputSchema,
   getJobOutputSchema,
   getMatchInputSchema,
   InvalidCursor as JobSearchInvalidCursor,
@@ -59,7 +57,6 @@ import {
   renameResumeInputSchema,
   ResumeAlreadyExists,
   ResumeNotFound,
-  ResumeNotReady,
   resumeRefSchema,
   resumeSchema,
   updateProfileInputSchema,
@@ -132,10 +129,6 @@ export class JobSearchApi extends HttpApiGroup.make("jobSearch")
     HttpApiEndpoint.post("listImports", "/listImports", {
       payload: listImportsInputSchema,
       success: listImportsOutputSchema,
-    }),
-    HttpApiEndpoint.post("recomputeMatch", "/recomputeMatch", {
-      payload: recomputeMatchInputSchema,
-      error: [ResumeNotFound, ResumeNotReady, JobNotPrepared],
     }),
     HttpApiEndpoint.post("listLabels", "/listLabels", {
       payload: listLabelsInputSchema,

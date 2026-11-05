@@ -52,8 +52,7 @@ type SalaryColumn =
   | { level: number; maxLevel: number };
 
 /** Assessment status: processing from when matching starts, ready once the criterion assessments
- * are stored, or failed when matching ended without them; a retry or recompute starts processing
- * again. */
+ * are stored, or failed when matching ended without them; a retry starts processing again. */
 type AssessmentStatus = "processing" | "ready" | "failed";
 
 /** Resume line id: "L" + 1-based position. */
@@ -171,7 +170,7 @@ export const jobs = schema.table(
 
 /**
  * One job in a user's job list: the user's triage, shared by all their resumes. Added when the
- * job is saved to the list, e.g. by import or recompute; deleting a resume keeps it.
+ * job is saved to the list, e.g. by import; deleting a resume keeps it.
  * stage NULL     => untriaged (inbox).
  * archived_at set => archived; out of the inbox, kept everywhere else. Setting any stage, or none, clears it.
  * trashed_at set => in the trash; never hard-delete, or the job resurfaces.
@@ -214,7 +213,7 @@ export const resumeVersionJobs = schema.table(
     jobId: text("job_id").notNull(),
     /** See {@link AssessmentStatus}. */
     assessmentStatus: text("assessment_status").$type<AssessmentStatus>().notNull(),
-    /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL while not stored, including during and after a failed recompute. */
+    /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL while not stored. */
     criterionAssessments: jsonb("criterion_assessments").$type<readonly CriterionAssessment[]>(),
     /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL while assessments are not stored. */
     assessedAsOf: text("assessed_as_of"),

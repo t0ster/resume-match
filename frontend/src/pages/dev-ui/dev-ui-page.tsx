@@ -1,9 +1,7 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import {
-  useMutation,
   useIsMutating,
   useQuery,
-  useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query"
 import { cn } from "cn"
@@ -11,7 +9,6 @@ import { BriefcaseBusiness, LoaderCircle } from "lucide-react"
 import { DateTime } from "effect"
 import type { Match } from "@repo/backend/job-search/schema"
 import type { JobSummary } from "@repo/backend/job-catalog/schema"
-import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import {
   Combobox,
@@ -31,11 +28,9 @@ import {
 } from "#components/ui/select"
 import {
   matchQueryOptions,
-  jobEntriesQueryOptions,
   jobsQueryOptions,
   jobActionMutationKey,
 } from "#pages/dev-ui/api/jobs.queries.ts"
-import { recomputeMatch } from "#pages/dev-ui/api/jobs.functions.ts"
 import { JobEntriesPanel } from "#pages/dev-ui/job-entries-panel"
 import { ImportJobsPanel } from "#pages/dev-ui/import-jobs-panel"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
@@ -198,26 +193,10 @@ export function DevUiPage() {
 
 /**
  * One match of a resume: status and criterion assessments, with resume
- * evidence lines; polls while processing. "Match job" matches the job against
- * only the selected resume again, replacing stored results.
+ * evidence lines; polls while processing.
  */
 function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
-  const queryClient = useQueryClient()
-  const [startedAt, setStartedAt] = useState<number>()
-  const match = useQuery(matchQueryOptions(resumeId, job.id, startedAt))
-  const matchMutation = useMutation({
-    mutationFn: () => recomputeMatch({ data: { resumeId, jobId: job.id } }),
-    onSuccess: () => setStartedAt(Date.now()),
-  })
-
-  // The job list shows match status too; refresh it whenever this match's status changes.
-  const status = match.data?.status
-  useEffect(() => {
-    if (startedAt === undefined) return
-    void queryClient.invalidateQueries({
-      queryKey: jobEntriesQueryOptions().queryKey,
-    })
-  }, [status, startedAt, resumeId, queryClient])
+  const match = useQuery(matchQueryOptions(resumeId, job.id))
 
   return (
     <Card>
@@ -227,28 +206,8 @@ function MatchPanel({ resumeId, job }: { resumeId: string; job: JobSummary }) {
             {job.title} · {job.company}
           </span>
           {match.data && <MatchStatus status={match.data.status} />}
-          <Button
-            size="sm"
-            variant="outline"
-            className="ml-auto"
-            disabled={matchMutation.isPending || status === "processing"}
-            onClick={() => matchMutation.mutate()}
-          >
-            {matchMutation.isPending && (
-              <LoaderCircle
-                className="size-4 animate-spin"
-                aria-hidden="true"
-              />
-            )}
-            Match job
-          </Button>
         </CardTitle>
         <p className="text-xs text-muted-foreground">{job.id}</p>
-        {matchMutation.error && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-            {matchMutation.error.message}
-          </p>
-        )}
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         {match.isPending ? (
@@ -299,7 +258,7 @@ function MatchCriteria({ match }: { match: Match }) {
     if (match.status === "failed") {
       return (
         <p role="alert" className="text-red-700 dark:text-red-300">
-          Matching failed. Use “Match job” to retry.
+          Matching failed.
         </p>
       )
     }

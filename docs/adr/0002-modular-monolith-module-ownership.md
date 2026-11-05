@@ -56,7 +56,7 @@ ready was matched only by a later import.
 - Each resume–job pair is serialized by `PairMatching`, keyed by the pair. Automatic matching
   computes only absent results and sends without waiting, so one pair's failure never affects
   another. A pair's `JobMatching` calls run one after another, not in parallel: a defect stops
-  before the next call starts, so no write overlaps the pair's next invocation. An explicit recompute replaces the pair's results and awaits `PairMatching.recompute`.
+  before the next call starts, so no write overlaps the pair's next invocation.
 - The job list is server-side paged SQL over the `search` schema: keyset pages by newest or best
   match, counts, and match summaries stored with each match.
 - Event consumers never fail for good: `JobListSync` and `JobAnalysis` retry without limit and

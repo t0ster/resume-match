@@ -4,7 +4,6 @@ import {
   getJobInputSchema,
   getMatchInputSchema,
   listJobEntriesInputSchema,
-  recomputeMatchInputSchema,
 } from "@repo/backend/job-search/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
@@ -69,23 +68,5 @@ export const getJob = createServerFn({ method: "GET" })
       api.jobSearch
         .getJob({ payload: { userId: profileUserId, ...data } })
         .pipe(Effect.catchTag("JobNotInJobList", () => Effect.succeed(null)))
-    )
-  )
-
-/**
- * Starts matching a prepared job against only the selected resume owned by the development user.
- * The resume must be ready; stored results are computed again.
- */
-export const recomputeMatch = createServerFn({ method: "POST" })
-  .validator(
-    Schema.toStandardSchemaV1(
-      recomputeMatchInputSchema.mapFields(Struct.omit(["userId"]))
-    )
-  )
-  .handler(async ({ data }) =>
-    callBackend((api) =>
-      api.jobSearch.recomputeMatch({
-        payload: { ...data, userId: profileUserId },
-      })
     )
   )

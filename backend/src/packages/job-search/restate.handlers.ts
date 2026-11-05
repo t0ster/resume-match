@@ -12,9 +12,6 @@ import { JobCatalog } from "#packages/job-catalog/service";
 import { MatchingCore } from "#packages/matching-core/service";
 import {
   profileIdSchema,
-  ResumeNotFound,
-  ResumeNotReady,
-  type ResumeVersionId,
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
@@ -25,9 +22,7 @@ import {
   assessCriterionsStep,
   classifyMatchStep,
   fillMatch,
-  recomputeMatch,
   requestFillMatches,
-  requestRecomputeMatch,
 } from "./lib/match";
 import { JobSearchStore } from "./lib/store";
 import {
@@ -35,20 +30,13 @@ import {
   JobListSync,
   JobImports,
   JobMatching,
-  MatchRecomputation,
   PairMatching,
   MatchingTriggers,
 } from "./restate";
-import {
-  type ImportBatch,
-  JobNotPrepared,
-  listImportsOutputSchema,
-  type RecomputeMatchInput,
-} from "./schema";
+import { type ImportBatch, listImportsOutputSchema } from "./schema";
 
 const jobImportBatch = Restate.client(JobImportBatch);
 const jobImports = Restate.client(JobImports);
-const matchRecomputation = Restate.client(MatchRecomputation);
 const matchingTriggers = Restate.client(MatchingTriggers);
 
 /**
@@ -73,14 +61,12 @@ const isolatedHandlerOptions = {
 /**
  * Saves a job to the user's job list unless an entry exists (creating the profile on first use),
  * then, after that write, only while the entry is not deleted and once the job copy has its
- * structured job, lists the user's ready resumes and starts matching each against the job, except
- * `except`. A job analyzed later is matched by `JobListSync.onJobAnalysisChanged`; a resume that becomes
+ * structured job, lists the user's ready resumes and starts matching each against the job. A job analyzed later is matched by `JobListSync.onJobAnalysisChanged`; a resume that becomes
  * ready later by `MatchingTriggers.onResumeReady`.
  */
 const matchSavedJob = Effect.fn("matchSavedJob")(function* (
   userId: UserId,
   jobId: JobId,
-  except?: ResumeVersionId,
 ) {
   const store = yield* JobSearchStore.Service;
   const profile = yield* Profile.Service;
@@ -101,44 +87,7 @@ const matchSavedJob = Effect.fn("matchSavedJob")(function* (
       .pipe(Effect.map((resumes) => resumes.map(({ resumeVersionId }) => resumeVersionId))),
     { success: Schema.Array(resumeVersionIdSchema), error: Schema.Never },
   );
-  yield* requestFillMatches(
-    resumeVersionIds
-      .filter((resumeVersionId) => resumeVersionId !== except)
-      .map((resumeVersionId) => ({ resumeVersionId, jobId })),
-  );
-});
-
-/** Fails with {@link JobNotPrepared} unless the job copy has its structured job. */
-const ensureJobPrepared = Effect.fn("ensureJobPrepared")(function* (jobId: JobId) {
-  const store = yield* JobSearchStore.Service;
-  const prepared = yield* Restate.run(
-    "is-job-structured",
-    Effect.map(store.findJobAnalysis(jobId), ({ structured }) => structured !== null),
-    { success: Schema.Boolean, error: Schema.Never },
-  );
-  if (!prepared) return yield* new JobNotPrepared({ jobId });
-});
-
-/** Checks the user's resume and the job before matching; the resume's version to match. */
-const ensureMatchReady = Effect.fn("ensureMatchReady")(function* (input: RecomputeMatchInput) {
-  const profile = yield* Profile.Service;
-  const version = yield* Restate.run(
-    "find-owned-resume-version",
-    profile.findOwnedResumeVersion(input.userId, input.resumeId),
-    {
-      success: Schema.UndefinedOr(
-        Schema.Struct({
-          resumeVersionId: resumeVersionIdSchema,
-          status: Schema.Literals(["processing", "ready", "failed"]),
-        }),
-      ),
-      error: Schema.Never,
-    },
-  );
-  if (version === undefined) return yield* new ResumeNotFound({ resumeId: input.resumeId });
-  if (version.status !== "ready") return yield* new ResumeNotReady({ resumeId: input.resumeId });
-  yield* ensureJobPrepared(input.jobId);
-  return version.resumeVersionId;
+  yield* requestFillMatches(resumeVersionIds.map((resumeVersionId) => ({ resumeVersionId, jobId })));
 });
 
 const jobMatchingHandlers = JobMatching.toLayer(
@@ -213,29 +162,10 @@ const jobImportsHandlers = JobImports.toLayer(
   handlerOptions,
 );
 
-const matchRecomputationHandlers = MatchRecomputation.toLayer(
-  {
-    start: (input) =>
-      Effect.gen(function* () {
-        const resumeVersionId = yield* ensureMatchReady(input);
-        // The requested pair is recomputed by `run`; the job's other pairs match absent results.
-        yield* matchSavedJob(input.userId, input.jobId, resumeVersionId);
-        yield* matchRecomputation.run(input, { discard: true });
-      }),
-    run: (input) =>
-      Effect.gen(function* () {
-        const pair = { resumeVersionId: yield* ensureMatchReady(input), jobId: input.jobId };
-        yield* requestRecomputeMatch(pair);
-      }),
-  },
-  handlerOptions,
-);
-
 const pairMatchingHandlers = PairMatching.toLayer(
   {
     // A defect fails only this pair.
     matchMissing: fillMatch,
-    recompute: recomputeMatch,
   },
   isolatedHandlerOptions,
 );
@@ -388,7 +318,6 @@ export const JobSearchRestateHandlers = Layer.mergeAll(
   jobMatchingHandlers,
   jobImportBatchHandlers,
   jobImportsHandlers,
-  matchRecomputationHandlers,
   pairMatchingHandlers,
   matchingTriggersHandlers,
   jobListSyncHandlers,

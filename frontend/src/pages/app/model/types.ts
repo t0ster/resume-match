@@ -82,7 +82,7 @@ export interface JobListCounts {
 
 /**
  * What the page can say about a match's criterion assessments. A ready match always has them;
- * processing and failed ones never do, since a recompute clears them.
+ * processing and failed ones never do.
  */
 export type MatchState =
   /** No criterion assessments; matching is running. */
