@@ -135,12 +135,20 @@ function readJobPage(
 
   return {
     metadata: frontmatter,
-    markdown: [
-      `# ${posting.title}`,
-      posting.hiringOrganization.name,
-      `## Description\n\n${NodeHtmlMarkdown.translate(description)}`,
-    ].join("\n\n"),
+    markdown: builtinMarkdown(frontmatter, NodeHtmlMarkdown.translate(description)),
   };
+}
+
+/** A posting's Markdown from its metadata and its description as Markdown. */
+export function builtinMarkdown(meta: BuiltinJobMeta, description: string): string {
+  return [
+    `# ${meta.title}`,
+    meta.company,
+    meta.header.seniority && `Seniority: ${meta.header.seniority}`,
+    `## Description\n\n${description}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /** The header's locations: the "N Locations" tooltip entries, or the single location text. */
