@@ -51,6 +51,7 @@ type Order = typeof orderSchema.Type;
 
 - Put the service overview JSDoc on the `Service` class and method docs on its `Interface`.
 - Model-calling packages use `#lib/llm` directly (no injectable model client); HTTP clients stay layer requirements.
+- Alongside the Vercel `ai` helpers, packages may use Effect AI's `LanguageModel` service, provided by `languageModelLayer` from `#lib/llm`.
 
 ## Persistence
 

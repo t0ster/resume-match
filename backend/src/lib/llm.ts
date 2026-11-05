@@ -1,4 +1,5 @@
 import { createOpenAI } from "@ai-sdk/openai";
+import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat";
 import {
   APICallError,
   Experimental_DecisionRefusalError,
@@ -9,7 +10,9 @@ import {
   TypeValidationError,
   type LanguageModel,
 } from "ai";
-import { Cause, Effect, Redacted, Schema } from "effect";
+import { Cause, Effect, Layer, Redacted, Schema } from "effect";
+import type { AiError, LanguageModel as EffectLanguageModel } from "effect/ai";
+import { FetchHttpClient } from "effect/http";
 
 import { settings } from "./config";
 
@@ -39,6 +42,51 @@ function gatewaySettings(modelId: string, reasoningEffort: "low" | "medium") {
     model: gateway.responses(modelId) satisfies LanguageModel,
     // The gateway rejects stored responses.
     providerOptions: { openai: { store: false, reasoningEffort } },
+  };
+}
+
+/**
+ * Effect AI's `LanguageModel` over the gateway's Chat Completions API, configured by
+ * GATEWAY_BASE_URL, GATEWAY_API_KEY and GATEWAY_MODEL, with low reasoning effort. Requests are
+ * not retried: callers own retrying.
+ */
+export const languageModelLayer: Layer.Layer<EffectLanguageModel.LanguageModel> =
+  OpenAiLanguageModel.layer({
+    // The gateway needs a provider prefix on Chat Completions; the Responses path uses the bare id.
+    model: `codex/${settings.gatewayModel}`,
+    config: { reasoning: { effort: "low" } },
+  }).pipe(
+    Layer.provide(
+      OpenAiClient.layer({
+        apiKey: settings.gatewayApiKey,
+        apiUrl: settings.gatewayBaseUrl.href.replace(/\/$/, ""),
+      }),
+    ),
+    Layer.provide(FetchHttpClient.layer),
+  );
+
+/**
+ * Translates an Effect AI failure into a {@link ModelError}, for `Effect.catchTag("AiError", …)`:
+ * output that did not parse or fit the schema is invalid output, a content policy refusal is a
+ * refusal, and other failures are unavailability when retryable, otherwise rejections.
+ */
+export function aiFailure(operation: string) {
+  return (cause: AiError.AiError): Effect.Effect<never, ModelError> => {
+    const statusCode = "http" in cause.reason ? cause.reason.http?.response?.status : undefined;
+    switch (cause.reason._tag) {
+      case "InvalidOutputError":
+      case "StructuredOutputError":
+      case "InvalidResponseError":
+        return Effect.fail(new ModelOutputInvalid({ operation, cause }));
+      case "ContentPolicyError":
+        return Effect.fail(new ModelRefused({ operation, cause }));
+      default:
+        return Effect.fail(
+          cause.isRetryable
+            ? new ModelUnavailable({ operation, statusCode, cause })
+            : new ModelRequestRejected({ operation, statusCode, cause }),
+        );
+    }
   };
 }
 
