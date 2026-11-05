@@ -15,7 +15,7 @@ export function countryLabel(code: string): string {
 }
 
 /** One published salary range. */
-type SalaryRange = Extract<JobSalary, ReadonlyArray<unknown>>[number]
+export type SalaryRange = Extract<JobSalary, ReadonlyArray<unknown>>[number]
 
 const salaryPeriods: Record<SalaryRange["period"], string> = {
   hour: "hr",
@@ -26,29 +26,23 @@ const salaryPeriods: Record<SalaryRange["period"], string> = {
 }
 
 /**
- * The list row's salary: one range, e.g. "$6,000–$7,500 / mo", "N location-specific pay ranges"
- * for several, or a source level, e.g. "Salary level 3 of 4".
+ * A salary as one line: one range, e.g. "$6,000–$7,500 / mo", the first of several with a count
+ * of the rest, e.g. "€90,100–€152,500 / yr +2", or a source level, e.g. "Salary level 3 of 4".
  */
 export function salaryLabel(salary: JobSalary): string {
   if ("level" in salary)
     return `Salary level ${salary.level} of ${salary.maxLevel}`
-  return salary.length === 1
-    ? salaryRangeLabel(salary[0])
-    : `${salary.length} location-specific pay ranges`
+  const [first, ...rest] = salary
+  return rest.length === 0
+    ? salaryRangeLabel(first)
+    : `${salaryRangeLabel(first)} +${rest.length}`
 }
 
-/** Each range with its location, e.g. "Germany: €90,100–€152,500 / yr"; a level as one line. */
-export function salaryLines(salary: JobSalary): Array<string> {
-  if ("level" in salary) return [salaryLabel(salary)]
-  return salary.map((range) =>
-    range.location === undefined
-      ? salaryRangeLabel(range)
-      : `${range.location}: ${salaryRangeLabel(range)}`
-  )
-}
-
-/** A range; plain numbers when its currency is unknown. */
-function salaryRangeLabel(range: SalaryRange): string {
+/**
+ * A range without its location, e.g. "€90,100–€152,500 / yr"; plain numbers when its currency is
+ * unknown.
+ */
+export function salaryRangeLabel(range: SalaryRange): string {
   const format = new Intl.NumberFormat(
     "en",
     range.currency === undefined

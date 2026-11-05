@@ -1,19 +1,30 @@
 import { DateTime } from "effect"
+import { Fragment } from "react"
 import {
   Banknote,
   BriefcaseBusiness,
   CalendarDays,
+  ChevronDown,
   ExternalLink,
   Globe,
   MapPin,
   WifiOff,
 } from "lucide-react"
 import { buttonVariants } from "#components/ui/button"
+import {
+  Popover,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "#components/ui/popover"
 import { employmentTypeLabels, locationTypeLabels } from "../../model/display"
 import {
   countryLabel,
   longDate,
-  salaryLines,
+  salaryLabel,
+  salaryRangeLabel,
+  type SalaryRange,
   utcDate,
 } from "../../model/format"
 import type { JobDetail, JobListItem } from "../../model/types"
@@ -82,11 +93,13 @@ export function JobHeader({
         )}
         {item.salary && (
           <Fact icon={<Banknote />} term="Salary">
-            <span className="flex flex-col tabular-nums">
-              {salaryLines(item.salary).map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-            </span>
+            {!("level" in item.salary) && item.salary.length > 1 ? (
+              <SalaryRanges ranges={item.salary} />
+            ) : (
+              <span className="whitespace-nowrap tabular-nums">
+                {salaryLabel(item.salary)}
+              </span>
+            )}
           </Fact>
         )}
         {detail?.employmentType && (
@@ -106,6 +119,46 @@ export function JobHeader({
         </Fact>
       </dl>
     </header>
+  )
+}
+
+/**
+ * Several ranges as one fact, labelled like the list row (e.g. "€90,100–€152,500 / yr +2"),
+ * opening each location's range.
+ */
+function SalaryRanges({
+  ranges,
+}: {
+  ranges: readonly [SalaryRange, ...SalaryRange[]]
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        aria-label={`Salary: ${salaryRangeLabel(ranges[0])}, show all ${ranges.length} ranges`}
+        className="inline-flex items-center gap-0.5 rounded-sm whitespace-nowrap underline decoration-dotted underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        {salaryLabel(ranges)}
+        <ChevronDown aria-hidden="true" className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-auto max-w-[calc(100vw-2rem)] gap-2"
+      >
+        <PopoverHeader>
+          <PopoverTitle>Salary</PopoverTitle>
+        </PopoverHeader>
+        <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 tabular-nums">
+          {ranges.map((range, index) => (
+            <Fragment key={index}>
+              <dt className="text-muted-foreground">
+                {range.location ?? "Location unspecified"}
+              </dt>
+              <dd>{salaryRangeLabel(range)}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </PopoverContent>
+    </Popover>
   )
 }
 
