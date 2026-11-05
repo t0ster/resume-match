@@ -42,9 +42,8 @@ const alpha2ByAlpha3 = new Map(
 class Unconvertible extends Error {}
 
 /**
- * Converts raw Built In metadata and Markdown to an encoded job with its offline state and without
- * a structured job; the caller decodes it with `jobSchema`. Fails with the reason a field does not
- * convert.
+ * Converts raw Built In metadata and Markdown to an encoded job with its offline state; the caller
+ * decodes it with `jobSchema`. Fails with the reason a field does not convert.
  */
 export function documentToJob({
   markdown,
@@ -96,7 +95,6 @@ export function documentToJob({
         return locationTypes[label]!;
       }),
       candidateCountries: [...new Set(alpha3s.map(countryCode))],
-      structured: null,
     });
   } catch (error) {
     if (error instanceof Unconvertible) return Result.fail(error.message);

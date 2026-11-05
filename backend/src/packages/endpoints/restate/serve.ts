@@ -23,21 +23,24 @@ import {
 } from "#packages/pipeline/service";
 import { PostingsRestateHandlers } from "#packages/postings/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
-import { ResumeReadyListener } from "#packages/profile/service";
+import { ResumeVersionAddedListener } from "#packages/profile/service";
 
 // Each package's handler Layer registers its services with the endpoint; job fetching uses the
 // fetch HTTP client. Restate streams both
 // ways over HTTP/2 (experimental in Bun.serve); without disableLogger every invocation attempt
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
-const matchingTriggers = Restate.client(PipelineRestate.MatchingTriggers);
+const resumeAnalysis = Restate.client(PipelineRestate.ResumeAnalysis);
 const jobListSync = Restate.client(JobListRestate.JobListSync);
 
 // Producers call these inside their invocations, so the sends are journaled there.
-const resumeReadyListenerLayer = Layer.succeed(
-  ResumeReadyListener,
-  ResumeReadyListener.of({
-    resumeReady: (event) =>
-      matchingTriggers.onResumeReady(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
+const resumeVersionAddedListenerLayer = Layer.succeed(
+  ResumeVersionAddedListener,
+  ResumeVersionAddedListener.of({
+    resumeVersionAdded: (event) =>
+      resumeAnalysis
+        .key(event.resumeVersionId)
+        .onResumeVersionAdded(event, { discard: true })
+        .pipe(Effect.asVoid, Effect.orDie),
   }),
 );
 
@@ -68,7 +71,7 @@ const pipelineListenersLayer = Layer.mergeAll(
 );
 
 export const restateServerLayer = Layer.mergeAll(
-  ProfileRestateHandlers.pipe(Layer.provide(resumeReadyListenerLayer)),
+  ProfileRestateHandlers.pipe(Layer.provide(resumeVersionAddedListenerLayer)),
   PostingsRestateHandlers,
   PipelineRestateHandlers.pipe(Layer.provide(pipelineListenersLayer)),
   JobListRestateHandlers,

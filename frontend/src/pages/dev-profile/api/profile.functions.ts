@@ -67,13 +67,11 @@ export const getProfile = createServerFn({ method: "GET" }).handler(async () =>
   callBackend((api) =>
     api.profile
       .getProfile({ payload: { userId: profileUserId } })
-      .pipe(
-        Effect.catchTag("ProfileNotFound", () => Effect.succeed(emptyProfile))
-      )
+      .pipe(Effect.map((profile) => profile ?? emptyProfile))
   )
 )
 
-/** Replaces the development user's candidate facts and preferences. */
+/** Patches the development user's candidate facts and preferences; absent fields are kept. */
 export const updateProfile = createServerFn({ method: "POST" })
   .validator(
     Schema.toStandardSchemaV1(

@@ -7,42 +7,56 @@ import {
 } from "drizzle-orm/effect-core";
 import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
-import { type UserId, userIdSchema } from "#lib/auth";
+import type { UserId } from "#lib/auth";
 import { Database } from "#packages/db/service";
-import { type StructuredResume, structuredResumeSchema } from "#packages/structured-resume/schema";
 
 import {
   type CreateResumeInput,
   originalVersionId,
   type Profile,
+  type ProfilePatch,
   type ProfileId,
-  ProfileNotFound,
   profileIdSchema,
   type RenameResumeInput,
-  type Resume,
   ResumeAlreadyExists,
   type ResumeId,
   resumeIdSchema,
   ResumeNotFound,
-  type ResumeSummary,
   type ResumeVersionId,
   resumeVersionIdSchema,
+  type TextStatus,
 } from "../schema";
 import { profiles, resumeVersions, resumes } from "./tables";
+
+/** A stored resume without its text; its text status is its original version's. */
+export interface StoredResume {
+  readonly id: ResumeId;
+  readonly title: string;
+  readonly createdAt: DateTime.Utc;
+  readonly textStatus: TextStatus;
+}
+
+/** A resume version of a non-deleted resume, without its text. */
+export interface StoredResumeVersion {
+  readonly resumeVersionId: ResumeVersionId;
+  readonly resumeId: ResumeId;
+  readonly profileId: ProfileId;
+  readonly textStatus: TextStatus;
+}
 
 /**
  * Profile and resume persistence. Database failures are defects; methods fail only with the
  * domain errors in `../schema`.
  */
 export interface Interface {
-  /** The user's stored profile; absent before the user's first profile write or resume. */
-  readonly findProfile: (userId: UserId) => Effect.Effect<Profile, ProfileNotFound>;
+  /** The user's stored profile; null before the user's first profile write or resume. */
+  readonly getProfile: (userId: UserId) => Effect.Effect<Profile | null>;
   /** The user's profile ID; undefined before the user's first profile write or resume. */
-  readonly findProfileId: (userId: UserId) => Effect.Effect<ProfileId | undefined>;
+  readonly getProfileId: (userId: UserId) => Effect.Effect<ProfileId | undefined>;
   /** The user's profile ID, inserting an empty profile on first use. */
   readonly ensureProfileId: (userId: UserId) => Effect.Effect<ProfileId>;
-  /** Replaces the user's profile, inserting it on first use. */
-  readonly saveProfile: (userId: UserId, profile: Profile) => Effect.Effect<Profile>;
+  /** Applies the patch to the user's profile, inserting it on first use; absent fields are kept. */
+  readonly saveProfile: (userId: UserId, patch: ProfilePatch) => Effect.Effect<Profile>;
   /**
    * Creates the user's profile on first use, a resume and its processing original version, or
    * recovers the same creation invocation. Reports whether the original version still needs
@@ -53,38 +67,35 @@ export interface Interface {
     resume: Pick<CreateResumeInput, "resumeId" | "title">,
     creationInvocationId: string,
   ) => Effect.Effect<"processing-required" | "already-processed", ResumeAlreadyExists>;
-  /** Marks a processing resume version failed: processing ended without a result. */
+  /** Marks an extracting resume version failed: extraction ended without its Markdown. */
   readonly failResumeVersion: (resumeVersionId: ResumeVersionId) => Effect.Effect<void>;
-  /** Stores a processing resume version's Markdown and structured resume; marks it ready. */
+  /** Stores an extracting resume version's Markdown; marks its text ready. */
   readonly completeResumeVersion: (
     resumeVersionId: ResumeVersionId,
     markdown: string,
-    structured: StructuredResume,
   ) => Effect.Effect<void>;
-  /** One of the user's resumes that is not deleted. */
+  /** One of the user's resumes that is not deleted, with its original version's text. */
   readonly findResume: (
     userId: UserId,
     resumeId: ResumeId,
-  ) => Effect.Effect<Resume, ResumeNotFound>;
-  /** The user's resumes that are not deleted, oldest first, without content. */
-  readonly listResumes: (userId: UserId) => Effect.Effect<ReadonlyArray<ResumeSummary>>;
+  ) => Effect.Effect<StoredResume & { markdown: string | null }, ResumeNotFound>;
+  /** The user's resumes that are not deleted, oldest first, without text. */
+  readonly listResumes: (userId: UserId) => Effect.Effect<ReadonlyArray<StoredResume>>;
   /**
-   * Versions of the user's non-deleted resumes whose original version is ready, oldest resume
-   * first; processing resumes are skipped.
+   * The profile's non-deleted resumes' original versions with their text status, oldest resume
+   * first.
    */
-  readonly listReadyResumeVersions: (
-    userId: UserId,
-  ) => Effect.Effect<ReadonlyArray<{ resumeId: ResumeId; resumeVersionId: ResumeVersionId }>>;
-  /** The ready, non-deleted resumes' original versions of any of the profiles, with their owner. */
+  readonly listResumeVersions: (
+    profileId: ProfileId,
+  ) => Effect.Effect<ReadonlyArray<StoredResumeVersion>>;
+  /** The original versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
   readonly listProfilesReadyResumeVersionIds: (
     profileIds: ReadonlyArray<ProfileId>,
   ) => Effect.Effect<ReadonlyArray<{ profileId: ProfileId; resumeVersionId: ResumeVersionId }>>;
-  /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
-  readonly findReadyResumeVersion: (
+  /** One version of a non-deleted resume with its text; undefined otherwise. */
+  readonly getResumeVersion: (
     resumeVersionId: ResumeVersionId,
-  ) => Effect.Effect<{ markdown: string; structured: StructuredResume } | undefined>;
-  /** The user owning a resume, deleted or not; dies when the resume is absent. */
-  readonly findResumeOwner: (resumeId: ResumeId) => Effect.Effect<UserId>;
+  ) => Effect.Effect<(StoredResumeVersion & { markdown: string | null }) | undefined>;
   /** Updates only the title; absent, deleted and other-owner resumes are indistinguishable. */
   readonly renameResume: (input: RenameResumeInput) => Effect.Effect<void, ResumeNotFound>;
   /**
@@ -119,13 +130,31 @@ export const layer = Layer.effect(
       return db.select({ id: profiles.id }).from(profiles).where(eq(profiles.userId, userId));
     }
 
-    /** Resume columns without Markdown or structured resume; the status is its original version's. */
+    /** Resume columns without text; the text status is its original version's. */
     const resumeSummaryColumns = {
       id: resumes.id,
       title: resumes.title,
       createdAt: resumes.createdAt,
-      status: resumeVersions.status,
+      textStatus: resumeVersions.textStatus,
     };
+    const versionColumns = {
+      resumeVersionId: resumeVersions.id,
+      resumeId: resumes.id,
+      profileId: resumes.profileId,
+      textStatus: resumeVersions.textStatus,
+    };
+    const decodeVersion = (row: {
+      resumeVersionId: string;
+      resumeId: string;
+      profileId: string;
+      textStatus: TextStatus;
+    }) =>
+      Effect.all({
+        resumeVersionId: decodeResumeVersionId(row.resumeVersionId),
+        resumeId: decodeResumeId(row.resumeId),
+        profileId: decodeProfileId(row.profileId),
+        textStatus: Effect.succeed(row.textStatus),
+      });
 
     /** Joins a resume to its original version. */
     const originalVersion = and(
@@ -138,16 +167,14 @@ export const layer = Layer.effect(
       and(inArray(resumes.profileId, profileIdsOf(userId)), isNull(resumes.deletedAt));
 
     return Service.of({
-      findProfile: Effect.fn("findProfile")(function* (userId) {
+      getProfile: Effect.fn("getProfile")(function* (userId) {
         const [row] = yield* db
           .select(profileColumns)
           .from(profiles)
-          .where(eq(profiles.userId, userId))
-          .pipe(Effect.orDie);
-        if (!row) return yield* new ProfileNotFound({ userId });
-        return row;
-      }),
-      findProfileId: Effect.fn("findProfileId")(function* (userId) {
+          .where(eq(profiles.userId, userId));
+        return row ?? null;
+      }, Effect.orDie),
+      getProfileId: Effect.fn("getProfileId")(function* (userId) {
         const [row] = yield* profileIdsOf(userId);
         return row && (yield* decodeProfileId(row.id));
       }, Effect.orDie),
@@ -160,16 +187,18 @@ export const layer = Layer.effect(
         if (!row) return yield* Effect.die(new Error("Profile insert returned no row"));
         return yield* decodeProfileId(row.id);
       }, Effect.orDie),
-      saveProfile: Effect.fn("saveProfile")(function* (userId, profile) {
+      saveProfile: Effect.fn("saveProfile")(function* (userId, patch) {
+        const { employmentTypes, locationTypes, ...rest } = patch;
         const columns = {
-          ...profile,
-          employmentTypes: [...profile.employmentTypes],
-          locationTypes: [...profile.locationTypes],
+          ...rest,
+          ...(employmentTypes && { employmentTypes: [...employmentTypes] }),
+          ...(locationTypes && { locationTypes: [...locationTypes] }),
         };
+        // An empty patch still returns the (possibly new) profile: a no-op update yields the row.
         const [row] = yield* db
           .insert(profiles)
           .values({ userId, ...columns })
-          .onConflictDoUpdate({ target: profiles.userId, set: columns })
+          .onConflictDoUpdate({ target: profiles.userId, set: { userId, ...columns } })
           .returning(profileColumns);
         if (!row)
           return yield* Effect.die(new Error(`Profile for user ${userId} was not returned`));
@@ -203,7 +232,7 @@ export const layer = Layer.effect(
               if (!inserted.length) {
                 // Read after any concurrent insert commits, so its owner is visible.
                 const [existing] = yield* tx
-                  .select({ status: resumeVersions.status })
+                  .select({ textStatus: resumeVersions.textStatus })
                   .from(resumes)
                   .innerJoin(resumeVersions, eq(resumes.id, resumeVersions.resumeId))
                   .where(
@@ -216,7 +245,7 @@ export const layer = Layer.effect(
                     ),
                   );
                 if (!existing) return "conflict";
-                return existing.status === "processing"
+                return existing.textStatus === "extracting"
                   ? "processing-required"
                   : "already-processed";
               }
@@ -226,7 +255,7 @@ export const layer = Layer.effect(
                   id: originalVersionId(resumeId),
                   resumeId,
                   parentId: null,
-                  status: "processing",
+                  textStatus: "extracting",
                 })
                 .onConflictDoNothing()
                 .returning({ id: resumeVersions.id });
@@ -246,53 +275,40 @@ export const layer = Layer.effect(
       failResumeVersion: Effect.fn("failResumeVersion")(function* (resumeVersionId) {
         yield* db
           .update(resumeVersions)
-          .set({ status: "failed" as const })
+          .set({ textStatus: "failed" as const })
           .where(
-            and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")),
+            and(
+              eq(resumeVersions.id, resumeVersionId),
+              eq(resumeVersions.textStatus, "extracting"),
+            ),
           );
       }, Effect.orDie),
       completeResumeVersion: Effect.fn("completeResumeVersion")(function* (
         resumeVersionId,
         markdown,
-        structured,
       ) {
         yield* db
           .update(resumeVersions)
-          .set({ status: "ready" as const, markdown, structured })
+          .set({ textStatus: "ready" as const, markdown })
           .where(
-            and(eq(resumeVersions.id, resumeVersionId), eq(resumeVersions.status, "processing")),
+            and(
+              eq(resumeVersions.id, resumeVersionId),
+              eq(resumeVersions.textStatus, "extracting"),
+            ),
           );
       }, Effect.orDie),
       findResume: Effect.fn("findResume")(function* (userId, resumeId) {
         const [row] = yield* db
-          .select({
-            ...resumeSummaryColumns,
-            markdown: resumeVersions.markdown,
-            structured: resumeVersions.structured,
-          })
+          .select({ ...resumeSummaryColumns, markdown: resumeVersions.markdown })
           .from(resumes)
           .innerJoin(resumeVersions, originalVersion)
           .where(and(eq(resumes.id, resumeId), ownedBy(userId)))
           .pipe(Effect.orDie);
         if (!row) return yield* new ResumeNotFound({ resumeId });
-        const { markdown, structured, createdAt, ...rest } = row;
-        const summary = {
-          ...rest,
-          id: yield* decodeResumeId(rest.id),
-          createdAt: DateTime.fromDateUnsafe(createdAt),
-        };
-        if (summary.status === "processing") return { ...summary, status: "processing" as const };
-        if (summary.status === "failed") return { ...summary, status: "failed" as const };
-        if (markdown === null || structured === null) {
-          return yield* Effect.die(
-            new Error(`Ready resume ${summary.id} has no Markdown or structured resume`),
-          );
-        }
         return {
-          ...summary,
-          status: "ready" as const,
-          markdown,
-          structured: yield* decodeStructuredResume(structured),
+          ...row,
+          id: yield* decodeResumeId(row.id),
+          createdAt: DateTime.fromDateUnsafe(row.createdAt),
         };
       }),
       listResumes: Effect.fn("listResumes")(function* (userId) {
@@ -310,26 +326,14 @@ export const layer = Layer.effect(
           })),
         );
       }, Effect.orDie),
-      listReadyResumeVersions: Effect.fn("listReadyResumeVersions")(function* (userId) {
+      listResumeVersions: Effect.fn("listResumeVersions")(function* (profileId) {
         const rows = yield* db
-          .select({ resumeId: resumes.id, resumeVersionId: resumeVersions.id })
+          .select(versionColumns)
           .from(resumes)
           .innerJoin(resumeVersions, originalVersion)
-          .innerJoin(profiles, eq(profiles.id, resumes.profileId))
-          .where(
-            and(
-              eq(profiles.userId, userId),
-              eq(resumeVersions.status, "ready"),
-              isNull(resumes.deletedAt),
-            ),
-          )
+          .where(and(eq(resumes.profileId, profileId), isNull(resumes.deletedAt)))
           .orderBy(asc(resumes.createdAt), asc(resumes.id));
-        return yield* Effect.forEach(rows, (row) =>
-          Effect.all({
-            resumeId: decodeResumeId(row.resumeId),
-            resumeVersionId: decodeResumeVersionId(row.resumeVersionId),
-          }),
-        );
+        return yield* Effect.forEach(rows, decodeVersion);
       }, Effect.orDie),
       listProfilesReadyResumeVersionIds: Effect.fn("listProfilesReadyResumeVersionIds")(function* (
         profileIds,
@@ -342,7 +346,7 @@ export const layer = Layer.effect(
           .where(
             and(
               inArray(resumes.profileId, [...profileIds]),
-              eq(resumeVersions.status, "ready"),
+              eq(resumeVersions.textStatus, "ready"),
               isNull(resumes.deletedAt),
             ),
           );
@@ -353,32 +357,14 @@ export const layer = Layer.effect(
           }),
         );
       }, Effect.orDie),
-      findReadyResumeVersion: Effect.fn("findReadyResumeVersion")(function* (resumeVersionId) {
+      getResumeVersion: Effect.fn("getResumeVersion")(function* (resumeVersionId) {
         const [row] = yield* db
-          .select({ markdown: resumeVersions.markdown, structured: resumeVersions.structured })
+          .select({ ...versionColumns, markdown: resumeVersions.markdown })
           .from(resumeVersions)
           .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
-          .where(
-            and(
-              eq(resumeVersions.id, resumeVersionId),
-              eq(resumeVersions.status, "ready"),
-              isNull(resumes.deletedAt),
-            ),
-          );
-        if (!row?.markdown || !row.structured) return undefined;
-        return {
-          markdown: row.markdown,
-          structured: yield* decodeStructuredResume(row.structured),
-        };
-      }, Effect.orDie),
-      findResumeOwner: Effect.fn("findResumeOwner")(function* (resumeId) {
-        const [row] = yield* db
-          .select({ userId: profiles.userId })
-          .from(resumes)
-          .innerJoin(profiles, eq(profiles.id, resumes.profileId))
-          .where(eq(resumes.id, resumeId));
-        if (!row) return yield* Effect.die(new Error(`Resume ${resumeId} is not stored`));
-        return yield* Schema.decodeUnknownEffect(userIdSchema)(row.userId);
+          .where(and(eq(resumeVersions.id, resumeVersionId), isNull(resumes.deletedAt)));
+        if (!row) return undefined;
+        return { ...(yield* decodeVersion(row)), markdown: row.markdown };
       }, Effect.orDie),
       renameResume: Effect.fn("renameResume")(function* ({ userId, resumeId, title }) {
         const renamed = yield* db
@@ -402,13 +388,10 @@ export const layer = Layer.effect(
   }),
 );
 
-// Stored data is decoded with the owners' schemas; bad stored data is a defect. The structured
-// resume holds line IDs, so it is decoded whole (#16).
+// Stored data is decoded with the owners' schemas; bad stored data is a defect.
 const decodeProfileId = (id: string) =>
   Schema.decodeUnknownEffect(profileIdSchema)(id).pipe(Effect.orDie);
 const decodeResumeId = (id: string) =>
   Schema.decodeUnknownEffect(resumeIdSchema)(id).pipe(Effect.orDie);
 const decodeResumeVersionId = (id: string) =>
   Schema.decodeUnknownEffect(resumeVersionIdSchema)(id).pipe(Effect.orDie);
-const decodeStructuredResume = (value: unknown) =>
-  Schema.decodeUnknownEffect(structuredResumeSchema)(value).pipe(Effect.orDie);

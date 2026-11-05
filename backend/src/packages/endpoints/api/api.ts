@@ -5,12 +5,13 @@
  *
  * @packageDocumentation
  */
+import { Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
 import {
   createLabelInputSchema,
   getJobInputSchema,
-  getJobOutputSchema,
+  jobEntryDetailSchema,
   getMatchInputSchema,
   InvalidCursor as JobListInvalidCursor,
   JobNotInJobList,
@@ -20,7 +21,7 @@ import {
   listJobEntriesOutputSchema,
   listLabelsInputSchema,
   listLabelsOutputSchema,
-  matchSchema,
+  resumeMatchSchema,
   MatchNotFound,
   setJobArchivedInputSchema,
   setJobArchivedOutputSchema,
@@ -41,8 +42,20 @@ import {
   setJobStarredOutputSchema,
 } from "#packages/job-list/schema";
 import {
+  createNoteInputSchema,
+  InvalidCursor as NotesInvalidCursor,
+  listNotesInputSchema,
+  listNotesOutputSchema,
+  NoteAlreadyExists,
+  NoteNotFound,
+  noteRefSchema,
+  noteSchema,
+  setNoteTagInputSchema,
+  updateNoteInputSchema,
+} from "#packages/notes/schema";
+import {
+  importBatchSchema,
   importUrlsInputSchema,
-  importUrlsOutputSchema,
   listImportsInputSchema,
   listImportsOutputSchema,
 } from "#packages/pipeline/schema";
@@ -55,7 +68,6 @@ import {
   listResumesInputSchema,
   listResumesOutputSchema,
   profileSchema,
-  ProfileNotFound,
   renameResumeInputSchema,
   ResumeAlreadyExists,
   ResumeNotFound,
@@ -63,25 +75,13 @@ import {
   resumeSchema,
   updateProfileInputSchema,
 } from "#packages/profile/schema";
-import {
-  createTodoInputSchema,
-  InvalidCursor,
-  listTodosInputSchema,
-  listTodosOutputSchema,
-  setTodoCompletedInputSchema,
-  TodoAlreadyExists,
-  TodoNotFound,
-  todoRefSchema,
-  todoSchema,
-} from "#packages/todos/schema";
 
 /** Profile-owned profiles and resumes; responses omit resume version IDs. */
 export class ProfileApi extends HttpApiGroup.make("profile")
   .add(
     HttpApiEndpoint.post("getProfile", "/getProfile", {
       payload: getProfileInputSchema,
-      success: profileSchema,
-      error: ProfileNotFound,
+      success: Schema.NullOr(profileSchema),
     }),
     HttpApiEndpoint.post("updateProfile", "/updateProfile", {
       payload: updateProfileInputSchema,
@@ -126,7 +126,7 @@ export class PipelineApi extends HttpApiGroup.make("pipeline")
   .add(
     HttpApiEndpoint.post("importUrls", "/importUrls", {
       payload: importUrlsInputSchema,
-      success: importUrlsOutputSchema,
+      success: importBatchSchema,
     }),
     HttpApiEndpoint.post("listImports", "/listImports", {
       payload: listImportsInputSchema,
@@ -191,12 +191,12 @@ export class JobListApi extends HttpApiGroup.make("jobList")
     }),
     HttpApiEndpoint.post("getJobEntry", "/getJobEntry", {
       payload: getJobInputSchema,
-      success: getJobOutputSchema,
+      success: jobEntryDetailSchema,
       error: JobNotInJobList,
     }),
     HttpApiEndpoint.post("getMatch", "/getMatch", {
       payload: getMatchInputSchema,
-      success: matchSchema,
+      success: resumeMatchSchema,
       error: MatchNotFound,
     }),
     HttpApiEndpoint.post("listJobEntries", "/listJobEntries", {
@@ -207,30 +207,40 @@ export class JobListApi extends HttpApiGroup.make("jobList")
   )
   .prefix("/job-list") {}
 
-/** The user's todos: keyset pages and repeat-safe mutations on browser-generated IDs. */
-export class TodosApi extends HttpApiGroup.make("todos")
+/** The user's notes: keyset pages of summaries, full reads and repeat-safe mutations. */
+export class NotesApi extends HttpApiGroup.make("notes")
   .add(
-    HttpApiEndpoint.post("listTodos", "/listTodos", {
-      payload: listTodosInputSchema,
-      success: listTodosOutputSchema,
-      error: InvalidCursor,
+    HttpApiEndpoint.post("listNotes", "/listNotes", {
+      payload: listNotesInputSchema,
+      success: listNotesOutputSchema,
+      error: NotesInvalidCursor,
     }),
-    HttpApiEndpoint.post("createTodo", "/createTodo", {
-      payload: createTodoInputSchema,
-      success: todoSchema,
-      error: TodoAlreadyExists,
+    HttpApiEndpoint.post("getNote", "/getNote", {
+      payload: noteRefSchema,
+      success: noteSchema,
+      error: NoteNotFound,
     }),
-    HttpApiEndpoint.post("setTodoCompleted", "/setTodoCompleted", {
-      payload: setTodoCompletedInputSchema,
-      success: todoSchema,
-      error: TodoNotFound,
+    HttpApiEndpoint.post("createNote", "/createNote", {
+      payload: createNoteInputSchema,
+      success: noteSchema,
+      error: NoteAlreadyExists,
     }),
-    HttpApiEndpoint.post("deleteTodo", "/deleteTodo", {
-      payload: todoRefSchema,
-      error: TodoNotFound,
+    HttpApiEndpoint.post("updateNote", "/updateNote", {
+      payload: updateNoteInputSchema,
+      success: noteSchema,
+      error: NoteNotFound,
+    }),
+    HttpApiEndpoint.post("setNoteTag", "/setNoteTag", {
+      payload: setNoteTagInputSchema,
+      success: noteSchema,
+      error: NoteNotFound,
+    }),
+    HttpApiEndpoint.post("deleteNote", "/deleteNote", {
+      payload: noteRefSchema,
+      error: NoteNotFound,
     }),
   )
-  .prefix("/todos") {}
+  .prefix("/notes") {}
 
 /** The backend HTTP API: serve it with `apiServerLayer`, call it through `HttpApiClient`. */
 export class BackendApi extends HttpApi.make("backend").add(
@@ -238,5 +248,5 @@ export class BackendApi extends HttpApi.make("backend").add(
   PostingsApi,
   PipelineApi,
   JobListApi,
-  TodosApi,
+  NotesApi,
 ) {}

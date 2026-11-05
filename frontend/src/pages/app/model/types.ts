@@ -4,10 +4,10 @@
  */
 import type {
   Label,
-  JobListEntry,
-  JobListMatch,
-  GetJobOutput,
-  Match,
+  JobEntry,
+  EntryMatch,
+  JobEntryDetail,
+  ResumeMatch,
   Stage,
 } from "@repo/backend/job-list/schema"
 import type { ResumeSummary } from "@repo/backend/profile/schema"
@@ -15,7 +15,7 @@ import type { ResumeSummary } from "@repo/backend/profile/schema"
 /** Saved label shape used by the main app; no membership writes implied. */
 export type SavedLabel = Pick<Label, "id" | "name" | "color">
 
-type JobListEntryJob = JobListEntry["job"]
+type JobListEntryJob = JobEntry["posting"]
 
 /** One resume in the resume list; processing resumes have no matches yet. */
 export type ResumePickerItem = Pick<
@@ -25,36 +25,32 @@ export type ResumePickerItem = Pick<
 
 /** One resume's match in a job row; resumes without a match have none. */
 export interface ResumeMatchItem {
-  resumeId: JobListMatch["resumeId"]
+  resumeId: EntryMatch["resumeId"]
   match: MatchState
   scores: Pick<RowScores, "cvRelevance" | "seniorityFit">
   /** Raw match classifier results as returned (from `resume_version_jobs.classifier_results`), for debugging. */
-  classifiers: JobListMatch["classifiers"]
+  classifiers: EntryMatch["classifiers"]
 }
 
 /** One row of the job list: only what rows, folders, counts, scopes, sort and search use. */
-export type JobListItem = Pick<
+export type JobListItem = {
+  /** The job ID; it identifies the row, the check and the open job. */
+  id: JobEntry["jobId"]
+} & Pick<
   JobListEntryJob,
-  /** `id` is the job ID; it identifies the row, the check and the open job. */
-  | "id"
-  | "title"
-  | "company"
-  | "datePosted"
-  | "salary"
-  | "locationTypes"
-  | "offline"
+  "title" | "company" | "datePosted" | "salary" | "locationTypes" | "offline"
 > & {
-  /** One per resume with a match, oldest resume first; triage below is shared by all of them. */
-  matches: ResumeMatchItem[]
-  /** Null is untriaged (inbox). */
-  stage: Stage | null
-  seen: boolean
-  starred: boolean
-  /** Out of the inbox, kept everywhere else; cleared by setting a stage. */
-  archived: boolean
-  trashed: boolean
-  labelIds: JobListEntry["labelIds"]
-}
+    /** One per resume with a match, oldest resume first; triage below is shared by all of them. */
+    matches: ResumeMatchItem[]
+    /** Null is untriaged (inbox). */
+    stage: Stage | null
+    seen: boolean
+    starred: boolean
+    /** Out of the inbox, kept everywhere else; cleared by setting a stage. */
+    archived: boolean
+    trashed: boolean
+    labelIds: JobEntry["labelIds"]
+  }
 
 /** Jobs in a folder: all of them, and those not yet seen. */
 export interface FolderCount {
@@ -91,7 +87,7 @@ export type MatchState =
   | { kind: "failed" }
   | {
       kind: "matched"
-      asOf: NonNullable<JobListMatch["asOf"]>
+      asOf: NonNullable<EntryMatch["asOf"]>
       counts: MatchCounts
     }
 
@@ -117,9 +113,11 @@ export type JobSalary = NonNullable<JobListItem["salary"]>
 export type LocationType = JobListItem["locationTypes"][number]
 
 type MatchCriterion = NonNullable<
-  Match["criterions"]
+  ResumeMatch["criterions"]
 >[CriterionAssessment["criterionId"]]
-type CriterionAssessment = NonNullable<Match["criterionAssessments"]>[number]
+type CriterionAssessment = NonNullable<
+  ResumeMatch["criterionAssessments"]
+>[number]
 
 /** One criterion with its assessment and joined evidence; unresolved resume lines remain visible. */
 export type CriterionResult = Pick<
@@ -131,26 +129,27 @@ export type CriterionResult = Pick<
     followUpQuestion: NonNullable<
       CriterionAssessment["followUpQuestion"]
     > | null
-    jobQuotes: Match["jobEvidence"][string]["quote"][]
+    jobQuotes: ResumeMatch["jobEvidence"][string]["quote"][]
     resumeLines: {
       id: CriterionAssessment["resumeEvidenceIds"][number]
       text:
-        | Match["resumeEvidence"][CriterionAssessment["resumeEvidenceIds"][number]]["text"]
+        | ResumeMatch["resumeEvidence"][CriterionAssessment["resumeEvidenceIds"][number]]["text"]
         | null
     }[]
   }
 
 /** Posting facts, note and job classifier scores shown regardless of the match's state. */
 export type JobDetailFacts = Pick<
-  GetJobOutput,
-  "url" | "lastFetchedAt" | "employmentType" | "candidateCountries" | "note"
-> & {
-  jobMarkdown: GetJobOutput["markdown"]
-  /** Job classifier scores; match classifier scores come from the inspected resume's list match. */
-  scores: Pick<RowScores, "jobProfessionalism">
-  /** Raw job classifier results as returned (from `jobs.classifier_results`), for debugging. */
-  jobClassifierResults: GetJobOutput["jobClassifiers"]
-}
+  JobEntryDetail["posting"],
+  "url" | "lastFetchedAt" | "employmentType" | "candidateCountries"
+> &
+  Pick<JobEntryDetail, "note"> & {
+    jobMarkdown: JobEntryDetail["posting"]["markdown"]
+    /** Job classifier scores; match classifier scores come from the inspected resume's list match. */
+    scores: Pick<RowScores, "jobProfessionalism">
+    /** Raw job classifier results as returned (from `jobs.classifier_results`), for debugging. */
+    jobClassifierResults: JobEntryDetail["jobClassifiers"]
+  }
 
 /**
  * Flat reading-pane data for one inspected resume; its meter and criterion rows belong to this
@@ -166,7 +165,7 @@ export type JobDetail = JobDetailFacts &
       }
     | {
         matchStatus: "ready"
-        asOf: NonNullable<Match["asOf"]>
+        asOf: NonNullable<ResumeMatch["asOf"]>
         /** Counts per importance, each over its own criterions. */
         counts: Record<CriterionResult["importance"], MatchCounts>
         criteria: CriterionResult[]

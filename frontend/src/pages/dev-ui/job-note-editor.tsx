@@ -3,7 +3,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query"
-import type { JobListEntry } from "@repo/backend/job-list/schema"
+import type { JobEntry } from "@repo/backend/job-list/schema"
 import { Button } from "#components/ui/button"
 import { Field, FieldLabel } from "#components/ui/field"
 import { Textarea } from "#components/ui/textarea"
@@ -21,7 +21,7 @@ export function JobNoteEditor({
   draft,
   onDraftChange,
 }: {
-  jobId: JobListEntry["job"]["id"]
+  jobId: JobEntry["jobId"]
   /** The saved note; null when none. */
   note: string | null
   draft: string | undefined
@@ -45,7 +45,7 @@ export function JobNoteEditor({
             pages: data.pages.map((page) => ({
               ...page,
               items: page.items.map((item) =>
-                item.job.id === saved.jobId
+                item.jobId === saved.jobId
                   ? { ...item, note: saved.note }
                   : item
               ),

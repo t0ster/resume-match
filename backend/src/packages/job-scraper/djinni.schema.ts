@@ -55,8 +55,8 @@ export const djinniJobMetaSchema = Schema.Struct({
   source: Schema.Literal("djinni"),
   url: Schema.String,
   title: Schema.String,
-  /** Posting was inactive at fetch time; absent in older crawled documents. */
-  offline: Schema.optional(Schema.Boolean),
+  /** Posting was inactive at fetch time. */
+  offline: Schema.Boolean,
   company: Schema.String,
   companyProfileUrl: Schema.optional(Schema.String),
   companyWebsite: Schema.optional(Schema.String),

@@ -35,27 +35,10 @@ type LocationType = "telecommute" | "onsite" | "hybrid";
 type LanguageLevel = "a1" | "a2" | "b1" | "b2" | "c1" | "c2" | "native";
 
 /**
- * Resume version status: processing until its Markdown and structured resume are stored, then
- * ready; failed when processing ended without them, e.g. a PDF without text.
+ * Resume version text status: extracting until its Markdown is stored, then ready; failed when
+ * extraction ended without it, e.g. a PDF without text. Analysis status is pipeline's.
  */
-type ResumeVersionStatus = "processing" | "ready" | "failed";
-
-/** Resume line id: "L" + 1-based position. */
-type ResumeLineId = `L${number}`;
-
-/** resume-match `StructuredResume`: numbered lines and stated roles. */
-interface StructuredResumeColumn {
-  lines: readonly { id: ResumeLineId; text: string }[];
-  roles: readonly {
-    titleLineId: ResumeLineId;
-    dateLineId: ResumeLineId;
-    /** YYYY-MM or YYYY. */
-    startDate: string;
-    /** Same format as `startDate`; null when current. */
-    endDate: string | null;
-    datePrecision: "year" | "month";
-  }[];
-}
+type TextStatus = "extracting" | "ready" | "failed";
 
 // ---------- profiles ----------
 
@@ -107,12 +90,10 @@ export const resumeVersions = schema.table(
       .references(() => resumes.id, { onDelete: "cascade" }),
     /** Version this one was derived from, of the same resume; NULL for the original version. */
     parentId: text("parent_id"),
-    /** Processing until markdown and structured are stored, then ready; failed without them. */
-    status: text("status").$type<ResumeVersionStatus>().notNull(),
+    /** See {@link TextStatus}. */
+    textStatus: text("text_status").$type<TextStatus>().notNull(),
     /** Resume body, Markdown (no frontmatter); null until ready. */
     markdown: text("markdown"),
-    /** resume-match `StructuredResume`: numbered lines and stated roles; independent of the date. Null until ready. */
-    structured: jsonb("structured").$type<StructuredResumeColumn>(),
     createdAt: createdAt(),
   },
   (t) => [

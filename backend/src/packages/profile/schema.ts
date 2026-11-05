@@ -3,7 +3,7 @@
  * clients. Error statuses apply when an error crosses the HTTP API.
  * @packageDocumentation
  */
-import { Schema } from "effect";
+import { Schema, Struct } from "effect";
 
 import { userIdSchema } from "#lib/auth";
 import {
@@ -35,15 +35,27 @@ export type ResumeVersionId = typeof resumeVersionIdSchema.Type;
 export const originalVersionId = (resumeId: ResumeId): ResumeVersionId =>
   resumeVersionIdSchema.make(resumeId);
 
-/** A resume's original version became ready: its Markdown and structured resume are stored. */
-export const resumeReadySchema = Schema.Struct({
-  userId: userIdSchema,
+/**
+ * A resume version's text status: extracting until its Markdown is stored, then ready; failed
+ * when extraction ended without it, e.g. a PDF without text. Analysis status is pipeline's.
+ */
+export const textStatusSchema = Schema.Literals(["extracting", "ready", "failed"]);
+
+/** A resume version's text status. */
+export type TextStatus = typeof textStatusSchema.Type;
+
+/**
+ * Event: a resume version's Markdown was extracted and stored. Published once per version; IDs
+ * only: read the version with `getResumeVersion`. Versions are immutable, so there is no revision.
+ */
+export const resumeVersionAddedSchema = Schema.Struct({
+  profileId: profileIdSchema,
   resumeId: resumeIdSchema,
   resumeVersionId: resumeVersionIdSchema,
 });
 
-/** A resume's original version became ready. */
-export type ResumeReady = typeof resumeReadySchema.Type;
+/** A resume version's Markdown was stored. */
+export type ResumeVersionAdded = typeof resumeVersionAddedSchema.Type;
 
 /** User-entered resume title; surrounding whitespace is trimmed. */
 const titleSchema = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200));
@@ -75,13 +87,25 @@ export const getProfileInputSchema = Schema.Struct({ userId: userIdSchema });
 /** Whose profile to read. */
 export type GetProfileInput = typeof getProfileInputSchema.Type;
 
-/** A user's complete profile, replacing the stored one. */
-export const updateProfileInputSchema = Schema.Struct({
-  ...profileSchema.fields,
-  userId: userIdSchema,
-});
+/** The editable profile fields; absent fields are kept. */
+export const profilePatchSchema = Schema.Struct(
+  Struct.map(profileSchema.fields, Schema.optionalKey),
+);
 
-/** A user's complete profile, replacing the stored one. */
+/** The editable profile fields; absent fields are kept. */
+export type ProfilePatch = typeof profilePatchSchema.Type;
+
+/** A patch of the user's profile with at least one field; the profile is created on the first write. */
+export const updateProfileInputSchema = Schema.Struct({
+  ...profilePatchSchema.fields,
+  userId: userIdSchema,
+}).check(
+  Schema.makeFilter((input) => Object.keys(input).some((key) => key !== "userId"), {
+    expected: "at least one profile field",
+  }),
+);
+
+/** A patch of the user's profile. */
 export type UpdateProfileInput = typeof updateProfileInputSchema.Type;
 
 /** A new titled resume whose original version is made from `source`. */
@@ -136,19 +160,23 @@ export const listResumesInputSchema = getProfileInputSchema;
 /** Whose resumes to list. */
 export type ListResumesInput = typeof listResumesInputSchema.Type;
 
-/** One resume without its Markdown or structured resume. */
+/**
+ * One resume as the HTTP API shows it, without its Markdown or structured resume. Composed by
+ * endpoints from profile's text status and pipeline's resume analysis.
+ */
 const resumeSummarySchema = Schema.Struct({
   id: resumeIdSchema,
   title: titleSchema,
   createdAt: Schema.DateTimeUtcFromString,
   /**
-   * Its version's status: processing until its Markdown and structured resume are stored, then
-   * ready; failed when processing ended without them, e.g. a PDF without text.
+   * Its original version's status: processing until its Markdown and structured resume are
+   * stored, then ready; failed when extraction or analysis ended without them, e.g. a PDF
+   * without text.
    */
   status: Schema.Literals(["processing", "ready", "failed"]),
 });
 
-/** One resume; Markdown and structured resume exist only when ready. */
+/** One resume as the HTTP API shows it; Markdown and structured resume exist only when ready. */
 export const resumeSchema = Schema.Union([
   Schema.Struct({ ...resumeSummarySchema.fields, status: Schema.Literal("processing") }),
   Schema.Struct({ ...resumeSummarySchema.fields, status: Schema.Literal("failed") }),
@@ -168,13 +196,6 @@ export const listResumesOutputSchema = Schema.Array(resumeSummarySchema);
 
 /** One listed resume, without Markdown or structured content. */
 export type ResumeSummary = typeof resumeSummarySchema.Type;
-
-/** The user has no profile yet; one is created with their first profile update or resume. */
-export class ProfileNotFound extends Schema.TaggedError<ProfileNotFound>()(
-  "ProfileNotFound",
-  { userId: userIdSchema },
-  { httpApiStatus: 404 },
-) {}
 
 /** The resume is absent, deleted or not the user's; these cases are indistinguishable. */
 export class ResumeNotFound extends Schema.TaggedError<ResumeNotFound>()(

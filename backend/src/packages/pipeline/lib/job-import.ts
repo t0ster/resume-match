@@ -30,8 +30,12 @@ const importFailureMessages = {
   SalaryEvidenceNotFound: "Extracted salary could not be verified",
 } as const satisfies Record<FindJobError["_tag"], string>;
 
-/** A settled item's job: imported, or failed with a safe message. */
-type SettledItemJob = Exclude<ImportBatch["items"][number]["job"], { status: "pending" }>;
+/** A settled URL's outcome, without its URL: imported, or failed with a safe message. */
+type Settled = { status: "imported"; jobId: JobId } | { status: "failed"; error: string };
+
+/** A batch with no pending URL is complete. */
+export const isBatchComplete = (batch: ImportBatch) =>
+  batch.urls.every(({ status }) => status !== "pending");
 
 /** The durable operations an import needs from its runner; both are journaled by the caller. */
 export interface ImportIo<R> {
@@ -42,25 +46,23 @@ export interface ImportIo<R> {
 }
 
 /**
- * Imports a just-submitted, running batch: an item is ready once its job is saved, failed when
- * finding the job failed; the batch completes once every item settled, and a defect stops it as
- * failed with its items as reported so far.
+ * Imports a just-submitted batch: a URL is imported once its job's import is recorded, failed when
+ * finding the job failed; the batch completes once no URL is pending, and a defect stops it with
+ * its pending URLs failed.
  */
 export const runImport = <R>(batch: ImportBatch, io: ImportIo<R>) => {
   let progress = batch;
-  const setItems = (indexes: ReadonlyArray<number>, job: SettledItemJob) => {
-    const items = [...progress.items];
-    for (const index of indexes) {
-      const item = items[index];
-      if (!item) throw new Error(`Import batch has no item ${index}`);
-      items[index] = { ...item, job };
-    }
-    progress = { ...progress, items };
+  const settle = (index: number, outcome: Settled) => {
+    const urls = [...progress.urls];
+    const item = urls[index];
+    if (!item) throw new Error(`Import batch has no URL ${index}`);
+    urls[index] = { url: item.url, ...outcome };
+    progress = { ...progress, urls };
   };
   return Effect.gen(function* () {
     // One fetch per item; an item's index is its identity in the race.
     const pending = new Map(
-      yield* Effect.forEach(progress.items, ({ url }, index) =>
+      yield* Effect.forEach(progress.urls, ({ url }, index) =>
         Effect.map(
           Restate.fork(
             Restate.result(jobFetching.findOrFetchJob(url)).pipe(
@@ -76,26 +78,32 @@ export const runImport = <R>(batch: ImportBatch, io: ImportIo<R>) => {
       const { index, result } = yield* Restate.raceAll([...pending.values()].map(Restate.join));
       pending.delete(index);
       if (Result.isFailure(result)) {
-        setItems([index], { status: "failed", error: importFailureMessages[result.failure._tag] });
+        settle(index, { status: "failed", error: importFailureMessages[result.failure._tag] });
       } else {
         const { jobId } = result.success;
         if (!saved.has(jobId)) {
           yield* io.saveJob(result.success);
           saved.add(jobId);
         }
-        setItems([index], { status: "ready", jobId });
+        settle(index, { status: "imported", jobId });
       }
-      if (pending.size === 0) progress = { ...progress, status: "completed" };
       yield* io.saveProgress(progress);
     }
   }).pipe(
     Restate.onError(() =>
       Effect.gen(function* () {
         yield* Effect.logError("Import batch stopped", {
-          batchId: batch.id,
+          batchId: batch.batchId,
           invocationId: yield* Restate.currentInvocationId,
         });
-        progress = { ...progress, status: "failed" };
+        progress = {
+          ...progress,
+          urls: progress.urls.map((outcome) =>
+            outcome.status === "pending"
+              ? { url: outcome.url, status: "failed" as const, error: "Import stopped" }
+              : outcome,
+          ),
+        };
         yield* io.saveProgress(progress);
       }),
     ),

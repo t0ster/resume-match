@@ -12,10 +12,14 @@ import { devUiQueryKey } from "#pages/dev-ui/api/jobs.queries.ts"
 import { importUrls } from "#pages/dev-ui/api/imports.functions.ts"
 import { importsQueryOptions } from "#pages/dev-ui/api/imports.queries.ts"
 
-type ImportItem = ImportBatch["items"][number]
+type ImportOutcome = ImportBatch["urls"][number]
 
-/** Status shown by a job badge; batches show running as pending. */
-type BadgeStatus = ImportItem["job"]["status"] | "stopped"
+/** Status shown by a badge; a batch shows "pending" while any URL is. */
+type BadgeStatus = ImportOutcome["status"]
+
+/** A batch is complete once no URL is pending. */
+const isComplete = (batch: ImportBatch) =>
+  batch.urls.every((outcome) => outcome.status !== "pending")
 
 /** Lines of the textarea that are http(s) URLs; undefined when any other line is not empty. */
 function parseUrls(text: string): Array<string> | undefined {
@@ -31,7 +35,7 @@ function parseUrls(text: string): Array<string> | undefined {
 
 /**
  * Imports job URLs into the development user's ready resumes and lists recent import batches,
- * polled while any runs, with each URL's job status.
+ * polled while any URL is pending, with each URL's outcome.
  */
 export function ImportJobsPanel() {
   const queryClient = useQueryClient()
@@ -54,15 +58,15 @@ export function ImportJobsPanel() {
     },
   })
 
-  // Finished batches may have added jobs, even when an internal failure stopped later work.
-  // Refresh job lists whenever a batch is first seen finished, including one that finished
-  // before any poll saw it running; batches already finished at the first load are known.
+  // Completed batches may have added jobs. Refresh job lists whenever a batch is first seen
+  // complete, including one that completed before any poll saw it pending; batches already
+  // complete at the first load are known.
   const finishedIds = useRef<Set<string>>(undefined)
   useEffect(() => {
     if (!imports.data) return
     const finished = imports.data
-      .filter((batch) => batch.status !== "running")
-      .map((batch) => batch.id)
+      .filter(isComplete)
+      .map((batch) => batch.batchId)
     const known = finishedIds.current
     if (known && finished.some((id) => !known.has(id))) {
       void queryClient.invalidateQueries({ queryKey: devUiQueryKey })
@@ -142,7 +146,7 @@ export function ImportJobsPanel() {
         ) : (
           <ul className="space-y-4" aria-label="Import batches">
             {imports.data.map((batch) => (
-              <ImportBatchRow key={batch.id} batch={batch} />
+              <ImportBatchRow key={batch.batchId} batch={batch} />
             ))}
           </ul>
         )}
@@ -162,96 +166,65 @@ function submittedLabel(dateTime: DateTime.Utc) {
 }
 
 function ImportBatchRow({ batch }: { batch: ImportBatch }) {
-  const jobs = batch.items.map((item) => item.job)
-  const count = <T extends { status: string }>(
-    items: Array<T>,
-    status: T["status"]
-  ) => items.filter((item) => item.status === status).length
+  const count = (status: ImportOutcome["status"]) =>
+    batch.urls.filter((outcome) => outcome.status === status).length
+  const complete = isComplete(batch)
 
   return (
-    <li className="space-y-2 border-t pt-4" aria-label={`Import ${batch.id}`}>
+    <li
+      className="space-y-2 border-t pt-4"
+      aria-label={`Import ${batch.batchId}`}
+    >
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge
-          status={
-            batch.status === "running"
-              ? "pending"
-              : batch.status === "failed"
-                ? "failed"
-                : "ready"
-          }
-        >
-          {batch.status === "running"
-            ? "Running"
-            : batch.status === "failed"
-              ? "Failed"
-              : "Completed"}
+        <StatusBadge status={complete ? "imported" : "pending"}>
+          {complete ? "Completed" : "Running"}
         </StatusBadge>
         <span>
-          Jobs {count(jobs, "ready")}/{jobs.length} ready
-          {count(jobs, "failed") > 0 && ` · ${count(jobs, "failed")} failed`}
+          Jobs {count("imported")}/{batch.urls.length} imported
+          {count("failed") > 0 && ` · ${count("failed")} failed`}
         </span>
         <time
-          dateTime={DateTime.formatIso(batch.submittedAt)}
+          dateTime={DateTime.formatIso(batch.createdAt)}
           className="text-xs text-muted-foreground"
         >
-          {submittedLabel(batch.submittedAt)}
+          {submittedLabel(batch.createdAt)}
         </time>
         <span className="font-mono text-xs text-muted-foreground">
-          {batch.id}
+          {batch.batchId}
         </span>
       </div>
-      {batch.status === "failed" && (
-        <p role="alert" className="text-red-700 dark:text-red-300">
-          Import stopped because of an internal error.
-        </p>
-      )}
       <ul className="space-y-1.5">
-        {batch.items.map((item) => (
-          <ImportItemRow
-            key={item.url.href}
-            item={item}
-            stopped={batch.status === "failed"}
-          />
+        {batch.urls.map((outcome) => (
+          <ImportOutcomeRow key={outcome.url.href} outcome={outcome} />
         ))}
       </ul>
     </li>
   )
 }
 
-function ImportItemRow({
-  item,
-  stopped,
-}: {
-  item: ImportItem
-  stopped: boolean
-}) {
-  const { job } = item
-  const status = stopped && job.status === "pending" ? "stopped" : job.status
-
+function ImportOutcomeRow({ outcome }: { outcome: ImportOutcome }) {
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
-      <StatusBadge status={status}>
-        {status === "stopped"
-          ? "Stopped"
-          : job.status === "pending"
-            ? "Importing"
-            : job.status === "ready"
-              ? "Imported"
-              : "Failed"}
+      <StatusBadge status={outcome.status}>
+        {outcome.status === "pending"
+          ? "Importing"
+          : outcome.status === "imported"
+            ? "Imported"
+            : "Failed"}
       </StatusBadge>
       <a
-        href={item.url.href}
+        href={outcome.url.href}
         target="_blank"
         rel="noreferrer"
         className="break-all hover:underline"
       >
-        {item.url.href}
+        {outcome.url.href}
       </a>
-      {job.status === "ready" && (
-        <span className="text-muted-foreground">{job.jobId}</span>
+      {outcome.status === "imported" && (
+        <span className="text-muted-foreground">{outcome.jobId}</span>
       )}
-      {job.status === "failed" && (
-        <span className="text-red-700 dark:text-red-300">{job.error}</span>
+      {outcome.status === "failed" && (
+        <span className="text-red-700 dark:text-red-300">{outcome.error}</span>
       )}
     </li>
   )
@@ -268,13 +241,12 @@ function StatusBadge({
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium",
-        status === "ready" &&
+        status === "imported" &&
           "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
         status === "pending" &&
           "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
         status === "failed" &&
-          "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
-        status === "stopped" && "bg-muted text-muted-foreground"
+          "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200"
       )}
     >
       {status === "pending" && (

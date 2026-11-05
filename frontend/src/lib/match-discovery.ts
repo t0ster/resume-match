@@ -1,15 +1,15 @@
 import { useEffect, useRef } from "react"
 import { Struct } from "effect"
-import { jobListMatchSchema } from "@repo/backend/job-list/schema"
-import type { JobListMatch } from "@repo/backend/job-list/schema"
+import { entryMatchSchema } from "@repo/backend/job-list/schema"
+import type { EntryMatch } from "@repo/backend/job-list/schema"
 
 const matchClassifierIds = Struct.keys(
-  jobListMatchSchema.fields.classifiers.fields
+  entryMatchSchema.fields.classifiers.fields
 )
 
 /** Match classifier results a ready match still lacks: they compute after assessments. */
 export const missingMatchClassifiers = (
-  classifiers: JobListMatch["classifiers"]
+  classifiers: EntryMatch["classifiers"]
 ) => matchClassifierIds.filter((id) => classifiers[id] === undefined).length
 
 /** How long a job list keeps polling for matches that may still appear while nothing changes. */

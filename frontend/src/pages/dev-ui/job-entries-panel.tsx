@@ -8,7 +8,7 @@ import {
 import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
 import { DateTime } from "effect"
-import type { JobListEntry } from "@repo/backend/job-list/schema"
+import type { JobEntry } from "@repo/backend/job-list/schema"
 import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import { Checkbox } from "#components/ui/checkbox"
@@ -62,8 +62,8 @@ export function JobEntriesPanel({
   onNoteDraftChange,
 }: {
   resumeId: string
-  selectedJobId: JobListEntry["job"]["id"] | undefined
-  onSelect: (job: JobListEntry["job"]) => void
+  selectedJobId: JobEntry["jobId"] | undefined
+  onSelect: (entry: Pick<JobEntry, "jobId" | "posting">) => void
   noteDraft: string | undefined
   onNoteDraftChange: (draft: string | undefined) => void
 }): React.JSX.Element {
@@ -80,7 +80,7 @@ export function JobEntriesPanel({
         .reduce(
           (sum, match) =>
             sum +
-            (match.status === "ready"
+            (match.assessmentStatus === "ready"
               ? missingMatchClassifiers(match.classifiers)
               : 0),
           0
@@ -101,9 +101,7 @@ export function JobEntriesPanel({
   const seen = new Set<string>()
   const loaded = pages.data?.pages
     .flatMap((page) => page.items)
-    .filter(
-      (entry) => !seen.has(entry.job.id) && Boolean(seen.add(entry.job.id))
-    )
+    .filter((entry) => !seen.has(entry.jobId) && Boolean(seen.add(entry.jobId)))
   const counts = pages.data?.pages[0]?.counts
   const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
   /** Synchronous: no read starts while a job write is pending. */
@@ -119,26 +117,24 @@ export function JobEntriesPanel({
   const [checked, setChecked] = useState(new Set<string>())
   const checkedIds =
     loaded
-      ?.filter((entry) => checked.has(entry.job.id))
-      .map((entry) => entry.job.id) ?? []
-  const loadedSelection = loaded?.find(
-    (entry) => entry.job.id === selectedJobId
-  )
+      ?.filter((entry) => checked.has(entry.jobId))
+      .map((entry) => entry.jobId) ?? []
+  const loadedSelection = loaded?.find((entry) => entry.jobId === selectedJobId)
   // A selected job outside the loaded pages is read on its own.
   const selectedJob = useQuery({
-    ...jobQueryOptions(selectedJobId ?? ("" as JobListEntry["job"]["id"])),
+    ...jobQueryOptions(selectedJobId ?? ("" as JobEntry["jobId"])),
     enabled: selectedJobId !== undefined && !loadedSelection,
   }).data
   const selected = loadedSelection
     ? {
-        jobId: loadedSelection.job.id,
-        title: loadedSelection.job.title,
+        jobId: loadedSelection.jobId,
+        title: loadedSelection.posting.title,
         note: loadedSelection.note,
       }
-    : selectedJob && selectedJob.id === selectedJobId
+    : selectedJob && selectedJob.jobId === selectedJobId
       ? {
-          jobId: selectedJob.id,
-          title: selectedJob.title,
+          jobId: selectedJob.jobId,
+          title: selectedJob.posting.title,
           note: selectedJob.note,
         }
       : undefined
@@ -188,7 +184,7 @@ export function JobEntriesPanel({
                       indeterminate={checkedIds.length > 0 && !allChecked}
                       onCheckedChange={(on) =>
                         setChecked(
-                          new Set(on ? loaded.map((entry) => entry.job.id) : [])
+                          new Set(on ? loaded.map((entry) => entry.jobId) : [])
                         )
                       }
                     />
@@ -213,21 +209,21 @@ export function JobEntriesPanel({
               <tbody>
                 {loaded.map((entry) => (
                   <JobEntryRow
-                    key={entry.job.id}
+                    key={entry.jobId}
                     entry={entry}
                     resumeId={resumeId}
-                    selected={entry.job.id === selectedJobId}
-                    checked={checked.has(entry.job.id)}
+                    selected={entry.jobId === selectedJobId}
+                    checked={checked.has(entry.jobId)}
                     disabled={writing}
                     onCheckedChange={(on) =>
                       setChecked((current) => {
                         const next = new Set(current)
-                        if (on) next.add(entry.job.id)
-                        else next.delete(entry.job.id)
+                        if (on) next.add(entry.jobId)
+                        else next.delete(entry.jobId)
                         return next
                       })
                     }
-                    onSelect={() => onSelect(entry.job)}
+                    onSelect={() => onSelect(entry)}
                   />
                 ))}
               </tbody>
@@ -306,7 +302,7 @@ function JobEntryRow({
   onCheckedChange,
   onSelect,
 }: {
-  entry: JobListEntry
+  entry: JobEntry
   resumeId: string
   selected: boolean
   checked: boolean
@@ -314,7 +310,7 @@ function JobEntryRow({
   onCheckedChange: (checked: boolean) => void
   onSelect: () => void
 }) {
-  const { job } = entry
+  const { posting: job } = entry
   const match = entry.matches.find((item) => item.resumeId === resumeId)
   const classifiers = { ...entry.jobClassifiers, ...match?.classifiers }
   const stateLabels = [
@@ -353,7 +349,7 @@ function JobEntryRow({
           {job.title}
         </button>
         <div className="text-xs text-muted-foreground">
-          {job.company} · {job.id}
+          {job.company} · {entry.jobId}
           {job.offline && " · offline"}
         </div>
       </td>
@@ -362,7 +358,7 @@ function JobEntryRow({
       </td>
       <td className="py-2 pr-4 whitespace-nowrap">
         <span className="inline-flex items-center gap-1.5">
-          {match?.status === "processing" && (
+          {match?.assessmentStatus === "processing" && (
             <LoaderCircle
               className="size-3 animate-spin"
               aria-label="Processing"
@@ -381,7 +377,7 @@ function JobEntryRow({
                 {match.summary.preferred.unknown} unknown
               </span>
             </span>
-          ) : match?.status === "failed" ? (
+          ) : match?.assessmentStatus === "failed" ? (
             <span className="text-red-700 dark:text-red-300">
               Matching failed
             </span>

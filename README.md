@@ -30,7 +30,8 @@ hardcoded user ID `dev-user`, and server-only
 Both are thin wrappers over the corresponding client methods: callers provide the API input
 without `userId`, and receive the API result unchanged. Creation enforces a 10 MB decoded PDF
 limit in its server-function validator and accepts `{ requestId, resumeId, title, source }`;
-preferences are read and replaced with `getProfile` / `updateProfile`. Upload adaptation belongs
+preferences are read with `getProfile` and partially updated with `updateProfile` (only the
+changed fields are sent). Upload adaptation belongs
 at the caller, not in these wrappers.
 
 ## Usage
@@ -43,18 +44,20 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured resume + structured job → criterion assessments (`MatchingCore.assessCriterions`).
 - `postings`: global job postings: crawling by URL (via `job-scraper`), normalizing and persisting; a stored job is never refetched and keeps its stored Markdown, so its analysis and matches stay consistent; `listLatestJobs` for debugging.
-- `pipeline`: URL imports, each posting's structured job and job classifier results (computed when a job is imported; only absent results are filled, stored ones are never refreshed), and each resume's matches.
+- `pipeline`: URL imports, each resume version's structured resume, each posting's structured job and job classifier results (computed when a job is imported; only absent results are filled, stored ones are never refreshed), and each resume's matches.
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
-- `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown).
+- `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown), whose text extraction it runs.
 - `job-list`: the user's job list with shared triage and labels, over its copies of postings, job classifiers and match list items.
+- `endpoints`: the HTTP API (`endpoints/api`) and the Restate endpoint (`endpoints/restate`); composes reads across modules and wires events to their consumers.
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable
 source-qualified IDs such as `djinni:853571`.
 
-Package APIs exchange `MarkdownWithMeta<M>` (`{ markdown, metadata }`), not YAML-bearing strings.
-File adapters (`backend/src/lib/markdown.ts`) parse frontmatter; job and resume packages receive
-separate metadata.
+Scraped documents use `MarkdownWithMeta<M>` (`{ markdown, metadata }`), not YAML-bearing strings:
+`job-scraper` output and the legacy `structured-resume-v0` input. File adapters
+(`backend/src/lib/markdown.ts`) parse frontmatter. `structured-job` and `structured-resume` take
+Markdown strings; `matching-core` takes a structured resume and a structured job.
 
 ### Restate backend
 
@@ -78,13 +81,13 @@ Package boundaries and why matching runs as it does: [ADR 0002](docs/adr/0002-mo
 
 #### Recovery
 
-Background work (job analysis, matching, job-list copies) runs in Restate, which records each
+Background work (job and resume analysis, matching, job-list copies) runs in Restate, which records each
 step's result and each send, so work continues after a crash; it does not guarantee the work
 succeeds. Ingress in dev: `http://127.0.0.1:8082` (`RESTATE_INGRESS_URL`). There are no event
 re-send backfills.
 
-Before any paid recovery, count the missing work read-only: missing structured jobs and job
-classifier results, and the matching they start (one criterion assessment plus one call per match
+Before any paid recovery, count the missing work read-only: missing structured jobs, job
+classifier results and structured resumes, and the matching they start (one criterion assessment plus one call per match
 classifier, for every affected user's ready resume and job). Each model step makes up to 3
 attempts. Proceed only within the approved budget. `analyzeMissing`'s `limit` bounds jobs, not
 model calls; its dry run counts missing job results only, not the matching they start.
@@ -93,7 +96,7 @@ model calls; its dry run counts missing job results only, not the matching they 
 |---|---|---|
 | Jobs with no structured job or a missing job classifier result | `analyzeMissing`: dry run a page, run the same page, then the next page with `afterJobId` = the run's `next` | Yes |
 | A job missing from a user's job list, or its matches failed or incomplete | Re-import its URL through `/pipeline/importUrls` with a **new** `batchId` (a reused one is ignored); also retries the job's missing analysis. A job deleted from the trash stays deleted (its entry is a tombstone) | Yes |
-| A ready resume version missing matches | Send its `ResumeReady` to `MatchingTriggers.onResumeReady`; it ignores a version that is not a ready, non-deleted resume of that user. Failed structuring needs a re-upload | Yes |
+| A resume version missing its analysis or matches | Re-send its `ResumeVersionAdded` to `ResumeAnalysis.onResumeVersionAdded`: it ignores a version that is not the profile's or has no ready text, computes only the missing analysis (retrying a failed one), then starts the missing matches | Yes |
 | A resume whose extraction failed (e.g. a PDF without text) | Re-upload a corrected file; this creates a new resume, the failed one stays failed | Yes |
 | An invocation paused (a handler kept failing on a bug) | Fix the cause, then `restate invocations list --status paused` and `restate invocations resume <id>` | As resumed |
 | An invocation failed for good (handlers with `onDefect: "fail"`, e.g. matching) | Its result stays absent: use the analysis, re-import or resume row above | Yes |
@@ -111,10 +114,10 @@ curl -X POST http://127.0.0.1:47382/pipeline/importUrls \
   -H 'content-type: application/json' \
   -d '{"userId":"dev-user","batchId":"<new-uuid>","urls":["<url>"]}'
 
-# Ready resume version missing matches (an original version's ID is its resume ID)
-curl -X POST http://127.0.0.1:8082/MatchingTriggers/onResumeReady/send \
+# Resume version missing analysis or matches (an original version's ID is its resume ID)
+curl -X POST http://127.0.0.1:8082/ResumeAnalysis/<version-id>/onResumeVersionAdded/send \
   -H 'content-type: application/json' \
-  -d '{"userId":"dev-user","resumeId":"<resume-id>","resumeVersionId":"<resume-id>"}'
+  -d '{"profileId":"<profile-id>","resumeId":"<resume-id>","resumeVersionId":"<version-id>"}'
 ```
 
 Example SQL repair of job-list's job classifier copy (writers stopped first):
@@ -136,14 +139,15 @@ Run `bun run serve` for the API only. `API_PORT` defaults to `47382`; configurat
 This server-to-server API trusts the caller-supplied `userId`; it does not authenticate users.
 POST JSON to service-owned operation paths:
 
-- `/profile/getProfile`: `{ userId }` → `200 Profile`; an empty profile for unknown users.
-- `/profile/updateProfile`: `{ userId, country, employmentTypes, locationTypes, languages }` → `200 Profile`; replaces the profile.
+- `/profile/getProfile`: `{ userId }` → `200 Profile`, or `null` before the user's profile is created (by a
+  preference update, a resume, an import or a label).
+- `/profile/updateProfile`: `{ userId, country?, employmentTypes?, locationTypes?, languages? }` → `200 Profile`; applies the given fields (at least one, else `400`), keeps the others, and creates the profile on first write.
 - `/profile/createResume`: `{ requestId, userId, resumeId, title, source }` (`source`: `{ markdown }` or
   `{ pdfBase64 }`) → `200 { resumeId }`, or `409` for a taken resume ID. Creates a processing resume
   and returns while it is processed; retries reuse `requestId` as the Restate idempotency key.
 - `/profile/getResume`: `{ userId, resumeId }` → `200 Resume` with title
-  (`processing`, `ready` with content, or `failed` without content), or `404` when absent, deleted
-  or owned by another user.
+  (`processing`, `ready` with content, or `failed` without content; composed from profile's text
+  extraction and pipeline's resume analysis), or `404` when absent, deleted or owned by another user.
 - `/profile/listResumes`: `{ userId }` → `200 ResumeSummary[]`, oldest first, without content.
 - `/profile/deleteResume`: `{ userId, resumeId }` → `200 { resumeId }`, or `404`. Repeated deletion succeeds.
 - `/profile/renameResume`: renames a resume.
@@ -151,11 +155,11 @@ POST JSON to service-owned operation paths:
 - `/job-list/listJobEntries`: `{ userId, folder, sort, resumeId?, query?, cursor?, limit, counts }` → `200 { items, next, total, counts }`: one keyset page of job list entries (triage, `matches` per resume).
 - `/job-list/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
 - `/job-list/getJobEntry`: `{ userId, jobId }` → `200` the job with the user's triage and matches, or `404`.
-- `/pipeline/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each job is added to the user's job list and, once analyzed, matched against the user's ready resumes in the background.
-- `/pipeline/listImports`: the user's import batches.
+- `/pipeline/importUrls`: `{ userId, batchId, urls }` → `200 ImportBatch` (`{ batchId, createdAt, urls }`, each URL `pending`, `imported` with `jobId`, or `failed` with `error`); each job is added to the user's job list and, once analyzed, matched against the user's ready resumes in the background.
+- `/pipeline/listImports`: the user's import batches, newest first; a batch is complete once no URL is pending.
 - Triage and labels: `/job-list/{listLabels,createLabel,setJobLabel,setJobSeen,setJobStage,setJobStarred,setJobArchived,setJobTrashed,setJobNote,deleteJobs,emptyTrash}`.
 
-A resume that becomes ready is matched against the user's job list automatically; no re-import is needed.
+A resume that becomes ready is matched against the profile's imported jobs automatically; no re-import is needed.
 
 Services own input validation. HTTP maps invalid input to `400`, taken resume IDs to `409`,
 and unexpected failures to `500` (Restate HTTP failures to `502`).

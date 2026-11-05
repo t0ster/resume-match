@@ -7,8 +7,8 @@ import type { jobSchema } from "#packages/structured-job/schema";
 const lower = <T extends string>(value: T) => value.toLowerCase() as Lowercase<T>;
 
 /**
- * Converts typed Djinni metadata and Markdown to an encoded job with its offline state and without
- * a structured job; the caller decodes it with `jobSchema`.
+ * Converts typed Djinni metadata and Markdown to an encoded job with its offline state; the caller
+ * decodes it with `jobSchema`.
  */
 export function documentToJob({
   markdown,
@@ -22,7 +22,7 @@ export function documentToJob({
     url: metadata.url,
     datePosted: DateTime.formatIso(metadata.datePosted),
     lastFetchedAt: DateTime.formatIso(metadata.lastFetchedAt),
-    offline: metadata.offline ?? false,
+    offline: metadata.offline,
     markdown,
     salary: salary
       ? "level" in salary
@@ -32,6 +32,5 @@ export function documentToJob({
     employmentType: metadata.employmentType ? lower(metadata.employmentType) : null,
     locationTypes: metadata.locationTypes?.map(lower) ?? [],
     candidateCountries: metadata.candidateCountries ?? [],
-    structured: null,
   };
 }

@@ -11,7 +11,7 @@ import { JobConversionFailed } from "./schema";
 
 /**
  * Converts a crawled job to a validated job, dispatching by `crawled.source`; preserves offline
- * state, without a structured job.
+ * state.
  */
 export const crawledJobToJob = Effect.fn("crawledJobToJob")(function* (
   url: URL,

@@ -21,6 +21,9 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 
 // ---------- enums (TS-only; stored as text, not enforced in DB) ----------
 
+/** Analysis status: processing until the structured resume is stored, then ready; failed when analysis ended without it. */
+type AnalysisStatus = "processing" | "ready" | "failed";
+
 /** Assessment status: processing from when matching starts, ready once the criterion assessments
  * are stored, or failed when matching ended without them; a retry starts processing
  * again. */
@@ -40,6 +43,20 @@ interface StructuredJobColumn {
   }[];
   /** Exact job Markdown substrings by evidence ID. */
   evidence: Record<string, { quote: string }>;
+}
+
+/** resume-match `StructuredResume`: numbered lines and stated roles. */
+interface StructuredResumeColumn {
+  lines: readonly { id: ResumeLineId; text: string }[];
+  roles: readonly {
+    titleLineId: ResumeLineId;
+    dateLineId: ResumeLineId;
+    /** YYYY-MM or YYYY. */
+    startDate: string;
+    /** Same format as `startDate`; null when current. */
+    endDate: string | null;
+    datePrecision: "year" | "month";
+  }[];
 }
 
 // ---------- classify results (shapes owned by `classify`) ----------
@@ -106,6 +123,26 @@ export const jobAnalyses = schema.table("job_analyses", {
   revision: bigint("revision", { mode: "number" }).notNull().default(1),
   createdAt: createdAt(),
 });
+
+// ---------- resume analyses ----------
+
+/** A resume version's analysis: its structured resume, computed from the version's Markdown. */
+export const resumeAnalyses = schema.table(
+  "resume_analyses",
+  {
+    /** Profile resume version ID. */
+    resumeVersionId: text("resume_version_id").primaryKey(),
+    /** Owner, copied from `ResumeVersionAdded`. */
+    profileId: uuid("profile_id").notNull(),
+    /** See {@link AnalysisStatus}. */
+    status: text("status").$type<AnalysisStatus>().notNull(),
+    /** resume-match `StructuredResume`; NULL until ready. */
+    structured: jsonb("structured").$type<StructuredResumeColumn>(),
+    createdAt: createdAt(),
+  },
+  // A profile's resume analyses.
+  (t) => [index("resume_analyses_profile_id_idx").on(t.profileId, t.resumeVersionId)],
+);
 
 // ---------- matches ----------
 

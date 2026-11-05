@@ -104,8 +104,7 @@ export const employmentTypeSchema = Schema.Literals([
 export const locationTypeSchema = Schema.Literals(["telecommute", "onsite", "hybrid"]);
 
 /**
- * Parses a source-independent job: posting facts, Job Markdown and, once extracted, its
- * structured job. Each job source converts its own vocabulary to these; source-specific fields
+ * Parses a source-independent job: posting facts and Job Markdown. Each job source converts its own vocabulary to these; source-specific fields
  * stay with the source. Enum values are snake_case (schema.org `employmentType`); ISO codes stay as
  * published. Vocabularies are shared with profiles.
  */
@@ -137,9 +136,7 @@ export const jobSchema = Schema.Struct({
   candidateCountries: Schema.Array(
     Schema.Union([countryCodeSchema, Schema.Literals(["EUROPE", "EU", "WORLDWIDE"])]),
   ),
-  /** Null until extracted from `markdown`. */
-  structured: Schema.NullOr(structuredJobSchema),
 });
 
-/** A job: posting facts and Job Markdown, stored by postings; structured job, stored by pipeline. */
+/** A job: posting facts and Job Markdown, stored by postings. */
 export type Job = typeof jobSchema.Type;

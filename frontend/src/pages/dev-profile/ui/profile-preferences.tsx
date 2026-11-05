@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query"
 import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import type { Profile } from "@repo/backend/profile/schema"
+import type { Profile, ProfilePatch } from "@repo/backend/profile/schema"
 import { Button } from "#components/ui/button"
 import {
   Card,
@@ -54,7 +54,7 @@ import {
 
 type CountryOption = (typeof countryOptions)[number]
 
-/** Shared candidate facts and work preferences; saving replaces the full profile. */
+/** Shared candidate facts and work preferences; saving sends only the changed fields. */
 export function ProfilePreferences() {
   const { data: profile } = useSuspenseQuery(profileQueryOptions)
   const queryClient = useQueryClient()
@@ -66,7 +66,7 @@ export function ProfilePreferences() {
     countryOptions.find((option) => option.code === current.country) ?? null
   const { locationTypes, employmentTypes, languages } = current
   const mutation = useMutation({
-    mutationFn: (data: Profile) => save({ data }),
+    mutationFn: (data: ProfilePatch) => save({ data }),
     onSuccess: async (saved) => {
       await queryClient.cancelQueries({
         queryKey: profileQueryOptions.queryKey,
@@ -75,21 +75,24 @@ export function ProfilePreferences() {
       setDraft(undefined)
     },
   })
-  const dirty =
-    current.country !== profile.country ||
-    employmentTypeOptions.some(
+  const patch: ProfilePatch = {
+    ...(current.country !== profile.country && { country: current.country }),
+    ...(employmentTypeOptions.some(
       ({ value }) =>
         employmentTypes.includes(value) !==
         profile.employmentTypes.includes(value)
-    ) ||
-    workArrangementOptions.some(
+    ) && { employmentTypes }),
+    ...(workArrangementOptions.some(
       ({ value }) =>
         locationTypes.includes(value) !== profile.locationTypes.includes(value)
-    ) ||
-    Object.keys(languages).length !== Object.keys(profile.languages).length ||
-    Object.entries(languages).some(
-      ([code, level]) => profile.languages[code] !== level
-    )
+    ) && { locationTypes }),
+    ...((Object.keys(languages).length !==
+      Object.keys(profile.languages).length ||
+      Object.entries(languages).some(
+        ([code, level]) => profile.languages[code] !== level
+      )) && { languages }),
+  }
+  const dirty = Object.keys(patch).length > 0
   const edit = (changes: Partial<Profile>) => {
     setDraft({ ...current, ...changes })
     mutation.reset()
@@ -103,7 +106,7 @@ export function ProfilePreferences() {
       aria-busy={mutation.isPending}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!inactive && dirty) mutation.mutate(current)
+        if (!inactive && dirty) mutation.mutate(patch)
       }}
     >
       <Card>

@@ -61,14 +61,14 @@ export interface Interface {
   readonly setJobNote: (
     input: JobListSchema.SetJobNoteInput,
   ) => Effect.Effect<JobListSchema.SetJobNoteOutput, JobListSchema.JobNotInJobList>;
-  /** One job of the user's job list with the user's triage, labels and ready resumes' matches. */
+  /** One job of the user's job list with its Job Markdown, structured job, triage, labels and live resumes' matches. */
   readonly getJobEntry: (
     input: JobListSchema.GetJobInput,
-  ) => Effect.Effect<JobListSchema.GetJobOutput, JobListSchema.JobNotInJobList>;
+  ) => Effect.Effect<JobListSchema.JobEntryDetail, JobListSchema.JobNotInJobList>;
   /** The match of one of the user's resumes against a job; does not start matching. */
   readonly getMatch: (
     input: JobListSchema.GetMatchInput,
-  ) => Effect.Effect<JobListSchema.Match, JobListSchema.MatchNotFound>;
+  ) => Effect.Effect<JobListSchema.ResumeMatch, JobListSchema.MatchNotFound>;
   /**
    * One page of the user's job list (offline and unmatched jobs included, deleted entries never)
    * with the page's total and, when requested, its counts; empty for unknown users. Each entry
@@ -100,14 +100,14 @@ export const layer = Layer.effect(
       Profile.Service | JobListStore.Service | Postings.Service | Pipeline.Service
     >();
     /** The user's profile ID; jobs of a user without a profile are not in any job list. */
-    const requireProfileId = (userId: Parameters<typeof profile.findProfileId>[0]) =>
-      Effect.flatMap(profile.findProfileId(userId), (profileId) =>
+    const requireProfileId = (userId: Parameters<typeof profile.getProfileId>[0]) =>
+      Effect.flatMap(profile.getProfileId(userId), (profileId) =>
         profileId ? Effect.succeed(profileId) : Effect.fail(new JobNotInJobList()),
       );
 
     return Service.of({
       listLabels: Effect.fn("JobList.listLabels")(function* ({ userId }) {
-        const profileId = yield* profile.findProfileId(userId);
+        const profileId = yield* profile.getProfileId(userId);
         return profileId ? yield* store.listLabels(profileId) : [];
       }),
       createLabel: Effect.fn("JobList.createLabel")(function* ({ userId, name, color }) {
@@ -132,11 +132,11 @@ export const layer = Layer.effect(
         return yield* store.saveJobTrashed(yield* requireProfileId(input.userId), input);
       }),
       deleteJobs: Effect.fn("JobList.deleteJobs")(function* (input) {
-        const profileId = yield* profile.findProfileId(input.userId);
+        const profileId = yield* profile.getProfileId(input.userId);
         return profileId ? yield* store.deleteTrashedJobs(profileId, input) : [];
       }),
       emptyTrash: Effect.fn("JobList.emptyTrash")(function* (input) {
-        const profileId = yield* profile.findProfileId(input.userId);
+        const profileId = yield* profile.getProfileId(input.userId);
         return profileId ? yield* store.deleteTrashedJobs(profileId, {}) : [];
       }),
       setJobNote: Effect.fn("JobList.setJobNote")(function* (input) {

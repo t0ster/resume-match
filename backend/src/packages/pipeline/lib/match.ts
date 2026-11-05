@@ -15,6 +15,7 @@ import { Classify } from "#packages/classify/service";
 import type { Assessment, CriterionAssessment } from "#packages/matching-core/schema";
 import { MatchingCore } from "#packages/matching-core/service";
 import { Postings } from "#packages/postings/service";
+import type { ResumeVersionId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobCriterion, JobId, StructuredJob } from "#packages/structured-job/schema";
 
@@ -74,6 +75,18 @@ const summarizeJobMatch = Effect.fnUntraced(function* (
   return summary;
 });
 
+/**
+ * What matching reads of a resume version: its Markdown (profile) and structured resume (its
+ * analysis); undefined unless its text and analysis are ready and its resume is not deleted.
+ */
+const readyResume = Effect.fnUntraced(function* (resumeVersionId: ResumeVersionId) {
+  const version = yield* (yield* Profile.Service).getResumeVersion(resumeVersionId);
+  if (version?.textStatus !== "ready" || version.markdown === null) return undefined;
+  const [analysis] = yield* (yield* PipelineStore.Service).findResumeAnalyses([resumeVersionId]);
+  if (analysis?.status !== "ready" || analysis.structured === null) return undefined;
+  return { markdown: version.markdown, structured: analysis.structured };
+});
+
 /** The job's stored structured job; a job without one is a defect here. */
 const requireStructuredJob = Effect.fnUntraced(function* (jobId: JobId) {
   const analysis = yield* (yield* PipelineStore.Service).getJobAnalysis(jobId);
@@ -101,7 +114,7 @@ const startAssessment = Effect.fn("startAssessment")(function* (
     );
     return false;
   }
-  const resume = yield* (yield* Profile.Service).findReadyResumeVersion(pair.resumeVersionId);
+  const resume = yield* readyResume(pair.resumeVersionId);
   if (!resume) return false;
   yield* store.startMatching(pair);
   return true;
@@ -131,7 +144,7 @@ const assessCriterions = Effect.fn("assessCriterions")(function* (
     );
     return;
   }
-  const resume = yield* (yield* Profile.Service).findReadyResumeVersion(pair.resumeVersionId);
+  const resume = yield* readyResume(pair.resumeVersionId);
   if (!resume) return;
   const asOf = DateTime.formatIso(yield* DateTime.now).slice(0, 7);
   const criterionAssessments = yield* (yield* MatchingCore.Service).assessCriterions({
@@ -159,7 +172,7 @@ const classifyMatch = Effect.fn("classifyMatch")(function* (
   const store = yield* PipelineStore.Service;
   const stored = yield* store.findStoredMatch(pair.resumeVersionId, pair.jobId);
   if (stored?.classifierResults[classifier]) return;
-  const resume = yield* (yield* Profile.Service).findReadyResumeVersion(pair.resumeVersionId);
+  const resume = yield* readyResume(pair.resumeVersionId);
   if (!resume) return;
   const {
     posting: { markdown },
@@ -263,11 +276,14 @@ export const assessCriterionsStep = (pair: MatchPair) =>
       error: Schema.Never,
     });
     if (!started) return;
-    yield* notifyMatchChanged(pair);
-    yield* Restate.run("assess-criterions", assessCriterions(pair), {
-      success: Schema.Void,
-      error: modelErrorSchema,
-      retry: modelRetry,
+    // The match is stored as processing from here on: any terminal failure must mark it failed.
+    yield* Effect.gen(function* () {
+      yield* notifyMatchChanged(pair);
+      yield* Restate.run("assess-criterions", assessCriterions(pair), {
+        success: Schema.Void,
+        error: modelErrorSchema,
+        retry: modelRetry,
+      });
     }).pipe(
       Restate.onError(() =>
         Effect.gen(function* () {

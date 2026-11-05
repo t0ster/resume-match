@@ -11,7 +11,7 @@ import type * as JobSourcesSchema from "./schema";
 
 export interface Interface {
   /**
-   * Fetches one job page and converts it to a job with its offline state and no structured job.
+   * Fetches one job page and converts it to a job with its offline state.
    * The source's own salary wins; only when it states none is a salary extracted from the Job
    * Markdown by one model call, null when that finds none.
    */

@@ -8,7 +8,7 @@ import { Schema, Struct } from "effect";
 import { jobSchema } from "#packages/structured-job/schema";
 
 /** A job posting from a job source, shared by every user: posting facts and Job Markdown. */
-export const postingSchema = jobSchema.mapFields(Struct.omit(["id", "structured"]));
+export const postingSchema = jobSchema.mapFields(Struct.omit(["id"]));
 
 /** A job posting from a job source, shared by every user. */
 export type Posting = typeof postingSchema.Type;

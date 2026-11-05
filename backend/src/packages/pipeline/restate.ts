@@ -5,7 +5,7 @@
  * {@link JobImports}, keyed by user ID, holds the user's import batches and starts
  * {@link JobImportBatch} for each; the batch reports its progress back to the user's object. The
  * batch fetches jobs through postings' `JobFetching`, records each import, publishes `JobImported`
- * and starts {@link JobAnalysis}, which computes what is absent through {@link JobPreparation}, one
+ * and starts {@link JobAnalysis}, which computes what is absent through {@link JobAnalysisSteps}, one
  * durable step per invocation, so one step's retry never interrupts another.
  * {@link JobMatching} computes each match's results the same way, serialized per pair by
  * {@link PairMatching}; {@link MatchingTriggers} starts pairs as their inputs become ready.
@@ -22,7 +22,7 @@ import { modelErrorSchema } from "#lib/llm";
 import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
 import {
   profileIdSchema,
-  resumeReadySchema,
+  resumeVersionAddedSchema,
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
 import { jobIdSchema, StructuredJobEvidenceNotFound } from "#packages/structured-job/schema";
@@ -31,7 +31,6 @@ import {
   importBatchIdSchema,
   importBatchSchema,
   importUrlsInputSchema,
-  importUrlsOutputSchema,
   listImportsOutputSchema,
 } from "./schema";
 
@@ -45,8 +44,8 @@ export const structureJobError = Schema.Union([
 export type StructureJobError = typeof structureJobError.Type;
 
 /** Computes a stored job's absent analysis results, each its own invocation. */
-export const JobPreparation = Restate.service(
-  "JobPreparation",
+export const JobAnalysisSteps = Restate.service(
+  "JobAnalysisSteps",
   {
     /** Extracts and stores the job's structured job, unless stored. */
     structureJob: Restate.handler({
@@ -181,17 +180,37 @@ export const JobImportBatch = Restate.service(
 );
 
 /**
- * Starts matching when either side of a pair becomes ready: a resume (`onResumeReady`) or an
- * imported job's structured job (`matchJob`, sent right after the structured job is stored).
- * `onResumeReady` is reachable through ingress, so operators can re-send a `ResumeReady`.
+ * Structures resume versions, keyed by resume version ID: one version's requests run one at a
+ * time. Reachable through ingress, so operators can re-send a `ResumeVersionAdded`.
+ */
+export const ResumeAnalysis = Restate.object("ResumeAnalysis", {
+  /**
+   * Checks that the version belongs to `profileId` and has ready text, doing nothing otherwise;
+   * then structures it unless its analysis is ready (also retrying a failed one), and, once ready,
+   * starts `MatchingTriggers.matchResumeVersion`, also when the analysis already existed.
+   */
+  onResumeVersionAdded: Restate.handler({ input: resumeVersionAddedSchema, success: Schema.Void }),
+});
+
+/**
+ * Starts matching when either side of a pair becomes ready: a resume version's analysis
+ * (`matchResumeVersion`) or an imported job's structured job (`matchJob`, sent right after the
+ * structured job is stored).
  */
 export const MatchingTriggers = Restate.service("MatchingTriggers", {
   /**
-   * Checks that the event names a ready, non-deleted resume version of that user, doing nothing
-   * otherwise; then lists the user's imported jobs that have their structured job and starts
-   * matching each pair without waiting.
+   * Starts matching the analyzed resume version against one page of its profile's imported jobs
+   * that have their structured job (after `afterJobId`), then sends the next page to itself;
+   * `PairMatching.matchMissing` skips complete pairs and retries failed or incomplete ones.
    */
-  onResumeReady: Restate.handler({ input: resumeReadySchema, success: Schema.Void }),
+  matchResumeVersion: Restate.handler({
+    input: Schema.Struct({
+      resumeVersionId: resumeVersionIdSchema,
+      afterJobId: Schema.NullOr(jobIdSchema),
+    }),
+    success: Schema.Void,
+    options: { ingressPrivate: true },
+  }),
   /**
    * Starts matching the job against the ready resumes, without a match yet, of one page of profiles
    * that imported it (after `afterProfileId`), then sends the next page to itself. Matching
@@ -207,20 +226,20 @@ export const MatchingTriggers = Restate.service("MatchingTriggers", {
 /** A user's URL import batches, keyed by user ID. */
 export const JobImports = Restate.object("JobImports", {
   /**
-   * Starts importing URLs and returns without waiting; the batch is listed at once. Resubmitting
-   * a listed batch ID starts nothing; the first submission's URLs win.
+   * Starts importing URLs and returns the batch without waiting; the batch is listed at once.
+   * Resubmitting a listed batch ID starts nothing and returns the listed batch.
    */
   importUrls: Restate.handler({
     input: importUrlsInputSchema.mapFields(Struct.omit(["userId"])),
-    success: importUrlsOutputSchema,
+    success: importBatchSchema,
   }),
-  /** The user's batches, newest submission first: running, and recently completed or failed. */
+  /** The user's batches, newest submission first: pending, and recently completed. */
   listImports: Restate.shared(
     Restate.handler({ input: Schema.Void, success: listImportsOutputSchema }),
   ),
   /**
-   * Replaces a running batch's progress; finished batches cannot regress, and are removed a day
-   * after they finish.
+   * Replaces a batch's outcomes while it has pending URLs; a completed batch cannot regress and is
+   * removed a day after it completes.
    */
   saveProgress: Restate.handler({
     input: importBatchSchema,

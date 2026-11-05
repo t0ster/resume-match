@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
-import type { JobListCursor, JobListEntry } from "@repo/backend/job-list/schema"
+import type { JobListCursor, JobEntry } from "@repo/backend/job-list/schema"
 import {
   getJob,
   getMatch,
@@ -32,7 +32,9 @@ export function matchQueryOptions(resumeId: string, jobId: string) {
     queryKey: [...devUiQueryKey, "match", resumeId, jobId],
     queryFn: () => getMatch({ data: { resumeId, jobId } }),
     refetchInterval: (query) =>
-      query.state.data?.status === "processing" ? processingPollMs : false,
+      query.state.data?.assessmentStatus === "processing"
+        ? processingPollMs
+        : false,
   })
 }
 
@@ -50,7 +52,7 @@ export function jobEntriesQueryOptions() {
 }
 
 /** One job of the user's job list; null when not in it. */
-export function jobQueryOptions(jobId: JobListEntry["job"]["id"]) {
+export function jobQueryOptions(jobId: JobEntry["jobId"]) {
   return queryOptions({
     queryKey: [...devUiQueryKey, "job", jobId],
     queryFn: () => getJob({ data: { jobId } }),

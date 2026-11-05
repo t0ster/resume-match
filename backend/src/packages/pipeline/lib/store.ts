@@ -20,6 +20,7 @@ import {
 } from "#packages/matching-core/schema";
 import { type ProfileId, profileIdSchema, type ResumeVersionId } from "#packages/profile/schema";
 import { type JobId, jobIdSchema, type StructuredJob } from "#packages/structured-job/schema";
+import type { StructuredResume } from "#packages/structured-resume/schema";
 
 import {
   type AssessmentStatus,
@@ -28,8 +29,10 @@ import {
   type MatchChanged,
   matchChangedSchema,
   type MatchSummary,
+  type ResumeAnalysis,
+  resumeAnalysisSchema,
 } from "../schema";
-import { importLog, jobAnalyses, matches } from "./tables";
+import { importLog, jobAnalyses, matches, resumeAnalyses } from "./tables";
 
 /** One resume version, one job and the version's owner: what a match row is keyed and owned by. */
 export interface MatchOwner {
@@ -52,7 +55,7 @@ export interface StoredMatch {
 
 /** A stored match as its detail shows it. */
 export interface MatchDetail {
-  readonly status: AssessmentStatus;
+  readonly assessmentStatus: AssessmentStatus;
   readonly asOf: string | null;
   readonly criterionAssessments: readonly CriterionAssessment[] | null;
 }
@@ -74,6 +77,24 @@ export interface Interface {
     classifier: K,
     result: NonNullable<JobClassifierResults[K]>,
   ) => Effect.Effect<void>;
+
+  // ---- resume analyses
+  /** The stored analyses of any of the versions; versions without one are left out. */
+  readonly findResumeAnalyses: (
+    resumeVersionIds: ReadonlyArray<ResumeVersionId>,
+  ) => Effect.Effect<ReadonlyArray<ResumeAnalysis>>;
+  /** Marks the version's analysis processing: inserts it, or retries a failed one; a ready one is kept. */
+  readonly startResumeAnalysis: (
+    resumeVersionId: ResumeVersionId,
+    profileId: ProfileId,
+  ) => Effect.Effect<void>;
+  /** Stores the structured resume and makes the analysis ready, unless one is stored. */
+  readonly completeResumeAnalysis: (
+    resumeVersionId: ResumeVersionId,
+    structured: StructuredResume,
+  ) => Effect.Effect<void>;
+  /** Marks a processing analysis failed: analysis ended without a structured resume. */
+  readonly failResumeAnalysis: (resumeVersionId: ResumeVersionId) => Effect.Effect<void>;
 
   // ---- matches
   /** The version's stored match for the job; undefined when none is stored. */
@@ -134,9 +155,14 @@ export interface Interface {
     afterProfileId: ProfileId | null,
     limit: number,
   ) => Effect.Effect<ReadonlyArray<ProfileId>>;
-  /** The profile's imported jobs that have their structured job. */
+  /**
+   * Up to `limit` of the profile's imported jobs that have their structured job, by job ID, after
+   * `afterJobId` when given (keyset).
+   */
   readonly listImportedStructuredJobIds: (
     profileId: ProfileId,
+    afterJobId: JobId | null,
+    limit: number,
   ) => Effect.Effect<ReadonlyArray<JobId>>;
 }
 
@@ -211,6 +237,56 @@ export const layer = Layer.effect(
           ),
         Effect.orDie,
       ),
+      findResumeAnalyses: Effect.fn("findResumeAnalyses")(function* (resumeVersionIds) {
+        if (resumeVersionIds.length === 0) return [];
+        const rows = yield* db
+          .select({
+            resumeVersionId: resumeAnalyses.resumeVersionId,
+            profileId: resumeAnalyses.profileId,
+            status: resumeAnalyses.status,
+            structured: resumeAnalyses.structured,
+          })
+          .from(resumeAnalyses)
+          .where(inArray(resumeAnalyses.resumeVersionId, [...resumeVersionIds]));
+        return yield* Effect.forEach(rows, (row) =>
+          Schema.decodeUnknownEffect(resumeAnalysisSchema)(row),
+        );
+      }, Effect.orDie),
+      startResumeAnalysis: Effect.fn("startResumeAnalysis")(function* (resumeVersionId, profileId) {
+        yield* db
+          .insert(resumeAnalyses)
+          .values({ resumeVersionId, profileId, status: "processing" })
+          .onConflictDoUpdate({
+            target: resumeAnalyses.resumeVersionId,
+            set: { status: "processing" },
+            setWhere: eq(resumeAnalyses.status, "failed"),
+          });
+      }, Effect.orDie),
+      completeResumeAnalysis: Effect.fn("completeResumeAnalysis")(function* (
+        resumeVersionId,
+        structured,
+      ) {
+        yield* db
+          .update(resumeAnalyses)
+          .set({ status: "ready", structured })
+          .where(
+            and(
+              eq(resumeAnalyses.resumeVersionId, resumeVersionId),
+              sql`${resumeAnalyses.status} <> 'ready'`,
+            ),
+          );
+      }, Effect.orDie),
+      failResumeAnalysis: Effect.fn("failResumeAnalysis")(function* (resumeVersionId) {
+        yield* db
+          .update(resumeAnalyses)
+          .set({ status: "failed" })
+          .where(
+            and(
+              eq(resumeAnalyses.resumeVersionId, resumeVersionId),
+              eq(resumeAnalyses.status, "processing"),
+            ),
+          );
+      }, Effect.orDie),
       findStoredMatch: Effect.fn("findStoredMatch")(function* (resumeVersionId, jobId) {
         const [row] = yield* db
           .select({
@@ -239,7 +315,7 @@ export const layer = Layer.effect(
       findMatch: Effect.fn("findMatch")(function* (profileId, resumeVersionId, jobId) {
         const [row] = yield* db
           .select({
-            status: matches.assessmentStatus,
+            assessmentStatus: matches.assessmentStatus,
             asOf: matches.assessedAsOf,
             criterionAssessments: matches.criterionAssessments,
           })
@@ -362,12 +438,22 @@ export const layer = Layer.effect(
       }, Effect.orDie),
       listImportedStructuredJobIds: Effect.fn("listImportedStructuredJobIds")(function* (
         profileId,
+        afterJobId,
+        limit,
       ) {
         const rows = yield* db
           .select({ jobId: importLog.jobId })
           .from(importLog)
           .innerJoin(jobAnalyses, eq(jobAnalyses.jobId, importLog.jobId))
-          .where(and(eq(importLog.profileId, profileId), isNotNull(jobAnalyses.structured)));
+          .where(
+            and(
+              eq(importLog.profileId, profileId),
+              isNotNull(jobAnalyses.structured),
+              afterJobId === null ? undefined : gt(importLog.jobId, afterJobId),
+            ),
+          )
+          .orderBy(asc(importLog.jobId))
+          .limit(limit);
         return yield* Effect.forEach(rows, (row) =>
           Schema.decodeUnknownEffect(jobIdSchema)(row.jobId),
         );

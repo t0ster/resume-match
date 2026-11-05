@@ -95,7 +95,7 @@ export const getJobDetail = createServerFn({ method: "GET" })
           { concurrency: "unbounded" }
         ).pipe(
           Effect.map(([job, match]) => ({
-            item: toJobListItem({ ...job, job }),
+            item: toJobListItem(job),
             detail: toJobDetail(job, match),
           })),
           Effect.catchTag("JobNotInJobList", () => Effect.succeed(null))

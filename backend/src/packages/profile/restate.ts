@@ -9,7 +9,10 @@ import { Schema, Struct } from "effect";
 
 import { createResumeInputSchema, createResumeOutputSchema, ResumeAlreadyExists } from "./schema";
 
-/** Turns a created resume's source into its Markdown and structured resume; keyed by resume ID. */
+/**
+ * Turns a created resume's source into its Markdown, then publishes `ResumeVersionAdded`; keyed by
+ * resume ID.
+ */
 export const ResumeProcessing = Restate.workflow(
   "ResumeProcessing",
   {
@@ -22,7 +25,7 @@ export const ResumeProcessing = Restate.workflow(
 );
 
 /**
- * Creates a resume with a processing original version, and the user's profile with the first
+ * Creates a resume with an extracting original version, and the user's profile with the first
  * one, then starts {@link ResumeProcessing} without waiting. Callers reuse the creation request ID
  * as the idempotency key; a different creation for a taken resume ID fails.
  */

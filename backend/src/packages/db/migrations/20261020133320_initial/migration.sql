@@ -72,6 +72,28 @@ CREATE TABLE "job_list"."match_list_items" (
 	CONSTRAINT "match_list_items_pkey" PRIMARY KEY("resume_version_id","job_id")
 );
 --> statement-breakpoint
+CREATE TABLE "note_tags" (
+	"user_id" text,
+	"note_id" uuid,
+	"tag" text,
+	"note_seq" bigint NOT NULL,
+	CONSTRAINT "note_tags_pkey" PRIMARY KEY("user_id","note_id","tag")
+);
+--> statement-breakpoint
+CREATE TABLE "notes" (
+	"id" uuid,
+	"user_id" text,
+	"title" text NOT NULL,
+	"body" text NOT NULL,
+	"snippet" text NOT NULL,
+	"seq" bigint GENERATED ALWAYS AS IDENTITY (sequence name "notes_seq_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
+	"version" integer DEFAULT 1 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"deleted_at" timestamp with time zone,
+	CONSTRAINT "notes_pkey" PRIMARY KEY("user_id","id")
+);
+--> statement-breakpoint
 CREATE TABLE "pipeline"."import_log" (
 	"profile_id" uuid,
 	"job_id" text,
@@ -106,6 +128,14 @@ CREATE TABLE "pipeline"."matches" (
 	CONSTRAINT "matches_pkey" PRIMARY KEY("resume_version_id","job_id")
 );
 --> statement-breakpoint
+CREATE TABLE "pipeline"."resume_analyses" (
+	"resume_version_id" text PRIMARY KEY,
+	"profile_id" uuid NOT NULL,
+	"status" text NOT NULL,
+	"structured" jsonb,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "postings"."jobs" (
 	"id" text PRIMARY KEY,
 	"title" text NOT NULL,
@@ -137,9 +167,8 @@ CREATE TABLE "profile"."resume_versions" (
 	"id" text PRIMARY KEY,
 	"resume_id" text NOT NULL,
 	"parent_id" text,
-	"status" text NOT NULL,
+	"text_status" text NOT NULL,
 	"markdown" text,
-	"structured" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "resume_versions_resume_id_id_unique" UNIQUE("resume_id","id")
 );
@@ -153,31 +182,20 @@ CREATE TABLE "profile"."resumes" (
 	"deleted_at" timestamp with time zone
 );
 --> statement-breakpoint
-CREATE TABLE "todos" (
-	"id" uuid,
-	"user_id" text,
-	"title" text NOT NULL,
-	"completed" boolean DEFAULT false NOT NULL,
-	"seq" bigint GENERATED ALWAYS AS IDENTITY (sequence name "todos_seq_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
-	"version" integer DEFAULT 1 NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"deleted_at" timestamp with time zone,
-	CONSTRAINT "todos_pkey" PRIMARY KEY("user_id","id")
-);
---> statement-breakpoint
 CREATE INDEX "entries_listed_idx" ON "job_list"."entries" ("profile_id") WHERE "deleted_at" is null;--> statement-breakpoint
 CREATE INDEX "entry_labels_label_idx" ON "job_list"."entry_labels" ("profile_id","label_id","job_id");--> statement-breakpoint
 CREATE INDEX "jobs_date_posted_job_id_idx" ON "job_list"."jobs" ("date_posted" DESC,"job_id") WHERE "posting_revision" is not null;--> statement-breakpoint
 CREATE INDEX "match_list_items_job_id_idx" ON "job_list"."match_list_items" ("job_id","resume_version_id");--> statement-breakpoint
 CREATE INDEX "match_list_items_profile_id_job_id_idx" ON "job_list"."match_list_items" ("profile_id","job_id");--> statement-breakpoint
+CREATE INDEX "note_tags_user_tag_seq_idx" ON "note_tags" ("user_id","tag","note_seq");--> statement-breakpoint
+CREATE INDEX "notes_live_user_seq_idx" ON "notes" ("user_id","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
 CREATE INDEX "import_log_job_id_profile_id_idx" ON "pipeline"."import_log" ("job_id","profile_id");--> statement-breakpoint
 CREATE INDEX "matches_job_id_idx" ON "pipeline"."matches" ("job_id","resume_version_id");--> statement-breakpoint
+CREATE INDEX "resume_analyses_profile_id_idx" ON "pipeline"."resume_analyses" ("profile_id","resume_version_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "resume_versions_one_original_per_resume" ON "profile"."resume_versions" ("resume_id") WHERE ("parent_id" is null);--> statement-breakpoint
-CREATE INDEX "todos_live_user_seq_idx" ON "todos" ("user_id","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
-CREATE INDEX "todos_live_user_completed_seq_idx" ON "todos" ("user_id","completed","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
 ALTER TABLE "job_list"."entry_labels" ADD CONSTRAINT "entry_labels_label_id_labels_id_fkey" FOREIGN KEY ("label_id") REFERENCES "job_list"."labels"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "job_list"."entry_labels" ADD CONSTRAINT "entry_labels_entry_fk" FOREIGN KEY ("profile_id","job_id") REFERENCES "job_list"."entries"("profile_id","job_id") ON DELETE CASCADE;--> statement-breakpoint
+ALTER TABLE "note_tags" ADD CONSTRAINT "note_tags_note_fk" FOREIGN KEY ("user_id","note_id") REFERENCES "notes"("user_id","id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "profile"."resume_versions" ADD CONSTRAINT "resume_versions_resume_id_resumes_id_fkey" FOREIGN KEY ("resume_id") REFERENCES "profile"."resumes"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "profile"."resume_versions" ADD CONSTRAINT "resume_versions_parent_fk" FOREIGN KEY ("resume_id","parent_id") REFERENCES "profile"."resume_versions"("resume_id","id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "profile"."resumes" ADD CONSTRAINT "resumes_profile_id_profiles_id_fkey" FOREIGN KEY ("profile_id") REFERENCES "profile"."profiles"("id") ON DELETE CASCADE;
