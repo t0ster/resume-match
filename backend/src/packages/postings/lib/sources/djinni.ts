@@ -22,7 +22,7 @@ export function documentToJob({
     url: metadata.url,
     datePosted: DateTime.formatIso(metadata.datePosted),
     lastFetchedAt: DateTime.formatIso(metadata.lastFetchedAt),
-    offline: metadata.offline ?? false,
+    offline: metadata.offline,
     markdown,
     salary: salary
       ? "level" in salary
