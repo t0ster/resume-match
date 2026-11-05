@@ -276,11 +276,14 @@ export const assessCriterionsStep = (pair: MatchPair) =>
       error: Schema.Never,
     });
     if (!started) return;
-    yield* notifyMatchChanged(pair);
-    yield* Restate.run("assess-criterions", assessCriterions(pair), {
-      success: Schema.Void,
-      error: modelErrorSchema,
-      retry: modelRetry,
+    // The match is stored as processing from here on: any terminal failure must mark it failed.
+    yield* Effect.gen(function* () {
+      yield* notifyMatchChanged(pair);
+      yield* Restate.run("assess-criterions", assessCriterions(pair), {
+        success: Schema.Void,
+        error: modelErrorSchema,
+        retry: modelRetry,
+      });
     }).pipe(
       Restate.onError(() =>
         Effect.gen(function* () {
