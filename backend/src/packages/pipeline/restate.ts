@@ -5,7 +5,7 @@
  * {@link JobImports}, keyed by user ID, holds the user's import batches and starts
  * {@link JobImportBatch} for each; the batch reports its progress back to the user's object. The
  * batch fetches jobs through postings' `JobFetching`, records each import, publishes `JobImported`
- * and starts {@link JobAnalysis}, which computes what is absent through {@link JobPreparation}, one
+ * and starts {@link JobAnalysis}, which computes what is absent through {@link JobAnalysisSteps}, one
  * durable step per invocation, so one step's retry never interrupts another.
  * {@link JobMatching} computes each match's results the same way, serialized per pair by
  * {@link PairMatching}; {@link MatchingTriggers} starts pairs as their inputs become ready.
@@ -45,8 +45,8 @@ export const structureJobError = Schema.Union([
 export type StructureJobError = typeof structureJobError.Type;
 
 /** Computes a stored job's absent analysis results, each its own invocation. */
-export const JobPreparation = Restate.service(
-  "JobPreparation",
+export const JobAnalysisSteps = Restate.service(
+  "JobAnalysisSteps",
   {
     /** Extracts and stores the job's structured job, unless stored. */
     structureJob: Restate.handler({

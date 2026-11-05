@@ -42,7 +42,7 @@ ready was matched only by a later import.
 - Analysis inputs stay fixed, so analyses and matches stay consistent with them: a stored job is
   never fetched again, a conflicting write keeps its stored Markdown, and analysis fills only absent
   results, never refreshing stored ones.
-- `JobAnalysis`, an object keyed by job, computes only absent results through `JobPreparation`
+- `JobAnalysis`, an object keyed by job, computes only absent results through `JobAnalysisSteps`
   (one durable step per invocation). Declared model failures retry a bounded number of times, then
   stay visible as missing results; defects retry, then pause the invocation.
 - `job_list.jobs` holds one copy row per job: posting columns guarded by `posting_revision`, job

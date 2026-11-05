@@ -94,11 +94,11 @@ export interface StoredJobEntry {
   note: string | null;
 }
 
-/** A stored match as the job list shows it: status, summary and classifier results. */
+/** A stored match as the job list shows it: assessment status, summary and classifier results. */
 export interface StoredMatchSummary {
   jobId: JobId;
   resumeVersionId: ResumeVersionId;
-  status: AssessmentStatus;
+  assessmentStatus: AssessmentStatus;
   asOf: string | null;
   summary: JobListMatch["summary"];
   classifiers: MatchClassifierResults;
@@ -374,7 +374,7 @@ export const layer = Layer.effect(
         .select({
           jobId: matchListItems.jobId,
           resumeVersionId: matchListItems.resumeVersionId,
-          status: matchListItems.assessmentStatus,
+          assessmentStatus: matchListItems.assessmentStatus,
           asOf: matchListItems.assessedAsOf,
           classifiers: matchListItems.classifierResults,
           requiredMet: matchListItems.requiredMet,
@@ -396,7 +396,7 @@ export const layer = Layer.effect(
           return {
             jobId: yield* decodeJobId(row.jobId),
             resumeVersionId: yield* decodeResumeVersionId(row.resumeVersionId),
-            status: row.status,
+            assessmentStatus: row.assessmentStatus,
             asOf: row.asOf,
             summary: yield* summaryOf(row),
             classifiers: row.classifiers,

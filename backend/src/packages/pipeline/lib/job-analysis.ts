@@ -1,6 +1,6 @@
 /**
  * A job's analysis results, as the store holds them: the structured job and each job classifier
- * result, each complete or absent. `JobPreparation` runs each operation as one durable step: it
+ * result, each complete or absent. `JobAnalysisSteps` runs each operation as one durable step: it
  * reads what is stored, skips work already done, and stores only what is absent. Stored results
  * win over concurrent candidates.
  */

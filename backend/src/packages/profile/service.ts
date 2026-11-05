@@ -51,7 +51,7 @@ export interface Interface {
     input: ProfileSchema.ResumeRef,
   ) => Effect.Effect<void, ProfileSchema.ResumeNotFound>;
   /** The user's profile ID; undefined before the user's first profile write or resume. */
-  readonly findProfileId: (userId: UserId) => Effect.Effect<ProfileSchema.ProfileId | undefined>;
+  readonly getProfileId: (userId: UserId) => Effect.Effect<ProfileSchema.ProfileId | undefined>;
   /** The user's profile ID, creating an empty profile on first use. */
   readonly ensureProfileId: (userId: UserId) => Effect.Effect<ProfileSchema.ProfileId>;
   /**
@@ -109,7 +109,7 @@ export const layer = Layer.effect(
       deleteResume: Effect.fn("Profile.deleteResume")(({ userId, resumeId }) =>
         store.softDeleteResume(userId, resumeId),
       ),
-      findProfileId: Effect.fn("Profile.findProfileId")((userId) => store.findProfileId(userId)),
+      getProfileId: Effect.fn("Profile.getProfileId")((userId) => store.getProfileId(userId)),
       ensureProfileId: Effect.fn("Profile.ensureProfileId")((userId) =>
         store.ensureProfileId(userId),
       ),

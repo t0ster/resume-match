@@ -55,7 +55,7 @@ export interface StoredMatch {
 
 /** A stored match as its detail shows it. */
 export interface MatchDetail {
-  readonly status: AssessmentStatus;
+  readonly assessmentStatus: AssessmentStatus;
   readonly asOf: string | null;
   readonly criterionAssessments: readonly CriterionAssessment[] | null;
 }
@@ -315,7 +315,7 @@ export const layer = Layer.effect(
       findMatch: Effect.fn("findMatch")(function* (profileId, resumeVersionId, jobId) {
         const [row] = yield* db
           .select({
-            status: matches.assessmentStatus,
+            assessmentStatus: matches.assessmentStatus,
             asOf: matches.assessedAsOf,
             criterionAssessments: matches.criterionAssessments,
           })

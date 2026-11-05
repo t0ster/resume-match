@@ -62,7 +62,7 @@ export const findJobEntries = Effect.fn("findJobEntries")(function* ({
   Profile.Service | JobListStore.Service | Pipeline.Service
 > {
   const profile = yield* Profile.Service;
-  const profileId = yield* profile.findProfileId(userId);
+  const profileId = yield* profile.getProfileId(userId);
   if (!profileId)
     return {
       items: [],
@@ -121,9 +121,9 @@ function toJobListMatches(
   return versions.flatMap(({ resumeId, resumeVersionId }) =>
     matches
       .filter((match) => match.resumeVersionId === resumeVersionId)
-      .map(({ status, asOf, summary, classifiers }) => ({
+      .map(({ assessmentStatus, asOf, summary, classifiers }) => ({
         resumeId,
-        status,
+        status: assessmentStatus,
         asOf,
         summary,
         classifiers,
@@ -141,7 +141,7 @@ export const findJob = Effect.fn("findJob")(function* (
   Profile.Service | JobListStore.Service | Postings.Service | Pipeline.Service
 > {
   const profile = yield* Profile.Service;
-  const profileId = yield* profile.findProfileId(userId);
+  const profileId = yield* profile.getProfileId(userId);
   if (!profileId) return yield* new JobNotInJobList();
   const store = yield* JobListStore.Service;
   const entry = yield* store.findJobEntry(profileId, jobId);
@@ -177,7 +177,7 @@ export const findMatch = Effect.fn("findMatch")(function* (
 > {
   const profile = yield* Profile.Service;
   const pipeline = yield* Pipeline.Service;
-  const profileId = yield* profile.findProfileId(userId);
+  const profileId = yield* profile.getProfileId(userId);
   if (!profileId) return yield* new MatchNotFound({ resumeId, jobId });
   // Entry and match before Profile, as in findJobEntries: a stored match's resume is ready
   // or later deleted, never processing.
@@ -198,7 +198,7 @@ export const findMatch = Effect.fn("findMatch")(function* (
     criterionAssessments?.flatMap((assessment) => assessment.resumeEvidenceIds),
   );
   return {
-    status: match.status,
+    status: match.assessmentStatus,
     asOf: match.asOf,
     criterionAssessments,
     criterions: structuredJob

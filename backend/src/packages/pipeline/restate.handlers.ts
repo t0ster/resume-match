@@ -39,7 +39,7 @@ import {
   JobImportBatch,
   JobImports,
   JobMatching,
-  JobPreparation,
+  JobAnalysisSteps,
   MatchingTriggers,
   PairMatching,
   ResumeAnalysis,
@@ -58,7 +58,7 @@ const jobImportBatch = Restate.client(JobImportBatch);
 const jobImports = Restate.client(JobImports);
 const matchingTriggers = Restate.client(MatchingTriggers);
 
-const jobPreparation = Restate.client(JobPreparation);
+const jobAnalysisSteps = Restate.client(JobAnalysisSteps);
 const jobAnalysis = Restate.client(JobAnalysis);
 
 /** Whether a stored analysis has its structured job and every job classifier result. */
@@ -73,7 +73,7 @@ const currentJobId = Restate.key.pipe(
 );
 
 /**
- * `JobPreparation` and backfill: no `runRetry` and no step `retry`, so a failed `Restate.run`
+ * `JobAnalysisSteps` and backfill: no `runRetry` and no step `retry`, so a failed `Restate.run`
  * attempt never gives up and journals no terminal completion: a defect (database, network) fails
  * the attempt, Restate retries the invocation with backoff, then pauses it (default `onDefect`);
  * resuming re-runs the step, and the awaiting `JobAnalysis` call continues once the child ends.
@@ -152,7 +152,7 @@ const notifyJobAnalysisChanged = (jobId: JobId) =>
     return structured !== null;
   });
 
-const jobPreparationHandlers = JobPreparation.toLayer(
+const jobAnalysisStepsHandlers = JobAnalysisSteps.toLayer(
   {
     structureJob: (jobId) =>
       runWithDeclaredRetries(
@@ -193,10 +193,10 @@ const jobAnalysisHandlers = JobAnalysis.toLayer(
         });
         // Independent calls: structuring and each classifier never wait for or fail each other.
         const calls = [
-          ...(stored?.structured ? [] : [jobPreparation.structureJob(jobId)]),
+          ...(stored?.structured ? [] : [jobAnalysisSteps.structureJob(jobId)]),
           ...jobClassifierIdSchema.literals
             .filter((classifier) => !stored?.classifiers[classifier])
-            .map((classifier) => jobPreparation.classifyJob({ jobId, classifier })),
+            .map((classifier) => jobAnalysisSteps.classifyJob({ jobId, classifier })),
         ].map((call) => Restate.result(call).pipe(Restate.asVoid));
         if (calls.length > 0) yield* Restate.all(calls);
       }),
@@ -638,7 +638,7 @@ const resumeAnalysisHandlers = ResumeAnalysis.toLayer(
 
 /** The pipeline's Restate handlers, with their dependencies. */
 export const PipelineRestateHandlers = Layer.mergeAll(
-  jobPreparationHandlers,
+  jobAnalysisStepsHandlers,
   jobAnalysisHandlers,
   jobAnalysisBackfillHandlers,
   resumeAnalysisHandlers,

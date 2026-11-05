@@ -52,7 +52,7 @@ export interface Interface {
   /** The user's stored profile; absent before the user's first profile write or resume. */
   readonly findProfile: (userId: UserId) => Effect.Effect<Profile, ProfileNotFound>;
   /** The user's profile ID; undefined before the user's first profile write or resume. */
-  readonly findProfileId: (userId: UserId) => Effect.Effect<ProfileId | undefined>;
+  readonly getProfileId: (userId: UserId) => Effect.Effect<ProfileId | undefined>;
   /** The user's profile ID, inserting an empty profile on first use. */
   readonly ensureProfileId: (userId: UserId) => Effect.Effect<ProfileId>;
   /** Replaces the user's profile, inserting it on first use. */
@@ -176,7 +176,7 @@ export const layer = Layer.effect(
         if (!row) return yield* new ProfileNotFound({ userId });
         return row;
       }),
-      findProfileId: Effect.fn("findProfileId")(function* (userId) {
+      getProfileId: Effect.fn("getProfileId")(function* (userId) {
         const [row] = yield* profileIdsOf(userId);
         return row && (yield* decodeProfileId(row.id));
       }, Effect.orDie),
