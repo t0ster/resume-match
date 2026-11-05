@@ -15,12 +15,15 @@ A titled collection of one user's resume versions, e.g. one per kind of role. It
 _Avoid_: Resume bucket, persona, track, resume group
 
 **Resume version**:
-One concrete resume text in a resume, as Markdown, with its structured resume once ready. Its status is processing while its Markdown (text extraction, profile) and structured resume (analysis, pipeline) are computed, ready once both are stored, and failed when either ended without its result, e.g. a PDF without text; only ready versions are matched. Once ready, a version is matched against the user's imported jobs automatically. A version may have a parent version it was derived from, e.g. by auto-tuning or editing; the original version has none. HTTP responses identify resumes, not resume versions; a resume shows its original version's status.
+One concrete resume text in a resume, as Markdown. Its text status is extracting until the Markdown is stored, then ready, or failed, e.g. a PDF without text; its resume analysis has its own status. A version is matched once its text and its resume analysis are ready, against the profile's imported jobs. A version may have a parent version it was derived from, e.g. by auto-tuning or editing; the original version has none. HTTP responses identify resumes, not resume versions; a resume shows one status for its original version: processing while its text or resume analysis is computed, ready once both are, failed when either failed.
 _Avoid_: Resume variant, revision, CV
 
 **Original version**:
 The resume version a resume was created with; it has no parent.
 _Avoid_: Original variant, root resume
+
+**Resume analysis**:
+A resume version's structured resume, computed from its Markdown, with its analysis status: processing, ready once the structured resume is stored, or failed.
 
 **Structured resume**:
 A resume prepared for matching: its numbered lines and its roles as stated; independent of the current date.
@@ -38,22 +41,34 @@ The stated roles resolved as of a month, with their durations and total experien
 A site jobs are taken from, such as Djinni; its pages are scraped and its own vocabulary is converted to jobs.
 
 **Job**:
-A job posting from a job source: its job Markdown, posting facts such as title, company, salary and work arrangements, and, once computed, its structured job and job classifier results.
+A job posting from a job source, identified by its job ID; its posting and its job analysis are separate.
 _Avoid_: Job document, job metadata
+
+**Posting**:
+A job's source facts (title, company, URL, dates, salary, employment and location types, candidate countries) and its job Markdown; no analysis.
 
 **Job Markdown**:
 The source Markdown stored for a job, which extraction and classifiers read; from Djinni, the posting's title, company and description body.
 _Avoid_: Job description, description Markdown
 
+**Job analysis**:
+A job's structured job and its job classifier results, computed from the job Markdown; the job classifiers complete independently of the structured job.
+
 **Structured job**:
 A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once and shared by every resume matched against the job.
 
 **Job list**:
-The jobs considered for one profile, each with its triage and the matches of the user's resumes. A job joins the job list when it is imported; once the job has its structured job, each of the user's ready resumes is matched against it. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains.
+The jobs a profile curates: one job list entry per imported job, added after the import, with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains. Matching does not depend on the job list.
 
 **Import**:
-A user's request to add jobs to their job list by their URLs. Each URL ends imported, once its job is fetched and its import recorded, or failed with a reason; structuring and matching follow on their own.
+A user's request to bring jobs in by their URLs. Each URL ends imported, once its job is fetched and recorded in the import log, or failed with a reason; the job list entry, job analysis and matching follow on their own.
 _Avoid_: Upload, crawl
+
+**Import batch**:
+One import request's URLs and each URL's outcome: pending, imported with its job, or failed with a reason. A batch is complete once no URL is pending.
+
+**Import log**:
+The jobs each profile has imported: the matching scope, independent of what the job list shows.
 
 **Job list entry**:
 One job in the job list: its triage and one match per resume that has one (none when the job's resumes were deleted), each with its assessment status.
@@ -61,11 +76,14 @@ One job in the job list: its triage and one match per resume that has one (none 
 ### Matching
 
 **Match**:
-A resume version's criterion assessments against one job, as of a month, with its match classifier results. The criterion assessments are stored whole or absent; each match classifier result is stored on its own. Its assessment status is processing while the criterion assessments are computed, ready once they are stored, and failed when computing ended without them. Shown per resume.
+One resume version's criterion assessments and match classifier results for one job, as of a month; computed once the job's structured job and the version's structured resume both exist. The criterion assessments are stored whole or absent; each match classifier result is stored on its own. Its assessment status is processing while the criterion assessments are computed, ready once they are stored, and failed when computing ended without them. Shown per resume.
 _Avoid_: Fit, screening result
 
+**Match list item**:
+What the job list shows of a match: its assessment status, as-of month, criterion counts and match classifier results.
+
 **Classifier**:
-A model judgment scored 0–1. A job classifier reads only the job Markdown and is stored with the job; a match classifier reads the resume and the job Markdown and is stored with the match.
+A model judgment scored 0–1. A job classifier reads only the job Markdown and is part of the job analysis; a match classifier reads the resume and the job Markdown and is stored with the match.
 _Avoid_: Resume–job classifier
 
 **Criterion assessment**:

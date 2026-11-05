@@ -48,6 +48,7 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown), whose text extraction it runs.
 - `job-list`: the user's job list with shared triage and labels, over its copies of postings, job classifiers and match list items.
+- `endpoints`: the HTTP API (`endpoints/api`) and the Restate endpoint (`endpoints/restate`); composes reads across modules and wires events to their consumers.
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable
@@ -157,7 +158,7 @@ POST JSON to service-owned operation paths:
 - `/pipeline/listImports`: the user's import batches, newest first; a batch is complete once no URL is pending.
 - Triage and labels: `/job-list/{listLabels,createLabel,setJobLabel,setJobSeen,setJobStage,setJobStarred,setJobArchived,setJobTrashed,setJobNote,deleteJobs,emptyTrash}`.
 
-A resume that becomes ready is matched against the user's job list automatically; no re-import is needed.
+A resume that becomes ready is matched against the profile's imported jobs automatically; no re-import is needed.
 
 Services own input validation. HTTP maps invalid input to `400`, taken resume IDs to `409`,
 and unexpected failures to `500` (Restate HTTP failures to `502`).
