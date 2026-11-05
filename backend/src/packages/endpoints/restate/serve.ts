@@ -12,10 +12,15 @@ import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
-import { JobAnalysisRestateHandlers } from "#packages/job-analysis/restate.handlers";
-import { JobAnalysisChangedListener } from "#packages/job-analysis/service";
 import { JobListRestate } from "#packages/job-list/restate";
 import { JobListRestateHandlers } from "#packages/job-list/restate.handlers";
+import { PipelineRestate } from "#packages/pipeline/restate";
+import { PipelineRestateHandlers } from "#packages/pipeline/restate.handlers";
+import {
+  JobAnalysisChangedListener,
+  JobImportedListener,
+  MatchChangedListener,
+} from "#packages/pipeline/service";
 import { PostingsRestateHandlers } from "#packages/postings/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 import { ResumeReadyListener } from "#packages/profile/service";
@@ -24,10 +29,10 @@ import { ResumeReadyListener } from "#packages/profile/service";
 // fetch HTTP client. Restate streams both
 // ways over HTTP/2 (experimental in Bun.serve); without disableLogger every invocation attempt
 // would be logged. Closing the server ends invocation attempts before the database pool closes.
-const matchingTriggers = Restate.client(JobListRestate.MatchingTriggers);
+const matchingTriggers = Restate.client(PipelineRestate.MatchingTriggers);
 const jobListSync = Restate.client(JobListRestate.JobListSync);
 
-// Profile's ResumeProcessing calls this inside its invocation, so the send is journaled there.
+// Producers call these inside their invocations, so the sends are journaled there.
 const resumeReadyListenerLayer = Layer.succeed(
   ResumeReadyListener,
   ResumeReadyListener.of({
@@ -36,19 +41,36 @@ const resumeReadyListenerLayer = Layer.succeed(
   }),
 );
 
-// Job-analysis's handlers call this inside their invocations, so the send is journaled there.
-const jobAnalysisChangedListenerLayer = Layer.succeed(
-  JobAnalysisChangedListener,
-  JobAnalysisChangedListener.of({
-    jobAnalysisChanged: (event) =>
-      jobListSync.onJobAnalysisChanged(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
-  }),
+const pipelineListenersLayer = Layer.mergeAll(
+  Layer.succeed(
+    JobImportedListener,
+    JobImportedListener.of({
+      jobImported: (event) =>
+        jobListSync.onJobImported(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
+    }),
+  ),
+  Layer.succeed(
+    JobAnalysisChangedListener,
+    JobAnalysisChangedListener.of({
+      jobAnalysisChanged: (event) =>
+        jobListSync
+          .onJobAnalysisChanged(event, { discard: true })
+          .pipe(Effect.asVoid, Effect.orDie),
+    }),
+  ),
+  Layer.succeed(
+    MatchChangedListener,
+    MatchChangedListener.of({
+      matchChanged: (event) =>
+        jobListSync.onMatchChanged(event, { discard: true }).pipe(Effect.asVoid, Effect.orDie),
+    }),
+  ),
 );
 
 export const restateServerLayer = Layer.mergeAll(
   ProfileRestateHandlers.pipe(Layer.provide(resumeReadyListenerLayer)),
   PostingsRestateHandlers,
-  JobAnalysisRestateHandlers.pipe(Layer.provide(jobAnalysisChangedListenerLayer)),
+  PipelineRestateHandlers.pipe(Layer.provide(pipelineListenersLayer)),
   JobListRestateHandlers,
 ).pipe(
   Layer.provide([Restate.layerHttp, FetchHttpClient.layer]),

@@ -21,7 +21,7 @@ const PACKAGES_ROOT = "src/packages";
 const PACKAGE_LAYERS = [
   ["endpoints/api", "endpoints/restate"],
   ["job-list"],
-  ["job-analysis"],
+  ["pipeline"],
   ["profile", "postings"],
   ["matching-core", "todos"],
   [

@@ -1,4 +1,4 @@
-# Module ownership: profile, postings, job-analysis, job-list
+# Module ownership: profile, postings, pipeline, job-list
 
 Status: accepted (2026-11-03)
 
@@ -13,29 +13,31 @@ ready was matched only by a later import.
 - Four backend modules, each owning its data and lifecycle:
   - `profile`: profiles and the complete resume lifecycle.
   - `postings`: global job postings: crawling, normalizing and persisting them; publishes no events.
-  - `job-analysis`: each job's structured job and job classifier results.
-  - `job-list`: the user's job list (triage, labels), imports and matches.
-- Layers: endpoints → job-list → job-analysis → profile, postings → libraries and `db`.
+  - `pipeline`: imports, each job's structured job and job classifier results, and matches.
+  - `job-list`: the user's job list (triage, labels) over its copies of postings, job classifiers and match list items.
+- Layers: endpoints → job-list → pipeline → profile, postings → libraries and `db`.
   A module never imports a higher one; profile and postings never import each other
   (`backend/.dependency-cruiser.cjs`).
 - Each module owns its tables in private `lib/tables.ts`, in its own Postgres schema (`profile`,
-  `postings`, `analysis`, `job_list`; `todos` stays in `public`). drizzle-kit reads
+  `postings`, `pipeline`, `job_list`; `todos` stays in `public`). drizzle-kit reads
   `src/packages/*/lib/tables.ts`; `db` holds only the connection and migrations. No foreign keys
   cross modules: modules keep each other's IDs only.
 - Small or owner-held data is read synchronously through public services, e.g. job-list reads
-  profile's ready resume versions; job-analysis reads postings through `Postings.getJob`.
+  profile's ready resume versions; pipeline reads postings through `Postings.getJob`; job-list reads structured jobs and match details through `Pipeline`.
 - Facts cross modules as durable one-way Restate sends. A producer declares an `<Event>Listener`
   service with an `<event>()` method; `endpoints/restate` wires it to the consumers' `on<Event>`
   handlers, so producers never depend on consumers:
   - `ResumeReady` → `MatchingTriggers.onResumeReady`;
-  - `JobAnalysisChanged` → `JobListSync.onJobAnalysisChanged`.
+  - `JobImported` → `JobListSync.onJobImported`;
+  - `JobAnalysisChanged` → `JobListSync.onJobAnalysisChanged`;
+  - `MatchChanged` → `JobListSync.onMatchChanged`.
 - An import gets the stored posting (`StoredPosting { jobId, revision, posting }`) from
-  `JobFetching.findOrFetchJob`, upserts job-list's copy of it, saves the job to the job list,
-  then sends `JobAnalysis.analyze` (keyed by job).
-- `ResumeReady` carries IDs only. `JobAnalysisChanged` carries state and a per-source `revision`
+  `JobFetching.findOrFetchJob`, records the import in `pipeline.import_log`, publishes
+  `JobImported` (job-list copies the posting and adds the entry), then sends `JobAnalysis.analyze`
+  (keyed by job).
+- `ResumeReady` carries IDs only. `JobImported`, `JobAnalysisChanged` and `MatchChanged` carry state and a per-source `revision`
   (event-carried state transfer): after every write step, including one that skipped its write,
-  the producer reads its persisted snapshot in its own journaled step and sends it: the full
-  structured job and job classifier results. Revisions, of postings and analyses, order copies from
+  the producer reads its persisted snapshot in its own journaled step and sends it: job classifier results, or a match's list facts. Revisions, of postings and analyses, order copies from
   concurrent writers, and let later work detect matches made against stale job facts.
 - Analysis inputs stay fixed, so analyses and matches stay consistent with them: a stored job is
   never fetched again, a conflicting write keeps its stored Markdown, and analysis fills only absent
@@ -43,18 +45,19 @@ ready was matched only by a later import.
 - `JobAnalysis`, an object keyed by job, computes only absent results through `JobPreparation`
   (one durable step per invocation). Declared model failures retry a bounded number of times, then
   stay visible as missing results; defects retry, then pause the invocation.
-- `job_list.jobs` holds one copy row per job: posting columns guarded by `posting_revision`, analysis
-  columns by `analysis_revision`. Each upsert writes only its own columns, and only for a higher
+- `job_list.jobs` holds one copy row per job: posting columns guarded by `posting_revision`, job
+  classifier columns by `analysis_revision`; `job_list.match_list_items` holds one row per match,
+  guarded by its `revision`. Each upsert writes only its own columns, and only for a higher
   revision.
-- A job is saved to the job list (insert if absent; triage, trash and deletion kept) before any
-  matching; match writes never touch the job list. Matching starts from three triggers:
-  - saving a job: once its copy has its structured job, against the user's ready resumes;
-  - `JobAnalysisChanged`: while the copy has its structured job and `matching_fanned_out_at` is
-    unset, `MatchingTriggers.fanOutMatching` handles one keyset page of savers per invocation, sends
-    itself the next page, and sets `matching_fanned_out_at` after the last page's sends;
+- An entry is added to the job list on `JobImported` (insert if absent; triage, trash and deletion
+  kept). Pipeline scopes matching by its import log and never reads the job list. Matching starts
+  from three triggers:
+  - an import: once the job has its structured job, against the user's ready resumes;
+  - storing the structured job: `MatchingTriggers.matchJob` handles one keyset page of importers
+    per invocation and sends itself the next page;
   - `ResumeReady`: `onResumeReady` checks, in a journaled step, that the event names a ready,
     non-deleted resume version of that user (it is ingress-reachable for re-sends), then matches
-    the user's saved, analyzed jobs.
+    the user's imported, analyzed jobs.
 - Each resume–job pair is serialized by `PairMatching`, keyed by the pair. Automatic matching
   computes only absent results and sends without waiting, so one pair's failure never affects
   another. A pair's `JobMatching` calls run one after another, not in parallel: a defect stops
@@ -63,8 +66,8 @@ ready was matched only by a later import.
   match, counts, and match summaries stored with each match.
 - Event consumers never fail for good: `JobListSync` and `JobAnalysis` retry without limit and
   pause on persistent defects. `JobAnalysisBackfill.analyzeMissing` sends `JobAnalysis.analyze` for
-  every posting with an incomplete analysis, and `JobAnalysisBackfill.backfillJobAnalysisChanges`
-  re-sends every analysis's current event (README, Recovery).
+  every posting with an incomplete analysis; job-list copies are repaired by reviewed operator SQL,
+  not event re-sends (README, Recovery).
 
 ## Consequences
 
@@ -74,4 +77,4 @@ ready was matched only by a later import.
   invocations: drain them before deploying such changes.
 - Restate object and workflow names are kept, since Restate keys durable state by them; plain
   services are renamed or removed only after draining.
-- HTTP paths follow ownership (`/profile/*`, `/postings/*`, `/job-list/*`), without aliases.
+- HTTP paths follow ownership (`/profile/*`, `/postings/*`, `/pipeline/*`, `/job-list/*`), without aliases.

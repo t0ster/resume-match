@@ -1,6 +1,6 @@
 /**
- * Side-effect-free job list contracts: the user's job list and triage, matches, URL imports and
- * matching on request; shared by the service and HTTP clients.
+ * Side-effect-free job list contracts: the user's job list, triage, labels and matches as the list
+ * shows them; shared by the service and HTTP clients.
  * @packageDocumentation
  */
 import { Schema, Struct } from "effect";
@@ -11,8 +11,8 @@ import {
   jobClassifierResultsSchema,
   matchClassifierResultsSchema,
 } from "#packages/classify/schema";
-import { assessmentSchema, criterionAssessmentSchema } from "#packages/matching-core/schema";
-import { importUrlSchema } from "#packages/postings/schema";
+import { criterionAssessmentSchema } from "#packages/matching-core/schema";
+import { assessmentStatusSchema, matchSummarySchema } from "#packages/pipeline/schema";
 import { resumeIdSchema } from "#packages/profile/schema";
 import {
   criterionIdSchema,
@@ -145,32 +145,14 @@ export const listJobEntriesInputSchema = Schema.Struct({
 /** Which job list page to read. */
 export type ListJobEntriesInput = typeof listJobEntriesInputSchema.Type;
 
-/**
- * The match's assessment status: processing from when matching starts, ready once its criterion
- * assessments are stored, failed when matching ended without them. A later import or job matching
- * retries a failed match.
- */
-export const matchStatusSchema = Schema.Literals(["processing", "ready", "failed"]);
-
-/** The match's assessment status. */
-export type MatchStatus = typeof matchStatusSchema.Type;
-
 /** One resume's match against a job in the job list, with its match classifier results. */
 export const jobListMatchSchema = Schema.Struct({
   resumeId: resumeIdSchema,
-  status: matchStatusSchema,
+  status: assessmentStatusSchema,
   /** Month of the retained assessments; null while assessments are absent. */
   asOf: Schema.NullOr(yearMonthSchema),
   /** Criterion counts by importance and assessment; null while assessments are absent. */
-  summary: Schema.NullOr(
-    Schema.Record(
-      jobCriterionSchema.fields.importance,
-      Schema.Record(
-        assessmentSchema,
-        Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
-      ),
-    ),
-  ),
+  summary: Schema.NullOr(matchSummarySchema),
   /** Match classifier results; empty until any are stored. */
   classifiers: matchClassifierResultsSchema,
 });
@@ -420,7 +402,7 @@ export type GetJobOutput = typeof getJobOutputSchema.Type;
 
 /** A match: its status, criterion assessments and the job's criterions they refer to. */
 export const matchSchema = Schema.Struct({
-  status: matchStatusSchema,
+  status: assessmentStatusSchema,
   /**
    * Month the criterion assessments are as of, "YYYY-MM"; null while assessments are absent. Durations of
    * current roles count up to it, so assessments from an earlier month may be outdated.
@@ -468,66 +450,3 @@ export class MatchNotFound extends Schema.TaggedError<MatchNotFound>()(
   { resumeId: resumeIdSchema, jobId: jobIdSchema },
   { httpApiStatus: 404 },
 ) {}
-
-/** Caller-generated import batch ID; reuse it when retrying the same submission. */
-export const importBatchIdSchema = Schema.String.check(Schema.isUUID()).pipe(
-  Schema.brand("ImportBatchId"),
-);
-
-/** Identifies one import batch, not an individual execution attempt. */
-export type ImportBatchId = typeof importBatchIdSchema.Type;
-
-/** A job outcome: pending, ready with the job ID, or failed with an error message. */
-const jobOutcomeSchema = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("pending") }),
-  Schema.Struct({ status: Schema.Literal("ready"), jobId: jobIdSchema }),
-  Schema.Struct({
-    status: Schema.Literal("failed"),
-    error: Schema.NonEmptyString,
-  }),
-]);
-
-/**
- * Import URLs for a user supplied by the authenticated server. Each job is saved to the user's job
- * list first; matching against their ready resumes starts automatically afterwards.
- */
-export const importUrlsInputSchema = Schema.Struct({
-  userId: userIdSchema,
-  batchId: importBatchIdSchema,
-  urls: Schema.Array(importUrlSchema).check(Schema.isMinLength(1)),
-});
-
-/** A user's URL import submission. */
-export type ImportUrlsInput = typeof importUrlsInputSchema.Type;
-
-/** A durable submission receipt, returned without waiting for import or matching. */
-export const importUrlsOutputSchema = Schema.Struct({
-  batchId: importBatchIdSchema,
-});
-
-/** The first accepted submission wins for a batch ID, including its URLs. */
-export type ImportUrlsOutput = typeof importUrlsOutputSchema.Type;
-
-/**
- * URL import progress: completed means all attempts settled; failed means an internal failure
- * stopped the batch. Pending items in a failed batch did not report an outcome.
- */
-export const importBatchSchema = Schema.Struct({
-  id: importBatchIdSchema,
-  /** When the batch was submitted. */
-  submittedAt: Schema.DateTimeUtcFromString,
-  status: Schema.Literals(["running", "completed", "failed"]),
-  items: Schema.Array(Schema.Struct({ url: importUrlSchema, job: jobOutcomeSchema })),
-});
-
-/** User-visible progress of one import batch. */
-export type ImportBatch = typeof importBatchSchema.Type;
-
-/** List visible imports for an authenticated user. */
-export const listImportsInputSchema = Schema.Struct({ userId: userIdSchema });
-
-/** Whose import batches to list. */
-export type ListImportsInput = typeof listImportsInputSchema.Type;
-
-/** Visible import batches, newest submission first; this is not a permanent activity history. */
-export const listImportsOutputSchema = Schema.Array(importBatchSchema);

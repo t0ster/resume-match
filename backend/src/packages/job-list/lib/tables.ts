@@ -51,25 +51,8 @@ type SalaryColumn =
     }
   | { level: number; maxLevel: number };
 
-/** Assessment status: processing from when matching starts, ready once the criterion assessments
- * are stored, or failed when matching ended without them; a retry starts processing again. */
+/** Assessment status as pipeline reports it in `MatchChanged`. */
 type AssessmentStatus = "processing" | "ready" | "failed";
-
-/** Resume line id: "L" + 1-based position. */
-type ResumeLineId = `L${number}`;
-
-/** resume-match `StructuredJob`: criterions and the job quotes they rest on. */
-interface StructuredJobColumn {
-  criterions: readonly {
-    id: string;
-    description: string;
-    importance: "required" | "preferred";
-    /** Keys into `evidence`. */
-    evidenceIds: readonly string[];
-  }[];
-  /** Exact job Markdown substrings by evidence ID. */
-  evidence: Record<string, { quote: string }>;
-}
 
 // ---------- classify results (shapes owned by `classify`) ----------
 
@@ -100,38 +83,20 @@ interface MatchClassifierResultsColumn {
   "seniority-fit"?: ClassifierScore;
 }
 
-// ---------- resume-match matching types ----------
-
-/** Whether a candidate meets one job criterion; missing evidence is `unknown`, not `not_met`. */
-type Assessment = "met" | "not_met" | "unknown";
-
-/** Assessment of one job criterion against a candidate resume (resume-match `CriterionAssessment`). */
-interface CriterionAssessment {
-  /** Criterion id in the matched structured job. */
-  criterionId: string;
-  assessment: Assessment;
-  /** Resume line ids ("L1", ...); empty when nothing in the resume relates. */
-  resumeEvidenceIds: readonly ResumeLineId[];
-  /** Short justification grounded in the cited evidence. */
-  reason: string;
-  /** Question to ask the candidate when `assessment` is "unknown". */
-  followUpQuestion?: string;
-}
-
 // ---------- jobs (job list read model) ----------
 
 /**
- * Each posting's list facts and analysis: the posting copied by imports from postings'
- * `JobFetching` result, the analysis from job-analysis's `JobAnalysisChanged`; either may create the row. Each half is
- * replaced only by a higher revision of its own, so late or repeated events never regress it.
- * Posting columns are NULL until the posting is first copied; such rows are not listed.
+ * Each imported job's list facts and job classifier results, copied from pipeline's `JobImported`
+ * and `JobAnalysisChanged` events; either event may create the row. Each half is replaced only by
+ * a higher revision of its own, so late or repeated events never regress it. Posting columns are
+ * NULL until the first `JobImported`; such rows are not listed.
  */
 export const jobs = schema.table(
   "jobs",
   {
     /** Job ID, e.g. "djinni:853571". */
     jobId: text("job_id").primaryKey(),
-    /** The posting's revision the posting facts are as of; NULL before the posting is copied. */
+    /** The posting's revision the posting facts are as of; NULL before the first `JobImported`. */
     postingRevision: bigint("posting_revision", { mode: "number" }),
     title: text("title"),
     company: text("company"),
@@ -143,20 +108,13 @@ export const jobs = schema.table(
     employmentType: text("employment_type").$type<EmploymentType>(),
     locationTypes: text("location_types").$type<LocationType>().array(),
     candidateCountries: text("candidate_countries").array(),
-    /** The job analysis's revision `structured` and `job_classifiers` are as of; NULL before the first `JobAnalysisChanged`. */
+    /** The job analysis's revision `job_classifiers` is as of; NULL before the first `JobAnalysisChanged`. */
     analysisRevision: bigint("analysis_revision", { mode: "number" }),
-    /** resume-match `StructuredJob`; NULL until extracted. */
-    structured: jsonb("structured").$type<StructuredJobColumn>(),
     /** Job classifier results by classifier id; shapes owned by `classify`. */
     jobClassifiers: jsonb("job_classifiers")
       .$type<JobClassifierResultsColumn>()
       .notNull()
       .default({}),
-    /**
-     * When matching was dispatched for every saver of the structured job
-     * (`MatchingTriggers.fanOutMatching`); NULL until then, so an interrupted fan-out is restarted by the next analysis event.
-     */
-    matchingFannedOutAt: timestamp("matching_fanned_out_at", { withTimezone: true }),
   },
   // Newest-first job list order and its keyset, over listed rows only.
   (t) => [
@@ -170,7 +128,7 @@ export const jobs = schema.table(
 
 /**
  * One job in a user's job list: the user's triage, shared by all their resumes. Added when the
- * job is saved to the list, e.g. by import; deleting a resume keeps it.
+ * job is imported (pipeline's `JobImported`); deleting a resume keeps it.
  * stage NULL     => untriaged (inbox).
  * archived_at set => archived; out of the inbox, kept everywhere else. Setting any stage, or none, clears it.
  * trashed_at set => in the trash; never hard-delete, or the job resurfaces.
@@ -201,41 +159,45 @@ export const entries = schema.table(
   ],
 );
 
-// ---------- resume version jobs (matches) ----------
+// ---------- match list items (copy) ----------
 
 /**
- * One match per row: a resume version's criterion assessments and classifier results for a job.
+ * Each match's list facts, copied from pipeline's `MatchChanged`: status (resume scope), as-of
+ * month, criterion counts and match classifier results (best-match order: cv-relevance).
+ * Rows of deleted resumes stay; every list query filters to the profile's live resume versions
+ * (from profile) in SQL, before counting, ranking and paging. Replaced only by a higher revision.
  */
-export const resumeVersionJobs = schema.table(
-  "resume_version_jobs",
+export const matchListItems = schema.table(
+  "match_list_items",
   {
     resumeVersionId: text("resume_version_id").notNull(),
     jobId: text("job_id").notNull(),
-    /** See {@link AssessmentStatus}. */
+    /** The resume version's owner, from `MatchChanged`. */
+    profileId: uuid("profile_id").notNull(),
+    /** The match's revision these facts are as of. */
+    revision: bigint("revision", { mode: "number" }).notNull(),
     assessmentStatus: text("assessment_status").$type<AssessmentStatus>().notNull(),
-    /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL while not stored. */
-    criterionAssessments: jsonb("criterion_assessments").$type<readonly CriterionAssessment[]>(),
-    /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL while assessments are not stored. */
-    assessedAsOf: text("assessed_as_of"),
-    /** resume-match match classifier results by classifier id; shapes owned by `classify`. */
-    classifierResults: jsonb("classifier_results").$type<MatchClassifierResultsColumn>(),
-    /*
-     * Criterion counts by importance and assessment, written with `criterion_assessments` in the
-     * same statement; NULL exactly when assessments are not stored.
-     */
+    /** Criterion counts by importance and assessment; NULL exactly when assessments are not stored. */
     requiredMet: integer("required_met"),
     requiredNotMet: integer("required_not_met"),
     requiredUnknown: integer("required_unknown"),
     preferredMet: integer("preferred_met"),
     preferredNotMet: integer("preferred_not_met"),
     preferredUnknown: integer("preferred_unknown"),
-    createdAt: createdAt(),
+    /** Month the assessments are as of, "YYYY-MM"; NULL while absent. */
+    assessedAsOf: text("assessed_as_of"),
+    /** Match classifier results by classifier id; best match sorts by `cv-relevance` score. */
+    classifierResults: jsonb("classifier_results")
+      .$type<MatchClassifierResultsColumn>()
+      .notNull()
+      .default({}),
   },
   (t) => [
     primaryKey({ columns: [t.resumeVersionId, t.jobId] }),
     // Job list scope, best match and match reads by job.
-    // shortcut: no INCLUDE (assessment_status), Drizzle cannot express it; add by hand if counts need index-only scans.
-    index("resume_version_jobs_job_id_idx").on(t.jobId, t.resumeVersionId),
+    index("match_list_items_job_id_idx").on(t.jobId, t.resumeVersionId),
+    // Best match: a profile's matches by job.
+    index("match_list_items_profile_id_job_id_idx").on(t.profileId, t.jobId),
   ],
 );
 

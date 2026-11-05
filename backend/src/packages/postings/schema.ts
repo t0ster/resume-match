@@ -13,6 +13,12 @@ export const postingSchema = jobSchema.mapFields(Struct.omit(["id", "structured"
 /** A job posting from a job source, shared by every user. */
 export type Posting = typeof postingSchema.Type;
 
+/** A posting's list facts: everything but the Markdown body. */
+export const postingFactsSchema = postingSchema.mapFields(Struct.omit(["markdown"]));
+
+/** A posting's list facts. */
+export type PostingFacts = typeof postingFactsSchema.Type;
+
 /** A stored posting with its identity and revision. */
 export const storedPostingSchema = Schema.Struct({
   jobId: jobSchema.fields.id,

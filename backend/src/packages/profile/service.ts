@@ -65,10 +65,15 @@ export interface Interface {
       resumeVersionId: ProfileSchema.ResumeVersionId;
     }>
   >;
-  /** The ready, non-deleted resumes' original versions of any of the profiles; matching reads them. */
+  /** The ready, non-deleted resumes' original versions of any of the profiles, with their owner; matching reads them. */
   readonly listProfilesReadyResumeVersionIds: (
     profileIds: ReadonlyArray<ProfileSchema.ProfileId>,
-  ) => Effect.Effect<ReadonlyArray<ProfileSchema.ResumeVersionId>>;
+  ) => Effect.Effect<
+    ReadonlyArray<{
+      profileId: ProfileSchema.ProfileId;
+      resumeVersionId: ProfileSchema.ResumeVersionId;
+    }>
+  >;
   /**
    * What matching reads of a resume version: its Markdown and structured resume; undefined unless
    * the version is ready and its resume is not deleted.

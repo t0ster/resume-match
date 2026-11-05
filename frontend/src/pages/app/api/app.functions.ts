@@ -81,7 +81,7 @@ export const getJobDetail = createServerFn({ method: "GET" })
       callBackend(({ jobList }) =>
         Effect.all(
           [
-            jobList.getJob({ payload: { userId: profileUserId, jobId } }),
+            jobList.getJobEntry({ payload: { userId: profileUserId, jobId } }),
             resumeId === undefined
               ? Effect.succeed(null)
               : jobList

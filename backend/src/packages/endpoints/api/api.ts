@@ -10,10 +10,6 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 import {
   createLabelInputSchema,
   getJobInputSchema,
-  importUrlsInputSchema,
-  importUrlsOutputSchema,
-  listImportsInputSchema,
-  listImportsOutputSchema,
   getJobOutputSchema,
   getMatchInputSchema,
   InvalidCursor as JobListInvalidCursor,
@@ -44,6 +40,12 @@ import {
   setJobStarredInputSchema,
   setJobStarredOutputSchema,
 } from "#packages/job-list/schema";
+import {
+  importUrlsInputSchema,
+  importUrlsOutputSchema,
+  listImportsInputSchema,
+  listImportsOutputSchema,
+} from "#packages/pipeline/schema";
 import { listLatestJobsOutputSchema } from "#packages/postings/schema";
 import {
   createResumeInputSchema,
@@ -119,8 +121,8 @@ export class PostingsApi extends HttpApiGroup.make("postings")
   )
   .prefix("/postings") {}
 
-/** The user's job list (reads, triage and labels), matches, and URL imports. */
-export class JobListApi extends HttpApiGroup.make("jobList")
+/** URL imports: each job is added to the user's job list, analyzed and matched. */
+export class PipelineApi extends HttpApiGroup.make("pipeline")
   .add(
     HttpApiEndpoint.post("importUrls", "/importUrls", {
       payload: importUrlsInputSchema,
@@ -130,6 +132,12 @@ export class JobListApi extends HttpApiGroup.make("jobList")
       payload: listImportsInputSchema,
       success: listImportsOutputSchema,
     }),
+  )
+  .prefix("/pipeline") {}
+
+/** The user's job list (reads, triage and labels) and matches. */
+export class JobListApi extends HttpApiGroup.make("jobList")
+  .add(
     HttpApiEndpoint.post("listLabels", "/listLabels", {
       payload: listLabelsInputSchema,
       success: listLabelsOutputSchema,
@@ -181,7 +189,7 @@ export class JobListApi extends HttpApiGroup.make("jobList")
       success: setJobNoteOutputSchema,
       error: JobNotInJobList,
     }),
-    HttpApiEndpoint.post("getJob", "/getJob", {
+    HttpApiEndpoint.post("getJobEntry", "/getJobEntry", {
       payload: getJobInputSchema,
       success: getJobOutputSchema,
       error: JobNotInJobList,
@@ -228,6 +236,7 @@ export class TodosApi extends HttpApiGroup.make("todos")
 export class BackendApi extends HttpApi.make("backend").add(
   ProfileApi,
   PostingsApi,
+  PipelineApi,
   JobListApi,
   TodosApi,
 ) {}

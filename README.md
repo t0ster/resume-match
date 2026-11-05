@@ -43,10 +43,10 @@ Pipeline stages are packages under `backend/src/packages/`; call their entry poi
 - `structured-job`: job Markdown → criterions with evidence quotes.
 - `matching-core`: structured resume + structured job → criterion assessments (`MatchingCore.assessCriterions`).
 - `postings`: global job postings: crawling by URL (via `job-scraper`), normalizing and persisting; a stored job is never refetched and keeps its stored Markdown, so its analysis and matches stay consistent; `listLatestJobs` for debugging.
-- `job-analysis`: each posting's structured job and job classifier results, computed when a job is imported; only absent results are filled, stored ones are never refreshed.
+- `pipeline`: URL imports, each posting's structured job and job classifier results (computed when a job is imported; only absent results are filled, stored ones are never refreshed), and each resume's matches.
 - `classify`: Jev classifiers (job professionalism, CV relevance, seniority fit), 0–1 scores.
 - `profile`: users' profiles (country, employment types, work arrangements, languages) and their resumes (title; one resume version with Markdown).
-- `job-list`: the user's job list with shared triage and labels, URL imports, and each resume's matches.
+- `job-list`: the user's job list with shared triage and labels, over its copies of postings, job classifiers and match list items.
 - `db`: PostgreSQL schema, migrations and connection (`bun run db:generate`, `bun run db:migrate`).
 
 Job metadata requires a nonempty string `id`. The Djinni job source generates stable
@@ -78,56 +78,57 @@ Package boundaries and why matching runs as it does: [ADR 0002](docs/adr/0002-mo
 
 #### Recovery
 
-Matching for a ready resume never ran or stopped: re-send its `ResumeReady` through ingress
-(`RESTATE_INGRESS_URL`, `http://127.0.0.1:8082` in dev). This is also the backfill for resumes
-that were ready before automatic matching existed. An original version's ID is its resume ID:
+Background work (job analysis, matching, job-list copies) runs in Restate, which records each
+step's result and each send, so work continues after a crash; it does not guarantee the work
+succeeds. Ingress in dev: `http://127.0.0.1:8082` (`RESTATE_INGRESS_URL`). There are no event
+re-send backfills.
+
+Before any paid recovery, count the missing work read-only: missing structured jobs and job
+classifier results, and the matching they start (one criterion assessment plus one call per match
+classifier, for every affected user's ready resume and job). Each model step makes up to 3
+attempts. Proceed only within the approved budget. `analyzeMissing`'s `limit` bounds jobs, not
+model calls; its dry run counts missing job results only, not the matching they start.
+
+| Situation | Action | Paid |
+|---|---|---|
+| Jobs with no structured job or a missing job classifier result | `analyzeMissing`: dry run a page, run the same page, then the next page with `afterJobId` = the run's `next` | Yes |
+| A job missing from a user's job list, or its matches failed or incomplete | Re-import its URL through `/pipeline/importUrls` with a **new** `batchId` (a reused one is ignored); also retries the job's missing analysis. A job deleted from the trash stays deleted (its entry is a tombstone) | Yes |
+| A ready resume version missing matches | Send its `ResumeReady` to `MatchingTriggers.onResumeReady`; it ignores a version that is not a ready, non-deleted resume of that user. Failed structuring needs a re-upload | Yes |
+| A resume whose extraction failed (e.g. a PDF without text) | Re-upload a corrected file; this creates a new resume, the failed one stays failed | Yes |
+| An invocation paused (a handler kept failing on a bug) | Fix the cause, then `restate invocations list --status paused` and `restate invocations resume <id>` | As resumed |
+| An invocation failed for good (handlers with `onDefect: "fail"`, e.g. matching) | Its result stays absent: use the analysis, re-import or resume row above | Yes |
+| job-list's copies (`job_list.jobs`, `job_list.match_list_items`) are wrong or missing | Reviewed operator SQL from the owner's tables, writers stopped, owner revisions and triage kept | No |
 
 ```bash
+# Job analyses: dry run, then the same page, then the next page
+curl -X POST http://127.0.0.1:8082/JobAnalysisBackfill/analyzeMissing \
+  -H 'content-type: application/json' -d '{"limit":20,"dryRun":true}'
+curl -X POST http://127.0.0.1:8082/JobAnalysisBackfill/analyzeMissing \
+  -H 'content-type: application/json' -d '{"limit":20}'
+
+# Re-import (API)
+curl -X POST http://127.0.0.1:47382/pipeline/importUrls \
+  -H 'content-type: application/json' \
+  -d '{"userId":"dev-user","batchId":"<new-uuid>","urls":["<url>"]}'
+
+# Ready resume version missing matches (an original version's ID is its resume ID)
 curl -X POST http://127.0.0.1:8082/MatchingTriggers/onResumeReady/send \
   -H 'content-type: application/json' \
   -d '{"userId":"dev-user","resumeId":"<resume-id>","resumeVersionId":"<resume-id>"}'
 ```
 
-The handler ignores an event that does not name a ready, non-deleted resume of that user.
-Re-sending is safe: matching computes only absent results, one pair at a time.
+Example SQL repair of job-list's job classifier copy (writers stopped first):
 
-A posting's analysis is incomplete (no structured job or a missing job classifier result): start
-`JobAnalysis.analyze` for such postings with `analyzeMissing`. It makes paid model calls, so run a
-dry run first and compare `jobs`, `missingStructured` and `missingClassifierResults` with the
-budget, counting matching too: a job that becomes structured is matched against the ready resumes of
-every user who saved it (assessments plus each match classifier per pair). Then run the same `limit` and
-`afterJobId` for real; only after that, pass its `next` (null at the end) as the next page's
-`afterJobId`. `limit` (1–500) bounds the sends. Only absent results are computed, but a failed analysis stays
-absent, so a re-run pays for it again. Dispatch is asynchronous: `jobs` counts sends, not finished
-analyses.
-
-```bash
-# 1. preview a page; 2. run the same page; 3. repeat with afterJobId = the run's next
-curl -X POST http://127.0.0.1:8082/JobAnalysisBackfill/analyzeMissing \
-  -H 'content-type: application/json' -d '{"limit":20,"dryRun":true}'
-curl -X POST http://127.0.0.1:8082/JobAnalysisBackfill/analyzeMissing \
-  -H 'content-type: application/json' -d '{"limit":20}'
+```sql
+UPDATE job_list.jobs j
+SET job_classifiers = a.classifier_results, analysis_revision = a.revision
+FROM pipeline.job_analyses a
+WHERE a.job_id = j.job_id;
 ```
 
-The job list's copy of analyses (`job_list.jobs`) is stale: re-send every analysis's
-`JobAnalysisChanged` (structured job and job classifiers); older revisions are ignored. It makes
-no analysis calls, but an event for a structured job not yet matched starts its matching fan-out
-(paid), so check pending matches first. Posting facts are copied by imports.
-
-```bash
-curl -X POST http://127.0.0.1:8082/JobAnalysisBackfill/backfillJobAnalysisChanges/send
-```
-
+Operator SQL may read several modules' schemas; runtime code never reads another module's tables.
 Cutover when handlers' steps change: drain in-flight Restate invocations, deploy, re-register the
-deployment (`restate deployments register`), then run `backfillJobAnalysisChanges` and an
-`analyzeMissing` dry run above.
-
-Paused invocations, with the Restate CLI (admin API at `RESTATE_ADMIN_URL`, `http://127.0.0.1:9070`):
-
-```bash
-restate invocations list --status paused       # paused invocations, with IDs
-restate invocations resume <invocation-id>     # resume one after fixing the cause
-```
+deployment (`restate deployments register`), then run an `analyzeMissing` dry run.
 
 ### Backend HTTP API
 
@@ -149,9 +150,10 @@ POST JSON to service-owned operation paths:
 - `/postings/listLatestJobs`: the 100 latest `StoredPosting { jobId, revision, posting }`, for debugging.
 - `/job-list/listJobEntries`: `{ userId, folder, sort, resumeId?, query?, cursor?, limit, counts }` → `200 { items, next, total, counts }`: one keyset page of job list entries (triage, `matches` per resume).
 - `/job-list/getMatch`: `{ userId, resumeId, jobId }` → `200 Match`, or `404`.
-- `/job-list/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each job is saved to the job list and, once analyzed, matched against the user's ready resumes in the background.
-- `/job-list/listImports`: the user's import batches.
-- Triage and labels: `/job-list/{listLabels,createLabel,setJobLabel,setJobSeen,setJobStage,setJobStarred,setJobArchived,setJobTrashed,setJobNote,deleteJobs,emptyTrash,getJob}`.
+- `/job-list/getJobEntry`: `{ userId, jobId }` → `200` the job with the user's triage and matches, or `404`.
+- `/pipeline/importUrls`: `{ userId, batchId, urls }` → `200 { batchId }`; each job is added to the user's job list and, once analyzed, matched against the user's ready resumes in the background.
+- `/pipeline/listImports`: the user's import batches.
+- Triage and labels: `/job-list/{listLabels,createLabel,setJobLabel,setJobSeen,setJobStage,setJobStarred,setJobArchived,setJobTrashed,setJobNote,deleteJobs,emptyTrash}`.
 
 A resume that becomes ready is matched against the user's job list automatically; no re-import is needed.
 

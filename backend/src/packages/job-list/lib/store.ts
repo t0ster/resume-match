@@ -1,6 +1,6 @@
 /**
- * Persistence of job-list's tables: jobs (posting facts and analysis), entries, resume_version_jobs,
- * labels and entry_labels.
+ * Persistence of job-list's tables: jobs (posting facts and job classifiers), entries,
+ * match_list_items, labels and entry_labels.
  */
 export * as JobListStore from "./store";
 
@@ -27,28 +27,22 @@ import { Context, DateTime, Effect, Layer, Schema } from "effect";
 import {
   type JobClassifierResults,
   jobClassifierResultsSchema,
-  type MatchClassifierId,
   type MatchClassifierResults,
 } from "#packages/classify/schema";
 import { Database, isDatabaseError } from "#packages/db/service";
-import type { JobAnalysisChanged } from "#packages/job-analysis/schema";
-import {
-  type CriterionAssessment,
-  criterionAssessmentSchema,
-} from "#packages/matching-core/schema";
-import type { StoredPosting } from "#packages/postings/schema";
+import type {
+  AssessmentStatus,
+  JobAnalysisChanged,
+  JobImported,
+  MatchChanged,
+  MatchSummary,
+} from "#packages/pipeline/schema";
 import {
   type ProfileId,
-  profileIdSchema,
   type ResumeVersionId,
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
-import {
-  type JobId,
-  jobIdSchema,
-  type StructuredJob,
-  structuredJobSchema,
-} from "#packages/structured-job/schema";
+import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
 import {
   type DeleteJobsInput,
@@ -68,7 +62,6 @@ import {
   type Label,
   LabelNotFound,
   labelSchema,
-  type MatchStatus,
   type SetJobLabelInput,
   type SetJobLabelOutput,
   type SetJobNoteInput,
@@ -86,38 +79,7 @@ import {
   type Stage,
   stageSchema,
 } from "../schema";
-import { jobs, labels, entryLabels, entries, resumeVersionJobs } from "./tables";
-
-/**
- * A match's criterion assessments and the month ("YYYY-MM") they are as of; stored
- * whole or absent.
- */
-type DatedCriterionAssessments = {
-  asOf: string;
-  criterionAssessments: readonly CriterionAssessment[];
-};
-
-/** Criterion counts by importance and assessment, as the job list shows them. */
-type MatchSummary = NonNullable<JobListMatch["summary"]>;
-
-/** The summary columns of stored criterion assessments; NULL while none are stored. */
-const summaryColumns = (summary: MatchSummary) => ({
-  requiredMet: summary.required.met,
-  requiredNotMet: summary.required.not_met,
-  requiredUnknown: summary.required.unknown,
-  preferredMet: summary.preferred.met,
-  preferredNotMet: summary.preferred.not_met,
-  preferredUnknown: summary.preferred.unknown,
-});
-
-/**
- * A stored match: a resume version's criterion assessments against one job, once stored, and its
- * match classifier results.
- */
-interface Match {
-  assessments?: DatedCriterionAssessments;
-  classifierResults: MatchClassifierResults;
-}
+import { entries, entryLabels, jobs, labels, matchListItems } from "./tables";
 
 /** A profile's job list entry: its triage fields, without job facts. */
 export interface StoredJobEntry {
@@ -136,7 +98,7 @@ export interface StoredJobEntry {
 export interface StoredMatchSummary {
   jobId: JobId;
   resumeVersionId: ResumeVersionId;
-  status: MatchStatus;
+  status: AssessmentStatus;
   asOf: string | null;
   summary: JobListMatch["summary"];
   classifiers: MatchClassifierResults;
@@ -177,64 +139,34 @@ export interface StoredJobListPage {
     | null;
 }
 
-/** A stored match as the match read shows it. */
-export interface StoredMatchStatus {
-  jobId: JobId;
-  resumeVersionId: ResumeVersionId;
-  status: MatchStatus;
-  asOf: string | null;
-  criterionAssessments: readonly CriterionAssessment[] | null;
-  classifiers: MatchClassifierResults;
-}
-
 /**
- * Persistence of job-list's tables: `entries` (job list entries and triage),
- * `resume_version_jobs` (matches), `labels` and `entry_labels`. Profiles, resumes and jobs
- * are read by callers from their owners. Database failures are defects; methods fail only with
+ * Persistence of job-list's tables: `jobs` (copies of postings and job classifiers), `entries`
+ * (job list entries and triage), `match_list_items` (copies of matches), `labels` and
+ * `entry_labels`. Profiles, resumes, postings and matches are read by callers from their owners. Database failures are defects; methods fail only with
  * the domain errors in `../schema`.
  */
 export interface Interface {
   /**
-   * Stores the posting's facts, unless the stored copy has the same or a higher posting revision,
-   * so repeated and out-of-order copies never regress it; analysis columns are untouched.
+   * Stores the posting's list facts, unless the stored copy has the same or a higher posting
+   * revision, so repeated and out-of-order events never regress it; job classifiers are untouched.
    */
-  readonly saveJobPosting: (stored: StoredPosting) => Effect.Effect<void>;
+  readonly saveJobPosting: (event: JobImported) => Effect.Effect<void>;
   /**
-   * Stores the event's analysis, unless the stored copy has the same or a higher analysis
+   * Adds the job to the profile's job list unless an entry exists; never changes an existing
+   * entry, so triage, trash and deletion are kept.
+   */
+  readonly saveEntry: (profileId: ProfileId, jobId: JobId) => Effect.Effect<void>;
+  /**
+   * Stores the job classifier results, unless the stored copy has the same or a higher analysis
    * revision; posting columns are untouched.
    */
-  readonly saveJobAnalysis: (event: JobAnalysisChanged) => Effect.Effect<void>;
-  /** Whether the job copy has its structured job and its matching fan-out has not completed. */
-  readonly needsMatchingFanOut: (jobId: JobId) => Effect.Effect<boolean>;
-  /** Records that the job's matching fan-out completed; later savers are matched by `saveJob`. */
-  readonly markMatchingFannedOut: (jobId: JobId) => Effect.Effect<void>;
-  /**
-   * Up to `limit` profiles with the job saved (not deleted, trashed included), by profile ID,
-   * after `afterProfileId` when given (keyset).
-   */
-  readonly listJobSavers: (
-    jobId: JobId,
-    afterProfileId: ProfileId | null,
-    limit: number,
-  ) => Effect.Effect<ReadonlyArray<ProfileId>>;
-  /** The job copy's structured job and job classifier results; empty while not analyzed. */
-  readonly findJobAnalysis: (
-    jobId: JobId,
-  ) => Effect.Effect<{ structured: StructuredJob | null; jobClassifiers: JobClassifierResults }>;
+  readonly saveJobClassifiers: (event: JobAnalysisChanged) => Effect.Effect<void>;
+  /** Stores the match's list facts, unless the stored copy has the same or a higher revision. */
+  readonly saveMatchListItem: (event: MatchChanged) => Effect.Effect<void>;
+  /** The job copy's job classifier results; empty while none are copied. */
+  readonly findJobClassifiers: (jobId: JobId) => Effect.Effect<JobClassifierResults>;
   /** Lists only this profile's labels, oldest first. */
   readonly listLabels: (profileId: ProfileId) => Effect.Effect<ReadonlyArray<Label>>;
-  /**
-   * Saves the job to the profile's job list unless an entry exists; never changes an existing
-   * entry, so triage, trash and deletion are kept. Whether the entry is active (not deleted;
-   * trashed counts as active), and whether the job copy has its structured job, read after any
-   * concurrent {@link Interface.saveJobAnalysis} committed: one of the two sees the other's write.
-   */
-  readonly saveJob: (
-    profileId: ProfileId,
-    jobId: JobId,
-  ) => Effect.Effect<{ active: boolean; structured: boolean }>;
-  /** The profile's saved jobs that are not deleted (trashed included) and have a structured job. */
-  readonly listStructuredSavedJobIds: (profileId: ProfileId) => Effect.Effect<ReadonlyArray<JobId>>;
   /** Creates a label under the profile. */
   readonly createLabel: (
     profileId: ProfileId,
@@ -256,17 +188,11 @@ export interface Interface {
     profileId: ProfileId,
     page: JobListPageQuery,
   ) => Effect.Effect<StoredJobListPage, InvalidCursor>;
-  /** The stored matches of `resumeVersionIds` against `jobIds`; empty when either is empty. */
+  /** The copied matches of `resumeVersionIds` against `jobIds`; empty when either is empty. */
   readonly findMatches: (
     resumeVersionIds: ReadonlyArray<ResumeVersionId>,
     jobIds: ReadonlyArray<JobId>,
   ) => Effect.Effect<ReadonlyArray<StoredMatchSummary>>;
-  /** The version's match for a job in the profile's non-deleted job list; undefined otherwise. */
-  readonly findListedMatch: (
-    profileId: ProfileId,
-    resumeVersionId: ResumeVersionId,
-    jobId: JobId,
-  ) => Effect.Effect<StoredMatchStatus | undefined>;
   /** Atomically edits one owned label on locked profile jobs; repeats retain membership timestamps. */
   readonly saveJobLabel: (
     profileId: ProfileId,
@@ -310,44 +236,6 @@ export interface Interface {
     profileId: ProfileId,
     input: SetJobNoteInput,
   ) => Effect.Effect<SetJobNoteOutput, JobNotInJobList>;
-  /** The version's stored match for the job; undefined when none is stored. */
-  readonly findStoredMatch: (
-    resumeVersionId: ResumeVersionId,
-    jobId: JobId,
-  ) => Effect.Effect<Match | undefined>;
-  /**
-   * Marks matching as started: stores the version's match for the job as processing, or makes a
-   * failed match processing again. Stored criterion assessments keep the match ready; match
-   * classifier results are kept.
-   */
-  readonly startMatching: (resumeVersionId: ResumeVersionId, jobId: JobId) => Effect.Effect<void>;
-  /**
-   * Stores the criterion assessments with their summary and makes the match ready, unless
-   * assessments are stored: the stored ones win.
-   */
-  readonly storeCriterionAssessments: (
-    resumeVersionId: ResumeVersionId,
-    jobId: JobId,
-    assessments: DatedCriterionAssessments & { summary: MatchSummary },
-  ) => Effect.Effect<void>;
-  /**
-   * Marks matching as ended without criterion assessments: failed, unless assessments are stored,
-   * which keep the match ready.
-   */
-  readonly markMatchingFailed: (
-    resumeVersionId: ResumeVersionId,
-    jobId: JobId,
-  ) => Effect.Effect<void>;
-  /**
-   * Stores one match classifier result, storing the match as processing when absent; the
-   * assessment status is otherwise kept. A stored result wins.
-   */
-  readonly storeClassifierResult: <K extends MatchClassifierId>(
-    resumeVersionId: ResumeVersionId,
-    jobId: JobId,
-    classifier: K,
-    result: NonNullable<MatchClassifierResults[K]>,
-  ) => Effect.Effect<void>;
 }
 
 /** Job-list persistence; transactions and SQL representations stay in this file. */
@@ -409,47 +297,6 @@ export const layer = Layer.effect(
       );
     }
 
-    /*
-     * These writes own the assessment status: processing before criterion assessments, ready once
-     * they are stored, failed when matching ends without them. Stored assessments keep the match
-     * ready. They never touch the job list.
-     */
-    const matchKey = (resumeVersionId: ResumeVersionId, jobId: JobId) =>
-      and(
-        eq(resumeVersionJobs.resumeVersionId, resumeVersionId),
-        eq(resumeVersionJobs.jobId, jobId),
-      );
-
-    /** No criterion assessments are stored on the match. */
-    const assessmentsAbsent = sql`${resumeVersionJobs.criterionAssessments} is null`;
-
-    const matchColumns = {
-      jobId: resumeVersionJobs.jobId,
-      resumeVersionId: resumeVersionJobs.resumeVersionId,
-      status: resumeVersionJobs.assessmentStatus,
-      asOf: resumeVersionJobs.assessedAsOf,
-      criterionAssessments: resumeVersionJobs.criterionAssessments,
-      classifiers: resumeVersionJobs.classifierResults,
-    };
-    const decodeMatch = Effect.fnUntraced(function* (row: {
-      jobId: string;
-      resumeVersionId: string;
-      status: MatchStatus;
-      asOf: string | null;
-      criterionAssessments: unknown;
-      classifiers: MatchClassifierResults | null;
-    }) {
-      return {
-        ...row,
-        jobId: yield* decodeJobId(row.jobId),
-        resumeVersionId: yield* decodeResumeVersionId(row.resumeVersionId),
-        criterionAssessments:
-          row.criterionAssessments === null
-            ? null
-            : yield* decodeCriterionAssessments(row.criterionAssessments),
-        classifiers: row.classifiers ?? {},
-      };
-    });
     const entryColumns = {
       jobId: entries.jobId,
       seenAt: entries.seenAt,
@@ -525,23 +372,23 @@ export const layer = Layer.effect(
       if (resumeVersionIds.length === 0 || jobIds.length === 0) return [];
       const rows = yield* reader
         .select({
-          jobId: resumeVersionJobs.jobId,
-          resumeVersionId: resumeVersionJobs.resumeVersionId,
-          status: resumeVersionJobs.assessmentStatus,
-          asOf: resumeVersionJobs.assessedAsOf,
-          classifiers: resumeVersionJobs.classifierResults,
-          requiredMet: resumeVersionJobs.requiredMet,
-          requiredNotMet: resumeVersionJobs.requiredNotMet,
-          requiredUnknown: resumeVersionJobs.requiredUnknown,
-          preferredMet: resumeVersionJobs.preferredMet,
-          preferredNotMet: resumeVersionJobs.preferredNotMet,
-          preferredUnknown: resumeVersionJobs.preferredUnknown,
+          jobId: matchListItems.jobId,
+          resumeVersionId: matchListItems.resumeVersionId,
+          status: matchListItems.assessmentStatus,
+          asOf: matchListItems.assessedAsOf,
+          classifiers: matchListItems.classifierResults,
+          requiredMet: matchListItems.requiredMet,
+          requiredNotMet: matchListItems.requiredNotMet,
+          requiredUnknown: matchListItems.requiredUnknown,
+          preferredMet: matchListItems.preferredMet,
+          preferredNotMet: matchListItems.preferredNotMet,
+          preferredUnknown: matchListItems.preferredUnknown,
         })
-        .from(resumeVersionJobs)
+        .from(matchListItems)
         .where(
           and(
-            inArray(resumeVersionJobs.resumeVersionId, [...resumeVersionIds]),
-            inArray(resumeVersionJobs.jobId, [...jobIds]),
+            inArray(matchListItems.resumeVersionId, [...resumeVersionIds]),
+            inArray(matchListItems.jobId, [...jobIds]),
           ),
         );
       return yield* Effect.forEach(rows, (row) =>
@@ -552,7 +399,7 @@ export const layer = Layer.effect(
             status: row.status,
             asOf: row.asOf,
             summary: yield* summaryOf(row),
-            classifiers: row.classifiers ?? {},
+            classifiers: row.classifiers,
           };
         }),
       );
@@ -582,13 +429,15 @@ export const layer = Layer.effect(
             setWhere: sql`${jobs.postingRevision} is null or excluded.posting_revision > ${jobs.postingRevision}`,
           });
       }, Effect.orDie),
-      saveJobAnalysis: Effect.fn("saveJobAnalysis")(function* ({
+      saveEntry: Effect.fn("saveEntry")(function* (profileId, jobId) {
+        yield* db.insert(entries).values({ profileId, jobId }).onConflictDoNothing();
+      }, Effect.orDie),
+      saveJobClassifiers: Effect.fn("saveJobClassifiers")(function* ({
         jobId,
         revision,
-        structured,
         classifiers,
       }) {
-        const analysis = { analysisRevision: revision, structured, jobClassifiers: classifiers };
+        const analysis = { analysisRevision: revision, jobClassifiers: classifiers };
         yield* db
           .insert(jobs)
           .values({ jobId, ...analysis })
@@ -598,79 +447,30 @@ export const layer = Layer.effect(
             setWhere: sql`${jobs.analysisRevision} is null or excluded.analysis_revision > ${jobs.analysisRevision}`,
           });
       }, Effect.orDie),
-      needsMatchingFanOut: Effect.fn("needsMatchingFanOut")(function* (jobId) {
-        const rows = yield* db
-          .select({ jobId: jobs.jobId })
-          .from(jobs)
-          .where(
-            and(
-              eq(jobs.jobId, jobId),
-              isNotNull(jobs.structured),
-              isNull(jobs.matchingFannedOutAt),
-            ),
-          );
-        return rows.length > 0;
-      }, Effect.orDie),
-      markMatchingFannedOut: Effect.fn("markMatchingFannedOut")(function* (jobId) {
-        yield* db
-          .update(jobs)
-          .set({ matchingFannedOutAt: sql`coalesce(${jobs.matchingFannedOutAt}, now())` })
-          .where(eq(jobs.jobId, jobId));
-      }, Effect.orDie),
-      listJobSavers: Effect.fn("listJobSavers")(function* (jobId, afterProfileId, limit) {
-        const rows = yield* db
-          .select({ profileId: entries.profileId })
-          .from(entries)
-          .where(
-            and(
-              eq(entries.jobId, jobId),
-              isNull(entries.deletedAt),
-              afterProfileId === null ? undefined : gt(entries.profileId, afterProfileId),
-            ),
-          )
-          .orderBy(asc(entries.profileId))
-          .limit(limit);
-        return yield* Effect.forEach(rows, (row) => decodeProfileId(row.profileId));
-      }, Effect.orDie),
-      findJobAnalysis: Effect.fn("findJobAnalysis")(function* (jobId) {
-        const [row] = yield* db
-          .select({ structured: jobs.structured, jobClassifiers: jobs.jobClassifiers })
-          .from(jobs)
-          .where(eq(jobs.jobId, jobId));
-        return {
-          structured: row?.structured ? yield* decodeStructuredJob(row.structured) : null,
-          jobClassifiers: row ? yield* decodeJobClassifiers(row.jobClassifiers) : {},
+      saveMatchListItem: Effect.fn("saveMatchListItem")(function* (event) {
+        const item = {
+          profileId: event.profileId,
+          revision: event.revision,
+          assessmentStatus: event.assessmentStatus,
+          assessedAsOf: event.asOf,
+          ...summaryColumns(event.summary),
+          classifierResults: event.classifiers,
         };
+        yield* db
+          .insert(matchListItems)
+          .values({ resumeVersionId: event.resumeVersionId, jobId: event.jobId, ...item })
+          .onConflictDoUpdate({
+            target: [matchListItems.resumeVersionId, matchListItems.jobId],
+            set: item,
+            setWhere: sql`excluded.revision > ${matchListItems.revision}`,
+          });
       }, Effect.orDie),
-      saveJob: Effect.fn("saveJob")(function* (profileId, jobId) {
-        yield* db.insert(entries).values({ profileId, jobId }).onConflictDoNothing();
-        const active = yield* db
-          .select({ jobId: entries.jobId })
-          .from(entries)
-          .where(entriesOf(profileId, [jobId]));
-        // After the entry committed: the insert waits for a concurrent analysis insert of the copy,
-        // the shared lock for a concurrent analysis update, so a missed entry is seen as structured.
-        yield* db.insert(jobs).values({ jobId }).onConflictDoNothing();
-        const [copy] = yield* db
-          .select({ structured: sql<boolean>`${jobs.structured} is not null` })
+      findJobClassifiers: Effect.fn("findJobClassifiers")(function* (jobId) {
+        const [row] = yield* db
+          .select({ jobClassifiers: jobs.jobClassifiers })
           .from(jobs)
-          .where(eq(jobs.jobId, jobId))
-          .for("share");
-        return { active: active.length > 0, structured: copy?.structured ?? false };
-      }, Effect.orDie),
-      listStructuredSavedJobIds: Effect.fn("listStructuredSavedJobIds")(function* (profileId) {
-        const rows = yield* db
-          .select({ jobId: entries.jobId })
-          .from(entries)
-          .innerJoin(jobs, eq(jobs.jobId, entries.jobId))
-          .where(
-            and(
-              eq(entries.profileId, profileId),
-              isNull(entries.deletedAt),
-              isNotNull(jobs.structured),
-            ),
-          );
-        return yield* Effect.forEach(rows, (row) => decodeJobId(row.jobId));
+          .where(eq(jobs.jobId, jobId));
+        return row ? yield* decodeJobClassifiers(row.jobClassifiers) : {};
       }, Effect.orDie),
       listLabels: Effect.fn("listLabels")(function* (profileId) {
         const rows = yield* db
@@ -912,19 +712,16 @@ export const layer = Layer.effect(
                 );
                 const resumeRows = yield* tx
                   .select({
-                    resumeVersionId: resumeVersionJobs.resumeVersionId,
+                    resumeVersionId: matchListItems.resumeVersionId,
                     total: countInt,
                   })
                   .from(entries)
                   .innerJoin(jobs, listedJobCopy)
-                  .innerJoin(resumeVersionJobs, eq(resumeVersionJobs.jobId, entries.jobId))
+                  .innerJoin(matchListItems, eq(matchListItems.jobId, entries.jobId))
                   .where(
-                    and(
-                      listed,
-                      inArray(resumeVersionJobs.resumeVersionId, [...page.readyVersionIds]),
-                    ),
+                    and(listed, inArray(matchListItems.resumeVersionId, [...page.readyVersionIds])),
                   )
-                  .groupBy(resumeVersionJobs.resumeVersionId);
+                  .groupBy(matchListItems.resumeVersionId);
                 const totals = new Map(resumeRows.map((row) => [row.resumeVersionId, row.total]));
                 // Not joined with job copies: emptyTrash deletes entries without one too.
                 const trashAll = yield* countOf(
@@ -938,12 +735,12 @@ export const layer = Layer.effect(
                     .select({ n: countInt })
                     .from(entries)
                     .innerJoin(jobs, listedJobCopy)
-                    .innerJoin(resumeVersionJobs, eq(resumeVersionJobs.jobId, entries.jobId))
+                    .innerJoin(matchListItems, eq(matchListItems.jobId, entries.jobId))
                     .where(
                       and(
                         listed,
-                        inArray(resumeVersionJobs.resumeVersionId, [...versions]),
-                        eq(resumeVersionJobs.assessmentStatus, "processing"),
+                        inArray(matchListItems.resumeVersionId, [...versions]),
+                        eq(matchListItems.assessmentStatus, "processing"),
                       ),
                     ),
                 );
@@ -984,23 +781,6 @@ export const layer = Layer.effect(
         (resumeVersionIds, jobIds) => findMatchSummaries(db, resumeVersionIds, jobIds),
         Effect.orDie,
       ),
-      findListedMatch: Effect.fn("findListedMatch")(function* (profileId, resumeVersionId, jobId) {
-        const [row] = yield* db
-          .select(matchColumns)
-          .from(resumeVersionJobs)
-          .where(
-            and(
-              matchKey(resumeVersionId, jobId),
-              exists(
-                db
-                  .select({ jobId: entries.jobId })
-                  .from(entries)
-                  .where(entriesOf(profileId, [jobId])),
-              ),
-            ),
-          );
-        return row && (yield* decodeMatch(row));
-      }, Effect.orDie),
       saveJobLabel: Effect.fn("saveJobLabel")(function* (profileId, input) {
         return yield* withJobEntries(profileId, input, (tx, _entries, profileId) =>
           Effect.gen(function* () {
@@ -1215,100 +995,19 @@ export const layer = Layer.effect(
           }),
         );
       }),
-      findStoredMatch: Effect.fn("findStoredMatch")(function* (resumeVersionId, jobId) {
-        const [row] = yield* db
-          .select({
-            asOf: resumeVersionJobs.assessedAsOf,
-            criterionAssessments: resumeVersionJobs.criterionAssessments,
-            classifierResults: resumeVersionJobs.classifierResults,
-          })
-          .from(resumeVersionJobs)
-          .where(matchKey(resumeVersionId, jobId));
-        if (!row) return undefined;
-        const { asOf, criterionAssessments, classifierResults } = row;
-        if (criterionAssessments !== null && asOf === null) {
-          return yield* Effect.die(new Error("Stored match has assessments but no as-of month"));
-        }
-        return {
-          ...(criterionAssessments !== null &&
-            asOf !== null && {
-              assessments: {
-                asOf,
-                criterionAssessments: yield* decodeCriterionAssessments(criterionAssessments),
-              },
-            }),
-          classifierResults: classifierResults ?? {},
-        };
-      }, Effect.orDie),
-      startMatching: Effect.fn("startMatching")(function* (resumeVersionId, jobId) {
-        return yield* db
-          .insert(resumeVersionJobs)
-          .values({ resumeVersionId, jobId, assessmentStatus: "processing" })
-          .onConflictDoUpdate({
-            target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-            set: { assessmentStatus: "processing" },
-            setWhere: assessmentsAbsent,
-          });
-      }, Effect.orDie),
-      storeCriterionAssessments: Effect.fn("storeCriterionAssessments")(function* (
-        resumeVersionId,
-        jobId,
-        assessments,
-      ) {
-        const stored = {
-          assessmentStatus: "ready" as const,
-          assessedAsOf: assessments.asOf,
-          criterionAssessments: assessments.criterionAssessments,
-          ...summaryColumns(assessments.summary),
-        };
-        return yield* db
-          .insert(resumeVersionJobs)
-          .values({ resumeVersionId, jobId, ...stored })
-          .onConflictDoUpdate({
-            target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-            set: stored,
-            setWhere: assessmentsAbsent,
-          });
-      }, Effect.orDie),
-      markMatchingFailed: Effect.fn("markMatchingFailed")(function* (resumeVersionId, jobId) {
-        return yield* db
-          .insert(resumeVersionJobs)
-          .values({ resumeVersionId, jobId, assessmentStatus: "failed" })
-          .onConflictDoUpdate({
-            target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-            set: { assessmentStatus: "failed" },
-            setWhere: assessmentsAbsent,
-          });
-      }, Effect.orDie),
-      storeClassifierResult: Effect.fn("storeClassifierResult")(function* <
-        K extends MatchClassifierId,
-      >(
-        resumeVersionId: ResumeVersionId,
-        jobId: JobId,
-        classifier: K,
-        result: NonNullable<MatchClassifierResults[K]>,
-      ) {
-        const stored = sql`coalesce(${resumeVersionJobs.classifierResults}, '{}'::jsonb)`;
-        const computed = sql`excluded.classifier_results`;
-        return yield* db
-          .insert(resumeVersionJobs)
-          .values({
-            resumeVersionId,
-            jobId,
-            // Processing until the paired matching settles it: for a ready resume, assessCriterions
-            // always ends ready or failed.
-            assessmentStatus: "processing",
-            classifierResults: { [classifier]: result },
-          })
-          .onConflictDoUpdate({
-            target: [resumeVersionJobs.resumeVersionId, resumeVersionJobs.jobId],
-            // jsonb `||` keeps the right operand's keys: a stored result wins.
-            set: { classifierResults: sql`${computed} || ${stored}` },
-          });
-      }, Effect.orDie),
     });
   }),
 );
+
+/** The summary columns of a match's list facts; all NULL while assessments are absent. */
+const summaryColumns = (summary: MatchSummary | null) => ({
+  requiredMet: summary?.required.met ?? null,
+  requiredNotMet: summary?.required.not_met ?? null,
+  requiredUnknown: summary?.required.unknown ?? null,
+  preferredMet: summary?.preferred.met ?? null,
+  preferredNotMet: summary?.preferred.not_met ?? null,
+  preferredUnknown: summary?.preferred.unknown ?? null,
+});
 
 /** A nullable `timestamptz` column as the contracts' nullable `DateTime.Utc`. */
 function nullableDateTime(date: Date | null): DateTime.Utc | null {
@@ -1322,12 +1021,6 @@ const decodeResumeVersionId = (id: string) =>
   Schema.decodeUnknownEffect(resumeVersionIdSchema)(id).pipe(Effect.orDie);
 const decodeLabelId = (id: string) =>
   Schema.decodeUnknownEffect(labelSchema.fields.id)(id).pipe(Effect.orDie);
-const decodeProfileId = (id: string) =>
-  Schema.decodeUnknownEffect(profileIdSchema)(id).pipe(Effect.orDie);
-const decodeStructuredJob = (value: unknown) =>
-  Schema.decodeUnknownEffect(structuredJobSchema)(value).pipe(Effect.orDie);
-const decodeCriterionAssessments = (value: unknown) =>
-  Schema.decodeUnknownEffect(Schema.Array(criterionAssessmentSchema))(value).pipe(Effect.orDie);
 
 /** Every summary column is set exactly when criterion assessments are stored. */
 const summaryOf = (row: {
@@ -1361,7 +1054,7 @@ const summaryOf = (row: {
 const listedJobCopy = and(eq(jobs.jobId, entries.jobId), isNotNull(jobs.postingRevision));
 
 /** A second reference to the matches table, for subqueries correlated with a listed job. */
-const scopeMatches = alias(resumeVersionJobs, "scope_matches");
+const scopeMatches = alias(matchListItems, "scope_matches");
 
 const countInt = sql<number>`count(*)::int`;
 

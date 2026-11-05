@@ -1,6 +1,6 @@
 /**
  * One URL import batch, end to end: fetches each URL's job through postings' `JobFetching`
- * concurrently, saves each found job to the job list once (however many URLs lead to it), and
+ * concurrently, records each found job's import once (however many URLs lead to it), and
  * reports progress with safe error messages; `JobImportBatch.run` runs it.
  */
 import { Restate } from "@t0ster/restate-effect";
@@ -30,7 +30,7 @@ type SettledItemJob = Exclude<ImportBatch["items"][number]["job"], { status: "pe
 
 /** The durable operations an import needs from its runner; both are journaled by the caller. */
 export interface ImportIo<R> {
-  /** Saves a found posting to the user's job list (and starts its analysis and matching). */
+  /** Records a found posting's import for the user (and publishes it, starts its analysis and matching). */
   readonly saveJob: (stored: StoredPosting) => Effect.Effect<void, never, R>;
   /** Publishes the batch's progress. */
   readonly saveProgress: (progress: ImportBatch) => Effect.Effect<void, never, R>;

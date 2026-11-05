@@ -1,332 +1,49 @@
 /**
- * Implements the job list's Restate contracts; {@link JobListRestateHandlers} registers
- * them with the Restate endpoint. Step services run one durable step per invocation, so a step's
- * retries never interrupt another; a defect fails the invocation at once, and its caller dies too.
+ * Implements the job list's Restate contracts; {@link JobListRestateHandlers} registers them with
+ * the Restate endpoint.
  */
 import { Restate } from "@t0ster/restate-effect";
 import { Effect, Layer, Schema } from "effect";
 
-import { type UserId, userIdSchema } from "#lib/auth";
-import { Classify } from "#packages/classify/service";
-import { JobAnalysisRestate } from "#packages/job-analysis/restate";
-import { MatchingCore } from "#packages/matching-core/service";
-import { Postings } from "#packages/postings/service";
-import { profileIdSchema, resumeVersionIdSchema } from "#packages/profile/schema";
-import { Profile } from "#packages/profile/service";
-import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
-
-import { runImport } from "./lib/job-import";
-import {
-  assessCriterionsStep,
-  classifyMatchStep,
-  fillMatch,
-  requestFillMatches,
-} from "./lib/match";
 import { JobListStore } from "./lib/store";
-import {
-  JobImportBatch,
-  JobListSync,
-  JobImports,
-  JobMatching,
-  PairMatching,
-  MatchingTriggers,
-} from "./restate";
-import { type ImportBatch, listImportsOutputSchema } from "./schema";
+import { JobListSync } from "./restate";
 
-const jobImportBatch = Restate.client(JobImportBatch);
-const jobImports = Restate.client(JobImports);
-const matchingTriggers = Restate.client(MatchingTriggers);
-const jobAnalysis = Restate.client(JobAnalysisRestate.JobAnalysis);
-
-/**
- * Every handler: steps get three attempts, the first retry after two seconds, then a defect fails
- * the invocation at once, so callers die or get an error instead of waiting, and `Restate.onError`
- * cleanup runs.
- */
-const handlerOptions = {
-  onDefect: "fail",
-  runRetry: { maxAttempts: 3, initialInterval: "2 seconds" },
-} as const;
-
-/**
- * New handlers: as {@link handlerOptions}, plus an explicit invocation retry policy of three
- * attempts, the first retry after two seconds.
- */
-const isolatedHandlerOptions = {
-  ...handlerOptions,
-  retryPolicy: { maxAttempts: 3, initialInterval: "2 seconds" },
-} as const;
-
-/**
- * Saves a job to the user's job list unless an entry exists (creating the profile on first use),
- * then, after that write, only while the entry is not deleted and once the job copy has its
- * structured job, lists the user's ready resumes and starts matching each against the job. A job analyzed later is matched by `JobListSync.onJobAnalysisChanged`; a resume that becomes
- * ready later by `MatchingTriggers.onResumeReady`.
- */
-const matchSavedJob = Effect.fn("matchSavedJob")(function* (userId: UserId, jobId: JobId) {
-  const store = yield* JobListStore.Service;
-  const profile = yield* Profile.Service;
-  const { active, structured } = yield* Restate.run(
-    "save-job",
-    Effect.flatMap(profile.ensureProfileId(userId), (profileId) => store.saveJob(profileId, jobId)),
-    {
-      success: Schema.Struct({ active: Schema.Boolean, structured: Schema.Boolean }),
-      error: Schema.Never,
-    },
-  );
-  // A job deleted from the list stays deleted: no automatic matching.
-  if (!active || !structured) return;
-  const resumeVersionIds = yield* Restate.run(
-    "list-ready-resumes",
-    profile
-      .listReadyResumeVersions(userId)
-      .pipe(Effect.map((resumes) => resumes.map(({ resumeVersionId }) => resumeVersionId))),
-    { success: Schema.Array(resumeVersionIdSchema), error: Schema.Never },
-  );
-  yield* requestFillMatches(
-    resumeVersionIds.map((resumeVersionId) => ({ resumeVersionId, jobId })),
-  );
-});
-
-const jobMatchingHandlers = JobMatching.toLayer(
-  { assessCriterions: assessCriterionsStep, classifyMatch: classifyMatchStep },
-  handlerOptions,
-);
-
-const jobImportBatchHandlers = JobImportBatch.toLayer(
-  {
-    run: ({ userId, batch }) =>
-      runImport(batch, {
-        saveJob: (stored) =>
-          Effect.gen(function* () {
-            const store = yield* JobListStore.Service;
-            yield* Restate.run("save-job-posting", store.saveJobPosting(stored), {
-              success: Schema.Void,
-              error: Schema.Never,
-            });
-            yield* matchSavedJob(userId, stored.jobId);
-            // Computes only absent results: retries a known job's incomplete analysis.
-            yield* jobAnalysis.key(stored.jobId).analyze(undefined, { discard: true });
-          }).pipe(Effect.orDie),
-        saveProgress: (progress) =>
-          jobImports.key(userId).saveProgress(progress, { discard: true }).pipe(Effect.orDie),
-      }),
-  },
-  handlerOptions,
-);
-
-/** The `JobImports` key: the user ID; a key that is not one is a defect. */
-const currentUserId = Restate.key.pipe(
-  Effect.flatMap(Schema.decodeEffect(userIdSchema)),
-  Effect.orDie,
-);
-
-/** The user's batches as `JobImports` state stores them, newest submission first. */
-const getBatches = Effect.map(
-  Restate.state.get("batches", listImportsOutputSchema),
-  (batches): ReadonlyArray<ImportBatch> => batches ?? [],
-);
-const setBatches = (batches: ReadonlyArray<ImportBatch>) =>
-  Restate.state.set("batches", listImportsOutputSchema, batches);
-
-const jobImportsHandlers = JobImports.toLayer(
-  {
-    importUrls: ({ batchId, urls }) =>
-      Effect.gen(function* () {
-        const batches = yield* getBatches;
-        if (batches.some((batch) => batch.id === batchId)) return { batchId };
-        const batch: ImportBatch = {
-          id: batchId,
-          submittedAt: yield* Restate.now,
-          status: "running",
-          items: [...new Map(urls.map((url) => [url.href, url])).values()].map((url) => ({
-            url,
-            job: { status: "pending" },
-          })),
-        };
-        yield* setBatches([batch, ...batches]);
-        yield* jobImportBatch.run({ userId: yield* currentUserId, batch }, { discard: true });
-        return { batchId };
-      }),
-    listImports: () => getBatches,
-    saveProgress: (progress) =>
-      Effect.gen(function* () {
-        const batches = yield* getBatches;
-        if (batches.find((batch) => batch.id === progress.id)?.status !== "running") return;
-        yield* setBatches(batches.map((batch) => (batch.id === progress.id ? progress : batch)));
-        if (progress.status !== "running") {
-          // A finished batch stays listed, and its batch ID deduplicated, for a day.
-          yield* jobImports
-            .key(yield* Restate.key)
-            .removeBatch(progress.id, { discard: true, delay: "1 day" });
-        }
-      }),
-    removeBatch: (batchId) =>
-      Effect.gen(function* () {
-        const batches = yield* getBatches;
-        yield* setBatches(batches.filter((batch) => batch.id !== batchId));
-      }),
-  },
-  handlerOptions,
-);
-
-const pairMatchingHandlers = PairMatching.toLayer(
-  {
-    // A defect fails only this pair.
-    matchMissing: fillMatch,
-  },
-  isolatedHandlerOptions,
-);
-
-/** Savers handled per `fanOutMatching` invocation. */
-const fanOutBatchSize = 200;
+/** Runs one store write as a journaled step. */
+const step = (name: string, write: Effect.Effect<void, never, JobListStore.Service>) =>
+  Restate.run(name, write, { success: Schema.Void, error: Schema.Never });
 
 /** Retries without an attempt limit, backing off to one minute. */
-const jobListSyncRetryPolicy = {
+const unlimitedRetry = {
   initialInterval: "1 second",
   maxInterval: "1 minute",
   exponentiationFactor: 2,
 } as const;
 
-const matchingTriggersHandlers = MatchingTriggers.toLayer(
-  {
-    onResumeReady: ({ userId, resumeId, resumeVersionId }) =>
-      Effect.gen(function* () {
-        const profile = yield* Profile.Service;
-        const store = yield* JobListStore.Service;
-        // The event may come from an operator through ingress: act only on the user's own ready version.
-        const owned = yield* Restate.run(
-          "check-ready-resume",
-          profile
-            .listReadyResumeVersions(userId)
-            .pipe(
-              Effect.map((versions) =>
-                versions.some(
-                  (version) =>
-                    version.resumeId === resumeId && version.resumeVersionId === resumeVersionId,
-                ),
-              ),
-            ),
-          { success: Schema.Boolean, error: Schema.Never },
-        );
-        if (!owned) {
-          return yield* Effect.logWarning("ResumeReady ignored: not a ready resume of the user", {
-            userId,
-            resumeId,
-            resumeVersionId,
-          });
-        }
-        const structuredJobIds = yield* Restate.run(
-          "list-saved-jobs",
-          Effect.flatMap(profile.findProfileId(userId), (profileId) =>
-            profileId ? store.listStructuredSavedJobIds(profileId) : Effect.succeed([]),
-          ),
-          { success: Schema.Array(jobIdSchema), error: Schema.Never },
-        );
-        yield* requestFillMatches(structuredJobIds.map((jobId) => ({ resumeVersionId, jobId })));
-      }),
-    fanOutMatching: ({ jobId, afterProfileId }) =>
-      Effect.gen(function* () {
-        const store = yield* JobListStore.Service;
-        const profile = yield* Profile.Service;
-        const batch = yield* Restate.run(
-          "list-unmatched-resumes",
-          Effect.gen(function* () {
-            // The page bounds savers per invocation, not pairs: a saver may have several ready versions.
-            const profileIds = yield* store.listJobSavers(jobId, afterProfileId, fanOutBatchSize);
-            const versions = yield* profile.listProfilesReadyResumeVersionIds(profileIds);
-            const matched = new Set(
-              (yield* store.findMatches(versions, [jobId])).map((m) => m.resumeVersionId),
-            );
-            return {
-              resumeVersionIds: versions.filter((version) => !matched.has(version)),
-              next: profileIds.length < fanOutBatchSize ? null : (profileIds.at(-1) ?? null),
-            };
-          }),
-          {
-            success: Schema.Struct({
-              resumeVersionIds: Schema.Array(resumeVersionIdSchema),
-              next: Schema.NullOr(profileIdSchema),
-            }),
-            error: Schema.Never,
-          },
-        );
-        yield* requestFillMatches(
-          batch.resumeVersionIds.map((resumeVersionId) => ({ resumeVersionId, jobId })),
-        );
-        if (batch.next !== null) {
-          yield* matchingTriggers.fanOutMatching(
-            { jobId, afterProfileId: batch.next },
-            { discard: true },
-          );
-          return;
-        }
-        // After the last page's sends are journaled: dispatch is complete, matching may still run.
-        yield* Restate.run("mark-matching-fanned-out", store.markMatchingFannedOut(jobId), {
-          success: Schema.Void,
-          error: Schema.Never,
-        });
-      }),
-  },
-  // Per handler, so no service-level `maxAttempts` reaches `fanOutMatching`: a lost fan-out leaves
-  // the job unmatched until its next analysis event, so its steps (no step `retry`) and invocation
-  // retry without a limit, backing off, then pause (default `onDefect`), as `JobListSync`.
-  {
-    handlers: {
-      onResumeReady: isolatedHandlerOptions,
-      fanOutMatching: { retryPolicy: jobListSyncRetryPolicy },
-    },
-  },
-);
-
 const jobListSyncHandlers = JobListSync.toLayer(
   {
-    onJobAnalysisChanged: (event) =>
+    onJobImported: (event) =>
       Effect.gen(function* () {
         const store = yield* JobListStore.Service;
-        yield* Restate.run("save-job-analysis", store.saveJobAnalysis(event), {
-          success: Schema.Void,
-          error: Schema.Never,
-        });
-        const fanOut = yield* Restate.run(
-          "needs-matching-fan-out",
-          store.needsMatchingFanOut(event.jobId),
-          { success: Schema.Boolean, error: Schema.Never },
-        );
-        if (fanOut) {
-          yield* matchingTriggers.fanOutMatching(
-            { jobId: event.jobId, afterProfileId: null },
-            { discard: true },
-          );
-        }
+        yield* step("save-job-posting", store.saveJobPosting(event));
+        yield* step("save-entry", store.saveEntry(event.profileId, event.jobId));
       }),
+    onJobAnalysisChanged: (event) =>
+      Effect.flatMap(JobListStore.Service, (store) =>
+        step("save-job-classifiers", store.saveJobClassifiers(event)),
+      ),
+    onMatchChanged: (event) =>
+      Effect.flatMap(JobListStore.Service, (store) =>
+        step("save-match-list-item", store.saveMatchListItem(event)),
+      ),
   },
   /*
-   * A dropped event would leave the job list stale until the next write or backfill, so never fail
-   * for good: the step and the invocation retry without an attempt limit, backing off to one
-   * minute; a persistent defect retries, then pauses rather than permanently failing. The upserts
-   * are revision-guarded, and matching computes only absent results, so retries are harmless.
+   * A dropped event would leave the job list stale, so never fail for good: the step and the
+   * invocation retry without an attempt limit, backing off to one minute; a persistent defect
+   * retries, then pauses rather than permanently failing. The upserts are revision-guarded, so
+   * retries are harmless.
    */
-  {
-    runRetry: { initialInterval: "1 second", maxInterval: "1 minute", exponentiationFactor: 2 },
-    retryPolicy: jobListSyncRetryPolicy,
-  },
+  { runRetry: unlimitedRetry, retryPolicy: unlimitedRetry },
 );
 
 /** The job list's Restate handlers, with their dependencies. */
-export const JobListRestateHandlers = Layer.mergeAll(
-  jobMatchingHandlers,
-  jobImportBatchHandlers,
-  jobImportsHandlers,
-  pairMatchingHandlers,
-  matchingTriggersHandlers,
-  jobListSyncHandlers,
-).pipe(
-  Layer.provide([
-    JobListStore.layer,
-    Profile.layer,
-    Postings.layer,
-    Classify.layer,
-    MatchingCore.layer,
-  ]),
-);
+export const JobListRestateHandlers = jobListSyncHandlers.pipe(Layer.provide(JobListStore.layer));

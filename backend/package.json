@@ -12,6 +12,7 @@
     "./api/client": "./src/packages/endpoints/api/client.ts",
     "./postings/schema": "./src/packages/postings/schema.ts",
     "./job-list/schema": "./src/packages/job-list/schema.ts",
+    "./pipeline/schema": "./src/packages/pipeline/schema.ts",
     "./profile/schema": "./src/packages/profile/schema.ts",
     "./structured-resume/schema": "./src/packages/structured-resume/schema.ts",
     "./todos/schema": "./src/packages/todos/schema.ts"

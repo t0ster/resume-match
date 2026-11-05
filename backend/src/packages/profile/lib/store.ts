@@ -75,10 +75,10 @@ export interface Interface {
   readonly listReadyResumeVersions: (
     userId: UserId,
   ) => Effect.Effect<ReadonlyArray<{ resumeId: ResumeId; resumeVersionId: ResumeVersionId }>>;
-  /** The ready, non-deleted resumes' original versions of any of the profiles. */
+  /** The ready, non-deleted resumes' original versions of any of the profiles, with their owner. */
   readonly listProfilesReadyResumeVersionIds: (
     profileIds: ReadonlyArray<ProfileId>,
-  ) => Effect.Effect<ReadonlyArray<ResumeVersionId>>;
+  ) => Effect.Effect<ReadonlyArray<{ profileId: ProfileId; resumeVersionId: ResumeVersionId }>>;
   /** A ready resume version's content; undefined unless ready and its resume is not deleted. */
   readonly findReadyResumeVersion: (
     resumeVersionId: ResumeVersionId,
@@ -336,7 +336,7 @@ export const layer = Layer.effect(
       ) {
         if (profileIds.length === 0) return [];
         const rows = yield* db
-          .select({ resumeVersionId: resumeVersions.id })
+          .select({ profileId: resumes.profileId, resumeVersionId: resumeVersions.id })
           .from(resumes)
           .innerJoin(resumeVersions, originalVersion)
           .where(
@@ -346,7 +346,12 @@ export const layer = Layer.effect(
               isNull(resumes.deletedAt),
             ),
           );
-        return yield* Effect.forEach(rows, (row) => decodeResumeVersionId(row.resumeVersionId));
+        return yield* Effect.forEach(rows, (row) =>
+          Effect.all({
+            profileId: decodeProfileId(row.profileId),
+            resumeVersionId: decodeResumeVersionId(row.resumeVersionId),
+          }),
+        );
       }, Effect.orDie),
       findReadyResumeVersion: Effect.fn("findReadyResumeVersion")(function* (resumeVersionId) {
         const [row] = yield* db

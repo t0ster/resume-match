@@ -1,18 +1,10 @@
-CREATE SCHEMA "analysis";
---> statement-breakpoint
 CREATE SCHEMA "job_list";
+--> statement-breakpoint
+CREATE SCHEMA "pipeline";
 --> statement-breakpoint
 CREATE SCHEMA "postings";
 --> statement-breakpoint
 CREATE SCHEMA "profile";
---> statement-breakpoint
-CREATE TABLE "analysis"."jobs" (
-	"job_id" text PRIMARY KEY,
-	"structured" jsonb,
-	"classifier_results" jsonb DEFAULT '{}' NOT NULL,
-	"revision" bigint DEFAULT 1 NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
 --> statement-breakpoint
 CREATE TABLE "job_list"."entries" (
 	"profile_id" uuid,
@@ -52,9 +44,7 @@ CREATE TABLE "job_list"."jobs" (
 	"location_types" text[],
 	"candidate_countries" text[],
 	"analysis_revision" bigint,
-	"structured" jsonb,
-	"job_classifiers" jsonb DEFAULT '{}' NOT NULL,
-	"matching_fanned_out_at" timestamp with time zone
+	"job_classifiers" jsonb DEFAULT '{}' NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "job_list"."labels" (
@@ -65,9 +55,42 @@ CREATE TABLE "job_list"."labels" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "job_list"."resume_version_jobs" (
+CREATE TABLE "job_list"."match_list_items" (
 	"resume_version_id" text,
 	"job_id" text,
+	"profile_id" uuid NOT NULL,
+	"revision" bigint NOT NULL,
+	"assessment_status" text NOT NULL,
+	"required_met" integer,
+	"required_not_met" integer,
+	"required_unknown" integer,
+	"preferred_met" integer,
+	"preferred_not_met" integer,
+	"preferred_unknown" integer,
+	"assessed_as_of" text,
+	"classifier_results" jsonb DEFAULT '{}' NOT NULL,
+	CONSTRAINT "match_list_items_pkey" PRIMARY KEY("resume_version_id","job_id")
+);
+--> statement-breakpoint
+CREATE TABLE "pipeline"."import_log" (
+	"profile_id" uuid,
+	"job_id" text,
+	"imported_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "import_log_pkey" PRIMARY KEY("profile_id","job_id")
+);
+--> statement-breakpoint
+CREATE TABLE "pipeline"."job_analyses" (
+	"job_id" text PRIMARY KEY,
+	"structured" jsonb,
+	"classifier_results" jsonb DEFAULT '{}' NOT NULL,
+	"revision" bigint DEFAULT 1 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "pipeline"."matches" (
+	"resume_version_id" text,
+	"job_id" text,
+	"profile_id" uuid NOT NULL,
 	"assessment_status" text NOT NULL,
 	"criterion_assessments" jsonb,
 	"assessed_as_of" text,
@@ -78,8 +101,9 @@ CREATE TABLE "job_list"."resume_version_jobs" (
 	"preferred_met" integer,
 	"preferred_not_met" integer,
 	"preferred_unknown" integer,
+	"revision" bigint DEFAULT 1 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "resume_version_jobs_pkey" PRIMARY KEY("resume_version_id","job_id")
+	CONSTRAINT "matches_pkey" PRIMARY KEY("resume_version_id","job_id")
 );
 --> statement-breakpoint
 CREATE TABLE "postings"."jobs" (
@@ -145,7 +169,10 @@ CREATE TABLE "todos" (
 CREATE INDEX "entries_listed_idx" ON "job_list"."entries" ("profile_id") WHERE "deleted_at" is null;--> statement-breakpoint
 CREATE INDEX "entry_labels_label_idx" ON "job_list"."entry_labels" ("profile_id","label_id","job_id");--> statement-breakpoint
 CREATE INDEX "jobs_date_posted_job_id_idx" ON "job_list"."jobs" ("date_posted" DESC,"job_id") WHERE "posting_revision" is not null;--> statement-breakpoint
-CREATE INDEX "resume_version_jobs_job_id_idx" ON "job_list"."resume_version_jobs" ("job_id","resume_version_id");--> statement-breakpoint
+CREATE INDEX "match_list_items_job_id_idx" ON "job_list"."match_list_items" ("job_id","resume_version_id");--> statement-breakpoint
+CREATE INDEX "match_list_items_profile_id_job_id_idx" ON "job_list"."match_list_items" ("profile_id","job_id");--> statement-breakpoint
+CREATE INDEX "import_log_job_id_profile_id_idx" ON "pipeline"."import_log" ("job_id","profile_id");--> statement-breakpoint
+CREATE INDEX "matches_job_id_idx" ON "pipeline"."matches" ("job_id","resume_version_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "resume_versions_one_original_per_resume" ON "profile"."resume_versions" ("resume_id") WHERE ("parent_id" is null);--> statement-breakpoint
 CREATE INDEX "todos_live_user_seq_idx" ON "todos" ("user_id","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
 CREATE INDEX "todos_live_user_completed_seq_idx" ON "todos" ("user_id","completed","seq") WHERE ("deleted_at" is null);--> statement-breakpoint

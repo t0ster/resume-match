@@ -1,19 +1,18 @@
 /** The job list service, its interface and layer. */
 export * as JobList from "./service";
 
-import { Restate } from "@t0ster/restate-effect";
 import { Context, Effect, Layer } from "effect";
 
+import { Pipeline } from "#packages/pipeline/service";
 import { Postings } from "#packages/postings/service";
 import { Profile } from "#packages/profile/service";
 
 import { findJob, findJobEntries, findMatch } from "./lib/job-list";
 import { JobListStore } from "./lib/store";
-import { JobListRestate } from "./restate";
 import type * as JobListSchema from "./schema";
 import { JobNotInJobList } from "./schema";
 
-/** Operations on the user's job list, matches and URL imports. */
+/** Operations on the user's job list and its matches. */
 export interface Interface {
   /** The user's labels, oldest first; empty for unknown users. */
   readonly listLabels: (
@@ -63,7 +62,7 @@ export interface Interface {
     input: JobListSchema.SetJobNoteInput,
   ) => Effect.Effect<JobListSchema.SetJobNoteOutput, JobListSchema.JobNotInJobList>;
   /** One job of the user's job list with the user's triage, labels and ready resumes' matches. */
-  readonly getJob: (
+  readonly getJobEntry: (
     input: JobListSchema.GetJobInput,
   ) => Effect.Effect<JobListSchema.GetJobOutput, JobListSchema.JobNotInJobList>;
   /** The match of one of the user's resumes against a job; does not start matching. */
@@ -78,41 +77,28 @@ export interface Interface {
   readonly listJobEntries: (
     input: JobListSchema.ListJobEntriesInput,
   ) => Effect.Effect<JobListSchema.ListJobEntriesOutput, JobListSchema.InvalidCursor>;
-  /**
-   * Starts importing URLs for the user and returns without waiting; the batch is listed at once.
-   * Resubmitting a listed batch ID starts nothing; the first submission's URLs win.
-   */
-  readonly importUrls: (
-    input: JobListSchema.ImportUrlsInput,
-  ) => Effect.Effect<JobListSchema.ImportUrlsOutput>;
-  /** The user's import batches, newest submission first: running, and recently finished. */
-  readonly listImports: (
-    input: JobListSchema.ListImportsInput,
-  ) => Effect.Effect<ReadonlyArray<JobListSchema.ImportBatch>>;
 }
 
 /**
- * Job list: a user's job list with shared triage and labels, matches of the user's resumes
- * against jobs with their evidence, and URL imports that fetch and save jobs. Owns job
- * list entries, matches and labels; resumes come from profile, jobs from postings. Imports and
- * matching run on Restate; those operations return once started. Infrastructure failures are
- * defects; callers see only the domain errors in `./schema`.
+ * Job list: a user's job list with shared triage and labels, and the matches of the user's resumes
+ * against its jobs. Owns job list entries, labels and copies of postings, job classifiers and match
+ * list items, kept current from pipeline's events; resumes come from profile, postings from
+ * postings, structured jobs and match details from pipeline. Infrastructure failures are defects;
+ * callers see only the domain errors in `./schema`.
  */
 export class Service extends Context.Service<Service, Interface>()(
   "resume-match/job-list/JobList",
 ) {}
 
-/** Job list backed by its store, Profile, Postings and Restate ingress clients. */
+/** Job list backed by its store, Profile, Postings and Pipeline. */
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* JobListStore.Service;
     const profile = yield* Profile.Service;
     const context = yield* Effect.context<
-      Profile.Service | JobListStore.Service | Postings.Service
+      Profile.Service | JobListStore.Service | Postings.Service | Pipeline.Service
     >();
-    // Bound to the process transport (ingress): calls are never journaled, even inside a handler.
-    const jobImports = Restate.Client.orDie(yield* Restate.makeClient(JobListRestate.JobImports));
     /** The user's profile ID; jobs of a user without a profile are not in any job list. */
     const requireProfileId = (userId: Parameters<typeof profile.findProfileId>[0]) =>
       Effect.flatMap(profile.findProfileId(userId), (profileId) =>
@@ -156,7 +142,7 @@ export const layer = Layer.effect(
       setJobNote: Effect.fn("JobList.setJobNote")(function* (input) {
         return yield* store.saveJobNote(yield* requireProfileId(input.userId), input);
       }),
-      getJob: Effect.fn("JobList.getJob")(({ userId, jobId }) =>
+      getJobEntry: Effect.fn("JobList.getJobEntry")(({ userId, jobId }) =>
         findJob(userId, jobId).pipe(Effect.provide(context)),
       ),
       getMatch: Effect.fn("JobList.getMatch")(({ userId, resumeId, jobId }) =>
@@ -165,12 +151,8 @@ export const layer = Layer.effect(
       listJobEntries: Effect.fn("JobList.listJobEntries")((input) =>
         findJobEntries(input).pipe(Effect.provide(context)),
       ),
-      importUrls: Effect.fn("JobList.importUrls")(({ userId, ...input }) =>
-        jobImports.key(userId).importUrls(input),
-      ),
-      listImports: Effect.fn("JobList.listImports")(({ userId }) =>
-        jobImports.key(userId).listImports(undefined),
-      ),
     });
   }),
-).pipe(Layer.provide(Layer.mergeAll(JobListStore.layer, Profile.layer, Postings.layer)));
+).pipe(
+  Layer.provide(Layer.mergeAll(JobListStore.layer, Profile.layer, Postings.layer, Pipeline.layer)),
+);

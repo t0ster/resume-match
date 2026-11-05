@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start"
 import { Schema, Struct } from "effect"
-import { importUrlsInputSchema } from "@repo/backend/job-list/schema"
+import { importUrlsInputSchema } from "@repo/backend/pipeline/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 
@@ -16,7 +16,7 @@ export const importUrls = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobList.importUrls({
+      api.pipeline.importUrls({
         payload: {
           ...data,
           userId: profileUserId,
@@ -28,6 +28,6 @@ export const importUrls = createServerFn({ method: "POST" })
 /** The development user's recent import batches with progress, newest first. */
 export const listImports = createServerFn({ method: "GET" }).handler(async () =>
   callBackend((api) =>
-    api.jobList.listImports({ payload: { userId: profileUserId } })
+    api.pipeline.listImports({ payload: { userId: profileUserId } })
   )
 )

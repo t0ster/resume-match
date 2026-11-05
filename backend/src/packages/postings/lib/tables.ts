@@ -36,7 +36,7 @@ type SalaryColumn =
 
 /**
  * A global job posting from a job source: posting facts and Job Markdown; shared by every profile.
- * Its analysis (structured job, job classifiers) is owned by job-analysis.
+ * Its analysis (structured job, job classifiers) is owned by pipeline.
  */
 export const jobs = schema.table("jobs", {
   /** Source-supplied job ID (resume-match `Job.id`), e.g. "djinni:853571". */

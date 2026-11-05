@@ -66,7 +66,7 @@ export const getJob = createServerFn({ method: "GET" })
   .handler(async ({ data }) =>
     callBackend((api) =>
       api.jobList
-        .getJob({ payload: { userId: profileUserId, ...data } })
+        .getJobEntry({ payload: { userId: profileUserId, ...data } })
         .pipe(Effect.catchTag("JobNotInJobList", () => Effect.succeed(null)))
     )
   )

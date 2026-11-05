@@ -13,6 +13,7 @@ import { HttpApiBuilder } from "effect/http-api";
 
 import { settings } from "#lib/config";
 import { JobList } from "#packages/job-list/service";
+import { Pipeline } from "#packages/pipeline/service";
 import { Postings } from "#packages/postings/service";
 import { Profile } from "#packages/profile/service";
 import { Todos } from "#packages/todos/service";
@@ -47,6 +48,18 @@ const postingsHandlers = HttpApiBuilder.group(
   }),
 ).pipe(Layer.provide(Postings.layer));
 
+const pipelineHandlers = HttpApiBuilder.group(
+  BackendApi,
+  "pipeline",
+  Effect.fn(function* (handlers) {
+    const pipeline = yield* Pipeline.Service;
+    return handlers.handleAll({
+      importUrls: ({ payload }) => pipeline.importUrls(payload),
+      listImports: ({ payload }) => pipeline.listImports(payload),
+    });
+  }),
+).pipe(Layer.provide(Pipeline.layer));
+
 const jobListHandlers = HttpApiBuilder.group(
   BackendApi,
   "jobList",
@@ -64,11 +77,9 @@ const jobListHandlers = HttpApiBuilder.group(
       deleteJobs: ({ payload }) => jobList.deleteJobs(payload),
       emptyTrash: ({ payload }) => jobList.emptyTrash(payload),
       setJobNote: ({ payload }) => jobList.setJobNote(payload),
-      getJob: ({ payload }) => jobList.getJob(payload),
+      getJobEntry: ({ payload }) => jobList.getJobEntry(payload),
       getMatch: ({ payload }) => jobList.getMatch(payload),
       listJobEntries: ({ payload }) => jobList.listJobEntries(payload),
-      importUrls: ({ payload }) => jobList.importUrls(payload),
-      listImports: ({ payload }) => jobList.listImports(payload),
     });
   }),
 ).pipe(Layer.provide(JobList.layer));
@@ -88,7 +99,13 @@ const todosHandlers = HttpApiBuilder.group(
 ).pipe(Layer.provide(Todos.layer));
 
 const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
-  Layer.provide([profileHandlers, postingsHandlers, jobListHandlers, todosHandlers]),
+  Layer.provide([
+    profileHandlers,
+    postingsHandlers,
+    pipelineHandlers,
+    jobListHandlers,
+    todosHandlers,
+  ]),
 );
 
 export const apiServerLayer = HttpRouter.serve(apiRoutes).pipe(
