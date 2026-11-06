@@ -22,6 +22,9 @@ export const appSettings = Config.all({
   apiPort: Config.Port("API_PORT").pipe(Config.withDefault(47382)),
   restateIngressUrl: Config.URL("RESTATE_INGRESS_URL"),
   restateEndpointPort: Config.Port("RESTATE_ENDPOINT_PORT"),
+  /** Path to the `curl-impersonate` binary; checked only when a curl-impersonate request runs. */
+  // Not `CURL_IMPERSONATE`: curl-impersonate itself reads that variable as its target name.
+  curlImpersonateBin: Config.option(Config.NonEmptyString("CURL_IMPERSONATE_BIN")),
 });
 
 /** Settings type, as read by {@link appSettings}. */
