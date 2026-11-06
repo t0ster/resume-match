@@ -48,13 +48,13 @@ Reuses the existing controls and action/undo implementation:
 - Colored label filters and job labels; the label “+” is a disabled placeholder.
 - Job selection, check-all and bulk stage/label/star/hide actions.
 - Search, clear search, Newest / Best match sorting.
-- Read/unread controls and the U shortcut remain as no-ops. Every job stays
+- Read/unread controls remain as no-ops. Every job stays
   unread, including after opening, triage changes and undo.
 - Undo notifications for stage, label and hide changes; automatic advancement
   when an action moves the open job out of its folder.
-- Job toolbar, previous/next navigation, close/back, keyboard shortcuts and help.
+- Job toolbar, previous/next navigation, close/back.
 - Posting metadata/link, labels, salary, full job text and last-fetched timestamp.
-- Notes saved on blur or Cmd/Ctrl+Enter; notes belong to the job, not the version.
+- Notes saved on blur; notes belong to the job, not the version.
 - Version table with separate CV relevance and seniority scores, selected
   evidence and questions, and explicit missing/pending states.
 - Mobile resume/folder pickers and list/detail navigation.

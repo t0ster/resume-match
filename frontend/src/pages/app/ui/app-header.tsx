@@ -1,4 +1,4 @@
-import type { RefObject } from "react"
+import { useRef } from "react"
 import { useIsFetching, useIsMutating } from "@tanstack/react-query"
 import { BriefcaseBusiness, LoaderCircle, Search, X } from "lucide-react"
 import {
@@ -7,26 +7,19 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "#components/ui/input-group"
-import { Kbd } from "#components/ui/kbd"
-import { ShortcutsHelp } from "./shortcuts/shortcuts-help"
 
 /** App bar with one reserved status slot for all pending reads and writes. */
 export function AppHeader({
   query,
   onQueryChange,
-  searchRef,
   searchDisabled,
-  helpOpen,
-  onHelpOpenChange,
 }: {
   query: string
   onQueryChange: (query: string) => void
-  searchRef: RefObject<HTMLInputElement | null>
   /** No job list to search. */
   searchDisabled: boolean
-  helpOpen: boolean
-  onHelpOpenChange: (open: boolean) => void
 }) {
+  const searchRef = useRef<HTMLInputElement>(null)
   const fetching = useIsFetching()
   const mutating = useIsMutating()
   return (
@@ -61,7 +54,7 @@ export function AppHeader({
             onChange={(event) => onQueryChange(event.target.value)}
           />
           <InputGroupAddon align="inline-end">
-            {query ? (
+            {query && (
               <InputGroupButton
                 size="icon-xs"
                 aria-label="Clear search"
@@ -72,8 +65,6 @@ export function AppHeader({
               >
                 <X aria-hidden="true" />
               </InputGroupButton>
-            ) : (
-              <Kbd className="hidden sm:inline-flex">/</Kbd>
             )}
           </InputGroupAddon>
         </InputGroup>
@@ -95,7 +86,6 @@ export function AppHeader({
             </>
           )}
         </span>
-        <ShortcutsHelp open={helpOpen} onOpenChange={onHelpOpenChange} />
       </div>
     </header>
   )

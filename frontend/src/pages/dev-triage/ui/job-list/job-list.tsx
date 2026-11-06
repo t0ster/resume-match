@@ -53,7 +53,7 @@ export function JobList({
   const now = new Date()
   const labelById = new Map(labels.map((label) => [label.id, label]))
 
-  // Keep the open job visible when moving with the keyboard.
+  // Keep the open job visible when stepping with previous/next.
   const listRef = useRef<HTMLUListElement>(null)
   useEffect(() => {
     if (!openJobId) return

@@ -1,4 +1,3 @@
-import type { Ref } from "react"
 import { BriefcaseBusiness, Search, X } from "lucide-react"
 import {
   InputGroup,
@@ -6,22 +5,14 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "#components/ui/input-group"
-import { Kbd } from "#components/ui/kbd"
-import { ShortcutsHelp } from "./shortcuts/shortcuts-help"
 
-/** App bar: brand, job search and the shortcuts help. */
+/** App bar: brand and job search. */
 export function TriageHeader({
   query,
   onQueryChange,
-  searchRef,
-  helpOpen,
-  onHelpOpenChange,
 }: {
   query: string
   onQueryChange: (query: string) => void
-  searchRef: Ref<HTMLInputElement>
-  helpOpen: boolean
-  onHelpOpenChange: (open: boolean) => void
 }) {
   return (
     // The brand spans the sidebar so search lines up with the job list.
@@ -44,7 +35,6 @@ export function TriageHeader({
             <Search aria-hidden="true" />
           </InputGroupAddon>
           <InputGroupInput
-            ref={searchRef}
             type="search"
             // The clear button below replaces the browser's own.
             className="[&::-webkit-search-cancel-button]:appearance-none"
@@ -54,7 +44,7 @@ export function TriageHeader({
             onChange={(event) => onQueryChange(event.target.value)}
           />
           <InputGroupAddon align="inline-end">
-            {query ? (
+            {query && (
               <InputGroupButton
                 size="icon-xs"
                 aria-label="Clear search"
@@ -68,15 +58,10 @@ export function TriageHeader({
               >
                 <X aria-hidden="true" />
               </InputGroupButton>
-            ) : (
-              <Kbd className="hidden sm:inline-flex">/</Kbd>
             )}
           </InputGroupAddon>
         </InputGroup>
       </form>
-      <div className="ml-auto flex items-center">
-        <ShortcutsHelp open={helpOpen} onOpenChange={onHelpOpenChange} />
-      </div>
     </header>
   )
 }

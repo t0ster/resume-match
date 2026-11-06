@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Separator } from "#components/ui/separator"
 import { Textarea } from "#components/ui/textarea"
 
-/** Private note on the triage; saves on blur or ⌘/Ctrl+Enter. */
+/** Private note on the triage; saves on blur. */
 export function NoteEditor({
   note,
   onSave,
@@ -41,9 +41,6 @@ export function NoteEditor({
         rows={3}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={save}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) save()
-        }}
       />
       <Separator className="mt-6" />
     </section>

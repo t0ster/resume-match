@@ -7,7 +7,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "#components/ui/dropdown-menu"
 import { stageLabels } from "../../model/display"
@@ -16,10 +15,6 @@ import type { Stage } from "../../model/types"
 
 /** Value of the stage menu's "Inbox" entry: no stage. */
 const inboxValue = "inbox"
-
-const stageShortcuts: Partial<Record<Stage, string>> = {
-  applied: "A",
-}
 
 /** Moves jobs to a pipeline stage, or back to the inbox. */
 export function StageMenu({
@@ -51,11 +46,6 @@ export function StageMenu({
             {stages.map((stage) => (
               <DropdownMenuRadioItem key={stage} value={stage}>
                 {stageLabels[stage]}
-                {stageShortcuts[stage] && (
-                  <DropdownMenuShortcut className="mr-5">
-                    {stageShortcuts[stage]}
-                  </DropdownMenuShortcut>
-                )}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>

@@ -7,7 +7,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty"
-import { Kbd } from "#components/ui/kbd"
 
 /** Reading pane placeholder while no job is open. */
 export function NoJobOpen({
@@ -27,7 +26,7 @@ export function NoJobOpen({
         <EmptyDescription>
           Pick a job to see how{" "}
           {bucketTitle ? `“${bucketTitle}”` : "your resume"} fits it, criterion
-          by criterion. Press <Kbd>j</Kbd> to open the first one.
+          by criterion.
         </EmptyDescription>
       </EmptyHeader>
     </Empty>

@@ -108,18 +108,14 @@ export function EntryDetail({
               {position.index + 1} of {position.total}
             </span>
           )}
-          <IconAction
-            label="Newer (K)"
-            disabled={!onPrevious}
-            onClick={onPrevious}
-          >
+          <IconAction label="Newer" disabled={!onPrevious} onClick={onPrevious}>
             <ChevronLeft />
           </IconAction>
-          <IconAction label="Older (J)" disabled={!onNext} onClick={onNext}>
+          <IconAction label="Older" disabled={!onNext} onClick={onNext}>
             <ChevronRight />
           </IconAction>
           <IconAction
-            label="Close (Esc)"
+            label="Close"
             onClick={onClose}
             className="hidden md:inline-flex"
           >
