@@ -64,7 +64,8 @@ export function JobHeader({
               className: "shrink-0",
             })}
           >
-            Posting <ExternalLink aria-hidden="true" data-icon="inline-end" />
+            Posting on {detail.url.hostname.replace(/^www\./, "")}{" "}
+            <ExternalLink aria-hidden="true" data-icon="inline-end" />
           </a>
         )}
       </div>
