@@ -193,10 +193,14 @@ type RequirementFields = Types.Mutable<
   >
 >;
 
-/** Parses the requirement sections. Every non-empty section heading must be recognized. */
+/**
+ * Parses the requirement sections. Every non-empty section heading must be recognized; headings
+ * inside the employer's description are its own content.
+ */
 function parseRequirementSections(page: HTMLElement): RequirementFields {
   const fields: RequirementFields = {};
   for (const heading of page.querySelectorAll("h2")) {
+    if (heading.closest(".job-post__description")) continue;
     const content = heading.nextElementSibling;
     if (!content || !textOf(content)) continue;
     const rows = content
