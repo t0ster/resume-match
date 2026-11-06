@@ -1,4 +1,4 @@
-import { ArrowDownUp } from "lucide-react"
+import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react"
 import { useState } from "react"
 import { Button } from "#components/ui/button"
 import { Checkbox } from "#components/ui/checkbox"
@@ -10,16 +10,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from "#components/ui/select"
+import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip"
 import type { SortOrder } from "../../state/use-job-list-view"
 import type { JobActions } from "../../state/use-job-actions"
 import type { JobListItem } from "../../model/types"
 import { DeleteForeverDialog } from "../shared/delete-forever-dialog"
 import { JobActionButtons } from "../shared/job-action-buttons"
 
+/** The dropdown picks a sort family by its default order; the arrow button reverses it. */
 const sortItems: Array<{ value: SortOrder; label: string }> = [
   { value: "newest", label: "Newest" },
   { value: "best-match", label: "Best match" },
 ]
+
+const reverseSort: Record<SortOrder, SortOrder> = {
+  newest: "oldest",
+  oldest: "newest",
+  "best-match": "worst-match",
+  "worst-match": "best-match",
+}
+
+const sortOrderLabels: Record<SortOrder, string> = {
+  newest: "Newest first",
+  oldest: "Oldest first",
+  "best-match": "Best match first",
+  "worst-match": "Worst match first",
+}
 
 /**
  * List header: check-all, the folder title, the job or checked count and sort order; in the
@@ -59,6 +75,8 @@ export function JobListToolbar({
   const allChecked = loaded > 0 && checkedCount === loaded
   const someChecked = anyChecked && !allChecked
   const [confirmingEmpty, setConfirmingEmpty] = useState(false)
+  const reversed = sort === "oldest" || sort === "worst-match"
+  const family = reversed ? reverseSort[sort] : sort
 
   return (
     <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3">
@@ -130,9 +148,31 @@ export function JobListToolbar({
             ? `${checkedCount} of ${total} checked`
             : `${total} ${total === 1 ? "job" : "jobs"}`}
         </span>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="size-8"
+                aria-label={`${sortOrderLabels[sort]}, reverse order`}
+                onClick={() => onSortChange(reverseSort[sort])}
+              />
+            }
+          >
+            {reversed ? (
+              <ArrowUpNarrowWide aria-hidden="true" />
+            ) : (
+              <ArrowDownWideNarrow aria-hidden="true" />
+            )}
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {sortOrderLabels[sort]}, reverse order
+          </TooltipContent>
+        </Tooltip>
         <Select
           items={sortItems}
-          value={sort}
+          value={family}
           onValueChange={(value) => value && onSortChange(value)}
         >
           <SelectTrigger
@@ -140,7 +180,6 @@ export function JobListToolbar({
             aria-label="Sort jobs"
             className="h-8 border-b-transparent text-xs"
           >
-            <ArrowDownUp aria-hidden="true" className="text-muted-foreground" />
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="end" alignItemWithTrigger={false}>

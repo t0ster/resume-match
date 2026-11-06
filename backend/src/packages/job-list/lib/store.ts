@@ -17,6 +17,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   or,
   type SQL,
   sql,
@@ -548,11 +549,22 @@ export const layer = Layer.effect(
           .as("scores");
         const score = sql`${scores.best}`;
         const dateKey = sql<string>`${jobs.datePosted}::text`;
-        const afterDate = (key: readonly [string, string]) =>
+        const byScore = page.sort === "best-match" || page.sort === "worst-match";
+        const reversed = page.sort === "oldest" || page.sort === "worst-match";
+        const afterNewest = (key: readonly [string, string]) =>
           or(
             sql`${jobs.datePosted} < ${key[0]}::timestamptz`,
             and(sql`${jobs.datePosted} = ${key[0]}::timestamptz`, gt(jobs.jobId, key[1])),
           );
+        // Oldest is newest's exact reverse; worst match flips only the score.
+        const afterDate =
+          page.sort === "oldest"
+            ? (key: readonly [string, string]) =>
+                or(
+                  sql`${jobs.datePosted} > ${key[0]}::timestamptz`,
+                  and(sql`${jobs.datePosted} = ${key[0]}::timestamptz`, lt(jobs.jobId, key[1])),
+                )
+            : afterNewest;
         const afterCursor =
           after === undefined
             ? undefined
@@ -561,7 +573,9 @@ export const layer = Layer.effect(
               : after[0] === null
                 ? and(sql`${score} is null`, afterDate([after[1], after[2]]))
                 : or(
-                    sql`${score} < ${after[0]}::double precision`,
+                    reversed
+                      ? sql`${score} > ${after[0]}::double precision`
+                      : sql`${score} < ${after[0]}::double precision`,
                     and(
                       sql`${score} = ${after[0]}::double precision`,
                       afterDate([after[1], after[2]]),
@@ -580,7 +594,7 @@ export const layer = Layer.effect(
                     ...entryColumns,
                     ...jobFactColumns,
                     dateKey,
-                    ...(page.sort === "best-match" && {
+                    ...(byScore && {
                       score: sql<string | null>`${score}::text`,
                     }),
                   })
@@ -588,15 +602,17 @@ export const layer = Layer.effect(
                   .innerJoin(jobs, listedJobCopy)
                   .$dynamic();
                 const rows = yield* (
-                  page.sort === "best-match"
+                  byScore
                     ? listedJobs.leftJoin(scores, eq(scores.jobId, entries.jobId))
                     : listedJobs
                 )
                   .where(and(base, inFolder, matchesQuery, afterCursor))
                   .orderBy(
-                    ...(page.sort === "best-match" ? [sql`${score} desc nulls last`] : []),
-                    desc(jobs.datePosted),
-                    asc(jobs.jobId),
+                    ...(byScore
+                      ? [reversed ? sql`${score} asc nulls last` : sql`${score} desc nulls last`]
+                      : []),
+                    page.sort === "oldest" ? asc(jobs.datePosted) : desc(jobs.datePosted),
+                    page.sort === "oldest" ? desc(jobs.jobId) : asc(jobs.jobId),
                   )
                   .limit(page.limit + 1);
                 const pageRows = rows.slice(0, page.limit);
@@ -606,7 +622,7 @@ export const layer = Layer.effect(
                     ? encodeCursor(
                         page.sort,
                         filter,
-                        page.sort === "best-match"
+                        byScore
                           ? [
                               ("score" in last ? last.score : null) ?? null,
                               last.dateKey,
@@ -1213,7 +1229,7 @@ const decodeCursor = (cursor: JobListCursor, sort: JobListSort, filter: string) 
   if (v !== 1 || s !== sort || h !== filter || !Array.isArray(k)) return invalid;
   const isDate = isTimestampText;
   const isId = (value: unknown): value is string => typeof value === "string" && value !== "";
-  if (sort === "newest") {
+  if (sort === "newest" || sort === "oldest") {
     const [date, id] = k;
     return k.length === 2 && isDate(date) && isId(id)
       ? Effect.succeed<CursorKey>([date, id])
