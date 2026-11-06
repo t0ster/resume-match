@@ -40,20 +40,26 @@ export function useJobListView({
   openJobId: string | undefined
   /** The open job's inspected resume; its detail shares the open job's read. */
   inspectedResumeId: string | undefined
-  setOpenJobId: (jobId: string | undefined) => void
+  setOpenJobId: (jobId: string | undefined, push?: boolean) => void
 }) {
   const [query, setQueryState] = useState("")
   const [settledQuery, setSettledQuery] = useState("")
   const [checked, setCheckedState] = useState<ReadonlySet<string>>(new Set())
-  /** Counts the user's selection and navigation changes, not pruning by reads. */
-  const [navigation, setNavigation] = useState(0)
+  /**
+   * Counts check and open-job changes from any source (e.g. Back) and every explicit selection,
+   * even of the open job; not pruning by reads.
+   */
+  const [navigation, setNavigation] = useState({ openJobId, count: 0 })
+  // Counted during render, so continuations see the change as soon as it renders.
+  if (navigation.openJobId !== openJobId)
+    setNavigation({ openJobId, count: navigation.count + 1 })
   const setChecked = (next: ReadonlySet<string>) => {
     setCheckedState(next)
-    setNavigation((count) => count + 1)
+    setNavigation((current) => ({ ...current, count: current.count + 1 }))
   }
-  const navigate = (jobId: string | undefined) => {
-    setOpenJobId(jobId)
-    setNavigation((count) => count + 1)
+  const navigate = (jobId: string | undefined, push?: boolean) => {
+    setOpenJobId(jobId, push)
+    setNavigation((current) => ({ ...current, count: current.count + 1 }))
   }
   useEffect(() => {
     const timer = setTimeout(
@@ -131,7 +137,7 @@ export function useJobListView({
     list,
     query,
     checked,
-    navigation,
+    navigation: navigation.count,
     openJobId,
     visible,
     openItem,

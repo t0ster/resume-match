@@ -47,7 +47,8 @@ const route = getRouteApi("/")
 
 /**
  * Gmail-like triage of the user's job list: resume scopes, folders by triage state, the job list
- * and a reading pane. `?resume=` selects the resume scope (absent: all resumes); folder, sort
+ * and a reading pane. `?resume=` selects the resume scope (absent: all resumes) and `?job=` is
+ * the open job (a job-list click pushes a history entry; other changes replace it); folder, sort
  * and the open job (when in scope) survive scope switches. Triage is shared by every resume.
  */
 export function AppPage(): React.JSX.Element {
@@ -60,12 +61,11 @@ export function AppPage(): React.JSX.Element {
 }
 
 function AppContent() {
-  const { resume: requestedId } = route.useSearch()
+  const { resume: requestedId, job: openJobId } = route.useSearch()
   const navigate = route.useNavigate()
   const resumes = useQuery(resumesQueryOptions)
   const [folder, setFolder] = useState<Folder>({ kind: "inbox" })
   const [sort, setSort] = useState<SortOrder>("newest")
-  const [openJobId, setOpenJobId] = useState<string>()
 
   if (!resumes.data)
     return (
@@ -109,7 +109,7 @@ function AppContent() {
       scope={scope}
       onScopeChange={(resumeId) =>
         void navigate({
-          search: resumeId === undefined ? {} : { resume: resumeId },
+          search: (prev) => ({ ...prev, resume: resumeId }),
         })
       }
       folder={folder}
@@ -117,7 +117,12 @@ function AppContent() {
       sort={sort}
       onSortChange={setSort}
       openJobId={openJobId}
-      onOpenJobIdChange={setOpenJobId}
+      onOpenJobIdChange={(jobId, push) =>
+        void navigate({
+          search: (prev) => ({ ...prev, job: jobId }),
+          replace: !push,
+        })
+      }
     />
   )
 }
@@ -145,7 +150,7 @@ function ScopedJobList({
   sort: SortOrder
   onSortChange: (sort: SortOrder) => void
   openJobId: string | undefined
-  onOpenJobIdChange: (jobId: string | undefined) => void
+  onOpenJobIdChange: (jobId: string | undefined, push?: boolean) => void
 }) {
   const labels = useQuery(labelsQueryOptions)
   const [inspectedResumeId, setInspectedResumeId] = useState<string>()
@@ -182,8 +187,11 @@ function ScopedJobList({
   const writing = () =>
     client.isMutating({ mutationKey: jobActionMutationKey }) > 0
   /** Opens a job inspecting this resume's match, or the best one in the scope. */
-  const open = (item: JobListItem | undefined, inspect?: string) => {
-    view.setOpenJobId(item?.id)
+  const open = (
+    item: JobListItem | undefined,
+    { inspect, push }: { inspect?: string; push?: boolean } = {}
+  ) => {
+    view.setOpenJobId(item?.id, push)
     setInspectedResumeId(inspect ?? (item && bestResumeId(item, scope)))
     if (item && !item.seen) actions.setSeen([item.id], true)
   }
@@ -460,7 +468,7 @@ function ScopedJobList({
                       if (!writing())
                         open(
                           visible.find((item) => item.id === id),
-                          inspect
+                          { inspect, push: true }
                         )
                     }}
                     actions={controls}
