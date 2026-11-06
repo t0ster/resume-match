@@ -2,11 +2,13 @@ import { Effect, Result, Schema } from "effect";
 
 import { builtinJobMetaSchema } from "#packages/job-scraper/builtin.schema";
 import { djinniJobMetaSchema } from "#packages/job-scraper/djinni.schema";
+import { indeedJobMetaSchema } from "#packages/job-scraper/indeed.schema";
 import type { CrawledJob } from "#packages/job-scraper/schema";
 import { type Job, jobSchema } from "#packages/structured-job/schema";
 
 import * as builtin from "./builtin";
 import * as djinni from "./djinni";
+import * as indeed from "./indeed";
 import { JobConversionFailed } from "./schema";
 
 /**
@@ -40,6 +42,8 @@ function sourceJob(crawled: CrawledJob): Result.Result<typeof jobSchema.Encoded,
       return Result.succeed(djinni.documentToJob(crawled));
     case "builtin":
       return builtin.documentToJob(crawled);
+    case "indeed":
+      return indeed.documentToJob(crawled);
   }
 }
 
@@ -50,5 +54,7 @@ export function crawledJobMetadata(crawled: CrawledJob): Record<string, unknown>
       return Schema.encodeSync(djinniJobMetaSchema)(crawled.metadata);
     case "builtin":
       return Schema.encodeSync(builtinJobMetaSchema)(crawled.metadata);
+    case "indeed":
+      return Schema.encodeSync(indeedJobMetaSchema)(crawled.metadata);
   }
 }

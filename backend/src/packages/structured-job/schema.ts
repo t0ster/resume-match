@@ -116,8 +116,8 @@ export const jobSchema = Schema.Struct({
   url: Schema.URLFromString,
   /**
    * When the job was posted, as a UTC instant used for ordering. Date-only sources (Built In)
-   * store UTC midnight of the published date; Djinni offline pages without JSON-LD use the fetch
-   * time. UIs present it as a UTC calendar date.
+   * store UTC midnight of the published date; Djinni offline pages without JSON-LD and Indeed pages
+   * (which carry no date) use the first fetch time. UIs present it as a UTC calendar date.
    */
   datePosted: Schema.DateTimeUtcFromString,
   /** When the posting page was last fetched; generation time for synthetic jobs. */

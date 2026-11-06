@@ -12,6 +12,7 @@ import {
 } from "../schema";
 import * as builtin from "./builtin";
 import * as djinni from "./djinni";
+import * as indeed from "./indeed";
 
 /** A site module's operations; crawled jobs carry the site's source. */
 interface JobSite {
@@ -40,6 +41,13 @@ const builtinSite: JobSite = {
     Effect.map(builtin.jobPageToMarkdown(url), (page) => ({ source: "builtin", ...page })),
 };
 
+const indeedSite: JobSite = {
+  ...indeed,
+  source: "indeed",
+  jobPageToMarkdown: (url) =>
+    Effect.map(indeed.jobPageToMarkdown(url), (page) => ({ source: "indeed", ...page })),
+};
+
 /** The site module that handles the URL's hostname, if any. */
 export function findJobSite(url: URL): JobSite | undefined {
   switch (url.hostname) {
@@ -49,7 +57,9 @@ export function findJobSite(url: URL): JobSite | undefined {
     case "www.builtin.com":
       return builtinSite;
     default:
-      return undefined;
+      return url.hostname === "indeed.com" || url.hostname.endsWith(".indeed.com")
+        ? indeedSite
+        : undefined;
   }
 }
 

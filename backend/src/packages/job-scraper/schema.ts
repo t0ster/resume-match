@@ -1,12 +1,13 @@
 /**
  * Side-effect-free job scraper contracts: crawled job documents, search pages and expected
- * failures. Source metadata schemas are in `./djinni.schema` and `./builtin.schema`.
+ * failures. Source metadata schemas are in `./djinni.schema`, `./builtin.schema` and `./indeed.schema`.
  * @packageDocumentation
  */
 import { Schema } from "effect";
 
 import { builtinJobMetaSchema } from "./builtin.schema";
 import { djinniJobMetaSchema } from "./djinni.schema";
+import { indeedJobMetaSchema } from "./indeed.schema";
 
 /** A crawled job page as Markdown, discriminated by `source`; metadata is in the source's own shape. */
 export const crawledJobSchema = Schema.Union([
@@ -18,6 +19,11 @@ export const crawledJobSchema = Schema.Union([
   Schema.Struct({
     source: Schema.Literal("builtin"),
     metadata: builtinJobMetaSchema,
+    markdown: Schema.String,
+  }),
+  Schema.Struct({
+    source: Schema.Literal("indeed"),
+    metadata: indeedJobMetaSchema,
     markdown: Schema.String,
   }),
 ]);
