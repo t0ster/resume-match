@@ -167,7 +167,8 @@ export const entries = schema.table(
 
 /**
  * Each match's list facts, copied from pipeline's `MatchChanged`: status (resume scope), as-of
- * month, criterion counts and match classifier results (best-match order: cv-relevance).
+ * month, criterion counts and match classifier results (best-match order: match score from
+ * cv-relevance and seniority-fit).
  * Rows of deleted resumes stay; every list query filters to the profile's live resume versions
  * (from profile) in SQL, before counting, ranking and paging. Replaced only by a higher revision.
  */
@@ -190,7 +191,7 @@ export const matchListItems = schema.table(
     preferredUnknown: integer("preferred_unknown"),
     /** Month the assessments are as of, "YYYY-MM"; NULL while absent. */
     assessedAsOf: text("assessed_as_of"),
-    /** Match classifier results by classifier id; best match sorts by `cv-relevance` score. */
+    /** Match classifier results by classifier id; best match sorts by a score from `cv-relevance` and `seniority-fit`. */
     classifierResults: jsonb("classifier_results")
       .$type<MatchClassifierResultsColumn>()
       .notNull()
