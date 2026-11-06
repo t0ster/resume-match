@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 
-import { jobPageId } from "#packages/job-scraper";
+import { jobPageId } from "#packages/job-scraper/service";
 import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
 import type { IdentifyJobError } from "./schema";

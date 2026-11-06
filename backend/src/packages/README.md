@@ -9,7 +9,7 @@ with shared startup and shutdown code in `src/app/lib/server-runtime.ts`.
 
 ```
 src/packages/<name>/
-  index.ts   ← entry point (public); a package may have several root files
+  service.ts ← entry point (public); a package may have several root files
   lib/       ← implementation (private)
   tests/     ← tests + fixtures (private)
 ```

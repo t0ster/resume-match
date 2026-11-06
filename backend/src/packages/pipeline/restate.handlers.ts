@@ -11,6 +11,7 @@ import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/l
 import { jobClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import { MatchingCore } from "#packages/matching-core/service";
+import { JobFetching } from "#packages/postings/restate";
 import type { StoredPosting } from "#packages/postings/schema";
 import { Postings } from "#packages/postings/service";
 import {
@@ -25,7 +26,7 @@ import { StructuredJob } from "#packages/structured-job/service";
 import { StructuredResume as StructuredResumeService } from "#packages/structured-resume/service";
 
 import { classifyJob, structureJob } from "./lib/job-analysis";
-import { isBatchComplete, runImport } from "./lib/job-import";
+import { isBatchComplete, runImport, searchFailureMessages } from "./lib/job-import";
 import {
   assessCriterionsStep,
   classifyMatchStep,
@@ -48,12 +49,14 @@ import {
 } from "./restate";
 import {
   type ImportBatch,
+  type ImportOutcome,
   type JobAnalysis as StoredJobAnalysis,
   jobAnalysisSchema,
   listImportsOutputSchema,
 } from "./schema";
 import { JobAnalysisChangedListener, JobImportedListener } from "./service";
 
+const jobFetching = Restate.Client.orDie(Restate.client(JobFetching));
 const jobImportBatch = Restate.client(JobImportBatch);
 const jobImports = Restate.client(JobImports);
 const matchingTriggers = Restate.client(MatchingTriggers);
@@ -398,16 +401,40 @@ const jobImportsHandlers = JobImports.toLayer(
         const batches = yield* getBatches;
         const listed = batches.find((batch) => batch.batchId === batchId);
         if (listed) return listed;
+        // One outcome per distinct URL, in submission order; a read search gives way to its job URLs.
+        const outcomes = new Map<string, ImportOutcome>();
+        const addPending = (url: URL) => {
+          if (!outcomes.has(url.href)) outcomes.set(url.href, { url, status: "pending" });
+        };
+        for (const url of urls) {
+          if (!Postings.isSearchUrl(url)) {
+            addPending(url);
+            continue;
+          }
+          if (outcomes.has(url.href)) continue;
+          const read = yield* Restate.result(jobFetching.searchJobUrls(url));
+          if (Result.isSuccess(read)) read.success.forEach(addPending);
+          else
+            outcomes.set(url.href, {
+              url,
+              status: "failed",
+              error: searchFailureMessages[read.failure._tag],
+            });
+        }
         const batch: ImportBatch = {
           batchId,
           createdAt: yield* Restate.now,
-          urls: [...new Map(urls.map((url) => [url.href, url])).values()].map((url) => ({
-            url,
-            status: "pending" as const,
-          })),
+          urls: [...outcomes.values()],
         };
         yield* setBatches([batch, ...batches]);
-        yield* jobImportBatch.run({ userId: yield* currentUserId, batch }, { discard: true });
+        if (isBatchComplete(batch)) {
+          // A finished batch stays listed, and its batch ID deduplicated, for a day.
+          yield* jobImports
+            .key(yield* Restate.key)
+            .removeBatch(batchId, { discard: true, delay: "1 day" });
+        } else {
+          yield* jobImportBatch.run({ userId: yield* currentUserId, batch }, { discard: true });
+        }
         return batch;
       }),
     listImports: () => getBatches,

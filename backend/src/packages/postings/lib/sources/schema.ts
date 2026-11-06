@@ -2,7 +2,7 @@
 import { Schema } from "effect";
 
 import type { ModelError } from "#lib/llm";
-import type { JobPageError, JobPageIdError } from "#packages/job-scraper/schema";
+import type { JobPageIdError } from "#packages/job-scraper/schema";
 import type { Job } from "#packages/structured-job/schema";
 
 /** A fetched job: the source-independent job and the source's own metadata, as published. */
@@ -44,7 +44,17 @@ export type IdentifyJobError = JobPageIdError;
 export type ExtractSalaryError = ModelError | SalaryEvidenceNotFound;
 
 /**
- * Expected failures of fetching a job: reading its page, converting it to a job, then, when the
- * source states no salary, extracting one.
+ * Expected failures of converting a crawled job page to a job: converting its document, then, when
+ * the source states no salary, extracting one.
  */
-export type FetchJobError = JobPageError | JobConversionFailed | ExtractSalaryError;
+export type ConvertJobError = JobConversionFailed | ExtractSalaryError;
+
+/** A search was read and lists no jobs. */
+export class SearchFoundNoJobs extends Schema.TaggedError<SearchFoundNoJobs>()(
+  "SearchFoundNoJobs",
+  { url: Schema.String },
+) {
+  override get message() {
+    return `Search found no jobs: ${this.url}`;
+  }
+}

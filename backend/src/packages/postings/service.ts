@@ -3,6 +3,7 @@ export * as Postings from "./service";
 
 import { Context, Effect, Layer } from "effect";
 
+import { JobScraper } from "#packages/job-scraper/service";
 import type { JobId } from "#packages/structured-job/schema";
 
 import { PostingsStore } from "./lib/store";
@@ -52,3 +53,9 @@ export const layer = Layer.effect(
     });
   }),
 ).pipe(Layer.provide(PostingsStore.layer));
+
+/**
+ * Whether an import URL is a search, from the URL alone: its job page URLs, read by
+ * `JobFetching.searchJobUrls`, are imported in its place.
+ */
+export const isSearchUrl = (url: URL): boolean => JobScraper.isSearchUrl(url);

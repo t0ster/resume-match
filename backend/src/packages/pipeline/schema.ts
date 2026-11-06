@@ -158,7 +158,8 @@ export const importOutcomeSchema = Schema.Union([
 export type ImportOutcome = typeof importOutcomeSchema.Type;
 
 /**
- * Import URLs for a user supplied by the authenticated server. Each job is added to the user's
+ * Import URLs for a user supplied by the authenticated server; a URL may be a search, whose job
+ * page URLs are imported in its place. Each job is added to the user's
  * job list; matching against their ready resumes starts automatically afterwards.
  */
 export const importUrlsInputSchema = Schema.Struct({
@@ -175,7 +176,10 @@ export const importBatchSchema = Schema.Struct({
   batchId: importBatchIdSchema,
   /** When the batch was submitted. */
   createdAt: Schema.DateTimeUtcFromString,
-  /** One outcome per distinct submitted URL, in submission order. */
+  /**
+   * One outcome per distinct URL, in submission order; a read search is replaced by its job page
+   * URLs not already in the batch, and a search that cannot be read stays, failed.
+   */
   urls: Schema.Array(importOutcomeSchema),
 });
 

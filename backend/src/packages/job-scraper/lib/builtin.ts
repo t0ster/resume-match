@@ -11,8 +11,8 @@ import {
   type JobPageRequestRejected,
   type JobPageUnavailable,
   type JobPageUnreadable,
-  NotAJobListUrl,
   NotAJobPageUrl,
+  NotASearchUrl,
 } from "../schema";
 import { fetchPage, parseJson, readPage, textOf, UnrecognizedContent } from "./page";
 
@@ -22,11 +22,16 @@ const descriptionSchema = Schema.Struct({
   description: Schema.String,
 });
 
-/** Built In job lists are not supported. */
-export const listJobUrls = Effect.fn("listJobUrls")(function* (
-  listUrl: URL,
-): Effect.fn.Return<never, NotAJobListUrl, HttpClient.HttpClient> {
-  return yield* Effect.fail(new NotAJobListUrl({ url: listUrl.href }));
+/** Built In has no searches. */
+export function isSearchUrl(_url: URL): boolean {
+  return false;
+}
+
+/** Built In searches are not supported. */
+export const readSearchPage = Effect.fn("readSearchPage")(function* (
+  pageUrl: URL,
+): Effect.fn.Return<never, NotASearchUrl, HttpClient.HttpClient> {
+  return yield* Effect.fail(new NotASearchUrl({ url: pageUrl.href }));
 });
 
 /**

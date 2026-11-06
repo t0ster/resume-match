@@ -3,7 +3,8 @@
  * failures only; `./restate.handlers` implements them.
  *
  * {@link JobImports}, keyed by user ID, holds the user's import batches and starts
- * {@link JobImportBatch} for each; the batch reports its progress back to the user's object. The
+ * {@link JobImportBatch} for each, after reading submitted searches through postings'
+ * `JobFetching`; the batch reports its progress back to the user's object. The
  * batch fetches jobs through postings' `JobFetching`, records each import, publishes `JobImported`
  * and starts {@link JobAnalysis}, which computes what is absent through {@link JobAnalysisSteps}, one
  * durable step per invocation, so one step's retry never interrupts another.
@@ -226,8 +227,10 @@ export const MatchingTriggers = Restate.service("MatchingTriggers", {
 /** A user's URL import batches, keyed by user ID. */
 export const JobImports = Restate.object("JobImports", {
   /**
-   * Starts importing URLs and returns the batch without waiting; the batch is listed at once.
-   * Resubmitting a listed batch ID starts nothing and returns the listed batch.
+   * Reads the submitted searches into their job page URLs (a search that cannot be read, or lists
+   * no jobs, is failed at its URL), lists the batch, starts importing its pending URLs, and returns
+   * the batch without waiting for them. Resubmitting a listed batch ID starts nothing and returns
+   * the listed batch.
    */
   importUrls: Restate.handler({
     input: importUrlsInputSchema.mapFields(Struct.omit(["userId"])),
