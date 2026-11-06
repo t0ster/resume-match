@@ -1,4 +1,3 @@
-import { useRef, useState } from "react"
 import { cn } from "cn"
 import { Toaster } from "#components/ui/sonner"
 import { TooltipProvider } from "#components/ui/tooltip"
@@ -14,7 +13,6 @@ import {
 import { JobDetail } from "./ui/job-detail/job-detail"
 import { NoJobOpen } from "./ui/job-detail/no-job-open"
 import { JobList } from "./ui/job-list/job-list"
-import { useShortcuts } from "./ui/shortcuts/use-shortcuts"
 import { FolderPicker } from "./ui/sidebar/folder-picker"
 import { ResumeBucketPicker } from "./ui/sidebar/resume-bucket-picker"
 import { TriageSidebar } from "./ui/sidebar/triage-sidebar"
@@ -32,40 +30,12 @@ export function DevTriagePage() {
   })
   const view = useTriageView(store)
   const actions = useTriageActions(store, view)
-  const [helpOpen, setHelpOpen] = useState(false)
-  const searchRef = useRef<HTMLInputElement>(null)
   const { openEntry, openIndex, visible } = view
-
-  useShortcuts({
-    j: () => actions.step(1),
-    k: () => actions.step(-1),
-    x: actions.toggleOpenChecked,
-    s: () =>
-      openEntry && actions.single?.setStarred(!openEntry.triage.starredAt),
-    h: () => openEntry && actions.single?.setHidden(!openEntry.triage.hiddenAt),
-    u: actions.markOpenUnseen,
-    a: () => actions.single?.setStage("applied"),
-    "/": () => searchRef.current?.focus(),
-    Escape: () => {
-      if (helpOpen) setHelpOpen(false)
-      else if (document.activeElement === searchRef.current)
-        searchRef.current?.blur()
-      else if (view.checked.size) view.setChecked(new Set())
-      else view.setOpenJobId(undefined)
-    },
-    "?": () => setHelpOpen((current) => !current),
-  })
 
   return (
     <TooltipProvider delay={400}>
       <div className="flex h-dvh flex-col bg-sidebar text-foreground">
-        <TriageHeader
-          query={view.query}
-          onQueryChange={view.setQuery}
-          searchRef={searchRef}
-          helpOpen={helpOpen}
-          onHelpOpenChange={setHelpOpen}
-        />
+        <TriageHeader query={view.query} onQueryChange={view.setQuery} />
 
         {/* Without the sidebar, resume and folder are chosen here. */}
         <div className="flex gap-2 px-3 pb-2 lg:hidden">

@@ -84,12 +84,6 @@ export function ResumeTitleEditor({
     <form
       className="space-y-2"
       aria-busy={mutation.isPending}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault()
-          if (!mutation.isPending) finishEditing()
-        }
-      }}
       onSubmit={(event) => {
         event.preventDefault()
         if (mutation.isPending) return

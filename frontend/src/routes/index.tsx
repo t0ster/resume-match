@@ -7,19 +7,25 @@ import {
 import { AppPage } from "#pages/app/app-page"
 
 /**
- * `?resume=<id>` selects the resume scope; absent means all resumes; blank values are ignored. The router
- * parses search values as JSON, so a hand-typed numeric ID such as `?resume=123` arrives as a
- * number and is turned back into its string.
+ * `?resume=<id>` selects the resume scope (absent: all resumes); `?job=<id>` is the open job.
+ * Blank values are ignored. The router parses search values as JSON, so a hand-typed numeric ID
+ * such as `?resume=123` arrives as a number and is turned back into its string.
  */
-function validateSearch(search: Record<string, unknown>): { resume?: string } {
-  const { resume } = search
+function validateSearch(search: Record<string, unknown>): {
+  resume?: string
+  job?: string
+} {
+  return { resume: searchId(search.resume), job: searchId(search.job) }
+}
+
+function searchId(value: unknown): string | undefined {
   const id =
-    typeof resume === "string"
-      ? resume
-      : typeof resume === "number" || typeof resume === "boolean"
-        ? String(resume)
+    typeof value === "string"
+      ? value
+      : typeof value === "number" || typeof value === "boolean"
+        ? String(value)
         : undefined
-  return id !== undefined && /\S/.test(id) ? { resume: id } : {}
+  return id !== undefined && /\S/.test(id) ? id : undefined
 }
 
 export const Route = createFileRoute("/")({

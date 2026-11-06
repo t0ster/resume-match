@@ -103,15 +103,9 @@ export function useTriageActions(store: TriageStore, view: TriageView) {
     setSeen: (seen) => act(ids, triageChanges.seen(seen)),
   })
 
-  /** Opens the next (1) or previous (-1) job; from none, the first or last. */
+  /** Opens the next (1) or previous (-1) job. */
   const step = (delta: 1 | -1) => {
-    const next =
-      openIndex === -1
-        ? delta === 1
-          ? 0
-          : visible.length - 1
-        : openIndex + delta
-    const entry = next >= 0 ? visible.at(next) : undefined
+    const entry = visible.at(openIndex + delta)
     if (entry) open(entry.job.id)
   }
 
@@ -130,13 +124,6 @@ export function useTriageActions(store: TriageStore, view: TriageView) {
     toggleStar: (jobId: string) => {
       const entry = jobList.find((item) => item.job.id === jobId)
       if (entry) actionsFor([jobId]).setStarred(!entry.triage.starredAt)
-    },
-    toggleOpenChecked: () => {
-      if (!openEntry) return
-      const next = new Set(checked)
-      if (next.has(openEntry.job.id)) next.delete(openEntry.job.id)
-      else next.add(openEntry.job.id)
-      view.setChecked(next)
     },
     /** Marks the open job unseen and returns to the list, like Gmail. */
     markOpenUnseen: () => {

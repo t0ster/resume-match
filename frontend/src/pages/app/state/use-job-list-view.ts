@@ -11,7 +11,7 @@ import { encodeFolder, inFolder } from "../model/folders"
 import type { Folder } from "../model/folders"
 import { inScope, scopeResumeId, scopedMatches } from "../model/resume-scope"
 import type { ResumeScope } from "../model/resume-scope"
-import type { FolderCount, JobListItem, ResumePickerItem } from "../model/types"
+import type { FolderCount, ResumePickerItem } from "../model/types"
 import { useJobList } from "./use-job-list"
 
 /** Presentation choices for ordering the job list. */
@@ -40,20 +40,26 @@ export function useJobListView({
   openJobId: string | undefined
   /** The open job's inspected resume; its detail shares the open job's read. */
   inspectedResumeId: string | undefined
-  setOpenJobId: (jobId: string | undefined) => void
+  setOpenJobId: (jobId: string | undefined, push?: boolean) => void
 }) {
   const [query, setQueryState] = useState("")
   const [settledQuery, setSettledQuery] = useState("")
   const [checked, setCheckedState] = useState<ReadonlySet<string>>(new Set())
-  /** Counts the user's selection and navigation changes, not pruning by reads. */
-  const [navigation, setNavigation] = useState(0)
+  /**
+   * Counts check and open-job changes from any source (e.g. Back) and every explicit selection,
+   * even of the open job; not pruning by reads.
+   */
+  const [navigation, setNavigation] = useState({ openJobId, count: 0 })
+  // Counted during render, so continuations see the change as soon as it renders.
+  if (navigation.openJobId !== openJobId)
+    setNavigation({ openJobId, count: navigation.count + 1 })
   const setChecked = (next: ReadonlySet<string>) => {
     setCheckedState(next)
-    setNavigation((count) => count + 1)
+    setNavigation((current) => ({ ...current, count: current.count + 1 }))
   }
-  const navigate = (jobId: string | undefined) => {
-    setOpenJobId(jobId)
-    setNavigation((count) => count + 1)
+  const navigate = (jobId: string | undefined, push?: boolean) => {
+    setOpenJobId(jobId, push)
+    setNavigation((current) => ({ ...current, count: current.count + 1 }))
   }
   useEffect(() => {
     const timer = setTimeout(
@@ -70,7 +76,7 @@ export function useJobListView({
   })
   const ready = list.kind === "ready" ? list : undefined
   // Rows that optimistically left the folder leave at once.
-  const visible = visibleIn(ready?.rows ?? [], folder)
+  const visible = (ready?.rows ?? []).filter((item) => inFolder(item, folder))
   // Checks never target jobs that are no longer shown, and never come back with them.
   const visibleIds = visible.map((item) => item.id).join()
   const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
@@ -131,7 +137,7 @@ export function useJobListView({
     list,
     query,
     checked,
-    navigation,
+    navigation: navigation.count,
     openJobId,
     visible,
     openItem,
@@ -157,21 +163,7 @@ export function useJobListView({
       setChecked(new Set())
       navigate(undefined)
     },
-    toggleOpenChecked: () => {
-      if (!openJobId) return
-      const next = new Set(checked)
-      if (!next.delete(openJobId)) next.add(openJobId)
-      setChecked(next)
-    },
   }
 }
 
 export type JobListView = ReturnType<typeof useJobListView>
-
-/** Rows of a job list in a folder, as `visible` holds them. */
-export function visibleIn(
-  rows: ReadonlyArray<JobListItem>,
-  folder: Folder
-): JobListItem[] {
-  return rows.filter((item) => inFolder(item, folder))
-}

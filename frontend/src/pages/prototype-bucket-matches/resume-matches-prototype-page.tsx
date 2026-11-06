@@ -1,4 +1,3 @@
-import { useRef, useState } from "react"
 import { cn } from "cn"
 import { Button } from "#components/ui/button"
 import { Toaster } from "#components/ui/sonner"
@@ -18,7 +17,6 @@ import { FolderPicker } from "../dev-triage/ui/sidebar/folder-picker"
 import { TriageSidebar } from "../dev-triage/ui/sidebar/triage-sidebar"
 import { CreateLabel } from "../dev-triage/ui/sidebar/create-label"
 import { TriageHeader } from "../dev-triage/ui/triage-header"
-import { useShortcuts } from "../dev-triage/ui/shortcuts/use-shortcuts"
 import {
   prototypeResumes,
   prototypeBestVersionEvaluation,
@@ -42,29 +40,7 @@ export function ResumeMatchesPrototypePage() {
     countForResume,
     scoreResumes,
   } = usePrototypeTriage()
-  const [helpOpen, setHelpOpen] = useState(false)
-  const searchRef = useRef<HTMLInputElement>(null)
   const { openEntry, openIndex, visible } = view
-
-  useShortcuts({
-    j: () => actions.step(1),
-    k: () => actions.step(-1),
-    x: actions.toggleOpenChecked,
-    s: () =>
-      openEntry && actions.single?.setStarred(!openEntry.triage.starredAt),
-    h: () => openEntry && actions.single?.setHidden(!openEntry.triage.hiddenAt),
-    u: actions.markOpenUnseen,
-    a: () => actions.single?.setStage("applied"),
-    "/": () => searchRef.current?.focus(),
-    Escape: () => {
-      if (helpOpen) setHelpOpen(false)
-      else if (document.activeElement === searchRef.current)
-        searchRef.current?.blur()
-      else if (view.checked.size) view.setChecked(new Set())
-      else view.setOpenJobId(undefined)
-    },
-    "?": () => setHelpOpen((current) => !current),
-  })
 
   const resumeNavigation = (
     <section aria-label="Resume views" className="space-y-1 px-4">
@@ -107,13 +83,7 @@ export function ResumeMatchesPrototypePage() {
   return (
     <TooltipProvider delay={400}>
       <div className="flex h-dvh flex-col bg-sidebar text-foreground [--muted-foreground:var(--color-zinc-600)] dark:[--muted-foreground:var(--color-zinc-400)]">
-        <TriageHeader
-          query={view.query}
-          onQueryChange={view.setQuery}
-          searchRef={searchRef}
-          helpOpen={helpOpen}
-          onHelpOpenChange={setHelpOpen}
-        />
+        <TriageHeader query={view.query} onQueryChange={view.setQuery} />
         <p className="shrink-0 border-b px-4 pb-2 text-[11px] text-muted-foreground">
           Prototype · shared jobs and triage · resumes contain versions ·
           fictional data, nothing saved

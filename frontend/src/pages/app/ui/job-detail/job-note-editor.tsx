@@ -78,12 +78,6 @@ export function JobNoteEditor({
           setDraft(event.target.value)
           mutation.reset()
         }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-            event.preventDefault()
-            save()
-          }
-        }}
       />
       <div className="flex items-center gap-3">
         <Button

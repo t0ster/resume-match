@@ -69,7 +69,7 @@ export function JobDetailToolbar({
         }
       />
       <IconAction
-        label={triage.starredAt ? "Unstar (S)" : "Star (S)"}
+        label={triage.starredAt ? "Unstar" : "Star"}
         onClick={() => actions.setStarred(!triage.starredAt)}
       >
         <Star
@@ -77,30 +77,26 @@ export function JobDetailToolbar({
         />
       </IconAction>
       <IconAction
-        label={triage.hiddenAt ? "Unhide (H)" : "Hide (H)"}
+        label={triage.hiddenAt ? "Unhide" : "Hide"}
         onClick={() => actions.setHidden(!triage.hiddenAt)}
       >
         {triage.hiddenAt ? <Eye /> : <EyeOff />}
       </IconAction>
-      <IconAction label="Mark as unread (U)" onClick={onMarkUnseen}>
+      <IconAction label="Mark as unread" onClick={onMarkUnseen}>
         <Mail />
       </IconAction>
       <div className="ml-auto flex items-center gap-0.5">
         <span className="mr-2 hidden text-xs text-muted-foreground tabular-nums sm:inline">
           {position.index + 1} of {position.total}
         </span>
-        <IconAction
-          label="Newer (K)"
-          disabled={!onPrevious}
-          onClick={onPrevious}
-        >
+        <IconAction label="Newer" disabled={!onPrevious} onClick={onPrevious}>
           <ChevronLeft />
         </IconAction>
-        <IconAction label="Older (J)" disabled={!onNext} onClick={onNext}>
+        <IconAction label="Older" disabled={!onNext} onClick={onNext}>
           <ChevronRight />
         </IconAction>
         <IconAction
-          label="Close (Esc)"
+          label="Close"
           onClick={onClose}
           className="hidden md:inline-flex"
         >

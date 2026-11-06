@@ -7,7 +7,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty"
-import { Kbd } from "#components/ui/kbd"
 
 /** Reading pane placeholder while no job is open. */
 export function NoJobOpen({ className }: { className?: string }) {
@@ -19,8 +18,7 @@ export function NoJobOpen({ className }: { className?: string }) {
         </EmptyMedia>
         <EmptyTitle>No job open</EmptyTitle>
         <EmptyDescription>
-          Pick a job to see its posting facts and match counts. Press{" "}
-          <Kbd>j</Kbd> to open the first one.
+          Pick a job to see its posting facts and match counts.
         </EmptyDescription>
       </EmptyHeader>
     </Empty>
