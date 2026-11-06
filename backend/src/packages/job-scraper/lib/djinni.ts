@@ -17,8 +17,9 @@ import {
   type JobPageUnavailable,
   type JobPageRequestRejected,
   type JobPageUnreadable,
-  NotAJobListUrl,
   NotAJobPageUrl,
+  NotASearchUrl,
+  type SearchPage,
 } from "../schema";
 import { fetchPage, parseJson, readPage, resolveLink, textOf, UnrecognizedContent } from "./page";
 import { employmentTypeSchema, salaryPeriodSchema } from "./schema-org";
@@ -192,10 +193,14 @@ type RequirementFields = Types.Mutable<
   >
 >;
 
-/** Parses the requirement sections. Every non-empty section heading must be recognized. */
+/**
+ * Parses the requirement sections. Every non-empty section heading must be recognized; headings
+ * inside the employer's description are its own content.
+ */
 function parseRequirementSections(page: HTMLElement): RequirementFields {
   const fields: RequirementFields = {};
   for (const heading of page.querySelectorAll("h2")) {
+    if (heading.closest(".job-post__description")) continue;
     const content = heading.nextElementSibling;
     if (!content || !textOf(content)) continue;
     const rows = content
@@ -234,47 +239,54 @@ function parseRequirementSections(page: HTMLElement): RequirementFields {
   return fields;
 }
 
+/** A djinni.co job page path, e.g. `/jobs/853571-some-slug/`; its group is the listing ID. */
+const jobPagePath = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/;
+
 /**
- * Collects job page URLs from a Djinni job list (e.g. https://djinni.co/jobs/ or a search
- * such as https://djinni.co/jobs/?primary_keyword=Fullstack), following pagination to the last page.
+ * Whether the URL is a Djinni search: `djinni.co/jobs`, or any path under `/jobs/` that is not a
+ * job page (e.g. `/jobs/keyword-fullstack/`, `/jobs/l-kyiv/`), any query.
  */
-export const listJobUrls = Effect.fn("listJobUrls")(function* (
-  listUrl: URL,
+export function isSearchUrl(url: URL): boolean {
+  return (
+    url.hostname === "djinni.co" &&
+    (url.pathname === "/jobs" || url.pathname.startsWith("/jobs/")) &&
+    !jobPagePath.test(url.pathname)
+  );
+}
+
+/**
+ * Fetches one page of a Djinni search (e.g. https://djinni.co/jobs/?primary_keyword=Fullstack or
+ * https://djinni.co/jobs/keyword-fullstack/):
+ * its job page URLs and the next page's URL, if any.
+ */
+export const readSearchPage = Effect.fn("readSearchPage")(function* (
+  pageUrl: URL,
 ): Effect.fn.Return<
-  URL[],
-  | NotAJobListUrl
-  | JobPageNotFound
-  | JobPageUnavailable
-  | JobPageRequestRejected
-  | JobPageUnreadable,
+  SearchPage,
+  NotASearchUrl | JobPageNotFound | JobPageUnavailable | JobPageRequestRejected | JobPageUnreadable,
   HttpClient.HttpClient
 > {
-  if (listUrl.hostname !== "djinni.co" || !listUrl.pathname.startsWith("/jobs/")) {
-    return yield* Effect.fail(new NotAJobListUrl({ url: listUrl.href }));
-  }
-
-  const jobUrls = new Map<string, URL>();
-  const visitedPages = new Set<string>();
-  let pageUrl: URL | undefined = listUrl;
-  while (pageUrl && !visitedPages.has(pageUrl.href)) {
-    visitedPages.add(pageUrl.href);
-    const listPageUrl: URL = pageUrl;
-    const page: HTMLElement = yield* fetchPage(listPageUrl);
-    const listPage = yield* readPage(listPageUrl, () => readJobList(page, listPageUrl));
-    for (const jobUrl of listPage.jobUrls) jobUrls.set(jobUrl.href, jobUrl);
-    pageUrl = listPage.nextPageUrl;
-  }
-
-  return [...jobUrls.values()];
+  if (!isSearchUrl(pageUrl)) return yield* Effect.fail(new NotASearchUrl({ url: pageUrl.href }));
+  const page = yield* fetchPage(pageUrl);
+  return yield* readPage(pageUrl, () => readSearch(page, pageUrl));
 });
 
-/** Reads a fetched job list page: its job page URLs and the next page's URL, if any. */
-function readJobList(page: HTMLElement, pageUrl: URL): { jobUrls: URL[]; nextPageUrl?: URL } {
-  const jobUrls = page.querySelectorAll('a[href^="/jobs/"]').flatMap((link) => {
+/** Reads a fetched search page: its job page URLs and the next page's URL, if any. */
+function readSearch(page: HTMLElement, pageUrl: URL): SearchPage {
+  const list = page.querySelector("ul.list-jobs");
+  if (!list) {
+    const notice = page
+      .querySelectorAll("p.text-secondary")
+      .some((p) => textOf(p).startsWith("No jobs found"));
+    if (notice) return { jobUrls: [] };
+    throw new UnrecognizedContent("No job list");
+  }
+  const jobUrls = list.querySelectorAll('a[href^="/jobs/"]').flatMap((link) => {
     const href = link.getAttribute("href");
     if (!href || !/^\/jobs\/\d+-/.test(href)) return [];
     const jobUrl = resolveLink(href, pageUrl);
     jobUrl.search = "";
+    jobUrl.hash = "";
     return [jobUrl];
   });
   const nextLink = page.querySelector('.pagination use[href$="#chevron-right"]')?.closest("a");
@@ -292,7 +304,7 @@ function readJobList(page: HTMLElement, pageUrl: URL): { jobUrls: URL[]; nextPag
 export const jobPageId = Effect.fn("jobPageId")(function* (
   url: URL,
 ): Effect.fn.Return<string, NotAJobPageUrl> {
-  const listingId = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/.exec(url.pathname)?.[1];
+  const listingId = jobPagePath.exec(url.pathname)?.[1];
   if (!listingId) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
   return `djinni:${listingId}`;
 });

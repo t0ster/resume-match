@@ -1,6 +1,7 @@
 /**
- * Salary extraction from Job Markdown, for jobs whose source states no salary; `JobSources.fetchJob`
- * applies it to fetched jobs, and backfills apply it to stored Job Markdown.
+ * Salary extraction from Job Markdown, for jobs whose source states no salary;
+ * `JobSources.crawledToFetchedJob` applies it to fetched jobs, and backfills apply it to stored
+ * Job Markdown.
  *
  * @packageDocumentation
  */

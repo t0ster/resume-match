@@ -34,7 +34,7 @@ function parseUrls(text: string): Array<string> | undefined {
 }
 
 /**
- * Imports job URLs into the development user's ready resumes and lists recent import batches,
+ * Imports job and Djinni search URLs into the development user's ready resumes and lists recent import batches,
  * polled while any URL is pending, with each URL's outcome.
  */
 export function ImportJobsPanel() {
@@ -87,7 +87,7 @@ export function ImportJobsPanel() {
             event.preventDefault()
             const urls = parseUrls(text)
             if (!urls?.length) {
-              setError("Enter one http(s) job URL per line.")
+              setError("Enter one http(s) job or search URL per line.")
               return
             }
             setError("")
@@ -100,7 +100,7 @@ export function ImportJobsPanel() {
           </p>
           <Field>
             <FieldLabel htmlFor="import-urls">
-              Job URLs, one per line
+              Job or Djinni search URLs, one per line
             </FieldLabel>
             <Textarea
               id="import-urls"
@@ -109,7 +109,9 @@ export function ImportJobsPanel() {
                 setText(event.target.value)
                 batchId.current = undefined
               }}
-              placeholder="https://djinni.co/jobs/…"
+              placeholder={
+                "https://djinni.co/jobs/123456-…\nhttps://djinni.co/jobs/?primary_keyword=…"
+              }
               aria-invalid={Boolean(error) || undefined}
               aria-describedby={error ? "import-urls-error" : undefined}
               className="font-mono text-xs"

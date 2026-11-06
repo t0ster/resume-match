@@ -1,19 +1,41 @@
 /**
- * Side-effect-free job scraper contracts: crawled job documents and expected failures. Source
- * metadata schemas are in `./djinni.schema` and `./builtin.schema`.
+ * Side-effect-free job scraper contracts: crawled job documents, search pages and expected
+ * failures. Source metadata schemas are in `./djinni.schema` and `./builtin.schema`.
  * @packageDocumentation
  */
 import { Schema } from "effect";
 
-import type { MarkdownWithMeta } from "#lib/markdown";
-
-import type { BuiltinJobMeta } from "./builtin.schema";
-import type { DjinniJobMeta } from "./djinni.schema";
+import { builtinJobMetaSchema } from "./builtin.schema";
+import { djinniJobMetaSchema } from "./djinni.schema";
 
 /** A crawled job page as Markdown, discriminated by `source`; metadata is in the source's own shape. */
-export type CrawledJob =
-  | ({ source: "djinni" } & MarkdownWithMeta<DjinniJobMeta>)
-  | ({ source: "builtin" } & MarkdownWithMeta<BuiltinJobMeta>);
+export const crawledJobSchema = Schema.Union([
+  Schema.Struct({
+    source: Schema.Literal("djinni"),
+    metadata: djinniJobMetaSchema,
+    markdown: Schema.String,
+  }),
+  Schema.Struct({
+    source: Schema.Literal("builtin"),
+    metadata: builtinJobMetaSchema,
+    markdown: Schema.String,
+  }),
+]);
+
+/** A crawled job page as Markdown, discriminated by `source`. */
+export type CrawledJob = typeof crawledJobSchema.Type;
+
+/** A job source: the site a job page or search belongs to. */
+export type JobSource = CrawledJob["source"];
+
+/** One read search page: its job page URLs (query removed) and the next page, if any. */
+export const searchPageSchema = Schema.Struct({
+  jobUrls: Schema.Array(Schema.URLFromString),
+  nextPageUrl: Schema.optional(Schema.URLFromString),
+});
+
+/** One read search page. */
+export type SearchPage = typeof searchPageSchema.Type;
 
 /** No site module handles the URL's hostname. */
 export class UnsupportedJobSite extends Schema.TaggedError<UnsupportedJobSite>()(
@@ -34,12 +56,12 @@ export class NotAJobPageUrl extends Schema.TaggedError<NotAJobPageUrl>()("NotAJo
   }
 }
 
-/** The URL is on a supported site but does not address a job list. */
-export class NotAJobListUrl extends Schema.TaggedError<NotAJobListUrl>()("NotAJobListUrl", {
+/** The URL is on a supported site but is not a search. */
+export class NotASearchUrl extends Schema.TaggedError<NotASearchUrl>()("NotASearchUrl", {
   url: Schema.String,
 }) {
   override get message() {
-    return `Not a job list URL: ${this.url}`;
+    return `Not a search URL: ${this.url}`;
   }
 }
 
@@ -102,10 +124,13 @@ export type JobPageError =
   | JobPageRequestRejected
   | JobPageUnreadable;
 
-/** Expected failures of collecting the job page URLs of a job list. */
-export type JobListError =
+/**
+ * Expected failures of reading one search page. A page with Djinni's "No jobs found" notice reads
+ * as no job URLs; any other page without a job list is `JobPageUnreadable`.
+ */
+export type SearchPageError =
   | UnsupportedJobSite
-  | NotAJobListUrl
+  | NotASearchUrl
   | JobPageNotFound
   | JobPageUnavailable
   | JobPageRequestRejected
