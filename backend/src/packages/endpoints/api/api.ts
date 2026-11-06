@@ -16,6 +16,7 @@ import {
   InvalidCursor as JobListInvalidCursor,
   JobNotInJobList,
   labelSchema,
+  LabelAlreadyExists,
   LabelNotFound,
   listJobEntriesInputSchema,
   listJobEntriesOutputSchema,
@@ -171,6 +172,7 @@ export class JobListApi extends HttpApiGroup.make("jobList")
     HttpApiEndpoint.post("createLabel", "/createLabel", {
       payload: createLabelInputSchema,
       success: labelSchema,
+      error: LabelAlreadyExists,
     }),
     HttpApiEndpoint.post("setJobLabel", "/setJobLabel", {
       payload: setJobLabelInputSchema,

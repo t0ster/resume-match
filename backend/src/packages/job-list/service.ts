@@ -18,10 +18,10 @@ export interface Interface {
   readonly listLabels: (
     input: JobListSchema.ListLabelsInput,
   ) => Effect.Effect<ReadonlyArray<JobListSchema.Label>>;
-  /** Creates a label, and the user's profile on its first write. */
+  /** Creates a label, and the user's profile on its first write; an identical replay returns it. */
   readonly createLabel: (
     input: JobListSchema.CreateLabelInput,
-  ) => Effect.Effect<JobListSchema.Label>;
+  ) => Effect.Effect<JobListSchema.Label, JobListSchema.LabelAlreadyExists>;
   /** Adds or removes one of the user's labels on jobs of the user's job list, atomically. */
   readonly setJobLabel: (
     input: JobListSchema.SetJobLabelInput,
@@ -110,8 +110,8 @@ export const layer = Layer.effect(
         const profileId = yield* profile.getProfileId(userId);
         return profileId ? yield* store.listLabels(profileId) : [];
       }),
-      createLabel: Effect.fn("JobList.createLabel")(function* ({ userId, name, color }) {
-        return yield* store.createLabel(yield* profile.ensureProfileId(userId), { name, color });
+      createLabel: Effect.fn("JobList.createLabel")(function* ({ userId, id, name, color }) {
+        return yield* store.createLabel(yield* profile.ensureProfileId(userId), { id, name, color });
       }),
       setJobLabel: Effect.fn("JobList.setJobLabel")(function* (input) {
         return yield* store.saveJobLabel(yield* requireProfileId(input.userId), input);

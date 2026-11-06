@@ -213,7 +213,7 @@ export const matchListItems = schema.table(
  * nullable column.
  */
 export const labels = schema.table("labels", {
-  id: uuid("id").primaryKey().defaultRandom(),
+  id: uuid("id").primaryKey(),
   profileId: uuid("profile_id").notNull(),
   name: text("name").notNull(),
   color: text("color").notNull(),
