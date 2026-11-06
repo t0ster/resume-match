@@ -27,7 +27,7 @@ import {
   type SalaryRange,
   utcDate,
 } from "../../model/format"
-import type { JobDetail, JobListItem } from "../../model/types"
+import type { JobDetailFacts, JobListItem } from "../../model/types"
 import { JobLabelChips } from "../shared/label-chip"
 
 /** Row facts render immediately; detail facts and source link appear after the pane read. */
@@ -37,7 +37,7 @@ export function JobHeader({
   titleId,
 }: {
   item: JobListItem
-  detail: JobDetail | undefined
+  detail: JobDetailFacts | undefined
   titleId: string
 }) {
   return (

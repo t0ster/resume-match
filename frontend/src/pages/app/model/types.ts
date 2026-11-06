@@ -20,12 +20,14 @@ type JobListEntryJob = JobEntry["posting"]
 /** One resume in the resume list; processing resumes have no matches yet. */
 export type ResumePickerItem = Pick<
   ResumeSummary,
-  "id" | "title" | "createdAt" | "status"
+  "id" | "title" | "createdAt" | "status" | "versions"
 >
 
 /** One resume's match in a job row; resumes without a match have none. */
 export interface ResumeMatchItem {
   resumeId: EntryMatch["resumeId"]
+  /** The resume's best version, whose match this is. */
+  resumeVersionId: EntryMatch["resumeVersionId"]
   match: MatchState
   scores: Pick<RowScores, "cvRelevance" | "seniorityFit">
   /** Raw match classifier results as returned (from `resume_version_jobs.classifier_results`), for debugging. */
@@ -66,14 +68,16 @@ export interface JobListCounts {
   folders: ReadonlyMap<string, FolderCount>
   /** Every listed job, in any folder. */
   all: number
-  /** Jobs with each ready resume's match, by resume ID. */
+  /** Jobs with a match of any of each resume's ready versions, by resume ID. */
   resumes: ReadonlyMap<string, number>
   /** Every trashed job: what Empty trash deletes. */
   trashAll: number
   /** Processing matches in the scope. */
   processing: number
-  /** Job and in-scope ready resume pairs without a match yet. */
+  /** Job and in-scope ready version pairs without a match yet. */
   pending: number
+  /** In-scope matches with assessments but missing match classifier results. */
+  unclassified: number
 }
 
 /**
@@ -149,25 +153,30 @@ export type JobDetailFacts = Pick<
     scores: Pick<RowScores, "jobProfessionalism">
     /** Raw job classifier results as returned (from `jobs.classifier_results`), for debugging. */
     jobClassifierResults: JobEntryDetail["jobClassifiers"]
+    /** Every version's match, oldest resume first, original first; the comparison table reads it. */
+    versionMatches: ResumeMatchItem[]
+    /** Criterion order of the structured job; null until extracted. */
+    criterionIds: CriterionAssessment["criterionId"][] | null
   }
 
 /**
- * Flat reading-pane data for one inspected resume; its meter and criterion rows belong to this
- * read, not the list's. "none": no resume is inspected, or its match is gone.
+ * The inspected version's match as the reading pane shows it; its meter and criterion rows belong
+ * to the match read, not the list's. "none": no version is inspected, or its match is gone.
  */
-export type JobDetail = JobDetailFacts &
-  (
-    | {
-        matchStatus: "processing" | "failed" | "none"
-        asOf: null
-        counts: null
-        criteria: null
-      }
-    | {
-        matchStatus: "ready"
-        asOf: NonNullable<ResumeMatch["asOf"]>
-        /** Counts per importance, each over its own criterions. */
-        counts: Record<CriterionResult["importance"], MatchCounts>
-        criteria: CriterionResult[]
-      }
-  )
+export type MatchDetail =
+  | {
+      matchStatus: "processing" | "failed" | "none"
+      asOf: null
+      counts: null
+      criteria: null
+    }
+  | {
+      matchStatus: "ready"
+      asOf: NonNullable<ResumeMatch["asOf"]>
+      /** Counts per importance, each over its own criterions. */
+      counts: Record<CriterionResult["importance"], MatchCounts>
+      criteria: CriterionResult[]
+    }
+
+/** Flat reading-pane data: the job read's facts and the inspected version's match. */
+export type JobDetail = JobDetailFacts & MatchDetail

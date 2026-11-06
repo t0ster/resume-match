@@ -14,8 +14,10 @@ import {
   type CreateResumeInput,
   originalVersionId,
   ResumeAlreadyExists,
-  resumeIdSchema,
+  ResumeNotFound,
+  ResumeVersionAlreadyExists,
   resumeVersionAddedSchema,
+  resumeVersionIdSchema,
 } from "./schema";
 import { ResumeVersionAddedListener } from "./service";
 
@@ -23,10 +25,9 @@ const journalRetention = "0 seconds";
 
 const resumeProcessing = Restate.client(ProfileRestate.ResumeProcessing);
 
-/** The original version `ResumeProcessing` processes: its key is the resume ID. */
-const currentOriginalVersionId = Restate.key.pipe(
-  Effect.flatMap(Schema.decodeEffect(resumeIdSchema)),
-  Effect.map(originalVersionId),
+/** The version `ResumeProcessing` processes: its key. */
+const currentResumeVersionId = Restate.key.pipe(
+  Effect.flatMap(Schema.decodeEffect(resumeVersionIdSchema)),
   Effect.orDie,
 );
 
@@ -46,9 +47,29 @@ const resumeCreationHandlers = ProfileRestate.ResumeCreation.toLayer(
         );
         // Restate may have forgotten a completed processing run; never repeat paid processing.
         if (created === "processing-required") {
-          yield* resumeProcessing.key(resume.resumeId).run({ source }, { discard: true });
+          yield* resumeProcessing
+            .key(originalVersionId(resume.resumeId))
+            .run({ source }, { discard: true });
         }
         return { resumeId: resume.resumeId };
+      }),
+    createResumeVersion: ({ userId, source, ...version }) =>
+      Effect.gen(function* () {
+        const store = yield* ProfileStore.Service;
+        const invocationId = yield* Restate.currentInvocationId;
+        const created = yield* Restate.run(
+          "insert-processing-resume-version",
+          store.beginResumeVersionCreation(userId, version, invocationId),
+          {
+            success: Schema.Literals(["processing-required", "already-processed"]),
+            error: Schema.Union([ResumeNotFound, ResumeVersionAlreadyExists]),
+          },
+        );
+        // Restate may have forgotten a completed processing run; never repeat paid processing.
+        if (created === "processing-required") {
+          yield* resumeProcessing.key(version.resumeVersionId).run({ source }, { discard: true });
+        }
+        return { resumeVersionId: version.resumeVersionId };
       }),
   },
   // Callers wait through ingress: bounded steps, then a defect fails the call instead of pausing.
@@ -67,7 +88,7 @@ const prepareResume = (source: CreateResumeInput["source"]) =>
   Effect.gen(function* () {
     const store = yield* ProfileStore.Service;
     const pdfToMarkdown = yield* PdfToMarkdown.Service;
-    const resumeVersionId = yield* currentOriginalVersionId;
+    const resumeVersionId = yield* currentResumeVersionId;
     // Model failures stay defects: each step gets three attempts, then the invocation fails and
     // `Restate.onError` marks the version failed.
     const markdown =
@@ -98,14 +119,10 @@ const prepareResume = (source: CreateResumeInput["source"]) =>
     Restate.onError(() =>
       Effect.gen(function* () {
         const store = yield* ProfileStore.Service;
-        yield* Restate.run(
-          "fail-resume",
-          store.failResumeVersion(yield* currentOriginalVersionId),
-          {
-            success: Schema.Void,
-            error: Schema.Never,
-          },
-        );
+        yield* Restate.run("fail-resume", store.failResumeVersion(yield* currentResumeVersionId), {
+          success: Schema.Void,
+          error: Schema.Never,
+        });
       }).pipe(Effect.orDie),
     ),
   );
@@ -116,7 +133,7 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
       Effect.gen(function* () {
         if (!(yield* prepareResume(source))) return;
         // After the text is ready: a failure from here on leaves it ready.
-        const resumeVersionId = yield* currentOriginalVersionId;
+        const resumeVersionId = yield* currentResumeVersionId;
         const store = yield* ProfileStore.Service;
         const event = yield* Restate.run(
           "read-resume-version",

@@ -63,20 +63,28 @@ import { listLatestJobsOutputSchema } from "#packages/postings/schema";
 import {
   createResumeInputSchema,
   createResumeOutputSchema,
+  createResumeVersionInputSchema,
+  createResumeVersionOutputSchema,
   getProfileInputSchema,
   getResumeInputSchema,
   listResumesInputSchema,
   listResumesOutputSchema,
+  OriginalVersionNotDeletable,
   profileSchema,
   renameResumeInputSchema,
+  renameResumeVersionInputSchema,
   ResumeAlreadyExists,
   ResumeNotFound,
   resumeRefSchema,
   resumeSchema,
+  ResumeVersionAlreadyExists,
+  ResumeVersionNotFound,
+  resumeVersionRefSchema,
+  resumeVersionSchema,
   updateProfileInputSchema,
 } from "#packages/profile/schema";
 
-/** Profile-owned profiles and resumes; responses omit resume version IDs. */
+/** Profile-owned profiles, resumes and their versions. */
 export class ProfileApi extends HttpApiGroup.make("profile")
   .add(
     HttpApiEndpoint.post("getProfile", "/getProfile", {
@@ -108,6 +116,24 @@ export class ProfileApi extends HttpApiGroup.make("profile")
     HttpApiEndpoint.post("renameResume", "/renameResume", {
       payload: renameResumeInputSchema,
       error: ResumeNotFound,
+    }),
+    HttpApiEndpoint.post("createResumeVersion", "/createResumeVersion", {
+      payload: createResumeVersionInputSchema,
+      success: createResumeVersionOutputSchema,
+      error: [ResumeNotFound, ResumeVersionAlreadyExists],
+    }),
+    HttpApiEndpoint.post("getResumeVersion", "/getResumeVersion", {
+      payload: resumeVersionRefSchema,
+      success: resumeVersionSchema,
+      error: ResumeVersionNotFound,
+    }),
+    HttpApiEndpoint.post("deleteResumeVersion", "/deleteResumeVersion", {
+      payload: resumeVersionRefSchema,
+      error: [ResumeVersionNotFound, OriginalVersionNotDeletable],
+    }),
+    HttpApiEndpoint.post("renameResumeVersion", "/renameResumeVersion", {
+      payload: renameResumeVersionInputSchema,
+      error: ResumeVersionNotFound,
     }),
   )
   .prefix("/profile") {}

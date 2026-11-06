@@ -14,7 +14,7 @@ import {
 import { criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { assessmentStatusSchema, matchSummarySchema } from "#packages/pipeline/schema";
 import { postingFactsSchema, postingSchema } from "#packages/postings/schema";
-import { resumeIdSchema } from "#packages/profile/schema";
+import { resumeIdSchema, resumeVersionIdSchema } from "#packages/profile/schema";
 import {
   criterionIdSchema,
   jobCriterionSchema,
@@ -136,9 +136,10 @@ export const listJobEntriesInputSchema = Schema.Struct({
 /** Which job list page to read. */
 export type ListJobEntriesInput = typeof listJobEntriesInputSchema.Type;
 
-/** One resume's match against a job in the job list, with its match classifier results. */
+/** One resume version's match against a job in the job list, with its match classifier results. */
 export const entryMatchSchema = Schema.Struct({
   resumeId: resumeIdSchema,
+  resumeVersionId: resumeVersionIdSchema,
   assessmentStatus: assessmentStatusSchema,
   /** Month of the retained assessments; null while assessments are absent. */
   asOf: Schema.NullOr(yearMonthSchema),
@@ -148,7 +149,7 @@ export const entryMatchSchema = Schema.Struct({
   classifiers: matchClassifierResultsSchema,
 });
 
-/** One resume's match in a job list entry. */
+/** One resume version's match in a job list entry. */
 export type EntryMatch = typeof entryMatchSchema.Type;
 
 /** One job of the user's job list: its posting facts, the user's triage and each live resume's match. */
@@ -168,8 +169,9 @@ export const jobEntrySchema = Schema.Struct({
   note: Schema.NullOr(Schema.String),
   labelIds: Schema.Array(labelSchema.fields.id),
   /**
-   * One per resume that is not deleted and has a match, oldest resume first; empty when none,
-   * and the job is still listed.
+   * One per resume that is not deleted and has a match, oldest resume first: its best version's
+   * match (highest `cv-relevance` score, none last; ties: original, then oldest version). Empty
+   * when none, and the job is still listed.
    */
   matches: Schema.Array(entryMatchSchema),
 });
@@ -193,14 +195,19 @@ export const jobListCountsSchema = Schema.Struct({
   ),
   /** Every listed job, in any folder. */
   all: countSchema,
-  /** Jobs with each ready resume's match, in any folder; oldest resume first. */
+  /** Jobs with a match of any of each resume's ready versions, each job once, in any folder; oldest resume first. */
   resumes: Schema.Array(Schema.Struct({ resumeId: resumeIdSchema, total: countSchema })),
   /** Every trashed job: what emptyTrash deletes. */
   trashAll: countSchema,
-  /** Processing matches of the scope's ready resumes. */
+  /** Processing matches of the scope's ready versions (job × version pairs). */
   processing: countSchema,
-  /** Pairs of a listed job and a scope's ready resume without a match yet. */
+  /** Pairs of a listed job and a scope's ready version without a match yet. */
   pending: countSchema,
+  /**
+   * The scope's matches with criterion assessments but missing match classifier results; best-only
+   * rows can hide a version still being scored.
+   */
+  unclassified: countSchema,
 });
 
 /** Job counts of a job list. */
@@ -220,18 +227,18 @@ export const listJobEntriesOutputSchema = Schema.Struct({
 /** Successful job list response. */
 export type ListJobEntriesOutput = typeof listJobEntriesOutputSchema.Type;
 
-/** One of the user's resumes and one job whose match to read. */
+/** One of the user's resume versions and one job whose match to read. */
 export const getMatchInputSchema = Schema.Struct({
   userId: userIdSchema,
-  resumeId: resumeIdSchema,
+  resumeVersionId: resumeVersionIdSchema,
   jobId: jobIdSchema,
 });
 
-/** Match lookup input scoped to one user's resume. */
+/** Match lookup input scoped to one user's resume version. */
 export type GetMatchInput = typeof getMatchInputSchema.Type;
 
 /** Job lookup scoped to an entry in the user's job list. */
-export const getJobInputSchema = getMatchInputSchema.mapFields(Struct.omit(["resumeId"]));
+export const getJobInputSchema = getMatchInputSchema.mapFields(Struct.pick(["userId", "jobId"]));
 
 /** One job of the user's job list to read. */
 export type GetJobInput = typeof getJobInputSchema.Type;
@@ -389,14 +396,17 @@ export const jobEntryDetailSchema = Schema.Struct({
   posting: postingSchema,
   /** The job's structured job; null until extracted. */
   structured: Schema.NullOr(structuredJobSchema),
+  /** One per resume version with a match, oldest resume first, original first, then oldest version. */
+  versionMatches: Schema.Array(entryMatchSchema),
 });
 
 /** A job in the user's job list with its Job Markdown and structured job. */
 export type JobEntryDetail = typeof jobEntryDetailSchema.Type;
 
-/** A match of one of the user's resumes: its assessment status, criterion assessments and the job's criterions they refer to. */
+/** A match of one of the user's resume versions: its assessment status, criterion assessments and the job's criterions they refer to. */
 export const resumeMatchSchema = Schema.Struct({
   resumeId: resumeIdSchema,
+  resumeVersionId: resumeVersionIdSchema,
   jobId: jobIdSchema,
   assessmentStatus: assessmentStatusSchema,
   /**
@@ -416,7 +426,7 @@ export const resumeMatchSchema = Schema.Struct({
   resumeEvidence: Schema.Record(resumeLineIdSchema, Schema.Struct({ text: Schema.String })),
 });
 
-/** A match of one resume against one job. */
+/** A match of one resume version against one job. */
 export type ResumeMatch = typeof resumeMatchSchema.Type;
 
 /** A requested job is not in the user's job list; does not say which, or whether it exists. */
@@ -440,9 +450,9 @@ export class LabelNotFound extends Schema.TaggedError<LabelNotFound>()(
   { httpApiStatus: 404 },
 ) {}
 
-/** The job was never matched against the resume, or the resume is deleted or not the user's. */
+/** The job was never matched against the version, or the version is deleted or not the user's. */
 export class MatchNotFound extends Schema.TaggedError<MatchNotFound>()(
   "MatchNotFound",
-  { resumeId: resumeIdSchema, jobId: jobIdSchema },
+  { resumeVersionId: resumeVersionIdSchema, jobId: jobIdSchema },
   { httpApiStatus: 404 },
 ) {}

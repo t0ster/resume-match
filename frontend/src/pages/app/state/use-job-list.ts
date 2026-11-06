@@ -10,7 +10,6 @@ import type { InfiniteData } from "@tanstack/react-query"
 import {
   createJobListPoll,
   discoveryProgress,
-  missingMatchClassifiers,
   useRestartOnFocus,
 } from "#lib/match-discovery"
 import {
@@ -87,19 +86,11 @@ export function useJobList(params: JobListParams): JobListState {
   const key = JSON.stringify(options.queryKey)
   const progressOf = (data: InfiniteData<JobListPage> | undefined) => {
     const counts = data?.pages[0]?.counts ?? undefined
-    const unclassified = loadedRows(data)
-      .flatMap((item) => item.matches)
-      .reduce(
-        (sum, { match, classifiers }) =>
-          sum +
-          (match.kind === "matched" ? missingMatchClassifiers(classifiers) : 0),
-        0
-      )
     return discoveryProgress(
       counts && { ...counts, resumeTotals: [...counts.resumes.values()] },
       resumes,
       key,
-      unclassified
+      counts?.unclassified ?? 0
     )
   }
   const intervalOf = (data: InfiniteData<JobListPage> | undefined) =>

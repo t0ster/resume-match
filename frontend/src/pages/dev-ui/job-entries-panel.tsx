@@ -15,7 +15,6 @@ import { Checkbox } from "#components/ui/checkbox"
 import {
   createJobListPoll,
   discoveryProgress,
-  missingMatchClassifiers,
   useRestartOnFocus,
 } from "#lib/match-discovery"
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
@@ -63,7 +62,7 @@ export function JobEntriesPanel({
 }: {
   resumeId: string
   selectedJobId: JobEntry["jobId"] | undefined
-  onSelect: (entry: Pick<JobEntry, "jobId" | "posting">) => void
+  onSelect: (entry: Pick<JobEntry, "jobId" | "posting" | "matches">) => void
   noteDraft: string | undefined
   onNoteDraftChange: (draft: string | undefined) => void
 }): React.JSX.Element {
@@ -75,16 +74,6 @@ export function JobEntriesPanel({
       // Every poll reads every loaded page again: past the cutoff, Refresh reads page one.
       if ((query.state.data?.pages.length ?? 0) > maxPolledPages) return false
       const counts = query.state.data?.pages[0]?.counts ?? undefined
-      const unclassified = (query.state.data?.pages ?? [])
-        .flatMap((page) => page.items.flatMap((entry) => entry.matches))
-        .reduce(
-          (sum, match) =>
-            sum +
-            (match.assessmentStatus === "ready"
-              ? missingMatchClassifiers(match.classifiers)
-              : 0),
-          0
-        )
       return jobListPoll(
         discoveryProgress(
           counts && {
@@ -93,7 +82,7 @@ export function JobEntriesPanel({
           },
           resumes,
           "dev-ui",
-          unclassified
+          counts?.unclassified ?? 0
         )
       )
     },

@@ -15,13 +15,17 @@ import {
   SelectValue,
 } from "#components/ui/select"
 import type {
+  JobDetail,
   JobListItem,
   ResumeMatchItem,
   ResumePickerItem,
 } from "../../model/types"
 import { longDate, monthLabel } from "../../model/format"
 import { useJobDetail } from "../../state/use-job-detail"
-import type { JobDetailState } from "../../state/use-job-detail"
+import type {
+  JobDetailState,
+  MatchDetailState,
+} from "../../state/use-job-detail"
 import { Button } from "#components/ui/button"
 import { RefreshFailure } from "../refresh-failure"
 import { IconAction } from "../shared/icon-action"
@@ -30,6 +34,7 @@ import { DebugMetadata } from "./debug-metadata"
 import { CriteriaSection } from "./criteria-section"
 import { JobHeader } from "./job-header"
 import { JobNoteEditor } from "./job-note-editor"
+import { VersionComparison } from "./version-comparison"
 import { JobActionButtons } from "../shared/job-action-buttons"
 import type { JobActions } from "../../state/use-job-actions"
 import { MarkdownContent } from "#components/ui/markdown-content"
@@ -37,14 +42,16 @@ import { MarkdownContent } from "#components/ui/markdown-content"
 const titleId = "job-detail-title"
 
 /**
- * Reading pane for one job: row facts immediately, actual content from one detail read for the
- * inspected resume's match. Choosing another resume never changes the list. Mounted only after
- * the reader opens a job, with a cache isolated by job and inspected resume.
+ * Reading pane for one job: row facts immediately, then the job's read and the inspected version's
+ * match read. Choosing another resume, or a new best version, reloads only the match; the note
+ * draft and job content stay mounted. Choosing another resume never changes the list.
  */
 export function EntryDetail({
   resumes,
   inspectedResumeId,
   onInspectedResumeChange,
+  pickedVersionId,
+  onPickedVersionChange,
   item,
   actions,
   writing,
@@ -60,6 +67,9 @@ export function EntryDetail({
   /** The resume whose match is shown; undefined when the job has no match. */
   inspectedResumeId: string | undefined
   onInspectedResumeChange: (resumeId: string) => void
+  /** Version picked in Compare versions (from the URL); ignored unless of the inspected resume. */
+  pickedVersionId: string | undefined
+  onPickedVersionChange: (resumeVersionId: string) => void
   item: JobListItem
   actions: Omit<JobActions, "pending">
   writing: boolean
@@ -72,10 +82,34 @@ export function EntryDetail({
   onClose: () => void
   className?: string
 }) {
-  const state = useJobDetail(item.id, inspectedResumeId)
   const inspected = item.matches.find(
     (match) => match.resumeId === inspectedResumeId
   )
+  const inspectedResume = resumes.find(
+    (candidate) => candidate.id === inspectedResumeId
+  )
+  // The picked version when it is a row of Compare versions; else the best one.
+  const selectedVersionId =
+    inspectedResume &&
+    inspectedResume.versions.length > 1 &&
+    inspectedResume.versions.some(({ id }) => id === pickedVersionId)
+      ? pickedVersionId
+      : inspected?.resumeVersionId
+  const { job, match } = useJobDetail(item.id, selectedVersionId)
+  const selectedMatch =
+    job.kind === "loaded"
+      ? job.detail.versionMatches.find(
+          (candidate) => candidate.resumeVersionId === selectedVersionId
+        )
+      : undefined
+  // The list's match is the selected version's only when it is the best one.
+  const shownMatch =
+    selectedMatch ??
+    (inspected?.resumeVersionId === selectedVersionId ? inspected : undefined)
+  const detail: JobDetail | undefined =
+    job.kind === "loaded" && match.kind === "loaded"
+      ? { ...job.detail, ...match.detail }
+      : undefined
   const titles = new Map(resumes.map((resume) => [resume.id, resume.title]))
   return (
     <article
@@ -127,7 +161,7 @@ export function EntryDetail({
         <div className="mx-auto max-w-3xl space-y-8 px-6 py-6 lg:px-8">
           <JobHeader
             item={item}
-            detail={state.kind === "loaded" ? state.detail : undefined}
+            detail={job.kind === "loaded" ? job.detail : undefined}
             titleId={titleId}
           />
           <section aria-labelledby="match-heading" className="space-y-3">
@@ -136,12 +170,11 @@ export function EntryDetail({
                 <h3 id="match-heading" className="text-sm font-semibold">
                   Match
                 </h3>
-                {state.kind === "loaded" &&
-                  state.detail.matchStatus === "ready" && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      As of {monthLabel(state.detail.asOf)}
-                    </p>
-                  )}
+                {detail?.matchStatus === "ready" && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    As of {monthLabel(detail.asOf)}
+                  </p>
+                )}
               </div>
               {item.matches.length > 0 && (
                 <Select
@@ -172,18 +205,40 @@ export function EntryDetail({
                 </Select>
               )}
             </div>
-            {state.kind === "loaded" && (
+            {inspectedResume &&
+              inspectedResume.versions.length > 1 &&
+              selectedVersionId !== undefined &&
+              job.kind === "loaded" && (
+                <VersionComparison
+                  resume={inspectedResume}
+                  versionMatches={job.detail.versionMatches}
+                  selectedVersionId={selectedVersionId}
+                  onSelect={onPickedVersionChange}
+                />
+              )}
+            {detail ? (
               <MatchFacts
-                detail={state.detail}
-                scores={{ ...inspected?.scores }}
+                detail={detail}
+                scores={{ ...shownMatch?.scores }}
+                noMatch={
+                  item.matches.length > 0
+                    ? "No match for this version yet."
+                    : "No resume has a match for this job."
+                }
               />
+            ) : (
+              job.kind === "loaded" && <MatchPending match={match} />
+            )}
+            {match.kind === "loaded" && match.refreshFailure && (
+              <RefreshFailure what="match" failure={match.refreshFailure} />
             )}
           </section>
           <DetailContent
-            state={state}
+            state={job}
+            detail={detail}
             jobId={item.id}
             writing={writing}
-            inspected={inspected}
+            inspected={shownMatch}
           />
         </div>
       </div>
@@ -191,14 +246,41 @@ export function EntryDetail({
   )
 }
 
+/** The match section while its read loads or after it failed; the job's content stays shown. */
+function MatchPending({ match }: { match: MatchDetailState }) {
+  if (match.kind === "failed")
+    return (
+      <div role="alert" className="space-y-3">
+        <p className="text-sm text-red-700">
+          The match could not be loaded. {match.failure.message}
+        </p>
+        <Button variant="outline" onClick={match.failure.retry}>
+          Try again
+        </Button>
+      </div>
+    )
+  return (
+    <p
+      role="status"
+      className="flex items-center gap-2 text-sm text-muted-foreground"
+    >
+      <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+      Loading match…
+    </p>
+  )
+}
+
 /** Everything after the match: criteria, note, description and, in development, debug metadata. */
 function DetailContent({
   state,
+  detail: matchDetail,
   jobId,
   writing,
   inspected,
 }: {
   state: JobDetailState
+  /** Undefined while the match loads; criteria wait for it. */
+  detail: JobDetail | undefined
   jobId: JobListItem["id"]
   writing: boolean
   inspected: ResumeMatchItem | undefined
@@ -238,7 +320,7 @@ function DetailContent({
           {state.refreshFailure && (
             <RefreshFailure what="job details" failure={state.refreshFailure} />
           )}
-          <CriteriaSection detail={detail} />
+          {matchDetail && <CriteriaSection detail={matchDetail} />}
           <JobNoteEditor jobId={jobId} note={detail.note} disabled={writing} />
           <section
             aria-labelledby="job-description-heading"

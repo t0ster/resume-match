@@ -167,9 +167,12 @@ CREATE TABLE "profile"."resume_versions" (
 	"id" text PRIMARY KEY,
 	"resume_id" text NOT NULL,
 	"parent_id" text,
+	"title" text NOT NULL,
 	"text_status" text NOT NULL,
 	"markdown" text,
+	"creation_invocation_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"deleted_at" timestamp with time zone,
 	CONSTRAINT "resume_versions_resume_id_id_unique" UNIQUE("resume_id","id")
 );
 --> statement-breakpoint

@@ -5,6 +5,7 @@ import { encodeFolder } from "#pages/app/model/folders.ts"
 import type { Folder } from "#pages/app/model/folders.ts"
 import {
   getJobDetail,
+  getJobMatch,
   listJobItems,
   listResumes,
   listLabels,
@@ -32,12 +33,14 @@ export const jobActionMutationKey: readonly string[] = [
   "jobAction",
 ]
 
-/** The development user's resumes; polled while any resume is processing. */
+/** The development user's resumes; polled while any resume version is processing. */
 export const resumesQueryOptions = queryOptions({
   queryKey: [...appQueryKey, "resumes"],
   queryFn: () => listResumes(),
   refetchInterval: (query) =>
-    query.state.data?.some((resume) => resume.status === "processing")
+    query.state.data?.some((resume) =>
+      resume.versions.some((version) => version.status === "processing")
+    )
       ? resumeProcessingPollMs
       : false,
 })
@@ -95,17 +98,28 @@ export function jobListQueryOptions({
 export const jobQueryKey = [...appQueryKey, "job"] as const
 
 /**
- * The open job's row and its detail for the inspected resume (none when undefined), in one read;
- * null when not in the job list. Consumers select their half; processing matches are read again
- * until settled.
+ * The open job's row and pane facts, whichever version is inspected; null when not in the job
+ * list. Consumers select their half.
  */
-export function jobQueryOptions(jobId: string, resumeId: string | undefined) {
+export function jobQueryOptions(jobId: string) {
   return queryOptions({
-    queryKey: [...jobQueryKey, jobId, resumeId ?? null],
-    queryFn: () => getJobDetail({ data: { jobId, resumeId } }),
+    queryKey: [...jobQueryKey, jobId],
+    queryFn: () => getJobDetail({ data: { jobId } }),
+    retry: false,
+  })
+}
+
+/** Root key of open-job match reads; separate from job reads, whose cached rows job actions patch. */
+export const jobMatchQueryKey = [...appQueryKey, "jobMatch"] as const
+
+/** One version's match of the open job; null when absent. Processing matches are read again until settled. */
+export function jobMatchQueryOptions(jobId: string, resumeVersionId: string) {
+  return queryOptions({
+    queryKey: [...jobMatchQueryKey, jobId, resumeVersionId],
+    queryFn: () => getJobMatch({ data: { jobId, resumeVersionId } }),
     retry: false,
     refetchInterval: (query) =>
-      query.state.data?.detail.matchStatus === "processing"
+      query.state.data?.assessmentStatus === "processing"
         ? matchProcessingPollMs
         : false,
   })

@@ -28,8 +28,8 @@ import {
   resumesQueryOptions,
 } from "#pages/dev-profile/api/profile.queries.ts"
 import { resumeStatusLabel } from "#pages/dev-profile/profile-options.ts"
-import { ResumeMarkdown } from "./resume-markdown"
 import { ResumeTitleEditor } from "./resume-title-editor"
+import { ResumeVersions } from "./resume-versions"
 
 /**
  * Resume detail panel: one resume's title and Markdown, with removal. Loads in its own Suspense and error boundaries (streamed during SSR);
@@ -176,17 +176,14 @@ function ResumeDetailCard({
           </p>
         )}
         <Separator />
-        {resume.status === "processing" ? (
-          <ResumeLoading label="Getting your resume ready…" />
-        ) : resume.status === "failed" ? (
+        {resume.status === "failed" && (
           <p role="alert" className="text-sm text-red-700 dark:text-red-300">
             Couldn't process this resume. If it's a scanned PDF, upload a
             text-based PDF or paste the resume as text; otherwise try again
             later.
           </p>
-        ) : (
-          <ResumeMarkdown markdown={resume.markdown} />
         )}
+        <ResumeVersions key={resume.id} resume={resume} />
       </CardContent>
     </Card>
   )

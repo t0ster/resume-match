@@ -17,14 +17,19 @@ import { Notes } from "#packages/notes/service";
 import { type ResumeAnalysis } from "#packages/pipeline/schema";
 import { Pipeline } from "#packages/pipeline/service";
 import { Postings } from "#packages/postings/service";
-import { originalVersionId, type TextStatus } from "#packages/profile/schema";
+import {
+  originalVersionId,
+  ResumeVersionNotFound,
+  type ResumeVersionId,
+  type TextStatus,
+} from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 
 import { BackendApi } from "./api";
 
 /**
- * A resume's status as the API shows it, from profile's text status and pipeline's analysis of
- * its original version: processing while either runs, failed when either failed, else ready.
+ * A resume version's status as the API shows it, from profile's text status and pipeline's
+ * analysis: processing while either runs, failed when either failed, else ready.
  */
 const resumeStatus = (
   textStatus: TextStatus,
@@ -36,42 +41,83 @@ const resumeStatus = (
       ? "ready"
       : "processing";
 
+/** A version as the API lists it, with its status from `analyses`. */
+const versionSummary = (
+  { resumeVersionId, parentId, title, createdAt, textStatus }: Profile.StoredResumeVersion,
+  analyses: ReadonlyMap<ResumeVersionId, ResumeAnalysis>,
+) => ({
+  id: resumeVersionId,
+  parentId,
+  title,
+  createdAt,
+  status: resumeStatus(textStatus, analyses.get(resumeVersionId)),
+});
+
 const profileHandlers = HttpApiBuilder.group(
   BackendApi,
   "profile",
   Effect.fn(function* (handlers) {
     const profile = yield* Profile.Service;
     const pipeline = yield* Pipeline.Service;
+    /** Pipeline's analyses of the versions, by version ID. */
+    const analysesOf = (versions: ReadonlyArray<Profile.StoredResumeVersion>) =>
+      Effect.map(
+        pipeline.listResumeAnalyses(versions.map(({ resumeVersionId }) => resumeVersionId)),
+        (analyses) => new Map(analyses.map((analysis) => [analysis.resumeVersionId, analysis])),
+      );
     return handlers.handleAll({
       getProfile: ({ payload }) => profile.getProfile(payload),
       updateProfile: ({ payload }) => profile.updateProfile(payload),
       createResume: ({ payload }) => profile.createResume(payload),
       getResume: ({ payload }) =>
         Effect.gen(function* () {
-          const { textStatus, markdown, ...resume } = yield* profile.getResume(payload);
-          const [analysis] = yield* pipeline.listResumeAnalyses([originalVersionId(resume.id)]);
+          const { textStatus, markdown, versions, ...resume } = yield* profile.getResume(payload);
+          const analyses = yield* analysesOf(versions);
+          const analysis = analyses.get(originalVersionId(resume.id));
           const status = resumeStatus(textStatus, analysis);
-          if (status !== "ready") return { ...resume, status };
+          const withVersions = {
+            ...resume,
+            versions: versions.map((version) => versionSummary(version, analyses)),
+          };
+          if (status !== "ready") return { ...withVersions, status };
           if (markdown === null || !analysis?.structured) {
             return yield* Effect.die(new Error(`Ready resume ${resume.id} has no content`));
           }
-          return { ...resume, status, markdown, structured: analysis.structured };
+          return { ...withVersions, status, markdown, structured: analysis.structured };
         }),
       listResumes: ({ payload }) =>
         Effect.gen(function* () {
           const resumes = yield* profile.listResumes(payload);
-          const analyses = new Map(
-            (yield* pipeline.listResumeAnalyses(
-              resumes.map(({ id }) => originalVersionId(id)),
-            )).map((analysis) => [analysis.resumeVersionId, analysis]),
-          );
-          return resumes.map(({ textStatus, ...resume }) => ({
+          const analyses = yield* analysesOf(resumes.flatMap(({ versions }) => versions));
+          return resumes.map(({ textStatus, versions, ...resume }) => ({
             ...resume,
             status: resumeStatus(textStatus, analyses.get(originalVersionId(resume.id))),
+            versions: versions.map((version) => versionSummary(version, analyses)),
           }));
         }),
+      createResumeVersion: ({ payload }) => profile.createResumeVersion(payload),
+      getResumeVersion: ({ payload: { userId, resumeVersionId } }) =>
+        Effect.gen(function* () {
+          const profileId = yield* profile.getProfileId(userId);
+          const stored = yield* profile.getResumeVersion(resumeVersionId);
+          if (!stored || stored.profileId !== profileId) {
+            return yield* new ResumeVersionNotFound({ resumeVersionId });
+          }
+          const analyses = yield* analysesOf([stored]);
+          const version = versionSummary(stored, analyses);
+          if (version.status !== "ready") return { ...version, status: version.status };
+          const structured = analyses.get(resumeVersionId)?.structured;
+          if (stored.markdown === null || !structured) {
+            return yield* Effect.die(
+              new Error(`Ready resume version ${resumeVersionId} has no content`),
+            );
+          }
+          return { ...version, status: version.status, markdown: stored.markdown, structured };
+        }),
+      deleteResumeVersion: ({ payload }) => profile.deleteResumeVersion(payload),
       deleteResume: ({ payload }) => profile.deleteResume(payload),
       renameResume: ({ payload }) => profile.renameResume(payload),
+      renameResumeVersion: ({ payload }) => profile.renameResumeVersion(payload),
     });
   }),
 ).pipe(Layer.provide([Profile.layer, Pipeline.layer]));

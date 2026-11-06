@@ -11,15 +11,15 @@ One job seeker: candidate facts the resume text usually omits (country, language
 _Avoid_: Account, candidate
 
 **Resume**:
-A titled collection of one user's resume versions, e.g. one per kind of role. Its title is the user's own label, e.g. "Backend engineer"; not used for matching. Today each resume has exactly one version, its original.
+A titled collection of one user's resume versions, e.g. one per kind of role. Its title is the user's own label, e.g. "Backend engineer"; not used for matching. It has its original version and any versions derived from it.
 _Avoid_: Resume bucket, persona, track, resume group
 
 **Resume version**:
-One concrete resume text in a resume, as Markdown. Its text status is extracting until the Markdown is stored, then ready, or failed, e.g. a PDF without text; its resume analysis has its own status. A version is matched once its text and its resume analysis are ready, against the profile's imported jobs. A version may have a parent version it was derived from, e.g. by auto-tuning or editing; the original version has none. HTTP responses identify resumes, not resume versions; a resume shows one status for its original version: processing while its text or resume analysis is computed, ready once both are, failed when either failed.
+One concrete resume text in a resume, as Markdown. Its text status is extracting until the Markdown is stored, then ready, or failed, e.g. a PDF without text; its resume analysis has its own status. A version is matched once its text and its resume analysis are ready, against the profile's imported jobs. Each version has a required title, e.g. "Original" or "Tuned for fintech"; the title can be renamed, the text never changes. Every other version is added from Markdown or an uploaded file and has the original version as its parent, one level deep. The caller generates each non-original version's ID; version IDs share one namespace with resume IDs, and a deleted version's ID is never reused. Non-original versions are soft-deleted on their own (repeats succeed; a deleted version is never read or undeleted); the original goes only with its resume. HTTP responses identify each version and show its status: processing while its text or resume analysis is computed, ready once both are, failed when either failed; a resume's own status is its original version's.
 _Avoid_: Resume variant, revision, CV
 
 **Original version**:
-The resume version a resume was created with; it has no parent.
+The resume version a resume was created with, titled "Original"; it has no parent, shares its resume's ID and cannot be deleted on its own.
 _Avoid_: Original variant, root resume
 
 **Resume analysis**:
@@ -71,7 +71,7 @@ One import request's URLs and each URL's outcome: pending, imported with its job
 The jobs each profile has imported: the matching scope, independent of what the job list shows.
 
 **Job list entry**:
-One job in the job list: its triage and one match per resume that has one (none when the job's resumes were deleted), each with its assessment status.
+One job in the job list: its triage and one match per resume that has one, its best version's (highest CV relevance), none when the job's resumes were deleted, each with its assessment status; its detail also shows every version's match.
 
 ### Matching
 

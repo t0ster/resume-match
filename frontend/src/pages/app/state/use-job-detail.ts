@@ -1,43 +1,91 @@
 import { useEffect } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { jobListQueryKey, jobQueryOptions } from "#pages/app/api/app.queries.ts"
-import type { JobDetail } from "#pages/app/model/types.ts"
+import {
+  jobListQueryKey,
+  jobMatchQueryOptions,
+  jobQueryOptions,
+} from "#pages/app/api/app.queries.ts"
+import { toMatchDetail } from "#pages/app/api/job-detail.mappers.ts"
+import type { JobDetailFacts, MatchDetail } from "#pages/app/model/types.ts"
 import type { ReadFailure } from "./use-job-list"
 
-/** One selected job's detail; a refresh failure may retain only that same job's last good read. */
-export type JobDetailState =
+/** One read's state; a refresh failure may retain only that same read's last good data. */
+type ReadState<T> =
   | { kind: "loading" }
   | { kind: "failed"; failure: ReadFailure }
-  | { kind: "unavailable" }
-  | {
-      kind: "loaded"
-      detail: JobDetail
-      refreshFailure: ReadFailure | undefined
-    }
+  | { kind: "loaded"; detail: T; refreshFailure: ReadFailure | undefined }
 
-/** Polls the open detail and refreshes the job lists after the inspected match settles. */
+/** The selected job's facts, read once per job whichever version is inspected. */
+export type JobDetailState = ReadState<JobDetailFacts> | { kind: "unavailable" }
+
+/** The inspected version's match; changing the version reloads only this. */
+export type MatchDetailState = ReadState<MatchDetail>
+
+const failureOf = (query: {
+  isError: boolean
+  error: Error | null
+  refetch: () => unknown
+}): ReadFailure | undefined =>
+  query.isError
+    ? { message: query.error?.message ?? "", retry: () => void query.refetch() }
+    : undefined
+
+/**
+ * The open job's facts and the inspected version's match, as separate reads; polls the match and
+ * refreshes the job lists after it settles.
+ */
 export function useJobDetail(
   jobId: string,
-  resumeId: string | undefined
-): JobDetailState {
+  resumeVersionId: string | undefined
+): { job: JobDetailState; match: MatchDetailState } {
   const queryClient = useQueryClient()
-  const query = useQuery({
-    ...jobQueryOptions(jobId, resumeId),
+  const jobQuery = useQuery({
+    ...jobQueryOptions(jobId),
     select: (read) => read?.detail ?? null,
   })
-  const detail = query.data
+  const matchQuery = useQuery({
+    ...jobMatchQueryOptions(jobId, resumeVersionId ?? ""),
+    enabled: resumeVersionId !== undefined,
+  })
+  const match = matchQuery.data
   useEffect(() => {
-    if (detail && detail.matchStatus !== "processing") {
+    if (match && match.assessmentStatus !== "processing") {
       void queryClient.invalidateQueries({ queryKey: jobListQueryKey })
     }
-  }, [detail, queryClient])
+  }, [match, queryClient])
 
-  const failure = query.isError
-    ? { message: query.error.message, retry: () => void query.refetch() }
-    : undefined
-  if (detail === null)
-    return failure ? { kind: "failed", failure } : { kind: "unavailable" }
-  if (detail) return { kind: "loaded", detail, refreshFailure: failure }
-  if (failure) return { kind: "failed", failure }
-  return { kind: "loading" }
+  const facts = jobQuery.data
+  const jobFailure = failureOf(jobQuery)
+  const job: JobDetailState =
+    facts === null
+      ? jobFailure
+        ? { kind: "failed", failure: jobFailure }
+        : { kind: "unavailable" }
+      : facts
+        ? { kind: "loaded", detail: facts, refreshFailure: jobFailure }
+        : jobFailure
+          ? { kind: "failed", failure: jobFailure }
+          : { kind: "loading" }
+
+  const matchFailure = failureOf(matchQuery)
+  // Criterion order comes from the job read; the match waits for it.
+  const matchState: MatchDetailState =
+    resumeVersionId === undefined
+      ? facts
+        ? {
+            kind: "loaded",
+            detail: toMatchDetail(null, null),
+            refreshFailure: undefined,
+          }
+        : { kind: "loading" }
+      : facts && match !== undefined
+        ? {
+            kind: "loaded",
+            detail: toMatchDetail(facts.criterionIds, match),
+            refreshFailure: matchFailure,
+          }
+        : matchFailure
+          ? { kind: "failed", failure: matchFailure }
+          : { kind: "loading" }
+  return { job, match: matchState }
 }

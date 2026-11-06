@@ -1,6 +1,6 @@
 export * as ProfileStore from "./store";
 
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import {
   type EffectDrizzleQueryError,
   EffectTransactionRollbackError,
@@ -12,36 +12,49 @@ import { Database } from "#packages/db/service";
 
 import {
   type CreateResumeInput,
+  OriginalVersionNotDeletable,
   originalVersionId,
+  originalVersionTitle,
   type Profile,
   type ProfilePatch,
   type ProfileId,
   profileIdSchema,
   type RenameResumeInput,
+  type RenameResumeVersionInput,
   ResumeAlreadyExists,
   type ResumeId,
   resumeIdSchema,
   ResumeNotFound,
   type ResumeVersionId,
+  ResumeVersionAlreadyExists,
   resumeVersionIdSchema,
+  ResumeVersionNotFound,
   type TextStatus,
 } from "../schema";
 import { profiles, resumeVersions, resumes } from "./tables";
-
-/** A stored resume without its text; its text status is its original version's. */
-export interface StoredResume {
-  readonly id: ResumeId;
-  readonly title: string;
-  readonly createdAt: DateTime.Utc;
-  readonly textStatus: TextStatus;
-}
 
 /** A resume version of a non-deleted resume, without its text. */
 export interface StoredResumeVersion {
   readonly resumeVersionId: ResumeVersionId;
   readonly resumeId: ResumeId;
   readonly profileId: ProfileId;
+  /** Null for the original version. */
+  readonly parentId: ResumeVersionId | null;
+  readonly title: string;
+  readonly createdAt: DateTime.Utc;
   readonly textStatus: TextStatus;
+}
+
+/**
+ * A stored resume without its text; its text status is its original version's. Its versions come
+ * original first, then oldest first.
+ */
+export interface StoredResume {
+  readonly id: ResumeId;
+  readonly title: string;
+  readonly createdAt: DateTime.Utc;
+  readonly textStatus: TextStatus;
+  readonly versions: ReadonlyArray<StoredResumeVersion>;
 }
 
 /**
@@ -67,6 +80,28 @@ export interface Interface {
     resume: Pick<CreateResumeInput, "resumeId" | "title">,
     creationInvocationId: string,
   ) => Effect.Effect<"processing-required" | "already-processed", ResumeAlreadyExists>;
+  /**
+   * Inserts an extracting version derived from the original version of one of the user's
+   * non-deleted resumes, or recovers the same creation invocation, also after the version was
+   * deleted (never undeleted). Reports whether it still needs processing; a different creation
+   * for a taken version ID fails.
+   */
+  readonly beginResumeVersionCreation: (
+    userId: UserId,
+    version: { resumeId: ResumeId; resumeVersionId: ResumeVersionId; title: string },
+    creationInvocationId: string,
+  ) => Effect.Effect<
+    "processing-required" | "already-processed",
+    ResumeNotFound | ResumeVersionAlreadyExists
+  >;
+  /**
+   * Soft-deletes one of the user's derived versions of a non-deleted resume and clears its
+   * markdown; repeated deletion succeeds.
+   */
+  readonly deleteResumeVersion: (
+    userId: UserId,
+    resumeVersionId: ResumeVersionId,
+  ) => Effect.Effect<void, ResumeVersionNotFound | OriginalVersionNotDeletable>;
   /** Marks an extracting resume version failed: extraction ended without its Markdown. */
   readonly failResumeVersion: (resumeVersionId: ResumeVersionId) => Effect.Effect<void>;
   /** Stores an extracting resume version's Markdown; marks its text ready. */
@@ -82,13 +117,13 @@ export interface Interface {
   /** The user's resumes that are not deleted, oldest first, without text. */
   readonly listResumes: (userId: UserId) => Effect.Effect<ReadonlyArray<StoredResume>>;
   /**
-   * The profile's non-deleted resumes' original versions with their text status, oldest resume
-   * first.
+   * The versions of the profile's non-deleted resumes with their text status: oldest resume
+   * first, original first, then oldest version.
    */
   readonly listResumeVersions: (
     profileId: ProfileId,
   ) => Effect.Effect<ReadonlyArray<StoredResumeVersion>>;
-  /** The original versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
+  /** The versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
   readonly listProfilesReadyResumeVersionIds: (
     profileIds: ReadonlyArray<ProfileId>,
   ) => Effect.Effect<ReadonlyArray<{ profileId: ProfileId; resumeVersionId: ResumeVersionId }>>;
@@ -98,6 +133,10 @@ export interface Interface {
   ) => Effect.Effect<(StoredResumeVersion & { markdown: string | null }) | undefined>;
   /** Updates only the title; absent, deleted and other-owner resumes are indistinguishable. */
   readonly renameResume: (input: RenameResumeInput) => Effect.Effect<void, ResumeNotFound>;
+
+  readonly renameResumeVersion: (
+    input: RenameResumeVersionInput,
+  ) => Effect.Effect<void, ResumeVersionNotFound>;
   /**
    * Soft-deletes one of the user's resumes; repeated deletion succeeds without changing its
    * timestamp. Its matches stop being read; the user's job list and triage are kept.
@@ -141,20 +180,53 @@ export const layer = Layer.effect(
       resumeVersionId: resumeVersions.id,
       resumeId: resumes.id,
       profileId: resumes.profileId,
+      parentId: resumeVersions.parentId,
+      title: resumeVersions.title,
+      createdAt: resumeVersions.createdAt,
       textStatus: resumeVersions.textStatus,
     };
     const decodeVersion = (row: {
       resumeVersionId: string;
       resumeId: string;
       profileId: string;
+      parentId: string | null;
+      title: string;
+      createdAt: Date;
       textStatus: TextStatus;
     }) =>
       Effect.all({
         resumeVersionId: decodeResumeVersionId(row.resumeVersionId),
         resumeId: decodeResumeId(row.resumeId),
         profileId: decodeProfileId(row.profileId),
+        parentId:
+          row.parentId === null ? Effect.succeed(null) : decodeResumeVersionId(row.parentId),
+        title: Effect.succeed(row.title),
+        createdAt: Effect.succeed(DateTime.fromDateUnsafe(row.createdAt)),
         textStatus: Effect.succeed(row.textStatus),
       });
+
+    /** Oldest resume first, original first, then oldest version. */
+    const versionOrder = [
+      asc(resumes.createdAt),
+      asc(resumes.id),
+      asc(isNotNull(resumeVersions.parentId)),
+      asc(resumeVersions.createdAt),
+      asc(resumeVersions.id),
+    ];
+
+    /** Non-deleted versions of non-deleted resumes matching `where`: oldest resume first, original first, then oldest version. */
+    const listVersions = (where: SQL | undefined) =>
+      db
+        .select(versionColumns)
+        .from(resumeVersions)
+        .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
+        .where(and(where, isNull(resumes.deletedAt), isNull(resumeVersions.deletedAt)))
+        .orderBy(...versionOrder)
+        .pipe(Effect.flatMap(Effect.forEach(decodeVersion)));
+
+    /** Groups versions by resume ID, keeping their order. */
+    const versionsByResume = (versions: ReadonlyArray<StoredResumeVersion>) =>
+      Map.groupBy(versions, ({ resumeId }) => resumeId as string);
 
     /** Joins a resume to its original version. */
     const originalVersion = and(
@@ -255,6 +327,7 @@ export const layer = Layer.effect(
                   id: originalVersionId(resumeId),
                   resumeId,
                   parentId: null,
+                  title: originalVersionTitle,
                   textStatus: "extracting",
                 })
                 .onConflictDoNothing()
@@ -272,6 +345,83 @@ export const layer = Layer.effect(
         if (result === "conflict") return yield* new ResumeAlreadyExists({ resumeId });
         return result;
       }),
+      beginResumeVersionCreation: Effect.fn("beginResumeVersionCreation")(function* (
+        userId,
+        { resumeId, resumeVersionId, title },
+        creationInvocationId,
+      ) {
+        const parentId = originalVersionId(resumeId);
+        // Insert only under an owned, non-deleted resume; a retry finds its own row.
+        const inserted = yield* db
+          .insert(resumeVersions)
+          .select(
+            db
+              .select({
+                id: sql<string>`${resumeVersionId}`.as("id"),
+                resumeId: resumes.id,
+                parentId: sql<string>`${parentId}`.as("parent_id"),
+                title: sql<string>`${title}`.as("title"),
+                textStatus: sql<TextStatus>`'extracting'`.as("text_status"),
+                creationInvocationId: sql<string>`${creationInvocationId}`.as(
+                  "creation_invocation_id",
+                ),
+              })
+              .from(resumes)
+              .where(and(eq(resumes.id, resumeId), ownedBy(userId))),
+          )
+          .onConflictDoNothing({ target: resumeVersions.id })
+          .returning({ id: resumeVersions.id })
+          .pipe(Effect.orDie);
+        if (inserted.length) return "processing-required";
+        // Read after any concurrent insert commits, so its owner is visible.
+        const [existing] = yield* db
+          .select({ textStatus: resumeVersions.textStatus, deletedAt: resumeVersions.deletedAt })
+          .from(resumeVersions)
+          .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
+          .where(
+            and(
+              eq(resumeVersions.id, resumeVersionId),
+              eq(resumes.id, resumeId),
+              eq(resumeVersions.creationInvocationId, creationInvocationId),
+              ownedBy(userId),
+            ),
+          )
+          .pipe(Effect.orDie);
+        if (existing)
+          return existing.textStatus === "extracting" && existing.deletedAt === null
+            ? "processing-required"
+            : "already-processed";
+        const [resume] = yield* db
+          .select({ id: resumes.id })
+          .from(resumes)
+          .where(and(eq(resumes.id, resumeId), ownedBy(userId)))
+          .pipe(Effect.orDie);
+        if (!resume) return yield* new ResumeNotFound({ resumeId });
+        return yield* new ResumeVersionAlreadyExists({ resumeVersionId });
+      }),
+      deleteResumeVersion: Effect.fn("deleteResumeVersion")(function* (userId, resumeVersionId) {
+        const owned = and(
+          eq(resumeVersions.id, resumeVersionId),
+          inArray(
+            resumeVersions.resumeId,
+            db.select({ id: resumes.id }).from(resumes).where(ownedBy(userId)),
+          ),
+        );
+        const deleted = yield* db
+          .update(resumeVersions)
+          .set({ deletedAt: sql`coalesce(${resumeVersions.deletedAt}, now())`, markdown: null })
+          .where(and(owned, isNotNull(resumeVersions.parentId)))
+          .returning({ id: resumeVersions.id })
+          .pipe(Effect.orDie);
+        if (deleted.length) return;
+        const [original] = yield* db
+          .select({ id: resumeVersions.id })
+          .from(resumeVersions)
+          .where(and(owned, isNull(resumeVersions.parentId)))
+          .pipe(Effect.orDie);
+        if (original) return yield* new OriginalVersionNotDeletable({ resumeVersionId });
+        return yield* new ResumeVersionNotFound({ resumeVersionId });
+      }),
       failResumeVersion: Effect.fn("failResumeVersion")(function* (resumeVersionId) {
         yield* db
           .update(resumeVersions)
@@ -280,6 +430,7 @@ export const layer = Layer.effect(
             and(
               eq(resumeVersions.id, resumeVersionId),
               eq(resumeVersions.textStatus, "extracting"),
+              isNull(resumeVersions.deletedAt),
             ),
           );
       }, Effect.orDie),
@@ -294,6 +445,7 @@ export const layer = Layer.effect(
             and(
               eq(resumeVersions.id, resumeVersionId),
               eq(resumeVersions.textStatus, "extracting"),
+              isNull(resumeVersions.deletedAt),
             ),
           );
       }, Effect.orDie),
@@ -305,10 +457,14 @@ export const layer = Layer.effect(
           .where(and(eq(resumes.id, resumeId), ownedBy(userId)))
           .pipe(Effect.orDie);
         if (!row) return yield* new ResumeNotFound({ resumeId });
+        const versions = yield* listVersions(eq(resumeVersions.resumeId, resumeId)).pipe(
+          Effect.orDie,
+        );
         return {
           ...row,
           id: yield* decodeResumeId(row.id),
           createdAt: DateTime.fromDateUnsafe(row.createdAt),
+          versions,
         };
       }),
       listResumes: Effect.fn("listResumes")(function* (userId) {
@@ -318,22 +474,20 @@ export const layer = Layer.effect(
           .innerJoin(resumeVersions, originalVersion)
           .where(ownedBy(userId))
           .orderBy(asc(resumes.createdAt), asc(resumes.id));
+        const versions = versionsByResume(
+          yield* listVersions(inArray(resumes.profileId, profileIdsOf(userId))),
+        );
         return yield* Effect.forEach(rows, (row) =>
           Effect.map(decodeResumeId(row.id), (id) => ({
             ...row,
             id,
             createdAt: DateTime.fromDateUnsafe(row.createdAt),
+            versions: versions.get(id) ?? [],
           })),
         );
       }, Effect.orDie),
       listResumeVersions: Effect.fn("listResumeVersions")(function* (profileId) {
-        const rows = yield* db
-          .select(versionColumns)
-          .from(resumes)
-          .innerJoin(resumeVersions, originalVersion)
-          .where(and(eq(resumes.profileId, profileId), isNull(resumes.deletedAt)))
-          .orderBy(asc(resumes.createdAt), asc(resumes.id));
-        return yield* Effect.forEach(rows, decodeVersion);
+        return yield* listVersions(eq(resumes.profileId, profileId));
       }, Effect.orDie),
       listProfilesReadyResumeVersionIds: Effect.fn("listProfilesReadyResumeVersionIds")(function* (
         profileIds,
@@ -342,14 +496,16 @@ export const layer = Layer.effect(
         const rows = yield* db
           .select({ profileId: resumes.profileId, resumeVersionId: resumeVersions.id })
           .from(resumes)
-          .innerJoin(resumeVersions, originalVersion)
+          .innerJoin(resumeVersions, eq(resumeVersions.resumeId, resumes.id))
           .where(
             and(
               inArray(resumes.profileId, [...profileIds]),
               eq(resumeVersions.textStatus, "ready"),
               isNull(resumes.deletedAt),
+              isNull(resumeVersions.deletedAt),
             ),
-          );
+          )
+          .orderBy(...versionOrder);
         return yield* Effect.forEach(rows, (row) =>
           Effect.all({
             profileId: decodeProfileId(row.profileId),
@@ -362,7 +518,13 @@ export const layer = Layer.effect(
           .select({ ...versionColumns, markdown: resumeVersions.markdown })
           .from(resumeVersions)
           .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
-          .where(and(eq(resumeVersions.id, resumeVersionId), isNull(resumes.deletedAt)));
+          .where(
+            and(
+              eq(resumeVersions.id, resumeVersionId),
+              isNull(resumes.deletedAt),
+              isNull(resumeVersions.deletedAt),
+            ),
+          );
         if (!row) return undefined;
         return { ...(yield* decodeVersion(row)), markdown: row.markdown };
       }, Effect.orDie),
@@ -374,6 +536,28 @@ export const layer = Layer.effect(
           .returning({ id: resumes.id })
           .pipe(Effect.orDie);
         if (!renamed.length) return yield* new ResumeNotFound({ resumeId });
+      }),
+      renameResumeVersion: Effect.fn("renameResumeVersion")(function* ({
+        userId,
+        resumeVersionId,
+        title,
+      }) {
+        const renamed = yield* db
+          .update(resumeVersions)
+          .set({ title })
+          .where(
+            and(
+              eq(resumeVersions.id, resumeVersionId),
+              isNull(resumeVersions.deletedAt),
+              inArray(
+                resumeVersions.resumeId,
+                db.select({ id: resumes.id }).from(resumes).where(ownedBy(userId)),
+              ),
+            ),
+          )
+          .returning({ id: resumeVersions.id })
+          .pipe(Effect.orDie);
+        if (!renamed.length) return yield* new ResumeVersionNotFound({ resumeVersionId });
       }),
       softDeleteResume: Effect.fn("softDeleteResume")(function* (userId, resumeId) {
         const deleted = yield* db

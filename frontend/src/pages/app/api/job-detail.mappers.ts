@@ -1,22 +1,16 @@
 /** Joins backend evidence dictionaries into reading-pane rows; corrupt references are defects. */
 import type { JobEntryDetail, ResumeMatch } from "@repo/backend/job-list/schema"
-import { toJobScores } from "#pages/app/api/app.mappers.ts"
+import { toJobScores, toResumeMatchItem } from "#pages/app/api/app.mappers.ts"
 import type {
   CriterionResult,
-  JobDetail,
   JobDetailFacts,
   MatchCounts,
+  MatchDetail,
 } from "#pages/app/model/types.ts"
 
-/**
- * Builds a flat detail whose counts are computed from its own displayed criterion results; null
- * match: no resume inspected, or its match is gone.
- */
-export function toJobDetail(
-  job: JobEntryDetail,
-  match: ResumeMatch | null
-): JobDetail {
-  const facts: JobDetailFacts = {
+/** The job read's reading-pane facts, independent of the inspected version. */
+export function toJobDetailFacts(job: JobEntryDetail): JobDetailFacts {
+  return {
     url: job.posting.url,
     lastFetchedAt: job.posting.lastFetchedAt,
     employmentType: job.posting.employmentType,
@@ -25,10 +19,22 @@ export function toJobDetail(
     jobMarkdown: job.posting.markdown,
     scores: toJobScores(job.jobClassifiers),
     jobClassifierResults: job.jobClassifiers,
+    versionMatches: job.versionMatches.map(toResumeMatchItem),
+    criterionIds:
+      job.structured?.criterions.map((criterion) => criterion.id) ?? null,
   }
+}
+
+/**
+ * The inspected match, its counts computed from its own displayed criterion results, in the
+ * structured job's criterion order; null match: no version inspected, or its match is gone.
+ */
+export function toMatchDetail(
+  criterionIds: JobDetailFacts["criterionIds"],
+  match: ResumeMatch | null
+): MatchDetail {
   if (match === null)
     return {
-      ...facts,
       matchStatus: "none",
       asOf: null,
       counts: null,
@@ -38,7 +44,6 @@ export function toJobDetail(
     if (match.asOf !== null || match.criterionAssessments !== null)
       throw new Error("Job detail has assessments on an unfinished match")
     return {
-      ...facts,
       matchStatus: match.assessmentStatus,
       asOf: null,
       counts: null,
@@ -65,9 +70,7 @@ export function toJobDetail(
       throw new Error("Job detail assessment references an unknown criterion")
   }
   // Structured-job order; assessment order (also job order) when the job has no structured job.
-  const ids = job.structured
-    ? job.structured.criterions.map((criterion) => criterion.id)
-    : [...assessments.keys()]
+  const ids = criterionIds ?? [...assessments.keys()]
   if (
     new Set(ids).size !== ids.length ||
     ids.length !== Object.keys(match.criterions).length
@@ -107,7 +110,6 @@ export function toJobDetail(
     }
   })
   return {
-    ...facts,
     matchStatus: "ready",
     asOf: match.asOf,
     counts: {

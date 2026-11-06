@@ -27,10 +27,10 @@ export const jobsQueryOptions = queryOptions({
  * A match, possibly processing or failed without assessments; null when absent or inaccessible.
  * Polled while processing.
  */
-export function matchQueryOptions(resumeId: string, jobId: string) {
+export function matchQueryOptions(resumeVersionId: string, jobId: string) {
   return queryOptions({
-    queryKey: [...devUiQueryKey, "match", resumeId, jobId],
-    queryFn: () => getMatch({ data: { resumeId, jobId } }),
+    queryKey: [...devUiQueryKey, "match", resumeVersionId, jobId],
+    queryFn: () => getMatch({ data: { resumeVersionId, jobId } }),
     refetchInterval: (query) =>
       query.state.data?.assessmentStatus === "processing"
         ? processingPollMs

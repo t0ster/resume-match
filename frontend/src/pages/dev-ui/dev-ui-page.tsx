@@ -103,7 +103,15 @@ export function DevUiPage() {
               label: `${item.title}${item.status === "processing" ? " (processing)" : ""}`,
             }))}
             value={resumeId}
-            onValueChange={(value) => value && setResumeId(value)}
+            onValueChange={(value) => {
+              if (!value) return
+              setResumeId(value)
+              // The stored version belongs to the previous resume.
+              setJob(
+                (current) =>
+                  current && { ...current, resumeVersionId: undefined }
+              )
+            }}
           >
             <SelectTrigger
               aria-labelledby="dev-ui-resume-label"
@@ -168,9 +176,12 @@ export function DevUiPage() {
           key={resume.id}
           resumeId={resume.id}
           selectedJobId={job?.jobId}
-          onSelect={({ jobId, posting }) =>
+          onSelect={({ jobId, posting, matches }) =>
             setJob({
               jobId,
+              resumeVersionId: matches.find(
+                (match) => match.resumeId === resume.id
+              )?.resumeVersionId,
               posting: { title: posting.title, company: posting.company },
             })
           }
@@ -204,10 +215,14 @@ export function DevUiPage() {
 type SelectedJob = {
   jobId: StoredPosting["jobId"]
   posting: Pick<StoredPosting["posting"], "title" | "company">
+  /** The row's best version of the resume; undefined: its original. */
+  resumeVersionId?: string
 }
 
 function MatchPanel({ resumeId, job }: { resumeId: string; job: SelectedJob }) {
-  const match = useQuery(matchQueryOptions(resumeId, job.jobId))
+  const match = useQuery(
+    matchQueryOptions(job.resumeVersionId ?? resumeId, job.jobId)
+  )
 
   return (
     <Card>

@@ -17,16 +17,15 @@ import { MatchMeter } from "../shared/match-meter"
 export function MatchFacts({
   detail,
   scores,
+  noMatch,
 }: {
   detail: JobDetail
   scores: ResumeMatchItem["scores"]
+  /** Shown instead of the facts when the inspected version has no match. */
+  noMatch: string
 }) {
   if (detail.matchStatus === "none")
-    return (
-      <p className="text-sm text-muted-foreground">
-        No resume has a match for this job.
-      </p>
-    )
+    return <p className="text-sm text-muted-foreground">{noMatch}</p>
   const meters: { label: string; help: string; match: MatchState }[] =
     detail.matchStatus === "ready"
       ? (["required", "preferred"] as const).map((importance) => ({
