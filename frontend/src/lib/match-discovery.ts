@@ -17,11 +17,11 @@ const discoveryWindowMs = 60_000
 
 /** A job list's matching progress, from its first page's counts and the resume listing. */
 export interface DiscoveryProgress {
-  /** Processing matches, or any resume is processing. */
+  /** Processing matches, or any resume version is processing. */
   processing: boolean
-  /** Listed jobs lacking a match for a ready resume in scope, or loaded ready matches lacking classifier results. */
+  /** Listed jobs lacking a match for a ready version in scope, or in-scope matches lacking classifier results. */
   pending: boolean
-  /** Changes whenever matching progresses: counts, resume statuses, the list's own key. */
+  /** Changes whenever matching progresses: counts, version statuses, the list's own key. */
   fingerprint: string
 }
 
@@ -81,16 +81,22 @@ export function discoveryProgress(
         resumeTotals: ReadonlyArray<number>
       }
     | undefined,
-  resumes: ReadonlyArray<{ id: string; status: string }> | undefined,
+  resumes:
+    | ReadonlyArray<{
+        versions: ReadonlyArray<{ id: string; status: string }>
+      }>
+    | undefined,
   key: string,
-  /** Match classifier results loaded ready matches lack, counted per result; failed classifiers never fill them. */
+  /** In-scope matches with assessments lacking match classifier results; failed classifiers never fill them. */
   unclassified: number
 ): DiscoveryProgress | undefined {
   if (!counts) return undefined
+  // Versions, not resumes: a derived version processes after its resume's original is ready.
+  const versions = (resumes ?? []).flatMap((resume) => resume.versions)
   return {
     processing:
       counts.processing > 0 ||
-      Boolean(resumes?.some((resume) => resume.status === "processing")),
+      versions.some((version) => version.status === "processing"),
     pending: counts.pending > 0 || unclassified > 0,
     fingerprint: [
       key,
@@ -99,7 +105,7 @@ export function discoveryProgress(
       counts.all,
       unclassified,
       ...counts.resumeTotals,
-      ...(resumes ?? []).map((resume) => `${resume.id}|${resume.status}`),
+      ...versions.map((version) => `${version.id}|${version.status}`),
     ].join(),
   }
 }

@@ -4,7 +4,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "#components/ui/collapsible"
-import type { JobDetail, ResumeMatchItem } from "../../model/types"
+import type { JobDetailFacts, ResumeMatchItem } from "../../model/types"
 
 /**
  * Development-only raw classifier results under their storage column names: the job's from the
@@ -14,7 +14,7 @@ export function DebugMetadata({
   detail,
   match,
 }: {
-  detail: JobDetail
+  detail: JobDetailFacts
   /** The inspected resume's list match; undefined when the job has none. */
   match: ResumeMatchItem | undefined
 }) {

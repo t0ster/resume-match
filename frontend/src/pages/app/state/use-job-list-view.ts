@@ -3,6 +3,7 @@ import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { JobListSort } from "@repo/backend/job-list/schema"
 import {
   jobActionMutationKey,
+  jobMatchQueryKey,
   jobQueryKey,
   jobQueryOptions,
   matchProcessingPollMs,
@@ -30,7 +31,6 @@ export function useJobListView({
   folder,
   sort,
   openJobId,
-  inspectedResumeId,
   setOpenJobId,
 }: {
   scope: ResumeScope
@@ -38,8 +38,6 @@ export function useJobListView({
   folder: Folder
   sort: SortOrder
   openJobId: string | undefined
-  /** The open job's inspected resume; its detail shares the open job's read. */
-  inspectedResumeId: string | undefined
   setOpenJobId: (jobId: string | undefined, push?: boolean) => void
 }) {
   const [query, setQueryState] = useState("")
@@ -93,7 +91,7 @@ export function useJobListView({
   }, [visibleIds, shown])
   const loadedOpen = visible.find((item) => item.id === openJobId)
   const job = useQuery({
-    ...jobQueryOptions(openJobId ?? "", inspectedResumeId),
+    ...jobQueryOptions(openJobId ?? ""),
     select: (read) => read?.item ?? null,
     enabled: openJobId !== undefined && !writing,
     refetchInterval: (read) => {
@@ -116,8 +114,12 @@ export function useJobListView({
   const client = useQueryClient()
   const fingerprint = ready?.fingerprint
   useEffect(() => {
-    if (openJobId !== undefined && fingerprint)
+    if (openJobId !== undefined && fingerprint) {
       void client.invalidateQueries({ queryKey: [...jobQueryKey, openJobId] })
+      void client.invalidateQueries({
+        queryKey: [...jobMatchQueryKey, openJobId],
+      })
+    }
   }, [fingerprint, openJobId, client])
   /**
    * The open item, even after it leaves the folder or when it is in no loaded page; its own read

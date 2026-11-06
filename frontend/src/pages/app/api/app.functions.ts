@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { Effect, Schema, Struct } from "effect"
 import {
   createLabelInputSchema,
+  getJobInputSchema,
   getMatchInputSchema,
   listJobEntriesInputSchema,
 } from "@repo/backend/job-list/schema"
@@ -11,8 +12,8 @@ import {
   toJobListItem,
   toResumePickerItem,
 } from "#pages/app/api/app.mappers.ts"
-import { toJobDetail } from "#pages/app/api/job-detail.mappers.ts"
-import type { JobDetail, JobListItem } from "#pages/app/model/types.ts"
+import { toJobDetailFacts } from "#pages/app/api/job-detail.mappers.ts"
+import type { JobDetailFacts, JobListItem } from "#pages/app/model/types.ts"
 
 /** Reads the server-selected profile's labels; browser input cannot choose an owner. */
 export const listLabels = createServerFn({ method: "GET" }).handler(async () =>
@@ -63,42 +64,41 @@ export const listJobItems = createServerFn({ method: "GET" })
   })
 
 /**
- * One pane read: the job as a row and its detail with, when a resume is inspected, its match,
- * concurrently. Null when the job is not in the user's job list; a missing match reads as none.
+ * The open job's read, independent of the inspected version: the job as a row and its pane facts.
+ * Null when the job is not in the user's job list.
  */
 export const getJobDetail = createServerFn({ method: "GET" })
   .validator(
     Schema.toStandardSchemaV1(
-      getMatchInputSchema
-        .mapFields(Struct.omit(["userId"]))
-        .mapFields(Struct.mapPick(["resumeId"], Schema.optional))
+      getJobInputSchema.mapFields(Struct.omit(["userId"]))
     )
   )
   .handler(
     ({
-      data: { resumeId, jobId },
-    }): Promise<{ item: JobListItem; detail: JobDetail } | null> =>
+      data: { jobId },
+    }): Promise<{ item: JobListItem; detail: JobDetailFacts } | null> =>
       callBackend(({ jobList }) =>
-        Effect.all(
-          [
-            jobList.getJobEntry({ payload: { userId: profileUserId, jobId } }),
-            resumeId === undefined
-              ? Effect.succeed(null)
-              : jobList
-                  .getMatch({
-                    payload: { userId: profileUserId, resumeId, jobId },
-                  })
-                  .pipe(
-                    Effect.catchTag("MatchNotFound", () => Effect.succeed(null))
-                  ),
-          ],
-          { concurrency: "unbounded" }
-        ).pipe(
-          Effect.map(([job, match]) => ({
+        jobList.getJobEntry({ payload: { userId: profileUserId, jobId } }).pipe(
+          Effect.map((job) => ({
             item: toJobListItem(job),
-            detail: toJobDetail(job, match),
+            detail: toJobDetailFacts(job),
           })),
           Effect.catchTag("JobNotInJobList", () => Effect.succeed(null))
         )
       )
+  )
+
+/** One version's match of the open job; null when absent or inaccessible. */
+export const getJobMatch = createServerFn({ method: "GET" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      getMatchInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(({ data }) =>
+    callBackend(({ jobList }) =>
+      jobList
+        .getMatch({ payload: { ...data, userId: profileUserId } })
+        .pipe(Effect.catchTag("MatchNotFound", () => Effect.succeed(null)))
+    )
   )

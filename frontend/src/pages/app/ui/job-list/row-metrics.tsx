@@ -40,9 +40,17 @@ export function RowMetrics({
         <Scores match={match} />
       </span>
     ))
-  const titles = new Map(resumes.map((resume) => [resume.id, resume.title]))
+  const byId = new Map(resumes.map((resume) => [resume.id, resume]))
   return matches.map((match) => {
-    const title = titles.get(match.resumeId) ?? "Resume"
+    const resume = byId.get(match.resumeId)
+    const title = resume?.title ?? "Resume"
+    // The chip shows the resume's best version; name it when the resume has several.
+    const bestVersion =
+      resume && resume.versions.length > 1
+        ? resume.versions.find(
+            (version) => version.id === match.resumeVersionId
+          )?.title
+        : undefined
     return (
       <Tooltip key={match.resumeId}>
         <TooltipTrigger
@@ -59,9 +67,13 @@ export function RowMetrics({
           <span className="sr-only">Inspect </span>
           <span className="truncate">{title}</span>
           <ChipValue match={match} />
+          {bestVersion !== undefined && (
+            <span className="sr-only">, best version: {bestVersion}</span>
+          )}
         </TooltipTrigger>
         <TooltipContent side="bottom" align="start" className="block">
           <p className="font-semibold">{title}</p>
+          {bestVersion !== undefined && <p>Best version: {bestVersion}</p>}
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 [&_*]:text-inherit">
             <MatchMeter match={match.match} />
             <Scores match={match} />

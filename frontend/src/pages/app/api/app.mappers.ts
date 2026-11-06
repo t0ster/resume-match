@@ -22,8 +22,9 @@ export function toResumePickerItem({
   title,
   createdAt,
   status,
+  versions,
 }: ResumeSummary): ResumePickerItem {
-  return { id, title, createdAt, status }
+  return { id, title, createdAt, status, versions }
 }
 
 /** Counts keyed for lookup; the folder "any" is never counted. */
@@ -66,11 +67,12 @@ export function toJobListItem(entry: JobEntry): JobListItem {
   }
 }
 
-function toResumeMatchItem(match: EntryMatch): ResumeMatchItem {
+export function toResumeMatchItem(match: EntryMatch): ResumeMatchItem {
   const cvRelevance = match.classifiers["cv-relevance"]?.score
   const seniorityFit = match.classifiers["seniority-fit"]?.score
   return {
     resumeId: match.resumeId,
+    resumeVersionId: match.resumeVersionId,
     match: toMatchState(match),
     scores: {
       ...(cvRelevance !== undefined && { cvRelevance }),

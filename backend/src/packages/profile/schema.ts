@@ -25,7 +25,10 @@ export const resumeIdSchema = Schema.NonEmptyString.pipe(Schema.brand("ResumeId"
 /** Caller-generated resume ID; also its original version's ID. */
 export type ResumeId = typeof resumeIdSchema.Type;
 
-/** Profile-owned resume version ID; an original version reuses its resume's ID. */
+/**
+ * Profile-owned, caller-generated resume version ID: an original version reuses its resume's ID, so
+ * version and resume IDs share one namespace; retained (soft-deleted) rows keep their IDs reserved.
+ */
 export const resumeVersionIdSchema = Schema.NonEmptyString.pipe(Schema.brand("ResumeVersionId"));
 
 /** Profile-owned resume version ID; an original version reuses its resume's ID. */
@@ -46,7 +49,7 @@ export type TextStatus = typeof textStatusSchema.Type;
 
 /**
  * Event: a resume version's Markdown was extracted and stored. Published once per version; IDs
- * only: read the version with `getResumeVersion`. Versions are immutable, so there is no revision.
+ * only: read the version with `getResumeVersion`. Versions' text is immutable, so there is no revision.
  */
 export const resumeVersionAddedSchema = Schema.Struct({
   profileId: profileIdSchema,
@@ -59,6 +62,9 @@ export type ResumeVersionAdded = typeof resumeVersionAddedSchema.Type;
 
 /** User-entered resume title; surrounding whitespace is trimmed. */
 const titleSchema = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200));
+
+/** The original version's title; every resume is created with it. */
+export const originalVersionTitle = "Original";
 
 /**
  * Candidate facts and preferences a resume text usually omits; null or empty when not stated,
@@ -160,6 +166,83 @@ export const listResumesInputSchema = getProfileInputSchema;
 /** Whose resumes to list. */
 export type ListResumesInput = typeof listResumesInputSchema.Type;
 
+/** A new version of the user's resume, derived from its original version. */
+export const createResumeVersionInputSchema = Schema.Struct({
+  /** Reused by every retry of one creation request; repeats receive the first result. */
+  requestId: Schema.NonEmptyString,
+  userId: userIdSchema,
+  /** The parent is this resume's original version. */
+  resumeId: resumeIdSchema,
+  /** Caller-generated, e.g. a random UUID; shares one namespace with resume IDs, never reused. */
+  resumeVersionId: resumeVersionIdSchema,
+  title: titleSchema,
+  source: createResumeInputSchema.fields.source,
+});
+
+/** A new derived version and its source. */
+export type CreateResumeVersionInput = typeof createResumeVersionInputSchema.Type;
+
+/** Acknowledges creation without waiting for the version's processing. */
+export const createResumeVersionOutputSchema = Schema.Struct({
+  resumeVersionId: resumeVersionIdSchema,
+});
+
+/** The created version's ID, returned while it is processed. */
+export type CreateResumeVersionOutput = typeof createResumeVersionOutputSchema.Type;
+
+/** One of the user's resume versions; input of lookup and deletion. */
+export const resumeVersionRefSchema = Schema.Struct({
+  userId: userIdSchema,
+  resumeVersionId: resumeVersionIdSchema,
+});
+
+/** One of the user's resume versions. */
+export type ResumeVersionRef = typeof resumeVersionRefSchema.Type;
+
+/** Renames one of the user's resume versions using the same title validation as creation. */
+export const renameResumeVersionInputSchema = Schema.Struct({
+  ...resumeVersionRefSchema.fields,
+  title: createResumeVersionInputSchema.fields.title,
+});
+
+/** A version's new title; its text stays immutable. */
+export type RenameResumeVersionInput = typeof renameResumeVersionInputSchema.Type;
+
+/**
+ * A resume version's status as the HTTP API shows it: processing until its Markdown and
+ * structured resume are stored, then ready; failed when extraction or analysis ended without
+ * them, e.g. a PDF without text.
+ */
+const apiStatusSchema = Schema.Literals(["processing", "ready", "failed"]);
+
+/** One version as the HTTP API shows it, without Markdown or structured resume. */
+const resumeVersionSummarySchema = Schema.Struct({
+  id: resumeVersionIdSchema,
+  /** Null for the original version. */
+  parentId: Schema.NullOr(resumeVersionIdSchema),
+  title: titleSchema,
+  createdAt: Schema.DateTimeUtcFromString,
+  status: apiStatusSchema,
+});
+
+/** One version as the HTTP API shows it; Markdown and structured resume exist only when ready. */
+export const resumeVersionSchema = Schema.Union([
+  Schema.Struct({ ...resumeVersionSummarySchema.fields, status: Schema.Literal("processing") }),
+  Schema.Struct({ ...resumeVersionSummarySchema.fields, status: Schema.Literal("failed") }),
+  Schema.Struct({
+    ...resumeVersionSummarySchema.fields,
+    status: Schema.Literal("ready"),
+    markdown: Schema.String,
+    structured: structuredResumeSchema,
+  }),
+]);
+
+/** One resume version, processing, ready or failed. */
+export type ResumeVersion = typeof resumeVersionSchema.Type;
+
+/** One listed resume version, without Markdown or structured content. */
+export type ResumeVersionSummary = typeof resumeVersionSummarySchema.Type;
+
 /**
  * One resume as the HTTP API shows it, without its Markdown or structured resume. Composed by
  * endpoints from profile's text status and pipeline's resume analysis.
@@ -168,12 +251,10 @@ const resumeSummarySchema = Schema.Struct({
   id: resumeIdSchema,
   title: titleSchema,
   createdAt: Schema.DateTimeUtcFromString,
-  /**
-   * Its original version's status: processing until its Markdown and structured resume are
-   * stored, then ready; failed when extraction or analysis ended without them, e.g. a PDF
-   * without text.
-   */
-  status: Schema.Literals(["processing", "ready", "failed"]),
+  /** Its original version's status. */
+  status: apiStatusSchema,
+  /** Its versions, original first, then oldest first. */
+  versions: Schema.Array(resumeVersionSummarySchema),
 });
 
 /** One resume as the HTTP API shows it; Markdown and structured resume exist only when ready. */
@@ -208,5 +289,26 @@ export class ResumeNotFound extends Schema.TaggedError<ResumeNotFound>()(
 export class ResumeAlreadyExists extends Schema.TaggedError<ResumeAlreadyExists>()(
   "ResumeAlreadyExists",
   { resumeId: resumeIdSchema },
+  { httpApiStatus: 409 },
+) {}
+
+/** The version is absent, of a deleted resume or not the user's; these cases are indistinguishable. */
+export class ResumeVersionNotFound extends Schema.TaggedError<ResumeVersionNotFound>()(
+  "ResumeVersionNotFound",
+  { resumeVersionId: resumeVersionIdSchema },
+  { httpApiStatus: 404 },
+) {}
+
+/** Another creation request already took the version ID, possibly since deleted; does not reveal its owner. */
+export class ResumeVersionAlreadyExists extends Schema.TaggedError<ResumeVersionAlreadyExists>()(
+  "ResumeVersionAlreadyExists",
+  { resumeVersionId: resumeVersionIdSchema },
+  { httpApiStatus: 409 },
+) {}
+
+/** An original version goes only with its resume: delete the resume instead. */
+export class OriginalVersionNotDeletable extends Schema.TaggedError<OriginalVersionNotDeletable>()(
+  "OriginalVersionNotDeletable",
+  { resumeVersionId: resumeVersionIdSchema },
   { httpApiStatus: 409 },
 ) {}

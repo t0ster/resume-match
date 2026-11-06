@@ -1,6 +1,7 @@
 /**
- * User profiles (candidate facts and preferences) and their resumes. Resume creation returns
- * while text extraction continues in Restate; resumes are soft-deleted. Operations take the external
+ * User profiles (candidate facts and preferences) and their resumes. Resume and version creation
+ * return while text extraction continues in Restate; resumes and derived versions are
+ * soft-deleted; repeated deletion succeeds and a deleted ID stays reserved. Operations take the external
  * user ID; the profile is created with its first write or resume. Infrastructure failures are
  * defects; callers see only the domain errors in `./schema`.
  */
@@ -14,6 +15,8 @@ import type { UserId } from "#lib/auth";
 import { ProfileStore, type StoredResume, type StoredResumeVersion } from "./lib/store";
 import { ProfileRestate } from "./restate";
 import type * as ProfileSchema from "./schema";
+
+export type { StoredResume, StoredResumeVersion };
 
 export interface Interface {
   /** The user's candidate facts and preferences; null before the user's first profile write or resume. */
@@ -31,11 +34,34 @@ export interface Interface {
   readonly createResume: (
     input: ProfileSchema.CreateResumeInput,
   ) => Effect.Effect<ProfileSchema.CreateResumeOutput, ProfileSchema.ResumeAlreadyExists>;
+  /**
+   * Creates a version derived from the original version of the user's resume and returns while it
+   * is processed. Retries of one logical request reuse `input.requestId` and receive the first ID.
+   */
+  readonly createResumeVersion: (
+    input: ProfileSchema.CreateResumeVersionInput,
+  ) => Effect.Effect<
+    ProfileSchema.CreateResumeVersionOutput,
+    ProfileSchema.ResumeNotFound | ProfileSchema.ResumeVersionAlreadyExists
+  >;
+  /**
+   * Soft-deletes one of the user's derived versions; repeats succeed, its matches are no longer
+   * read and its ID stays reserved forever. An original version goes only with its resume.
+   */
+  readonly deleteResumeVersion: (
+    input: ProfileSchema.ResumeVersionRef,
+  ) => Effect.Effect<
+    void,
+    ProfileSchema.ResumeVersionNotFound | ProfileSchema.OriginalVersionNotDeletable
+  >;
   /** One of the user's resumes that is not deleted, with its original version's text. */
   readonly getResume: (
     input: ProfileSchema.ResumeRef,
   ) => Effect.Effect<StoredResume & { markdown: string | null }, ProfileSchema.ResumeNotFound>;
-  /** The user's resumes that are not deleted, oldest first, without text; empty for unknown users. */
+  /**
+   * The user's resumes that are not deleted with their versions, oldest first, without text;
+   * empty for unknown users.
+   */
   readonly listResumes: (
     input: ProfileSchema.ListResumesInput,
   ) => Effect.Effect<ReadonlyArray<StoredResume>>;
@@ -43,6 +69,13 @@ export interface Interface {
   readonly renameResume: (
     input: ProfileSchema.RenameResumeInput,
   ) => Effect.Effect<void, ProfileSchema.ResumeNotFound>;
+  /**
+   * Changes only the title of a version of an owned, nondeleted resume, the original included;
+   * absent, other users' and deleted resumes' versions are not found alike.
+   */
+  readonly renameResumeVersion: (
+    input: ProfileSchema.RenameResumeVersionInput,
+  ) => Effect.Effect<void, ProfileSchema.ResumeVersionNotFound>;
   /**
    * Soft-deletes one of the user's resumes; repeats succeed. Its matches leave the job list;
    * jobs, triage and labels remain.
@@ -55,13 +88,14 @@ export interface Interface {
   /** The user's profile ID, creating an empty profile on first use. */
   readonly ensureProfileId: (userId: UserId) => Effect.Effect<ProfileSchema.ProfileId>;
   /**
-   * The profile's non-deleted resumes' original versions with their text status, oldest resume
-   * first; job-list maps versions to resumes and scopes by them.
+   * The versions of the profile's non-deleted resumes with their text status: oldest resume
+   * first, original first, then oldest version; job-list maps versions to resumes and scopes by
+   * them.
    */
   readonly listResumeVersions: (
     profileId: ProfileSchema.ProfileId,
   ) => Effect.Effect<ReadonlyArray<StoredResumeVersion>>;
-  /** The original versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
+  /** The versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
   readonly listProfilesReadyResumeVersionIds: (
     profileIds: ReadonlyArray<ProfileSchema.ProfileId>,
   ) => Effect.Effect<
@@ -101,11 +135,22 @@ export const layer = Layer.effect(
       createResume: Effect.fn("Profile.createResume")(({ requestId, ...input }) =>
         resumeCreation.createResume(input, { idempotencyKey: requestId }),
       ),
+      createResumeVersion: Effect.fn("Profile.createResumeVersion")(({ requestId, ...input }) =>
+        resumeCreation.createResumeVersion(input, { idempotencyKey: requestId }),
+      ),
+      // shortcut: soft delete leaves the version's pipeline and job-list rows, unread since every
+      // read starts from profile's versions; add a delete event if they must be reclaimed.
+      deleteResumeVersion: Effect.fn("Profile.deleteResumeVersion")(({ userId, resumeVersionId }) =>
+        store.deleteResumeVersion(userId, resumeVersionId),
+      ),
       getResume: Effect.fn("Profile.getResume")(({ userId, resumeId }) =>
         store.findResume(userId, resumeId),
       ),
       listResumes: Effect.fn("Profile.listResumes")(({ userId }) => store.listResumes(userId)),
       renameResume: Effect.fn("Profile.renameResume")((input) => store.renameResume(input)),
+      renameResumeVersion: Effect.fn("Profile.renameResumeVersion")((input) =>
+        store.renameResumeVersion(input),
+      ),
       deleteResume: Effect.fn("Profile.deleteResume")(({ userId, resumeId }) =>
         store.softDeleteResume(userId, resumeId),
       ),

@@ -83,18 +83,27 @@ export const resumes = schema.table("resumes", {
 export const resumeVersions = schema.table(
   "resume_versions",
   {
-    /** Caller-supplied resume version ID; an original version reuses its resume's ID. */
+    /**
+     * An original version reuses its resume's ID; a derived version has a caller-generated UUID.
+     * Resume and version IDs share one namespace; a deleted version's ID stays reserved.
+     */
     id: text("id").primaryKey(),
     resumeId: text("resume_id")
       .notNull()
       .references(() => resumes.id, { onDelete: "cascade" }),
     /** Version this one was derived from, of the same resume; NULL for the original version. */
     parentId: text("parent_id"),
+    /** User-entered version title, trimmed and nonblank; "Original" for the original version. */
+    title: text("title").notNull(),
     /** See {@link TextStatus}. */
     textStatus: text("text_status").$type<TextStatus>().notNull(),
     /** Resume body, Markdown (no frontmatter); null until ready. */
     markdown: text("markdown"),
+    /** Restate invocation that inserted this derived version; identifies retries of that creation. */
+    creationInvocationId: text("creation_invocation_id"),
     createdAt: createdAt(),
+    /** Soft deletion of a derived version; its markdown is cleared and it is never read. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
     unique("resume_versions_resume_id_id_unique").on(t.resumeId, t.id),

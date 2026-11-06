@@ -65,7 +65,7 @@ export interface Interface {
   readonly getJobEntry: (
     input: JobListSchema.GetJobInput,
   ) => Effect.Effect<JobListSchema.JobEntryDetail, JobListSchema.JobNotInJobList>;
-  /** The match of one of the user's resumes against a job; does not start matching. */
+  /** The match of one of the user's resume versions against a job; does not start matching. */
   readonly getMatch: (
     input: JobListSchema.GetMatchInput,
   ) => Effect.Effect<JobListSchema.ResumeMatch, JobListSchema.MatchNotFound>;
@@ -145,8 +145,8 @@ export const layer = Layer.effect(
       getJobEntry: Effect.fn("JobList.getJobEntry")(({ userId, jobId }) =>
         findJob(userId, jobId).pipe(Effect.provide(context)),
       ),
-      getMatch: Effect.fn("JobList.getMatch")(({ userId, resumeId, jobId }) =>
-        findMatch(userId, resumeId, jobId).pipe(Effect.provide(context)),
+      getMatch: Effect.fn("JobList.getMatch")(({ userId, resumeVersionId, jobId }) =>
+        findMatch(userId, resumeVersionId, jobId).pipe(Effect.provide(context)),
       ),
       listJobEntries: Effect.fn("JobList.listJobEntries")((input) =>
         findJobEntries(input).pipe(Effect.provide(context)),

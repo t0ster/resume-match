@@ -7,15 +7,21 @@ import {
 import { AppPage } from "#pages/app/app-page"
 
 /**
- * `?resume=<id>` selects the resume scope (absent: all resumes); `?job=<id>` is the open job.
+ * `?resume=<id>` selects the resume scope (absent: all resumes); `?job=<id>` is the open job;
+ * `?version=<id>` is the open job's picked resume version (absent: the best one).
  * Blank values are ignored. The router parses search values as JSON, so a hand-typed numeric ID
  * such as `?resume=123` arrives as a number and is turned back into its string.
  */
 function validateSearch(search: Record<string, unknown>): {
   resume?: string
   job?: string
+  version?: string
 } {
-  return { resume: searchId(search.resume), job: searchId(search.job) }
+  return {
+    resume: searchId(search.resume),
+    job: searchId(search.job),
+    version: searchId(search.version),
+  }
 }
 
 function searchId(value: unknown): string | undefined {

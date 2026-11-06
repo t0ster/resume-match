@@ -60,7 +60,11 @@ export function AppPage(): React.JSX.Element {
 }
 
 function AppContent() {
-  const { resume: requestedId, job: openJobId } = route.useSearch()
+  const {
+    resume: requestedId,
+    job: openJobId,
+    version: pickedVersionId,
+  } = route.useSearch()
   const navigate = route.useNavigate()
   const resumes = useQuery(resumesQueryOptions)
   const [folder, setFolder] = useState<Folder>({ kind: "inbox" })
@@ -108,7 +112,7 @@ function AppContent() {
       scope={scope}
       onScopeChange={(resumeId) =>
         void navigate({
-          search: (prev) => ({ ...prev, resume: resumeId }),
+          search: (prev) => ({ ...prev, resume: resumeId, version: undefined }),
         })
       }
       folder={folder}
@@ -118,8 +122,19 @@ function AppContent() {
       openJobId={openJobId}
       onOpenJobIdChange={(jobId, push) =>
         void navigate({
-          search: (prev) => ({ ...prev, job: jobId }),
+          search: (prev) => ({
+            ...prev,
+            job: jobId,
+            version: jobId === prev.job ? prev.version : undefined,
+          }),
           replace: !push,
+        })
+      }
+      pickedVersionId={pickedVersionId}
+      onPickedVersionChange={(version) =>
+        void navigate({
+          search: (prev) => ({ ...prev, version }),
+          replace: true,
         })
       }
     />
@@ -137,6 +152,8 @@ function ScopedJobList({
   onSortChange,
   openJobId,
   onOpenJobIdChange,
+  pickedVersionId,
+  onPickedVersionChange,
 }: {
   resumes: ReadonlyArray<ResumePickerItem>
   /** Reading the resume listing again failed; `resumes` is from before. */
@@ -150,6 +167,10 @@ function ScopedJobList({
   onSortChange: (sort: SortOrder) => void
   openJobId: string | undefined
   onOpenJobIdChange: (jobId: string | undefined, push?: boolean) => void
+  /** The open job's version picked in Compare versions; undefined: the best one. */
+  pickedVersionId: string | undefined
+  /** Replaces the history entry: a pick is detail state, not navigation. */
+  onPickedVersionChange: (resumeVersionId: string | undefined) => void
 }) {
   const labels = useQuery(labelsQueryOptions)
   const [inspectedResumeId, setInspectedResumeId] = useState<string>()
@@ -159,12 +180,23 @@ function ScopedJobList({
     folder,
     sort,
     openJobId,
-    inspectedResumeId,
     setOpenJobId: onOpenJobIdChange,
   })
   const client = useQueryClient()
   const { openItem, openIndex, visible, list: jobList } = view
   const ready = jobList.kind === "ready" ? jobList : undefined
+  /** Before a pick, the resume owning the URL version, e.g. after a reload. */
+  const chosenResumeId =
+    inspectedResumeId ??
+    resumes.find((resume) =>
+      resume.versions.some(({ id }) => id === pickedVersionId)
+    )?.id
+  /** The open job's inspected resume: the chosen one when it has a match there, else the best. */
+  const shownInspectedResumeId =
+    openItem &&
+    (openItem.matches.some((match) => match.resumeId === chosenResumeId)
+      ? chosenResumeId
+      : bestResumeId(openItem, scope))
   const resumeId = scopeResumeId(scope)
   const actions = useJobActions()
   /** The latest folder and navigation count; continuations after an await run only if neither changed. */
@@ -186,8 +218,16 @@ function ScopedJobList({
     item: JobListItem | undefined,
     { inspect, push }: { inspect?: string; push?: boolean } = {}
   ) => {
+    const nextInspected = inspect ?? (item && bestResumeId(item, scope))
     view.setOpenJobId(item?.id, push)
-    setInspectedResumeId(inspect ?? (item && bestResumeId(item, scope)))
+    // Another job drops ?version= itself; another resume of the same job drops it here.
+    if (
+      item?.id === openJobId &&
+      nextInspected !== shownInspectedResumeId &&
+      pickedVersionId !== undefined
+    )
+      onPickedVersionChange(undefined)
+    setInspectedResumeId(nextInspected)
     if (item && !item.seen) actions.setSeen([item.id], true)
   }
   /** False once the folder or navigation changed since `started`, e.g. closing the job during a save. */
@@ -444,14 +484,14 @@ function ScopedJobList({
                   {openItem ? (
                     <EntryDetail
                       resumes={resumes}
-                      inspectedResumeId={
-                        openItem.matches.some(
-                          (match) => match.resumeId === inspectedResumeId
-                        )
-                          ? inspectedResumeId
-                          : bestResumeId(openItem, scope)
-                      }
-                      onInspectedResumeChange={setInspectedResumeId}
+                      inspectedResumeId={shownInspectedResumeId}
+                      onInspectedResumeChange={(id) => {
+                        setInspectedResumeId(id)
+                        if (pickedVersionId !== undefined)
+                          onPickedVersionChange(undefined)
+                      }}
+                      pickedVersionId={pickedVersionId}
+                      onPickedVersionChange={onPickedVersionChange}
                       key={openItem.id}
                       className="min-w-0 flex-1"
                       item={openItem}

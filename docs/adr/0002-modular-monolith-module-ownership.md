@@ -11,7 +11,8 @@ is one deployable (a modular monolith) with Restate for durable background work.
 ## Decision
 
 - Four domain modules, each owning its data and lifecycle, plus `endpoints`:
-  - `profile`: profiles, resumes, resume versions and their text extraction (`ResumeProcessing`).
+  - `profile`: profiles, resumes, resume versions and their text extraction (`ResumeProcessing`,
+    keyed by resume version ID; an original version's ID is its resume's).
   - `postings`: global job postings, one per job ID: fetch via job-scraper, normalize, store
     (`JobFetching.findOrFetchJob`). Publishes nothing.
   - `pipeline`: imports (`JobImports`, `JobImportBatch`) and the import log, job analysis
@@ -28,7 +29,7 @@ is one deployable (a modular monolith) with Restate for durable background work.
   `postings`, `pipeline`, `job_list`). No foreign keys cross modules and runtime code never reads
   another module's tables; modules keep each other's IDs and call public services.
 - Events, as durable one-way Restate sends:
-  - `ResumeVersionAdded` (profile, IDs only; versions are immutable) →
+  - `ResumeVersionAdded` (profile, IDs only; versions' text is immutable) →
     `ResumeAnalysis.onResumeVersionAdded`.
   - `JobImported` (pipeline: profile, job, posting revision and posting facts) →
     `JobListSync.onJobImported`: copies the posting and adds the entry unless one exists, so a

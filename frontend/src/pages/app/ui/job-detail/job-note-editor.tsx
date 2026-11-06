@@ -6,8 +6,9 @@ import { setJobNoteInputSchema } from "@repo/backend/job-list/schema"
 import { setJobNote } from "#pages/app/api/job-actions.functions.ts"
 import { Button } from "#components/ui/button"
 import { Textarea } from "#components/ui/textarea"
-import { appQueryKey, jobActionMutationKey } from "../../api/app.queries"
-import type { JobDetail, JobListItem } from "../../model/types"
+import type { getJobDetail } from "../../api/app.functions"
+import { jobActionMutationKey, jobQueryKey } from "../../api/app.queries"
+import type { JobDetailFacts, JobListItem } from "../../model/types"
 
 /**
  * Explicit note save; the note belongs to the job, whichever resume is inspected. The local draft
@@ -19,22 +20,24 @@ export function JobNoteEditor({
   disabled,
 }: {
   jobId: JobListItem["id"]
-  note: JobDetail["note"]
+  note: JobDetailFacts["note"]
   disabled: boolean
 }): React.JSX.Element {
   const [draft, setDraft] = useState<string>()
   const text = draft ?? note ?? ""
   const client = useQueryClient()
-  // Every inspected resume's detail of this job.
-  const queryKey = [...appQueryKey, "jobDetail", jobId]
+  // The job's read, shared by every inspected version.
+  const queryKey = [...jobQueryKey, jobId]
   const mutation = useMutation({
     mutationKey: jobActionMutationKey,
     mutationFn: (value: string) => setJobNote({ data: { jobId, note: value } }),
     retry: false,
     onSuccess: async (saved, submitted) => {
       await client.cancelQueries({ queryKey })
-      client.setQueriesData<JobDetail | null>({ queryKey }, (detail) =>
-        detail ? { ...detail, note: saved.note } : detail
+      client.setQueriesData<Awaited<ReturnType<typeof getJobDetail>>>(
+        { queryKey },
+        (read) =>
+          read && { ...read, detail: { ...read.detail, note: saved.note } }
       )
       setDraft((current) => (current === submitted ? undefined : current))
       await client.invalidateQueries({ queryKey })
