@@ -9,6 +9,12 @@ bun install
 cp backend/.env.example backend/.env   # OpenAI-compatible gateway URL, key, models
 ```
 
+Indeed job pages are fetched with curl-impersonate (Bun `fetch` is blocked). Download
+[lexiforest/curl-impersonate v2.3.2](https://github.com/lexiforest/curl-impersonate/releases/tag/v2.3.2)
+(macOS: `curl-impersonate-v2.3.2.x86_64-macos.tar.gz`; elsewhere the matching platform asset), unpack it,
+and set `CURL_IMPERSONATE_BIN` in `backend/.env` to the unpacked `curl-impersonate` binary path.
+Optional: without it only Indeed fetches fail.
+
 The Bun workspace contains `backend/` (pipeline and Restate services) and `frontend/`
 (TanStack Start and shadcn/ui, preset `beXRTDCy`, pointer cursors enabled).
 Dependencies belong to each workspace's `package.json`; install from root using the shared `bun.lock`.

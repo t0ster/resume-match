@@ -2,9 +2,12 @@
  * Implements postings' Restate contracts; {@link PostingsRestateHandlers} registers them with the
  * Restate endpoint. A defect fails the invocation at once, and its caller dies too.
  */
+import { BunServices } from "@effect/platform-bun";
 import { Restate } from "@t0ster/restate-effect";
 import { Effect, Layer, Schema } from "effect";
+import { HttpClient, type HttpClientRequest } from "effect/http";
 
+import { makeCurlImpersonateHttpClient } from "#lib/curl-impersonate";
 import {
   crawledJobSchema,
   type JobSource,
@@ -150,8 +153,37 @@ const siteFetchSlotHandlers = SiteFetchSlot.toLayer(
   handlerOptions,
 );
 
+/**
+ * The scraper's HTTP client: `*.indeed.com` through curl-impersonate as Safari (Indeed rejects
+ * other fingerprints, including Safari 2601), other hosts through the endpoint's client.
+ */
+const jobScraperHttpClient = Layer.effect(
+  HttpClient.HttpClient,
+  Effect.gen(function* () {
+    const fallback = yield* HttpClient.HttpClient;
+    const indeed = yield* makeCurlImpersonateHttpClient({ target: "safari270" });
+    // Dispatches to the chosen client's postprocess, so its own wrapper keeps scoped aborts.
+    return HttpClient.makeWith(
+      (effect) =>
+        Effect.flatMap(effect, (request) => {
+          const hostname = URL.parse(request.url)?.hostname ?? "";
+          const client =
+            hostname === "indeed.com" || hostname.endsWith(".indeed.com") ? indeed : fallback;
+          return client.postprocess(client.preprocess(request));
+        }),
+      (request: HttpClientRequest.HttpClientRequest) => Effect.succeed(request),
+    );
+  }),
+).pipe(Layer.provide(BunServices.layer));
+
 /** Postings' Restate handlers, with their dependencies. */
 export const PostingsRestateHandlers = Layer.mergeAll(
   jobFetchingHandlers,
   siteFetchSlotHandlers,
-).pipe(Layer.provide([PostingsStore.layer, JobSources.layer, JobScraper.layer]));
+).pipe(
+  Layer.provide([
+    PostingsStore.layer,
+    JobSources.layer,
+    JobScraper.layer.pipe(Layer.provide(jobScraperHttpClient)),
+  ]),
+);

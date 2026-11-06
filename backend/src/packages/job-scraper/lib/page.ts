@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { type Duration, Effect } from "effect";
 import { HttpClient } from "effect/http";
 import { type HTMLElement, parse } from "node-html-parser";
 
@@ -11,6 +11,12 @@ import {
 
 /** Page content that is missing or not recognized; becomes {@link JobPageUnreadable}. */
 export class UnrecognizedContent extends Error {}
+
+/** A Cloudflare challenge page (403 whose body has `_cf_chl_opt`): the cause of its JobPageUnavailable. */
+class CloudflareChallenge extends Error {}
+
+const isChallenge = (error: { _tag: string; cause?: unknown }) =>
+  error._tag === "JobPageUnavailable" && error.cause instanceof CloudflareChallenge;
 
 /**
  * Runs a reader of a fetched page: {@link UnrecognizedContent} becomes {@link JobPageUnreadable};
@@ -61,21 +67,33 @@ function jobPageFetchFailure(
 
 /**
  * Fetches and parses a job site page with the HTTP client. Times out after 30 seconds, aborting the
- * request.
+ * request. With `challengeRetryDelay`, a Cloudflare challenge is retried once after the delay (the
+ * timeout applies per attempt) and is `JobPageUnavailable` if still challenged.
  */
 export const fetchPage = Effect.fn("fetchPage")(function* (
   url: URL,
+  options?: { readonly challengeRetryDelay?: Duration.Input },
 ): Effect.fn.Return<
   HTMLElement,
   JobPageNotFound | JobPageUnavailable | JobPageRequestRejected,
   HttpClient.HttpClient
 > {
-  const body = yield* Effect.gen(function* () {
+  const challengeRetryDelay = options?.challengeRetryDelay;
+  const attempt = Effect.gen(function* () {
     const client = HttpClient.withScope(yield* HttpClient.HttpClient);
     const response = yield* client.get(url);
     const { status } = response;
     if (status === 404 || status === 410) {
       return yield* Effect.fail(new JobPageNotFound({ url: url.href, status }));
+    }
+    if (
+      challengeRetryDelay !== undefined &&
+      status === 403 &&
+      (yield* response.text).includes("_cf_chl_opt")
+    ) {
+      return yield* Effect.fail(
+        new JobPageUnavailable({ url: url.href, status, cause: new CloudflareChallenge() }),
+      );
     }
     if (status < 200 || status >= 300) {
       return yield* Effect.fail(jobPageFetchFailure(url.href, status));
@@ -90,6 +108,13 @@ export const fetchPage = Effect.fn("fetchPage")(function* (
       TimeoutError: (cause) => Effect.fail(new JobPageUnavailable({ url: url.href, cause })),
     }),
   );
+  const body = yield* challengeRetryDelay === undefined
+    ? attempt
+    : attempt.pipe(
+        Effect.catchIf(isChallenge, () =>
+          Effect.andThen(Effect.sleep(challengeRetryDelay), attempt),
+        ),
+      );
   return parse(body);
 });
 

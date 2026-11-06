@@ -1,5 +1,5 @@
 /**
- * Job scraper: reads one page of a supported job site (Djinni, Built In) over HTTP: a job page as
+ * Job scraper: reads one page of a supported job site (Djinni, Built In, Indeed) over HTTP: a job page as
  * Markdown with the site's own metadata, or one search page. Dispatches on the URL's hostname.
  * Expected HTTP and page failures are the errors in `./schema`; unexpected failures are defects.
  * URL-only questions (`jobPageId`, `isSearchUrl`, `jobSource`) are plain functions here, not
