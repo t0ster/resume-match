@@ -6,6 +6,7 @@ import type { Folder } from "#pages/app/model/folders.ts"
 import {
   getJobDetail,
   getJobMatch,
+  getResumeVersion,
   listJobItems,
   listResumes,
   listLabels,
@@ -121,6 +122,27 @@ export function jobMatchQueryOptions(jobId: string, resumeVersionId: string) {
     refetchInterval: (query) =>
       query.state.data?.assessmentStatus === "processing"
         ? matchProcessingPollMs
+        : false,
+  })
+}
+
+/** How often a processing resume version is read again until it settles. */
+const versionProcessingPollMs = 3_000
+
+/**
+ * One resume version with its lines once ready; null when absent. A ready version's text is
+ * immutable, so it is never read again; processing versions are polled until settled.
+ */
+export function resumeVersionQueryOptions(resumeVersionId: string) {
+  return queryOptions({
+    queryKey: [...appQueryKey, "resumeVersion", resumeVersionId],
+    queryFn: () => getResumeVersion({ data: { resumeVersionId } }),
+    retry: false,
+    gcTime: Infinity,
+    staleTime: (query) => (query.state.data?.status === "ready" ? Infinity : 0),
+    refetchInterval: (query) =>
+      query.state.data?.status === "processing"
+        ? versionProcessingPollMs
         : false,
   })
 }

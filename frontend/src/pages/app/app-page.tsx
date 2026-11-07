@@ -135,6 +135,8 @@ function AppContent() {
         void navigate({
           search: (prev) => ({ ...prev, version }),
           replace: true,
+          // Panes keep their scroll; restoring per-URL positions would scroll the new version's resume panel.
+          resetScroll: false,
         })
       }
     />

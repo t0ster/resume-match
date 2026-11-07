@@ -11,6 +11,7 @@ import { Button } from "#components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "#components/ui/toggle-group"
 import type { CriterionResult, JobDetail } from "../../model/types"
 import { MarkdownContent } from "#components/ui/markdown-content"
+import type { ResumeCitation } from "./resume-panel"
 
 type Assessment = CriterionResult["assessment"]
 type Importance = CriterionResult["importance"]
@@ -81,7 +82,14 @@ export function selectCriteriaRows(
 }
 
 /** Criterion assessments with filters, status sorting and expandable evidence; never starts matching. */
-export function CriteriaSection({ detail }: { detail: JobDetail }) {
+export function CriteriaSection({
+  detail,
+  onCite,
+}: {
+  detail: JobDetail
+  /** Opens the resume preview at a cited line. */
+  onCite: (citation: ResumeCitation) => void
+}) {
   return (
     <section aria-labelledby="criteria-heading" className="space-y-4">
       <h3 id="criteria-heading" className="text-sm font-semibold">
@@ -100,13 +108,19 @@ export function CriteriaSection({ detail }: { detail: JobDetail }) {
           This job has no extracted criteria.
         </p>
       ) : (
-        <CriteriaTable criteria={detail.criteria} />
+        <CriteriaTable criteria={detail.criteria} onCite={onCite} />
       )}
     </section>
   )
 }
 
-function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
+function CriteriaTable({
+  criteria,
+  onCite,
+}: {
+  criteria: CriterionResult[]
+  onCite: (citation: ResumeCitation) => void
+}) {
   const [filter, setFilter] = useState<CriteriaStatusFilter>("all")
   const [importance, setImportance] = useState<CriteriaImportanceFilter>("all")
   const [sort, setSort] = useState<CriteriaSort>({
@@ -246,7 +260,13 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
             const evidenceId = `${evidenceIdPrefix}-evidence-${c.id}`
             return (
               <Fragment key={c.id}>
-                <tr className={open ? "align-top" : "border-b align-top"}>
+                <tr
+                  // The chevron is the keyboard and screen-reader control; the row is a mouse shortcut.
+                  onClick={() => {
+                    if (!window.getSelection()?.toString()) toggleOpen(c.id)
+                  }}
+                  className={`cursor-pointer align-top hover:bg-muted/50 ${open ? "" : "border-b"}`}
+                >
                   <td className="p-0 pt-2">
                     <Button
                       variant="ghost"
@@ -254,7 +274,10 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
                       aria-label={`${open ? "Hide" : "Show"} evidence for ${c.description}`}
                       aria-expanded={open}
                       aria-controls={evidenceId}
-                      onClick={() => toggleOpen(c.id)}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        toggleOpen(c.id)
+                      }}
                     >
                       <ChevronRight
                         aria-hidden="true"
@@ -274,18 +297,7 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
                       {label}
                     </span>
                   </td>
-                  <td className="px-2 py-3">
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      aria-controls={evidenceId}
-                      onClick={() => toggleOpen(c.id)}
-                      // Padding keeps the focus ring off the text; -m offsets it so the text stays put.
-                      className="-mx-1 -my-0.5 w-[calc(100%+0.5rem)] cursor-pointer rounded-sm px-1 py-0.5 text-left focus-visible:outline-2"
-                    >
-                      {c.description}
-                    </button>
-                  </td>
+                  <td className="px-2 py-3">{c.description}</td>
                   <td className="px-2 py-3">
                     <Badge
                       variant={
@@ -299,7 +311,7 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
                 </tr>
                 <tr id={evidenceId} hidden={!open} className="border-b">
                   <td colSpan={4} className="bg-muted/30 px-4 pt-3 pb-4">
-                    <CriterionEvidence criterion={c} />
+                    <CriterionEvidence criterion={c} onCite={onCite} />
                   </td>
                 </tr>
               </Fragment>
@@ -319,7 +331,14 @@ function CriteriaTable({ criteria }: { criteria: CriterionResult[] }) {
 }
 
 /** Reason, job quotes, cited resume lines and follow-up question of one criterion. */
-function CriterionEvidence({ criterion }: { criterion: CriterionResult }) {
+function CriterionEvidence({
+  criterion,
+  onCite,
+}: {
+  criterion: CriterionResult
+  onCite: (citation: ResumeCitation) => void
+}) {
+  const cited = new Set(criterion.resumeLines.map(({ id }) => id))
   return (
     // w-0 min-w-full: fill the spanning cell without feeding the evidence's content width into
     // automatic column sizing, which otherwise moves the summary columns when a row opens.
@@ -345,9 +364,15 @@ function CriterionEvidence({ criterion }: { criterion: CriterionResult }) {
               key={`${line.id}:${index}`}
               className="flex gap-2 text-xs leading-5"
             >
-              <span className="w-7 shrink-0 font-mono text-muted-foreground/70">
+              <Button
+                variant="link"
+                size="xs"
+                aria-label={`Show ${line.id} in resume`}
+                className="h-5 w-8 shrink-0 justify-start px-0 font-mono font-normal tracking-normal"
+                onClick={() => onCite({ line: line.id, cited })}
+              >
                 {line.id}
-              </span>
+              </Button>
               <div className="markdown-compact min-w-0 flex-1 text-foreground/80">
                 <MarkdownContent
                   markdown={line.text ?? "Resume evidence unavailable"}
