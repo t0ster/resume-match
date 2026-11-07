@@ -10,6 +10,7 @@ import {
   renameResumeVersionInputSchema,
   resumeVersionRefSchema,
 } from "@repo/backend/profile/schema"
+import type { ResumeNotExportable } from "@repo/backend/resume-export/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
@@ -136,5 +137,50 @@ export const renameResumeVersion = createServerFn({ method: "POST" })
       api.profile.renameResumeVersion({
         payload: { ...data, userId: profileUserId },
       })
+    )
+  )
+
+/** Expected export refusal: the version's content does not fit the resume template. */
+const notExportable = ({
+  missingFields,
+  unsupportedSections,
+}: ResumeNotExportable) =>
+  Effect.succeed({
+    _tag: "ResumeNotExportable" as const,
+    missingFields,
+    unsupportedSections,
+  })
+
+/** Renders one of the development user's resume versions as a self-contained HTML page. */
+export const previewResumeVersion = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      resumeVersionRefSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(({ data }) =>
+    callBackend(({ resumeExport }) =>
+      resumeExport
+        .preview({ payload: { ...data, userId: profileUserId } })
+        .pipe(
+          Effect.map((preview) => ({ _tag: "Ok" as const, ...preview })),
+          Effect.catchTag("ResumeNotExportable", notExportable)
+        )
+    )
+  )
+
+/** Renders one of the development user's resume versions as a PDF. */
+export const exportResumeVersionPdf = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      resumeVersionRefSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(({ data }) =>
+    callBackend(({ resumeExport }) =>
+      resumeExport.pdf({ payload: { ...data, userId: profileUserId } }).pipe(
+        Effect.map((pdf) => ({ _tag: "Ok" as const, ...pdf })),
+        Effect.catchTag("ResumeNotExportable", notExportable)
+      )
     )
   )

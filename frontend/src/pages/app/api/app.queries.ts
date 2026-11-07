@@ -1,4 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
+import type { ResumeNotExportable } from "@repo/backend/resume-export/schema"
 import type { JobListCursor, JobListSort } from "@repo/backend/job-list/schema"
 import { toJobListCounts } from "#pages/app/api/app.mappers.ts"
 import { encodeFolder } from "#pages/app/model/folders.ts"
@@ -10,6 +11,7 @@ import {
   listJobItems,
   listResumes,
   listLabels,
+  previewResumeVersion,
 } from "#pages/app/api/app.functions.ts"
 
 /** How often the resume listing is read again while any resume is processing. */
@@ -144,5 +146,27 @@ export function resumeVersionQueryOptions(resumeVersionId: string) {
       query.state.data?.status === "processing"
         ? versionProcessingPollMs
         : false,
+  })
+}
+
+/** Why a version cannot be exported; thrown by export calls, so failures are never cached. */
+export type ResumeExportRefusal = Pick<
+  ResumeNotExportable,
+  "_tag" | "missingFields" | "unsupportedSections"
+>
+
+/** A version's HTML preview; cached for the session once rendered, failures thrown, not cached. */
+export function resumePreviewQueryOptions(resumeVersionId: string) {
+  return queryOptions({
+    queryKey: [...appQueryKey, "resumePreview", resumeVersionId],
+    queryFn: async () => {
+      const result = await previewResumeVersion({ data: { resumeVersionId } })
+      if (result._tag === "ResumeNotExportable")
+        throw result satisfies ResumeExportRefusal
+      return { name: result.name, html: result.html }
+    },
+    retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
   })
 }
