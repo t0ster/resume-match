@@ -7,6 +7,7 @@ import { CopyButton } from "#components/ui/copy-button"
 import { MarkdownContent } from "#components/ui/markdown-content"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#components/ui/tabs"
 import { resumeVersionQueryOptions } from "#pages/app/api/app.queries.ts"
+import { VersionTitleEditor } from "./version-title-editor"
 
 /** A cited line to scroll to and highlight, with its criterion's other cited lines. */
 export interface ResumeCitation {
@@ -20,7 +21,8 @@ export type SideTab = "note" | "resume"
 /** The selected version to preview; citation is undefined when opened without one. */
 export interface ResumePreview {
   resumeVersionId: string
-  title: string
+  resumeTitle: string
+  versionTitle: string
   citation: ResumeCitation | undefined
 }
 
@@ -83,7 +85,12 @@ export function SidePanel({
 }
 
 /** One version's numbered lines, as criteria cite them; a citation scrolls to and focuses its line. */
-function ResumeLines({ resumeVersionId, title, citation }: ResumePreview) {
+function ResumeLines({
+  resumeVersionId,
+  resumeTitle,
+  versionTitle,
+  citation,
+}: ResumePreview) {
   const version = useQuery(resumeVersionQueryOptions(resumeVersionId))
   const scroller = useRef<HTMLDivElement>(null)
   const cited = useRef<HTMLLIElement>(null)
@@ -108,7 +115,14 @@ function ResumeLines({ resumeVersionId, title, citation }: ResumePreview) {
   return (
     <>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b py-1 pr-2 pl-4">
-        <p className="truncate text-sm font-semibold">{title}</p>
+        <div className="flex min-w-0 flex-1 items-center gap-1 text-sm font-semibold">
+          <span className="max-w-1/2 min-w-0 truncate">{resumeTitle}</span>
+          <span aria-hidden="true">·</span>
+          <VersionTitleEditor
+            resumeVersionId={resumeVersionId}
+            title={versionTitle}
+          />
+        </div>
         {ready?.markdown && (
           <CopyButton value={ready.markdown} label="Copy resume as Markdown" />
         )}
