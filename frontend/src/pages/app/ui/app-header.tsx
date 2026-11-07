@@ -8,7 +8,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "#components/ui/input-group"
-import { Separator } from "#components/ui/separator"
 import { SidebarToggle } from "./sidebar/sidebar-toggle"
 
 /** App bar with one reserved status slot for all pending reads and writes. */
@@ -52,12 +51,11 @@ export function AppHeader({
           Job triage
         </span>
       </div>
-      <div className="hidden h-5 items-center gap-2 lg:mr-3 lg:flex">
+      <div className="hidden h-5 items-center lg:mr-3 lg:flex">
         <SidebarToggle
           collapsed={sidebarCollapsed}
           onChange={onSidebarCollapsedChange}
         />
-        <Separator orientation="vertical" />
       </div>
       <form
         role="search"
