@@ -1,9 +1,9 @@
 # yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
-description: PDF to Markdown — preserve resume content, omit page footers
+description: PDF to Markdown — preserve resume content, omit page footers, one-line role headers
 
-# The provider reads the committed PDF; the prompt only labels the row.
+# The provider reads the committed PDF named by vars.fixture; the prompt only labels the row.
 prompts:
-  - synthetic two-page resume
+  - '{{fixture}}'
 
 providers:
   - id: file://provider.ts
@@ -11,6 +11,8 @@ providers:
 
 tests:
   - description: Preserve both pages and the candidate heading, not pagination footers
+    vars:
+      fixture: two-page-resume.pdf
     assert:
       - type: not-regex
         metric: no-page-one-footer
@@ -27,3 +29,19 @@ tests:
       - type: regex
         metric: page-two-body
         value: 'Developed\s+accessible\s+learning\s+tools'
+  - description: Keep each role's company, title and right-aligned dates on one heading line
+    vars:
+      fixture: right-aligned-dates-resume.pdf
+    assert:
+      - type: regex
+        metric: brightwave-header
+        value: '(?:^|\n)### Brightwave Labs — Staff Platform Engineer \| Mar 2021 [-–—] Present(?:\n|$)'
+      - type: regex
+        metric: quillfern-header
+        value: '(?:^|\n)### Quillfern Systems — Senior Backend Engineer \| 2017 [-–—] 2021(?:\n|$)'
+      - type: regex
+        metric: tidemark-header
+        value: '(?:^|\n)### Tidemark Analytics — Software Engineer \| Jun 2014 [-–—] Aug 2017(?:\n|$)'
+      - type: not-regex
+        metric: no-date-line-after-heading
+        value: '(?:^|\n)#{1,6} [^\n]*\n+[ \t]*[*_]*((Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? )?\d{4}\b'

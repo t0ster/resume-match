@@ -40,7 +40,7 @@ export const layer = Layer.succeed(
                   { type: "file", data: pdf, mediaType: "application/pdf" },
                   {
                     type: "text",
-                    text: "Convert this PDF to Markdown. Keep substantive document wording verbatim; do not summarize, translate, or add content. Preserve headings, lists, tables, links and identity/contact information. Omit page numbers and repeated layout-only headers and footers, including a repeated candidate name alongside pagination. Preserve the legitimate first-page name, headings and all unique content; do not remove substantive content just because it appears near a page edge. Reply with the Markdown only, without code fences. If the PDF has no readable text, reply with nothing.",
+                    text: "Convert this PDF to Markdown. Keep substantive document wording verbatim; do not summarize, translate, or add content. Preserve headings, lists, tables, links and identity/contact information. Keep text that shares one visual row on one line. Write every role header (job or position entry) as one heading line, `### Company — Title | Dates`, the same shape for every role. Omit page numbers and repeated layout-only headers and footers, including a repeated candidate name alongside pagination. Preserve the legitimate first-page name, headings and all unique content; do not remove substantive content just because it appears near a page edge. Reply with the Markdown only, without code fences. If the PDF has no readable text, reply with nothing.",
                   },
                 ],
               },
