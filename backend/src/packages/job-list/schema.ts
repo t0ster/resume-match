@@ -101,9 +101,10 @@ export type JobListFolder = typeof jobListFolderSchema.Type;
 
 /**
  * Job list order: newest posting first (ties by job ID); oldest, its exact reverse (oldest
- * posting first, ties by job ID descending); best match first (highest CV relevance among the
- * scope's matches, jobs without one last; ties newest first, then by job ID); or worst match
- * first, which flips only the score (lowest relevance first, jobs without one still last).
+ * posting first, ties by job ID descending); best match first (highest match score among the
+ * scope's matches, CV relevance scaled by level fit: cv × (0.5 + 0.5 × level); jobs without both
+ * last; ties newest first, then by job ID); or worst match first, which flips only the score
+ * (lowest score first, jobs without one still last).
  */
 export const jobListSortSchema = Schema.Literals(["newest", "oldest", "best-match", "worst-match"]);
 

@@ -533,13 +533,14 @@ export const layer = Layer.effect(
         const matchesQuery = needle
           ? or(ilike(jobs.title, likePattern(needle)), ilike(jobs.company, likePattern(needle)))
           : undefined;
-        // Best CV relevance per job among the versions' matches, one grouped scan; null without one.
+        // Best match score per job among the versions' matches, one grouped scan: CV relevance
+        // scaled by level fit, cv × (0.5 + 0.5 × level); null unless a match has both.
         const scores = db
           .select({
             jobId: scopeMatches.jobId,
             best: sql<
               number | null
-            >`max((${scopeMatches.classifierResults}->'cv-relevance'->>'score')::double precision)`.as(
+            >`max((${scopeMatches.classifierResults}->'cv-relevance'->>'score')::double precision * (0.5 + 0.5 * (${scopeMatches.classifierResults}->'seniority-fit'->>'score')::double precision))`.as(
               "best",
             ),
           })
