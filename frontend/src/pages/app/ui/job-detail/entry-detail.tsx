@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
   ArrowLeft,
-  BookOpen,
   ChevronLeft,
   ChevronRight,
   FileUser,
@@ -42,10 +41,16 @@ import { JobActionButtons } from "../shared/job-action-buttons"
 import type { JobActions } from "../../state/use-job-actions"
 import { MarkdownContent } from "#components/ui/markdown-content"
 import { resumeVersionQueryOptions } from "#pages/app/api/app.queries.ts"
-import { ResumePanel } from "./resume-panel"
-import type { ResumeCitation } from "./resume-panel"
+import { SidePanel } from "./side-panel"
+import type { ResumeCitation, SideTab } from "./side-panel"
 
 const titleId = "job-detail-title"
+
+/** Width the job pane needs to dock the side panel beside its content (42rem). */
+const dockedMinRem = 42
+
+/** The side panel's tab for this session; the pane remounts per job, so it lives outside it. */
+let sideTabMemory: SideTab = "resume"
 
 /**
  * Reading pane for one job: row facts immediately, then the job's read and the inspected version's
@@ -117,51 +122,44 @@ export function EntryDetail({
       ? { ...job.detail, ...match.detail }
       : undefined
   const titles = new Map(resumes.map((resume) => [resume.id, resume.title]))
-  // Read the selected version's lines up front so opening the panel is instant.
+  // Read the selected version's lines up front so the Resume tab shows them at once.
   useQuery({
     ...resumeVersionQueryOptions(selectedVersionId ?? ""),
     enabled: selectedVersionId !== undefined,
   })
-  const [preview, setPreview] = useState<
-    { versionId: string; citation?: ResumeCitation } | undefined
-  >()
-  // Line ids are per version: the open panel follows the selected version without a highlight.
-  if (preview && selectedVersionId && preview.versionId !== selectedVersionId)
-    setPreview({ versionId: selectedVersionId })
-  const closePreview = useCallback(() => setPreview(undefined), [])
-  // The control that opened the panel gets focus back once it closes and the content is not inert.
-  const opener = useRef<HTMLElement | null>(null)
-  const content = useRef<HTMLDivElement>(null)
-  const openResumeButton = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (preview) return
-    // A version switch may have unmounted the opener (e.g. its citation); fall back to Open resume.
-    const target = opener.current?.isConnected
-      ? opener.current
-      : opener.current && openResumeButton.current
-    target?.focus()
-    opener.current = null
-  }, [preview])
-  const openPreview = (citation?: ResumeCitation) => {
-    if (selectedVersionId === undefined) return
-    if (!preview && document.activeElement instanceof HTMLElement)
-      opener.current = document.activeElement
-    setPreview({ versionId: selectedVersionId, citation })
+  const body = useRef<HTMLDivElement>(null)
+  const [docked, setDocked] = useState(false)
+  // Measured before paint, so a docked panel never flashes stacked.
+  useLayoutEffect(() => {
+    const element = body.current
+    if (!element) return
+    const sync = () => {
+      const rem = parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      )
+      setDocked(element.clientWidth >= dockedMinRem * rem)
+    }
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const [tab, setTabState] = useState(sideTabMemory)
+  const setTab = (next: SideTab) => {
+    sideTabMemory = next
+    setTabState(next)
   }
-  const showVersions =
-    inspectedResume !== undefined && inspectedResume.versions.length > 1
-  const openResume = selectedVersionId !== undefined &&
-    job.kind === "loaded" && (
-      <Button
-        ref={openResumeButton}
-        variant="outline"
-        size="sm"
-        onClick={() => openPreview()}
-      >
-        <BookOpen aria-hidden="true" />
-        Open resume
-      </Button>
-    )
+  const [citation, setCitation] = useState<
+    { versionId: string; citation: ResumeCitation } | undefined
+  >()
+  // Line ids are per version: the Resume tab follows the selected version without a highlight.
+  if (citation && citation.versionId !== selectedVersionId)
+    setCitation(undefined)
+  const cite = (cited: ResumeCitation) => {
+    if (selectedVersionId === undefined) return
+    setTab("resume")
+    setCitation({ versionId: selectedVersionId, citation: cited })
+  }
   const selectedVersion = inspectedResume?.versions.find(
     ({ id }) => id === selectedVersionId
   )
@@ -211,10 +209,19 @@ export function EntryDetail({
           </IconAction>
         </div>
       </div>
-      <div className="@container relative flex min-h-0 flex-1">
+      {/* Docked: content and panel scroll side by side. Stacked: the panel follows the content. */}
+      <div
+        ref={body}
+        className={cn(
+          "flex min-h-0 flex-1",
+          docked ? "flex-row" : "flex-col overflow-y-auto overscroll-contain"
+        )}
+      >
         <div
-          ref={content}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          className={cn(
+            "min-w-0",
+            docked && "min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          )}
         >
           <div className="mx-auto max-w-3xl space-y-8 px-6 py-6 lg:px-8">
             <JobHeader
@@ -234,39 +241,37 @@ export function EntryDetail({
                     </p>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {!showVersions && openResume}
-                  {item.matches.length > 0 && (
-                    <Select
-                      items={item.matches.map(({ resumeId }) => ({
-                        value: resumeId,
-                        label: titles.get(resumeId) ?? "Resume",
-                      }))}
-                      value={inspectedResumeId ?? null}
-                      onValueChange={(value) =>
-                        value !== null && onInspectedResumeChange(value)
-                      }
+                {item.matches.length > 0 && (
+                  <Select
+                    items={item.matches.map(({ resumeId }) => ({
+                      value: resumeId,
+                      label: titles.get(resumeId) ?? "Resume",
+                    }))}
+                    value={inspectedResumeId ?? null}
+                    onValueChange={(value) =>
+                      value !== null && onInspectedResumeChange(value)
+                    }
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      aria-label="Resume"
+                      className="max-w-64 min-w-40"
                     >
-                      <SelectTrigger
-                        size="sm"
-                        aria-label="Resume"
-                        className="max-w-64 min-w-40"
-                      >
-                        <FileUser className="text-muted-foreground" />
-                        <SelectValue placeholder="Choose a resume" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {item.matches.map(({ resumeId }) => (
-                          <SelectItem key={resumeId} value={resumeId}>
-                            {titles.get(resumeId) ?? "Resume"}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
+                      <FileUser className="text-muted-foreground" />
+                      <SelectValue placeholder="Choose a resume" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {item.matches.map(({ resumeId }) => (
+                        <SelectItem key={resumeId} value={resumeId}>
+                          {titles.get(resumeId) ?? "Resume"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
-              {showVersions &&
+              {inspectedResume &&
+                inspectedResume.versions.length > 1 &&
                 selectedVersionId !== undefined &&
                 job.kind === "loaded" && (
                   <VersionComparison
@@ -274,7 +279,6 @@ export function EntryDetail({
                     versionMatches={job.detail.versionMatches}
                     selectedVersionId={selectedVersionId}
                     onSelect={onPickedVersionChange}
-                    openResume={openResume}
                   />
                 )}
               {detail ? (
@@ -298,21 +302,40 @@ export function EntryDetail({
               state={job}
               detail={detail}
               jobId={item.id}
-              writing={writing}
               inspected={shownMatch}
-              onCite={openPreview}
+              onCite={cite}
             />
           </div>
         </div>
-        {preview && selectedVersionId !== undefined && (
-          <ResumePanel
-            resumeVersionId={selectedVersionId}
-            title={`${inspectedResume?.title ?? "Resume"} · ${selectedVersion?.title ?? "Version"}`}
-            citation={preview.citation}
-            onClose={closePreview}
-            covered={content}
-          />
-        )}
+        <SidePanel
+          docked={docked}
+          tab={tab}
+          onTabChange={setTab}
+          note={
+            job.kind === "loaded" ? (
+              <JobNoteEditor
+                jobId={item.id}
+                note={job.detail.note}
+                disabled={writing}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {job.kind === "loading"
+                  ? "Loading note…"
+                  : "The note is unavailable while job details are."}
+              </p>
+            )
+          }
+          resume={
+            selectedVersionId === undefined
+              ? undefined
+              : {
+                  resumeVersionId: selectedVersionId,
+                  title: `${inspectedResume?.title ?? "Resume"} · ${selectedVersion?.title ?? "Version"}`,
+                  citation: citation?.citation,
+                }
+          }
+        />
       </div>
     </article>
   )
@@ -342,12 +365,11 @@ function MatchPending({ match }: { match: MatchDetailState }) {
   )
 }
 
-/** Everything after the match: criteria, note, description and, in development, debug metadata. */
+/** Everything after the match: criteria, description and, in development, debug metadata. */
 function DetailContent({
   state,
   detail: matchDetail,
   jobId,
-  writing,
   inspected,
   onCite,
 }: {
@@ -355,7 +377,6 @@ function DetailContent({
   /** Undefined while the match loads; criteria wait for it. */
   detail: JobDetail | undefined
   jobId: JobListItem["id"]
-  writing: boolean
   inspected: ResumeMatchItem | undefined
   onCite: (citation: ResumeCitation) => void
 }) {
@@ -397,7 +418,6 @@ function DetailContent({
           {matchDetail && (
             <CriteriaSection detail={matchDetail} onCite={onCite} />
           )}
-          <JobNoteEditor jobId={jobId} note={detail.note} disabled={writing} />
           <section
             aria-labelledby="job-description-heading"
             className="space-y-3"

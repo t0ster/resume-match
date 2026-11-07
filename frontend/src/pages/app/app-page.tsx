@@ -133,6 +133,8 @@ function AppContent() {
             version: jobId === prev.job ? prev.version : undefined,
           }),
           replace: !push,
+          // The pane remounts per job and starts at the top; restoring per-URL positions would not.
+          resetScroll: false,
         })
       }
       pickedVersionId={pickedVersionId}

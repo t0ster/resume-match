@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from "react"
-import type { RefObject } from "react"
+import type { ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { LoaderCircle, X } from "lucide-react"
+import { LoaderCircle } from "lucide-react"
 import { cn } from "cn"
-import { Button } from "#components/ui/button"
+import { CopyButton } from "#components/ui/copy-button"
 import { MarkdownContent } from "#components/ui/markdown-content"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "#components/ui/tabs"
 import { resumeVersionQueryOptions } from "#pages/app/api/app.queries.ts"
 
 /** A cited line to scroll to and highlight, with its criterion's other cited lines. */
@@ -13,64 +14,85 @@ export interface ResumeCitation {
   cited: ReadonlySet<string>
 }
 
-/**
- * The selected resume version's numbered lines, as criteria cite them. Docked beside the job
- * pane's content when it has room, else overlaying its right side, making `covered` inert. Takes
- * focus on open; the opener restores it on close.
- */
-export function ResumePanel({
-  resumeVersionId,
-  title,
-  citation,
-  onClose,
-  covered,
-}: {
+/** The side panel's tabs. */
+export type SideTab = "note" | "resume"
+
+/** The selected version to preview; citation is undefined when opened without one. */
+export interface ResumePreview {
   resumeVersionId: string
   title: string
-  /** Undefined when opened without a citation. */
   citation: ResumeCitation | undefined
-  onClose: () => void
-  /** The job content the overlay covers; inert while covered. */
-  covered: RefObject<HTMLElement | null>
+}
+
+/**
+ * The job pane's always-present Resume | Note panel: a column beside the content when docked, else
+ * a full-width block below it. Both tabs stay mounted, so a note draft and the resume's scroll
+ * survive tab switches.
+ */
+export function SidePanel({
+  docked,
+  tab,
+  onTabChange,
+  note,
+  resume,
+}: {
+  docked: boolean
+  tab: SideTab
+  onTabChange: (tab: SideTab) => void
+  note: ReactNode
+  /** Undefined when no version is selected; the Resume tab is then disabled. */
+  resume: ResumePreview | undefined
 }) {
+  return (
+    <aside
+      aria-label="Job side panel"
+      className={cn(
+        "flex flex-col bg-background",
+        docked
+          ? "w-[45%] max-w-md shrink-0 border-l"
+          : "h-[80vh] shrink-0 border-t"
+      )}
+    >
+      <Tabs
+        // Without a version the Resume tab is disabled: show Note instead.
+        value={resume ? tab : "note"}
+        onValueChange={(value: SideTab) => onTabChange(value)}
+        className="min-h-0 flex-1 gap-0"
+      >
+        <div className="flex min-h-12 shrink-0 items-center border-b px-2">
+          <TabsList variant="line">
+            <TabsTrigger value="resume" disabled={!resume}>
+              Resume
+            </TabsTrigger>
+            <TabsTrigger value="note">Note</TabsTrigger>
+          </TabsList>
+        </div>
+        <TabsContent value="note" keepMounted className="overflow-y-auto p-4">
+          {note}
+        </TabsContent>
+        <TabsContent
+          value="resume"
+          keepMounted
+          className="flex min-h-0 flex-col"
+        >
+          {resume && <ResumeLines {...resume} />}
+        </TabsContent>
+      </Tabs>
+    </aside>
+  )
+}
+
+/** One version's numbered lines, as criteria cite them; a citation scrolls to and focuses its line. */
+function ResumeLines({ resumeVersionId, title, citation }: ResumePreview) {
   const version = useQuery(resumeVersionQueryOptions(resumeVersionId))
-  const panel = useRef<HTMLElement>(null)
-  const heading = useRef<HTMLParagraphElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const lines =
     version.data?.status === "ready" ? version.data.structured.lines : undefined
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) onClose()
-    }
-    document.addEventListener("keydown", onKeyDown)
-    return () => document.removeEventListener("keydown", onKeyDown)
-  }, [onClose])
-
-  // A citation focuses its line once loaded; otherwise the heading takes focus on open.
-  useEffect(() => heading.current?.focus(), [])
 
   // Another version starts at the top, never at the previous version's offset.
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0
   }, [resumeVersionId])
-
-  // The overlay (absolute below the docked width) covers the content: keep focus out of it.
-  useEffect(() => {
-    const aside = panel.current
-    const content = covered.current
-    if (!aside?.parentElement || !content) return
-    const sync = () => {
-      content.inert = getComputedStyle(aside).position === "absolute"
-    }
-    const observer = new ResizeObserver(sync)
-    observer.observe(aside.parentElement)
-    return () => {
-      observer.disconnect()
-      content.inert = false
-    }
-  }, [covered])
 
   // Each citation is a new object, so citing the same line again scrolls back to it.
   useEffect(() => {
@@ -81,31 +103,16 @@ export function ResumePanel({
     )
     if (!row) return
     box.scrollTop = row.offsetTop - box.clientHeight / 3
+    // Stacked below the content, the panel itself may be out of view.
+    box.scrollIntoView({ block: "nearest" })
     row.focus({ preventScroll: true })
   }, [citation, lines])
 
   return (
-    <aside
-      ref={panel}
-      aria-label="Resume preview"
-      className="absolute inset-y-0 right-0 z-10 flex w-[min(28rem,92%)] flex-col border-l bg-background shadow-xl @2xl:static @2xl:w-[45%] @2xl:max-w-md @2xl:shrink-0 @2xl:shadow-none"
-    >
-      <div className="flex min-h-12 shrink-0 items-center justify-between gap-2 border-b px-4">
-        <p
-          ref={heading}
-          tabIndex={-1}
-          className="truncate text-sm font-semibold outline-none"
-        >
-          {title}
-        </p>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Close resume"
-          onClick={onClose}
-        >
-          <X />
-        </Button>
+    <>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b py-1 pr-2 pl-4">
+        <p className="truncate text-sm font-semibold">{title}</p>
+        <CopyButton value={resumeVersionId} label="Copy version ID" />
       </div>
       <div
         ref={scroller}
@@ -162,6 +169,6 @@ export function ResumePanel({
           </p>
         )}
       </div>
-    </aside>
+    </>
   )
 }

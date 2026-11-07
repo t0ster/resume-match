@@ -1,8 +1,6 @@
-import type { ReactNode } from "react"
 import { Check, FileText } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "#components/ui/button"
-import { CopyButton } from "#components/ui/copy-button"
 import {
   Table,
   TableBody,
@@ -25,15 +23,12 @@ export function VersionComparison({
   versionMatches,
   selectedVersionId,
   onSelect,
-  openResume,
 }: {
   resume: ResumePickerItem
   /** The job's version matches; versions without one show as not evaluated. */
   versionMatches: ReadonlyArray<ResumeMatchItem>
   selectedVersionId: string
   onSelect: (resumeVersionId: string) => void
-  /** The selected version's resume preview opener, beside its heading. */
-  openResume: ReactNode
 }) {
   const selected = resume.versions.find(
     (version) => version.id === selectedVersionId
@@ -52,9 +47,6 @@ export function VersionComparison({
               <TableHead>Criteria met</TableHead>
               <TableHead>{rowScoreLabels.cvRelevance.name}</TableHead>
               <TableHead>{rowScoreLabels.seniorityFit.name}</TableHead>
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -120,9 +112,6 @@ export function VersionComparison({
                           : "Not evaluated yet"}
                     </TableCell>
                   )}
-                  <TableCell className="text-right">
-                    <CopyButton value={version.id} label="Copy version ID" />
-                  </TableCell>
                 </TableRow>
               )
             })}
@@ -131,12 +120,9 @@ export function VersionComparison({
       </div>
       {selected && (
         <div className="border-b pb-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium">
-              {resume.title} · {selected.title}
-            </p>
-            {openResume}
-          </div>
+          <p className="text-sm font-medium">
+            {resume.title} · {selected.title}
+          </p>
           {selected.parentId !== null && (
             <p className="mt-1 text-xs text-muted-foreground">
               Derived from {original?.title ?? "Original"} ·{" "}

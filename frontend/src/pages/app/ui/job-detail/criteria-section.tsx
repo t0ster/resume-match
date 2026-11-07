@@ -11,7 +11,7 @@ import { Button } from "#components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "#components/ui/toggle-group"
 import type { CriterionResult, JobDetail } from "../../model/types"
 import { MarkdownContent } from "#components/ui/markdown-content"
-import type { ResumeCitation } from "./resume-panel"
+import type { ResumeCitation } from "./side-panel"
 
 type Assessment = CriterionResult["assessment"]
 type Importance = CriterionResult["importance"]
