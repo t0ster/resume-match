@@ -1,4 +1,4 @@
-import { useContext, useState } from "react"
+import { useContext, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { labelColorSchema } from "@repo/backend/job-list/schema"
 import { Plus } from "lucide-react"
@@ -25,21 +25,34 @@ export function CreateLabel() {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState("")
   const [color, setColor] = useState<SavedLabel["color"]>("sky")
+  // One ID per entered label, so a retry after a lost response replays the same creation.
+  const labelId = useRef<SavedLabel["id"] | undefined>(undefined)
   const client = useQueryClient()
+  const setLabels = (update: (labels: SavedLabel[]) => SavedLabel[]) =>
+    client.setQueryData(labelsQueryOptions.queryKey, (current) =>
+      current ? update([...current]) : undefined
+    )
   const mutation = useMutation({
-    mutationFn: () => createLabel({ data: { name, color } }),
-    onSuccess: async (label) => {
-      // Cancel an older catalog read before inserting the confirmed saved label.
+    mutationFn: (label: SavedLabel) => createLabel({ data: label }),
+    onMutate: async (label) => {
+      // Cancel an older catalog read so it cannot overwrite the optimistic label.
       await client.cancelQueries(labelsQueryOptions)
-      client.setQueryData(labelsQueryOptions.queryKey, (current) =>
-        current
-          ? [...current.filter((entry) => entry.id !== label.id), label]
-          : undefined
+      setLabels((labels) => [
+        ...labels.filter((entry) => entry.id !== label.id),
+        label,
+      ])
+    },
+    onError: (_error, label) =>
+      setLabels((labels) => labels.filter((entry) => entry.id !== label.id)),
+    onSuccess: (label) => {
+      setLabels((labels) =>
+        labels.map((entry) => (entry.id === label.id ? label : entry))
       )
-      void client.invalidateQueries(labelsQueryOptions)
+      labelId.current = undefined
       setOpen(false)
       setName("")
     },
+    onSettled: () => client.invalidateQueries(labelsQueryOptions),
   })
 
   return (
@@ -50,6 +63,7 @@ export function CreateLabel() {
         setOpen(next)
         if (!next) {
           setName("")
+          labelId.current = undefined
           mutation.reset()
         }
       }}
@@ -73,7 +87,8 @@ export function CreateLabel() {
           onSubmit={(event) => {
             event.preventDefault()
             if (!name.trim() || mutation.isPending) return
-            mutation.mutate()
+            labelId.current ??= crypto.randomUUID() as SavedLabel["id"]
+            mutation.mutate({ id: labelId.current, name: name.trim(), color })
           }}
         >
           <Input
@@ -83,7 +98,10 @@ export function CreateLabel() {
             value={name}
             maxLength={40}
             disabled={mutation.isPending}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              labelId.current = undefined
+              setName(event.target.value)
+            }}
           />
           <FieldSet disabled={mutation.isPending}>
             <FieldLegend className="mb-2 font-normal text-muted-foreground normal-case">
@@ -93,7 +111,10 @@ export function CreateLabel() {
               aria-label="Color"
               name="label-color"
               value={color}
-              onValueChange={setColor}
+              onValueChange={(next) => {
+                labelId.current = undefined
+                setColor(next)
+              }}
               disabled={mutation.isPending}
               className="flex gap-2"
             >

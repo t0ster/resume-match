@@ -48,7 +48,7 @@ CREATE TABLE "job_list"."jobs" (
 );
 --> statement-breakpoint
 CREATE TABLE "job_list"."labels" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+	"id" uuid PRIMARY KEY,
 	"profile_id" uuid NOT NULL,
 	"name" text NOT NULL,
 	"color" text NOT NULL,

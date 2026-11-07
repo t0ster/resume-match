@@ -62,6 +62,7 @@ import {
   JobNotInJobList,
   type EntryMatch,
   type Label,
+  LabelAlreadyExists,
   LabelNotFound,
   labelSchema,
   type SetJobLabelInput,
@@ -162,11 +163,11 @@ export interface Interface {
   readonly findJobClassifiers: (jobId: JobId) => Effect.Effect<JobClassifierResults>;
   /** Lists only this profile's labels, oldest first. */
   readonly listLabels: (profileId: ProfileId) => Effect.Effect<ReadonlyArray<Label>>;
-  /** Creates a label under the profile. */
+  /** Creates a label under the profile; a replay with the same content returns the existing label. */
   readonly createLabel: (
     profileId: ProfileId,
-    label: Pick<Label, "name" | "color">,
-  ) => Effect.Effect<Label>;
+    label: Label,
+  ) => Effect.Effect<Label, LabelAlreadyExists>;
   /**
    * The profile's non-deleted job list entry for the job with its label IDs, oldest added first;
    * undefined when absent.
@@ -482,18 +483,24 @@ export const layer = Layer.effect(
           })),
         );
       }, Effect.orDie),
-      createLabel: Effect.fn("createLabel")(function* (profileId, { name, color }) {
-        const [row] = yield* db
+      createLabel: Effect.fn("createLabel")(function* (profileId, label) {
+        const [inserted] = yield* db
           .insert(labels)
-          .values({ profileId, name, color })
-          .returning(labelColumns);
-        if (!row) return yield* Effect.die(new Error("Label insert returned no row"));
-        return {
-          id: yield* decodeLabelId(row.id),
-          name: row.name,
-          color,
-        } satisfies Label;
-      }, Effect.orDie),
+          .values({ profileId, ...label })
+          .onConflictDoNothing({ target: labels.id })
+          .returning(labelColumns)
+          .pipe(Effect.orDie);
+        if (inserted) return label;
+        // A replay of this creation finds its own label with the same content.
+        const [existing] = yield* db
+          .select(labelColumns)
+          .from(labels)
+          .where(and(eq(labels.profileId, profileId), eq(labels.id, label.id)))
+          .pipe(Effect.orDie);
+        if (!existing || existing.name !== label.name || existing.color !== label.color)
+          return yield* new LabelAlreadyExists({ labelId: label.id });
+        return label;
+      }),
       findJobEntry: Effect.fn("findJobEntry")(function* (profileId, jobId) {
         const [row] = yield* db
           .select(entryColumns)
