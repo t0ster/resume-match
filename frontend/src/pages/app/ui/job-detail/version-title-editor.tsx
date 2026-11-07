@@ -1,83 +1,52 @@
 import { useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { renameResumeVersionInputSchema } from "@repo/backend/profile/schema"
 import { Schema } from "effect"
-import { Pencil } from "lucide-react"
 import { Button } from "#components/ui/button"
 import { Input } from "#components/ui/input"
 import { renameResumeVersion } from "#pages/app/api/app.functions.ts"
 import { resumesQueryOptions } from "#pages/app/api/app.queries.ts"
 
 /**
- * Inline version title editing: the title beside a rename button; Enter saves, Escape cancels.
- * Mount with the version ID as key to isolate drafts.
+ * Inline version title form, prefilled and focused on mount; Enter saves, Escape cancels. Mount
+ * while renaming, keyed by version ID to isolate drafts.
  */
 export function VersionTitleEditor({
   resumeVersionId,
   title,
+  onDone,
 }: {
   resumeVersionId: string
   title: string
+  /** Called on cancel or once the new title is saved. */
+  onDone: () => void
 }) {
   const client = useQueryClient()
   const rename = useServerFn(renameResumeVersion)
-  const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(title)
   const [validationError, setValidationError] = useState(false)
-  const editButton = useRef<HTMLButtonElement>(null)
   const titleInput = useRef<HTMLInputElement>(null)
-  const hydrated = useHydrated()
   useEffect(() => {
-    if (editing) {
-      titleInput.current?.focus()
-      titleInput.current?.select()
-    }
-  }, [editing])
-  const finishEditing = () => {
-    setEditing(false)
-    requestAnimationFrame(() => editButton.current?.focus())
-  }
+    titleInput.current?.focus()
+    titleInput.current?.select()
+  }, [])
   const mutation = useMutation({
     mutationFn: async (newTitle: string) => {
       await rename({ data: { resumeVersionId, title: newTitle } })
       // Every version title surface reads the resumes query; jobs hold only version IDs.
       await client.invalidateQueries({ queryKey: resumesQueryOptions.queryKey })
     },
-    onSuccess: finishEditing,
+    onSuccess: onDone,
   })
   const errorId = `${resumeVersionId}-title-error`
-
-  if (!editing) {
-    return (
-      <span className="flex min-w-0 items-center gap-1">
-        <span className="truncate">{title}</span>
-        <Button
-          ref={editButton}
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Rename version ${title}`}
-          disabled={!hydrated}
-          onClick={() => {
-            setDraft(title)
-            setValidationError(false)
-            mutation.reset()
-            setEditing(true)
-          }}
-        >
-          <Pencil aria-hidden="true" />
-        </Button>
-      </span>
-    )
-  }
 
   return (
     <form
       className="flex min-w-0 flex-1 flex-col gap-1"
       aria-busy={mutation.isPending}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !mutation.isPending) finishEditing()
+        if (event.key === "Escape" && !mutation.isPending) onDone()
       }}
       onSubmit={(event) => {
         event.preventDefault()
@@ -114,7 +83,7 @@ export function VersionTitleEditor({
           variant="outline"
           size="xs"
           disabled={mutation.isPending}
-          onClick={finishEditing}
+          onClick={onDone}
         >
           Cancel
         </Button>

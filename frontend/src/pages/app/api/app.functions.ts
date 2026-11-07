@@ -7,6 +7,7 @@ import {
   listJobEntriesInputSchema,
 } from "@repo/backend/job-list/schema"
 import {
+  createResumeVersionInputSchema,
   renameResumeVersionInputSchema,
   resumeVersionRefSchema,
 } from "@repo/backend/profile/schema"
@@ -182,5 +183,72 @@ export const exportResumeVersionPdf = createServerFn({ method: "POST" })
         Effect.map((pdf) => ({ _tag: "Ok" as const, ...pdf })),
         Effect.catchTag("ResumeNotExportable", notExportable)
       )
+    )
+  )
+
+/** The API's limit on a resume's Markdown. */
+const maxResumeBytes = 10 * 1024 * 1024
+
+/** A Markdown version creation without its user, which the server supplies. */
+const createResumeVersionInput = createResumeVersionInputSchema.mapFields(
+  Struct.omit(["userId"])
+)
+
+/**
+ * Saves edited Markdown as a new version of one of the development user's resumes; the API
+ * records the resume's original as its parent. Retries of one save reuse requestId. Expected
+ * rejections come back as their tag so the editor can explain them.
+ */
+export const createResumeVersion = createServerFn({ method: "POST" })
+  .validator((data: typeof createResumeVersionInput.Encoded) => {
+    if (
+      "markdown" in data.source &&
+      Buffer.byteLength(data.source.markdown, "utf8") > maxResumeBytes
+    )
+      throw new Error("Resume Markdown must be no larger than 10 MB.")
+    return Schema.decodeUnknownSync(createResumeVersionInput)(data)
+  })
+  .handler(({ data }) =>
+    callBackend(({ profile }) =>
+      profile
+        .createResumeVersion({ payload: { ...data, userId: profileUserId } })
+        .pipe(
+          Effect.map(({ resumeVersionId }) => ({
+            ok: true as const,
+            resumeVersionId,
+          })),
+          Effect.catchTags({
+            ResumeNotFound: ({ _tag }) =>
+              Effect.succeed({ ok: false as const, error: _tag }),
+            ResumeVersionAlreadyExists: ({ _tag }) =>
+              Effect.succeed({ ok: false as const, error: _tag }),
+          })
+        )
+    )
+  )
+
+/**
+ * Soft-deletes one of the development user's derived versions with its matches; already deleted
+ * ones succeed. The original is refused with its tag.
+ */
+export const deleteResumeVersion = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      resumeVersionRefSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(({ data }) =>
+    callBackend(({ profile }) =>
+      profile
+        .deleteResumeVersion({ payload: { ...data, userId: profileUserId } })
+        .pipe(
+          Effect.as({ ok: true as const }),
+          Effect.catchTags({
+            ResumeVersionNotFound: ({ _tag }) =>
+              Effect.succeed({ ok: false as const, error: _tag }),
+            OriginalVersionNotDeletable: ({ _tag }) =>
+              Effect.succeed({ ok: false as const, error: _tag }),
+          })
+        )
     )
   )

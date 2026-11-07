@@ -276,11 +276,16 @@ export function EntryDetail({
           </p>
         )
       }
+      onVersionChange={onPickedVersionChange}
       resume={
-        selectedVersionId === undefined
+        selectedVersionId === undefined || inspectedResumeId === undefined
           ? undefined
           : {
+              resumeId: inspectedResumeId,
               resumeVersionId: selectedVersionId,
+              originalVersionId: inspectedResume?.versions.find(
+                ({ parentId }) => parentId === null
+              )?.id,
               resumeTitle: inspectedResume?.title ?? "Resume",
               versionTitle: selectedVersion?.title ?? "Version",
               citation: citation?.citation,
