@@ -85,8 +85,8 @@ export function SidePanel({
 function ResumeLines({ resumeVersionId, title, citation }: ResumePreview) {
   const version = useQuery(resumeVersionQueryOptions(resumeVersionId))
   const scroller = useRef<HTMLDivElement>(null)
-  const lines =
-    version.data?.status === "ready" ? version.data.structured.lines : undefined
+  const ready = version.data?.status === "ready" ? version.data : undefined
+  const lines = ready?.structured.lines
 
   // Another version starts at the top, never at the previous version's offset.
   useLayoutEffect(() => {
@@ -111,7 +111,9 @@ function ResumeLines({ resumeVersionId, title, citation }: ResumePreview) {
     <>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b py-1 pr-2 pl-4">
         <p className="truncate text-sm font-semibold">{title}</p>
-        <CopyButton value={resumeVersionId} label="Copy version ID" />
+        {ready?.markdown && (
+          <CopyButton value={ready.markdown} label="Copy resume as Markdown" />
+        )}
       </div>
       <div
         ref={scroller}
