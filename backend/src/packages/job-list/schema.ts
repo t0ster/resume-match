@@ -100,10 +100,12 @@ export const jobListFolderSchema = Schema.Union([
 export type JobListFolder = typeof jobListFolderSchema.Type;
 
 /**
- * Job list order: newest posting first, or best match first (highest CV relevance among the
- * scope's matches, jobs without one last); ties newest first, then by job ID.
+ * Job list order: newest posting first (ties by job ID); oldest, its exact reverse (oldest
+ * posting first, ties by job ID descending); best match first (highest CV relevance among the
+ * scope's matches, jobs without one last; ties newest first, then by job ID); or worst match
+ * first, which flips only the score (lowest relevance first, jobs without one still last).
  */
-export const jobListSortSchema = Schema.Literals(["newest", "best-match"]);
+export const jobListSortSchema = Schema.Literals(["newest", "oldest", "best-match", "worst-match"]);
 
 /** Job list order. */
 export type JobListSort = typeof jobListSortSchema.Type;
