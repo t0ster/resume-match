@@ -372,7 +372,10 @@ function ScopedJobList({
   return (
     <LabelCatalog value={labels.data}>
       <TooltipProvider delay={400}>
-        <div className="flex h-dvh flex-col bg-sidebar text-foreground">
+        {/* The containing block for absolute descendants (sr-only labels) whose positioned
+            ancestor is outside their panel's scroller; else they grow the document, which then
+            scrolls the whole shell. */}
+        <div className="relative flex h-dvh flex-col overflow-hidden bg-sidebar text-foreground">
           <AppHeader
             query={view.query}
             onQueryChange={view.setQuery}
