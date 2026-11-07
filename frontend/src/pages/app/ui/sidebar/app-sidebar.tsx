@@ -72,7 +72,7 @@ export function AppSidebar({
   })
   const list = collapsed ? "space-y-0.5 px-2" : "space-y-0.5 pr-3"
   // Rail only: expanded groups are marked by their headings and the nav gap.
-  const rule = <hr className="mx-3 border-sidebar-border" />
+  const rule = <hr className="mx-3 border-sidebar-foreground/15" />
 
   return (
     <nav

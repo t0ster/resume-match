@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { useDefaultLayout } from "react-resizable-panels"
-import { useQuery } from "@tanstack/react-query"
 import {
   ArrowLeft,
   ChevronLeft,
@@ -48,7 +47,6 @@ import { VersionComparison } from "./version-comparison"
 import { JobActionButtons } from "../shared/job-action-buttons"
 import type { JobActions } from "../../state/use-job-actions"
 import { MarkdownContent } from "#components/ui/markdown-content"
-import { resumeVersionQueryOptions } from "#pages/app/api/app.queries.ts"
 import { SidePanel } from "./side-panel"
 import type { ResumeCitation, SideTab } from "./side-panel"
 
@@ -61,9 +59,6 @@ const sideMinRem = 20
 const panelIds = { content: "content", side: "side" } as const
 /** The resize handle's width (w-px). */
 const handlePx = 1
-
-/** The side panel's tab for this session; the pane remounts per job, so it lives outside it. */
-let sideTabMemory: SideTab = "resume"
 
 /**
  * Reading pane for one job: row facts immediately, then the job's read and the inspected version's
@@ -135,11 +130,6 @@ export function EntryDetail({
       ? { ...job.detail, ...match.detail }
       : undefined
   const titles = new Map(resumes.map((resume) => [resume.id, resume.title]))
-  // Read the selected version's lines up front so the Resume tab shows them at once.
-  useQuery({
-    ...resumeVersionQueryOptions(selectedVersionId ?? ""),
-    enabled: selectedVersionId !== undefined,
-  })
   const body = useRef<HTMLElement>(null)
   const [docked, setDocked] = useState(false)
   // Measured before paint, so a docked panel never flashes stacked.
@@ -162,11 +152,7 @@ export function EntryDetail({
   }, [])
   // Lives here, not in the editor: docking or stacking the side panel remounts the editor.
   const [noteDraft, setNoteDraft] = useState<string>()
-  const [tab, setTabState] = useState(sideTabMemory)
-  const setTab = (next: SideTab) => {
-    sideTabMemory = next
-    setTabState(next)
-  }
+  const [tab, setTab] = useState<SideTab>("resume")
   const [citation, setCitation] = useState<
     { versionId: string; citation: ResumeCitation } | undefined
   >()
@@ -370,23 +356,16 @@ export function EntryDetail({
 }
 
 /**
- * localStorage, minus saved layouts that are not exactly { content, side } numbers: the library
- * reads them unchecked and would crash. An invalid value falls back to the defaults and is
- * overwritten by the next resize.
+ * localStorage, minus saved layouts that are not JSON objects: the library runs `JSON.parse` and
+ * `Object.values` on them unguarded and would crash (it checks the values itself). An invalid
+ * value falls back to the defaults and is overwritten by the next resize.
  */
 const validatedLayoutStorage = {
   getItem: (key: string) => {
     const item = localStorage.getItem(key)
     try {
       const layout: unknown = item === null ? null : JSON.parse(item)
-      return layout !== null &&
-        typeof layout === "object" &&
-        !Array.isArray(layout) &&
-        Object.keys(layout).sort().join() ===
-          Object.values(panelIds).sort().join() &&
-        Object.values(layout).every((size) => typeof size === "number")
-        ? item
-        : null
+      return typeof layout === "object" && layout !== null ? item : null
     } catch {
       return null
     }

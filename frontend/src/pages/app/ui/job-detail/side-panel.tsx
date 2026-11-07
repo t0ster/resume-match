@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useEffect, useRef } from "react"
 import type { ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LoaderCircle } from "lucide-react"
@@ -74,7 +74,8 @@ export function SidePanel({
           keepMounted
           className="flex min-h-0 flex-col"
         >
-          {resume && <ResumeLines {...resume} />}
+          {/* Keyed: another version remounts at the top. */}
+          {resume && <ResumeLines key={resume.resumeVersionId} {...resume} />}
         </TabsContent>
       </Tabs>
     </aside>
@@ -85,26 +86,23 @@ export function SidePanel({
 function ResumeLines({ resumeVersionId, title, citation }: ResumePreview) {
   const version = useQuery(resumeVersionQueryOptions(resumeVersionId))
   const scroller = useRef<HTMLDivElement>(null)
+  const cited = useRef<HTMLLIElement>(null)
   const ready = version.data?.status === "ready" ? version.data : undefined
   const lines = ready?.structured.lines
-
-  // Another version starts at the top, never at the previous version's offset.
-  useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = 0
-  }, [resumeVersionId])
 
   // Each citation is a new object, so citing the same line again scrolls back to it.
   useEffect(() => {
     const box = scroller.current
-    if (!box || !citation || !lines) return
-    const row = box.querySelector<HTMLElement>(
-      `[data-line="${CSS.escape(citation.line)}"]`
-    )
-    if (!row) return
-    box.scrollTop = row.offsetTop - box.clientHeight / 3
-    // Stacked below the content, the panel itself may be out of view.
-    box.scrollIntoView({ block: "nearest" })
-    row.focus({ preventScroll: true })
+    const li = cited.current
+    if (!lines || !box || !li) return
+    // Centre within the panel only: scrollIntoView would also scroll overflow-hidden ancestors.
+    box.scrollTop +=
+      li.getBoundingClientRect().top -
+      box.getBoundingClientRect().top -
+      (box.clientHeight - li.offsetHeight) / 2
+    // Stacked below the content, the panel itself may be out of view; docked, a no-op.
+    li.scrollIntoView({ block: "nearest" })
+    li.focus({ preventScroll: true })
   }, [citation, lines])
 
   return (
@@ -124,7 +122,7 @@ function ResumeLines({ resumeVersionId, title, citation }: ResumePreview) {
             {lines.map((line) => (
               <li
                 key={line.id}
-                data-line={line.id}
+                ref={line.id === citation?.line ? cited : undefined}
                 tabIndex={line.id === citation?.line ? -1 : undefined}
                 aria-current={line.id === citation?.line || undefined}
                 className={cn(
