@@ -41,6 +41,7 @@ import { RefreshFailure } from "./ui/refresh-failure"
 import { StatusMessage } from "./ui/status-message"
 import { LabelCatalog } from "./state/label-catalog"
 import { CreateLabel } from "./ui/sidebar/create-label"
+import { useSidebarCollapsed } from "./ui/sidebar/sidebar-toggle"
 
 const route = getRouteApi("/")
 
@@ -69,6 +70,8 @@ function AppContent() {
   const resumes = useQuery(resumesQueryOptions)
   const [folder, setFolder] = useState<Folder>({ kind: "inbox" })
   const [sort, setSort] = useState<SortOrder>("newest")
+  // Above the per-scope remount, so switching resumes keeps it.
+  const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed()
 
   if (!resumes.data)
     return (
@@ -100,6 +103,8 @@ function AppContent() {
     // Remounts per scope, so search and checks never carry over; the open job stays if in scope.
     <ScopedJobList
       key={JSON.stringify([scope.kind, scopeResumeId(scope)])}
+      sidebarCollapsed={sidebarCollapsed}
+      onSidebarCollapsedChange={setSidebarCollapsed}
       resumes={resumes.data}
       resumesRefreshFailure={
         resumes.isError
@@ -128,6 +133,8 @@ function AppContent() {
             version: jobId === prev.job ? prev.version : undefined,
           }),
           replace: !push,
+          // The pane remounts per job and starts at the top; restoring per-URL positions would not.
+          resetScroll: false,
         })
       }
       pickedVersionId={pickedVersionId}
@@ -135,6 +142,8 @@ function AppContent() {
         void navigate({
           search: (prev) => ({ ...prev, version }),
           replace: true,
+          // Panes keep their scroll; restoring per-URL positions would scroll the new version's resume panel.
+          resetScroll: false,
         })
       }
     />
@@ -154,6 +163,8 @@ function ScopedJobList({
   onOpenJobIdChange,
   pickedVersionId,
   onPickedVersionChange,
+  sidebarCollapsed,
+  onSidebarCollapsedChange,
 }: {
   resumes: ReadonlyArray<ResumePickerItem>
   /** Reading the resume listing again failed; `resumes` is from before. */
@@ -171,6 +182,8 @@ function ScopedJobList({
   pickedVersionId: string | undefined
   /** Replaces the history entry: a pick is detail state, not navigation. */
   onPickedVersionChange: (resumeVersionId: string | undefined) => void
+  sidebarCollapsed: boolean
+  onSidebarCollapsedChange: (collapsed: boolean) => void
 }) {
   const labels = useQuery(labelsQueryOptions)
   const [inspectedResumeId, setInspectedResumeId] = useState<string>()
@@ -364,6 +377,8 @@ function ScopedJobList({
             query={view.query}
             onQueryChange={view.setQuery}
             searchDisabled={!ready}
+            sidebarCollapsed={sidebarCollapsed}
+            onSidebarCollapsedChange={onSidebarCollapsedChange}
           />
 
           {/* Without the sidebar, resume and folder are chosen here. */}
@@ -415,7 +430,11 @@ function ScopedJobList({
 
           <div className="flex min-h-0 flex-1">
             <AppSidebar
-              className="hidden w-64 shrink-0 lg:flex"
+              className={cn(
+                "hidden shrink-0 lg:flex",
+                sidebarCollapsed ? "w-14" : "w-64"
+              )}
+              collapsed={sidebarCollapsed}
               resumes={resumes}
               resumeId={resumeId}
               onResumeChange={onScopeChange}
@@ -427,7 +446,7 @@ function ScopedJobList({
               }
             />
 
-            <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:shadow-[0_0_0_1px_var(--border)]">
+            <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:rounded-xl lg:shadow-[0_0_0_1px_var(--border)]">
               {!ready || view.countOfResume(resumeId) === 0 ? (
                 <JobListStatus
                   state={

@@ -2,6 +2,7 @@ import { cn } from "cn"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -33,11 +34,13 @@ export function ResumeBucketPicker({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {buckets.map((bucket) => (
-          <SelectItem key={bucket.id} value={bucket.id}>
-            {bucket.title}
-          </SelectItem>
-        ))}
+        <SelectGroup>
+          {buckets.map((bucket) => (
+            <SelectItem key={bucket.id} value={bucket.id}>
+              {bucket.title}
+            </SelectItem>
+          ))}
+        </SelectGroup>
       </SelectContent>
     </Select>
   )

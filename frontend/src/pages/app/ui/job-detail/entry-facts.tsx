@@ -56,7 +56,7 @@ export function MatchFacts({
     <TooltipProvider>
       <div className="@container">
         {/* 1px gaps over a border-coloured background draw the cell lines however cells wrap. */}
-        <dl className="grid grid-cols-2 gap-px border bg-border text-sm @2xl:grid-cols-[repeat(5,minmax(max-content,1fr))]">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border text-sm @2xl:grid-cols-[repeat(5,minmax(max-content,1fr))]">
           {meters.map(({ label, help, match }) => (
             <div key={label} className={metricCell}>
               <MetricTerm label={label} help={help} />
@@ -114,7 +114,7 @@ function MetricTerm({ label, help }: { label: string; help: string }) {
         <TooltipTrigger
           aria-describedby={helpId}
           // -my-1 keeps the 24px hit area from growing the row.
-          className="-my-1 inline-flex min-h-6 cursor-help items-center rounded-sm text-left uppercase underline decoration-muted-foreground/60 decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="-my-1 inline-flex min-h-6 cursor-help items-center rounded-sm text-left underline decoration-muted-foreground/60 decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           {label}
         </TooltipTrigger>
@@ -132,7 +132,5 @@ function MetricTerm({ label, help }: { label: string; help: string }) {
 // An odd last cell spans both columns in the two-column layout so no empty cell shows.
 const metricCell =
   "flex min-w-0 flex-col justify-between gap-1.5 bg-background px-2 py-3 last:odd:col-span-2 @2xl:last:odd:col-span-1"
-// Tighter tracking and side padding than other uppercase labels keep all five labels on one
-// line; five columns size to their content.
-const metricLabel =
-  "text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase"
+// Tight side padding keeps all five labels on one line; five columns size to their content.
+const metricLabel = "text-xs font-medium text-muted-foreground"

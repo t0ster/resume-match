@@ -6,6 +6,7 @@ import { cn } from "cn"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -79,7 +80,7 @@ export function JobListToolbar({
   const family = reversed ? reverseSort[sort] : sort
 
   return (
-    <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3">
+    <div className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
       <span className="flex size-9 items-center justify-center">
         <Checkbox
           aria-label={allChecked ? "Uncheck all jobs" : "Check all jobs"}
@@ -90,13 +91,14 @@ export function JobListToolbar({
           onCheckedChange={(on) => onCheckAll(on && !someChecked)}
         />
       </span>
-      {anyChecked && (
+      {/* Over the limit the actions are disabled anyway; hiding them leaves room for the notice. */}
+      {anyChecked && checkedCount <= 500 && (
         <JobActionButtons
           kind="checked-jobs"
           items={checkedItems}
           inTrash={trashCount !== undefined}
           actions={actions}
-          disabled={writing || checkedCount > 500}
+          disabled={writing}
         />
       )}
       <h1
@@ -108,7 +110,7 @@ export function JobListToolbar({
         {title}
       </h1>
       <div className="ml-auto flex items-center gap-3">
-        {onRefresh && (
+        {onRefresh && !anyChecked && (
           <Button
             variant="outline"
             size="xs"
@@ -120,14 +122,16 @@ export function JobListToolbar({
         )}
         {trashCount !== undefined && (
           <>
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={writing || trashCount === 0}
-              onClick={() => setConfirmingEmpty(true)}
-            >
-              Empty trash
-            </Button>
+            {!anyChecked && (
+              <Button
+                variant="outline"
+                size="xs"
+                disabled={writing || trashCount === 0}
+                onClick={() => setConfirmingEmpty(true)}
+              >
+                Empty trash
+              </Button>
+            )}
             <DeleteForeverDialog
               open={confirmingEmpty}
               onOpenChange={setConfirmingEmpty}
@@ -140,62 +144,70 @@ export function JobListToolbar({
             />
           </>
         )}
+        {/* Selection swaps the toolbar contents in place; the fixed height never wraps. */}
         <span
+          role="status"
           aria-live="polite"
-          className="hidden text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:inline"
+          className={cn(
+            "text-xs whitespace-nowrap text-muted-foreground tabular-nums",
+            checkedCount <= 500 && "hidden sm:inline"
+          )}
         >
-          {anyChecked
-            ? `${checkedCount} of ${total} checked`
-            : `${total} ${total === 1 ? "job" : "jobs"}`}
+          {checkedCount > 500
+            ? "Select at most 500 jobs"
+            : anyChecked
+              ? `${checkedCount} checked`
+              : `${total} ${total === 1 ? "job" : "jobs"}`}
         </span>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="size-8"
-                aria-label={`${sortOrderLabels[sort]}, reverse order`}
-                onClick={() => onSortChange(reverseSort[sort])}
-              />
-            }
-          >
-            {reversed ? (
-              <ArrowUpNarrowWide aria-hidden="true" />
-            ) : (
-              <ArrowDownWideNarrow aria-hidden="true" />
-            )}
-          </TooltipTrigger>
-          <TooltipContent side="bottom">
-            {sortOrderLabels[sort]}, reverse order
-          </TooltipContent>
-        </Tooltip>
-        <Select
-          items={sortItems}
-          value={family}
-          onValueChange={(value) => value && onSortChange(value)}
-        >
-          <SelectTrigger
-            size="sm"
-            aria-label="Sort jobs"
-            className="h-8 border-b-transparent text-xs"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end" alignItemWithTrigger={false}>
-            {sortItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {!anyChecked && (
+          <>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-8"
+                    aria-label={`${sortOrderLabels[sort]}, reverse order`}
+                    onClick={() => onSortChange(reverseSort[sort])}
+                  />
+                }
+              >
+                {reversed ? (
+                  <ArrowUpNarrowWide aria-hidden="true" />
+                ) : (
+                  <ArrowDownWideNarrow aria-hidden="true" />
+                )}
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {sortOrderLabels[sort]}, reverse order
+              </TooltipContent>
+            </Tooltip>
+            <Select
+              items={sortItems}
+              value={family}
+              onValueChange={(value) => value && onSortChange(value)}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Sort jobs"
+                className="h-8 border-b-transparent text-xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end" alignItemWithTrigger={false}>
+                <SelectGroup>
+                  {sortItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </>
+        )}
       </div>
-      {checkedCount > 500 && (
-        <p role="status" className="w-full pb-2 text-xs text-muted-foreground">
-          Select at most 500 jobs
-        </p>
-      )}
     </div>
   )
 }

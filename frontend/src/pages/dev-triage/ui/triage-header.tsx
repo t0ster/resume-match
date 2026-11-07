@@ -18,7 +18,7 @@ export function TriageHeader({
     // The brand spans the sidebar so search lines up with the job list.
     <header className="flex h-14 shrink-0 items-center gap-3 px-4 lg:gap-0">
       <div className="flex shrink-0 items-center gap-2.5 lg:w-60">
-        <span className="flex size-8 items-center justify-center bg-foreground text-background">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-foreground text-background">
           <BriefcaseBusiness aria-hidden="true" className="size-4" />
         </span>
         <span className="hidden text-sm font-semibold tracking-tight sm:inline">

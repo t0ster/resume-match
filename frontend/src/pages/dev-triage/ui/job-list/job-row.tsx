@@ -135,7 +135,7 @@ export function JobRow({
         {(labels.length > 0 || (showStage && triage.stage)) && (
           <div className="mt-2 flex flex-wrap gap-1">
             {showStage && triage.stage && (
-              <span className="inline-flex h-5 items-center border px-1.5 text-[0.6875rem] font-medium text-foreground/80">
+              <span className="inline-flex h-5 items-center rounded-lg border px-1.5 text-[0.6875rem] font-medium text-foreground/80">
                 {stageLabels[triage.stage]}
               </span>
             )}

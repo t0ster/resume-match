@@ -22,6 +22,7 @@ import { Field, FieldLabel } from "#components/ui/field"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -82,7 +83,7 @@ export function DevUiPage() {
   return (
     <main className="mx-auto min-h-svh max-w-5xl px-5 py-10 sm:px-10 sm:py-16">
       <header className="mb-10 space-y-4 border-b pb-8">
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase">
+        <div className="flex items-center gap-2 text-xs font-medium">
           <BriefcaseBusiness className="size-4" aria-hidden="true" />
           Resume match / Jobs
         </div>
@@ -120,12 +121,14 @@ export function DevUiPage() {
               <SelectValue placeholder="No resumes" />
             </SelectTrigger>
             <SelectContent>
-              {resumes.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.title}
-                  {item.status === "processing" && " (processing)"}
-                </SelectItem>
-              ))}
+              <SelectGroup>
+                {resumes.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.title}
+                    {item.status === "processing" && " (processing)"}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
         </Field>

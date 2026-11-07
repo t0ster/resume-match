@@ -2,6 +2,7 @@ import { cn } from "cn"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -46,19 +47,21 @@ export function ResumePicker({
         <SelectValue placeholder="Choose a resume" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={allResumes}>All resumes</SelectItem>
-        {resumes.map((resume) => (
-          <SelectItem key={resume.id} value={resume.id}>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate">{resume.title}</span>
-              <span className="text-xs text-muted-foreground">
-                Added {utcDate(resume.createdAt)}
-                {resume.status === "processing" && " · Processing"}
-                {resume.status === "failed" && " · Failed"}
+        <SelectGroup>
+          <SelectItem value={allResumes}>All resumes</SelectItem>
+          {resumes.map((resume) => (
+            <SelectItem key={resume.id} value={resume.id}>
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate">{resume.title}</span>
+                <span className="text-xs text-muted-foreground">
+                  Added {utcDate(resume.createdAt)}
+                  {resume.status === "processing" && " · Processing"}
+                  {resume.status === "failed" && " · Failed"}
+                </span>
               </span>
-            </span>
-          </SelectItem>
-        ))}
+            </SelectItem>
+          ))}
+        </SelectGroup>
       </SelectContent>
     </Select>
   )

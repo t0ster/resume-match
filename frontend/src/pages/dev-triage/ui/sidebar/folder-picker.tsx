@@ -48,11 +48,13 @@ export function FolderPicker({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {base.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
+        <SelectGroup>
+          {base.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
         <SelectSeparator />
         <SelectGroup>
           <SelectLabel>Pipeline</SelectLabel>

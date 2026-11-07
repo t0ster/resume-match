@@ -47,7 +47,7 @@ export function ResumeList({
         </Button>
       </div>
       {resumes.length === 0 ? (
-        <Empty className="border p-5">
+        <Empty className="rounded-lg border p-5">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <FileText aria-hidden="true" />

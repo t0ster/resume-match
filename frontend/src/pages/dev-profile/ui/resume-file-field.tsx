@@ -200,9 +200,9 @@ export function ResumeFileField({
         </span>
         <span
           id={`${id}-action`}
-          className="inline-flex min-h-10 items-center justify-center bg-primary px-5 py-2 text-xs font-semibold tracking-widest text-primary-foreground uppercase"
+          className="inline-flex min-h-10 items-center justify-center rounded-4xl bg-primary px-5 py-2 text-xs font-medium text-primary-foreground"
         >
-          {file ? "Change File" : "Choose Resume File"}
+          {file ? "Change file" : "Choose resume file"}
         </span>
       </Button>
       <FieldDescription id={`${id}-hint`}>

@@ -2,6 +2,7 @@ import {
   Archive,
   ArchiveRestore,
   ChevronDown,
+  Ellipsis,
   FolderInput,
   Mail,
   MailOpen,
@@ -16,6 +17,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -54,6 +56,37 @@ export function JobActionButtons(
   const allSeen = items.every((item) => item.seen)
   const blocked = disabled || items.length === 0
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  // Shown as icon buttons, or as items of the open job's "More actions" menu when narrow.
+  const secondary = [
+    {
+      label: single || allSeen ? "Mark as unread" : "Mark as read",
+      icon: single || allSeen ? <Mail /> : <MailOpen />,
+      onSelect: () => {
+        if (props.kind === "open-job") props.onMarkUnseen()
+        else actions.setSeen(ids, !allSeen)
+      },
+    },
+    {
+      label: allArchived ? "Unarchive" : "Archive",
+      icon: allArchived ? <ArchiveRestore /> : <Archive />,
+      onSelect: () => actions.setArchived(ids, !allArchived),
+    },
+    {
+      label: allTrashed ? "Restore" : "Move to trash",
+      icon: allTrashed ? <RotateCcw /> : <Trash2 />,
+      onSelect: () => actions.setTrashed(ids, !allTrashed),
+    },
+    ...(props.inTrash && items.length > 0 && allTrashed
+      ? [
+          {
+            label: "Delete forever",
+            icon: <Trash2 />,
+            onSelect: () => setConfirmingDelete(true),
+            destructive: true,
+          },
+        ]
+      : []),
+  ]
   return (
     <div
       role="group"
@@ -111,51 +144,61 @@ export function JobActionButtons(
       >
         <Star className={cn(allStarred && "fill-amber-400 text-amber-500")} />
       </IconAction>
-      <IconAction
-        label={single || allSeen ? "Mark as unread" : "Mark as read"}
-        disabled={blocked}
-        onClick={() => {
-          if (props.kind === "open-job") props.onMarkUnseen()
-          else actions.setSeen(ids, !allSeen)
-        }}
-      >
-        {single || allSeen ? <Mail /> : <MailOpen />}
-      </IconAction>
-      <IconAction
-        label={allArchived ? "Unarchive" : "Archive"}
-        disabled={blocked}
-        onClick={() => actions.setArchived(ids, !allArchived)}
-      >
-        {allArchived ? <ArchiveRestore /> : <Archive />}
-      </IconAction>
-      <IconAction
-        label={allTrashed ? "Restore" : "Move to trash"}
-        disabled={blocked}
-        onClick={() => actions.setTrashed(ids, !allTrashed)}
-      >
-        {allTrashed ? <RotateCcw /> : <Trash2 />}
-      </IconAction>
-      {props.inTrash && items.length > 0 && allTrashed && (
-        <>
-          <IconAction
-            label="Delete forever"
-            className="text-destructive"
-            disabled={blocked}
-            onClick={() => setConfirmingDelete(true)}
-          >
-            <Trash2 />
-          </IconAction>
-          <DeleteForeverDialog
-            open={confirmingDelete}
-            onOpenChange={setConfirmingDelete}
-            title={
-              items.length === 1
-                ? "Delete this job forever?"
-                : `Delete ${items.length} jobs forever?`
+      {secondary.map(({ label, icon, onSelect, destructive }) => (
+        <IconAction
+          key={label}
+          label={label}
+          disabled={blocked}
+          onClick={onSelect}
+          className={cn(
+            destructive && "text-destructive",
+            // The open job's toolbar moves these into "More actions" when it is narrow.
+            single && "hidden @[32rem]/job-toolbar:inline-flex"
+          )}
+        >
+          {icon}
+        </IconAction>
+      ))}
+      {single && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <IconAction
+                label="More actions"
+                className="@[32rem]/job-toolbar:hidden"
+              >
+                <Ellipsis />
+              </IconAction>
             }
-            onConfirm={() => actions.deleteForever(ids)}
           />
-        </>
+          <DropdownMenuContent align="start" className="w-48">
+            <DropdownMenuGroup>
+              {secondary.map(({ label, icon, onSelect, destructive }) => (
+                <DropdownMenuItem
+                  key={label}
+                  disabled={blocked}
+                  variant={destructive ? "destructive" : "default"}
+                  onClick={onSelect}
+                >
+                  {icon}
+                  {label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {props.inTrash && items.length > 0 && allTrashed && (
+        <DeleteForeverDialog
+          open={confirmingDelete}
+          onOpenChange={setConfirmingDelete}
+          title={
+            items.length === 1
+              ? "Delete this job forever?"
+              : `Delete ${items.length} jobs forever?`
+          }
+          onConfirm={() => actions.deleteForever(ids)}
+        />
       )}
     </div>
   )

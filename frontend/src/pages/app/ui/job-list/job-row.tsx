@@ -146,7 +146,7 @@ export function JobRow({
         )}
         {showStage && item.stage && (
           <div className="mt-2 flex flex-wrap gap-1">
-            <span className="inline-flex h-5 items-center border px-1.5 text-[0.6875rem] font-medium text-foreground/80">
+            <span className="inline-flex h-5 items-center rounded-lg border px-1.5 text-[0.6875rem] font-medium text-foreground/80">
               {stageLabels[item.stage]}
             </span>
           </div>

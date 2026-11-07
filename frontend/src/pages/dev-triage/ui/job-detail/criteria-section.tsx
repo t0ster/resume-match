@@ -27,7 +27,7 @@ export function CriteriaSection({
     return (
       <section
         aria-labelledby="match-heading"
-        className="border border-dashed p-5"
+        className="rounded-lg border border-dashed p-5"
       >
         <h3
           id="match-heading"
@@ -78,7 +78,7 @@ export function CriteriaSection({
         </div>
         <MatchMeter summary={summary} />
       </div>
-      <ol className="divide-y border">
+      <ol className="divide-y overflow-hidden rounded-lg border">
         {assessments.map((assessment) => {
           const criterion = criterionById.get(assessment.criterionId)
           return (
@@ -120,7 +120,7 @@ function CriterionItem({
             {criterion?.description ??
               `Criterion unavailable (${assessment.criterionId})`}
           </p>
-          <span className="text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
+          <span className="text-xs font-medium text-muted-foreground">
             {criterion
               ? criterion.importance === "required"
                 ? "Required"

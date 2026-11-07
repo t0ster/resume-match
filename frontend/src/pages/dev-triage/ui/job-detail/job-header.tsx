@@ -133,7 +133,7 @@ function CompanyMark({ company }: { company: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-11 shrink-0 items-center justify-center bg-foreground text-sm font-semibold text-background"
+      className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-foreground text-sm font-semibold text-background"
     >
       {initials}
     </span>

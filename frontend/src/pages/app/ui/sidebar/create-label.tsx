@@ -2,7 +2,6 @@ import { useContext, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { labelColorSchema } from "@repo/backend/job-list/schema"
 import { Plus } from "lucide-react"
-import { cn } from "cn"
 import { Button } from "#components/ui/button"
 import { FieldLegend, FieldSet } from "#components/ui/field"
 import { Input } from "#components/ui/input"
@@ -13,7 +12,6 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "#components/ui/popover"
-import { labelColorClasses } from "../../model/labels"
 import type { SavedLabel } from "../../model/types"
 import { createLabel } from "../../api/app.functions"
 import { labelsQueryOptions } from "../../api/app.queries"
@@ -123,10 +121,9 @@ export function CreateLabel() {
                   key={option}
                   value={option}
                   aria-label={option}
-                  className={cn(
-                    "size-5 cursor-pointer rounded-none border-0 ring-offset-2 ring-offset-popover after:inset-0 data-checked:ring-2 data-checked:ring-foreground [&_[data-slot=radio-group-indicator]]:hidden",
-                    labelColorClasses[option].dot
-                  )}
+                  className="size-5 cursor-pointer rounded-none border-0 ring-offset-2 ring-offset-popover after:inset-0 data-checked:ring-2 data-checked:ring-foreground [&_[data-slot=radio-group-indicator]]:hidden"
+                  // Inline, so it beats the radio's checked primary fill in both themes.
+                  style={{ backgroundColor: `var(--color-${option}-500)` }}
                 />
               ))}
             </RadioGroup>

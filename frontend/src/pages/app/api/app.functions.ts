@@ -6,6 +6,7 @@ import {
   getMatchInputSchema,
   listJobEntriesInputSchema,
 } from "@repo/backend/job-list/schema"
+import { resumeVersionRefSchema } from "@repo/backend/profile/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
@@ -100,5 +101,22 @@ export const getJobMatch = createServerFn({ method: "GET" })
       jobList
         .getMatch({ payload: { ...data, userId: profileUserId } })
         .pipe(Effect.catchTag("MatchNotFound", () => Effect.succeed(null)))
+    )
+  )
+
+/** One of the development user's resume versions, with its lines once ready; null when absent. */
+export const getResumeVersion = createServerFn({ method: "GET" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      resumeVersionRefSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(({ data }) =>
+    callBackend(({ profile }) =>
+      profile
+        .getResumeVersion({ payload: { ...data, userId: profileUserId } })
+        .pipe(
+          Effect.catchTag("ResumeVersionNotFound", () => Effect.succeed(null))
+        )
     )
   )

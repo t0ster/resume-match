@@ -125,7 +125,7 @@ function ResumeDetailCard({
     <Card>
       <CardHeader className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+          <p className="mb-2 text-xs font-medium text-muted-foreground">
             Resume · {resumeStatusLabel[resume.status]}
           </p>
           <ResumeTitleEditor
