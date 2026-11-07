@@ -64,7 +64,7 @@ function RawColumn({
       {value === null ? (
         <p className="text-xs text-muted-foreground">{missing}</p>
       ) : (
-        <pre className="overflow-x-auto border bg-muted/30 p-3 font-mono text-xs leading-5">
+        <pre className="overflow-x-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-5">
           {JSON.stringify(value, null, 2)}
         </pre>
       )}

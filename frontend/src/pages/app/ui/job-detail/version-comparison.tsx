@@ -39,7 +39,7 @@ export function VersionComparison({
       <h3 id="compare-versions-heading" className="text-sm font-semibold">
         Compare versions
       </h3>
-      <div className="border">
+      <div className="overflow-hidden rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>

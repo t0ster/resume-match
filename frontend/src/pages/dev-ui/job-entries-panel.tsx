@@ -250,7 +250,7 @@ export function JobEntriesPanel({
         {checkedIds.length > 0 && (
           <section
             aria-label="Checked job actions"
-            className="space-y-3 border p-4"
+            className="space-y-3 rounded-lg border p-4"
           >
             <h3 className="font-semibold">
               Checked jobs ({checkedIds.length})
@@ -265,7 +265,7 @@ export function JobEntriesPanel({
           <section
             key={selected.jobId}
             aria-label="Selected job actions"
-            className="space-y-4 border p-4"
+            className="space-y-4 rounded-lg border p-4"
           >
             <h3 className="font-semibold">Job actions: {selected.title}</h3>
             <JobActionControls jobIds={[selected.jobId]} />

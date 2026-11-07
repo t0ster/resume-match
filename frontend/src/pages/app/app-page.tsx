@@ -446,7 +446,7 @@ function ScopedJobList({
               }
             />
 
-            <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:shadow-[0_0_0_1px_var(--border)]">
+            <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:rounded-xl lg:shadow-[0_0_0_1px_var(--border)]">
               {!ready || view.countOfResume(resumeId) === 0 ? (
                 <JobListStatus
                   state={

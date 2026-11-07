@@ -82,7 +82,7 @@ export function ResumeList({
       <h2
         id="resumes-heading"
         className={cn(
-          "mb-1 px-5 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase",
+          "mb-1 px-5 text-xs font-medium text-muted-foreground",
           collapsed && "sr-only"
         )}
       >

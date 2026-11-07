@@ -71,6 +71,7 @@ export function AppSidebar({
     collapsed,
   })
   const list = collapsed ? "space-y-0.5 px-2" : "space-y-0.5 pr-3"
+  // Rail only: expanded groups are marked by their headings and the nav gap.
   const rule = <hr className="mx-3 border-sidebar-border" />
 
   return (
@@ -91,10 +92,7 @@ export function AppSidebar({
           collapsed={collapsed}
         />
       </div>
-      {/* Resume scopes filter every folder below; the rule keeps them from reading as folders. */}
-      <hr
-        className={cn("border-sidebar-border", collapsed ? "mx-3" : "mx-5")}
-      />
+      {collapsed && rule}
 
       <ul className={list}>
         <FolderLink
@@ -116,12 +114,12 @@ export function AppSidebar({
         />
       </ul>
 
+      {collapsed && rule}
       <section aria-labelledby="pipeline-heading">
-        {collapsed && rule}
         <h2
           id="pipeline-heading"
           className={cn(
-            "mb-1 flex items-center gap-2 px-5 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase",
+            "mb-1 flex items-center gap-2 px-5 text-xs font-medium text-muted-foreground",
             collapsed && "sr-only"
           )}
         >
@@ -145,8 +143,8 @@ export function AppSidebar({
           })}
         </ul>
       </section>
+      {collapsed && rule}
       <section aria-labelledby="labels-heading">
-        {collapsed && rule}
         <div
           className={cn(
             "mb-1 flex items-center justify-between pr-4 pl-5",
@@ -155,7 +153,7 @@ export function AppSidebar({
         >
           <h2
             id="labels-heading"
-            className="text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase"
+            className="text-xs font-medium text-muted-foreground"
           >
             Labels
           </h2>

@@ -12,6 +12,7 @@ import { cn } from "cn"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -261,11 +262,13 @@ export function EntryDetail({
                       <SelectValue placeholder="Choose a resume" />
                     </SelectTrigger>
                     <SelectContent>
-                      {item.matches.map(({ resumeId }) => (
-                        <SelectItem key={resumeId} value={resumeId}>
-                          {titles.get(resumeId) ?? "Resume"}
-                        </SelectItem>
-                      ))}
+                      <SelectGroup>
+                        {item.matches.map(({ resumeId }) => (
+                          <SelectItem key={resumeId} value={resumeId}>
+                            {titles.get(resumeId) ?? "Resume"}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
                     </SelectContent>
                   </Select>
                 )}

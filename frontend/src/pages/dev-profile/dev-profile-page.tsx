@@ -31,7 +31,7 @@ export function DevProfilePage() {
   return (
     <main className="mx-auto min-h-svh max-w-6xl px-5 py-10 sm:px-10 sm:py-16">
       <header className="mb-10 space-y-4 border-b pb-8">
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase">
+        <div className="flex items-center gap-2 text-xs font-medium">
           <UserRound className="size-4" aria-hidden="true" />
           Resume match / Profile
         </div>

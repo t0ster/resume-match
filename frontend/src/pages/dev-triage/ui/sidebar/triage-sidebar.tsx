@@ -84,7 +84,7 @@ export function TriageSidebar({
     >
       {resumeNavigation ?? (
         <div className="px-5 pt-1">
-          <p className="mb-1 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
+          <p className="mb-1 text-xs font-medium text-muted-foreground">
             Resume
           </p>
           <ResumeBucketPicker
@@ -118,7 +118,7 @@ export function TriageSidebar({
       <section aria-labelledby="pipeline-heading">
         <h2
           id="pipeline-heading"
-          className="mb-1 flex items-center gap-2 px-5 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase"
+          className="mb-1 flex items-center gap-2 px-5 text-xs font-medium text-muted-foreground"
         >
           <BriefcaseBusiness aria-hidden="true" className="size-3.5" />
           Pipeline
@@ -143,7 +143,7 @@ export function TriageSidebar({
         <div className="mb-1 flex items-center justify-between pr-3 pl-5">
           <h2
             id="labels-heading"
-            className="flex items-center gap-2 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase"
+            className="flex items-center gap-2 text-xs font-medium text-muted-foreground"
           >
             <Archive aria-hidden="true" className="size-3.5" />
             Labels

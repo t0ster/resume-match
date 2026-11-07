@@ -38,6 +38,7 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -327,13 +328,15 @@ export function ProfilePreferences() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {languageLevelOptions.map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {value === "native"
-                              ? "Native"
-                              : value.toUpperCase()}
-                          </SelectItem>
-                        ))}
+                        <SelectGroup>
+                          {languageLevelOptions.map((value) => (
+                            <SelectItem key={value} value={value}>
+                              {value === "native"
+                                ? "Native"
+                                : value.toUpperCase()}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
                       </SelectContent>
                     </Select>
                   </Field>

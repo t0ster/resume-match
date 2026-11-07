@@ -40,7 +40,7 @@ export function AppHeader({
           sidebarCollapsed ? "lg:-ml-4 lg:w-14 lg:justify-center" : "lg:w-60"
         )}
       >
-        <span className="flex size-8 items-center justify-center bg-foreground text-background">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-foreground text-background">
           <BriefcaseBusiness aria-hidden="true" className="size-4" />
         </span>
         <span

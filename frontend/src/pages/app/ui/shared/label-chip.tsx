@@ -26,7 +26,7 @@ export function JobLabelChips({
       <span
         key={label.id}
         className={cn(
-          "inline-flex h-5 shrink-0 items-center px-1.5 text-[0.6875rem] font-medium",
+          "inline-flex h-5 shrink-0 items-center rounded-lg px-1.5 text-[0.6875rem] font-medium",
           labelColorClasses[label.color].chip
         )}
       >
