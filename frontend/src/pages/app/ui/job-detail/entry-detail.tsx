@@ -310,7 +310,8 @@ export function EntryDetail({
       <div
         role="toolbar"
         aria-label="Job actions and navigation"
-        className="flex min-h-12 shrink-0 flex-wrap items-center gap-0.5 border-b px-2"
+        // A fixed single row; narrow, secondary actions move into "More actions".
+        className="@container/job-toolbar flex h-12 shrink-0 items-center gap-0.5 border-b px-2"
       >
         <IconAction
           label="Back to list"
