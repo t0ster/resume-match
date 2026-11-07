@@ -48,6 +48,9 @@ export function VersionComparison({
               <TableHead>Criteria met</TableHead>
               <TableHead>{rowScoreLabels.cvRelevance.name}</TableHead>
               <TableHead>{rowScoreLabels.seniorityFit.name}</TableHead>
+              <TableHead>
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -84,7 +87,6 @@ export function VersionComparison({
                         <Check aria-hidden="true" className="text-sky-700" />
                       )}
                     </Button>
-                    <CopyButton value={version.id} label="Copy version ID" />
                   </TableCell>
                   {match ? (
                     <>
@@ -114,6 +116,9 @@ export function VersionComparison({
                           : "Not evaluated yet"}
                     </TableCell>
                   )}
+                  <TableCell className="text-right">
+                    <CopyButton value={version.id} label="Copy version ID" />
+                  </TableCell>
                 </TableRow>
               )
             })}
