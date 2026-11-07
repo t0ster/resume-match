@@ -6,7 +6,10 @@ import {
   getMatchInputSchema,
   listJobEntriesInputSchema,
 } from "@repo/backend/job-list/schema"
-import { resumeVersionRefSchema } from "@repo/backend/profile/schema"
+import {
+  renameResumeVersionInputSchema,
+  resumeVersionRefSchema,
+} from "@repo/backend/profile/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
@@ -118,5 +121,20 @@ export const getResumeVersion = createServerFn({ method: "GET" })
         .pipe(
           Effect.catchTag("ResumeVersionNotFound", () => Effect.succeed(null))
         )
+    )
+  )
+
+/** Renames one of the development user's resume versions; its text stays immutable. */
+export const renameResumeVersion = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      renameResumeVersionInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(async ({ data }) =>
+    callBackend((api) =>
+      api.profile.renameResumeVersion({
+        payload: { ...data, userId: profileUserId },
+      })
     )
   )

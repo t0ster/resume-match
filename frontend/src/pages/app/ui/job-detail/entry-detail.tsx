@@ -281,7 +281,8 @@ export function EntryDetail({
           ? undefined
           : {
               resumeVersionId: selectedVersionId,
-              title: `${inspectedResume?.title ?? "Resume"} · ${selectedVersion?.title ?? "Version"}`,
+              resumeTitle: inspectedResume?.title ?? "Resume",
+              versionTitle: selectedVersion?.title ?? "Version",
               citation: citation?.citation,
             }
       }
