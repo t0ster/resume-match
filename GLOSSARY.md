@@ -29,6 +29,10 @@ A resume version's structured resume, computed from its Markdown, with its analy
 A resume prepared for matching: its numbered lines and its roles as stated; independent of the current date.
 _Avoid_: Structured variant, structured candidate, prepared resume
 
+**Resume template**:
+The one fixed layout every resume version is exported in as a PDF, the same for all users. A version fits it only if it states every field the layout requires and has no section the layout lacks.
+_Avoid_: User's template, theme
+
 **Stated role**:
 One job in a resume, with the dates the resume states; a current role has no end date.
 

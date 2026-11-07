@@ -10,7 +10,7 @@ is one deployable (a modular monolith) with Restate for durable background work.
 
 ## Decision
 
-- Four domain modules, each owning its data and lifecycle, plus `endpoints`:
+- Five domain modules, each owning its data and lifecycle, plus `endpoints`:
   - `profile`: profiles, resumes, resume versions and their text extraction (`ResumeProcessing`,
     keyed by resume version ID; an original version's ID is its resume's).
   - `postings`: global job postings, one per job ID: fetch via job-scraper, normalize, store
@@ -18,16 +18,18 @@ is one deployable (a modular monolith) with Restate for durable background work.
   - `pipeline`: imports (`JobImports`, `JobImportBatch`) and the import log, job analysis
     (`JobAnalysis`, `JobAnalysisSteps`), resume analysis (`ResumeAnalysis`) and matching
     (`MatchingTriggers`, `PairMatching`, `JobMatching`). Knows nothing about job lists or triage.
+  - `resume-export`: resume template filling (`TemplateFilling`, keyed by resume version ID), the
+    stored filled templates and their rendering as HTML and PDF; reads versions through Profile.
   - `job-list`: what the user sees and curates: entries, triage, notes, labels, and the paged list
     over its own copies of postings, job classifiers and match list items.
   - `endpoints`: the HTTP API and the Restate endpoint; composes reads across modules (e.g. a
     resume's status from its text status and its resume analysis) and wires events to consumers.
-- Layers (`backend/.dependency-cruiser.cjs`): endpoints → job-list → pipeline → profile, postings
-  → libraries and `db`. A module never imports a higher one or a peer. Events go up through
-  listener ports wired in `endpoints/restate`; commands and reads go down.
+- Layers (`backend/.dependency-cruiser.cjs`): endpoints → job-list → pipeline, resume-export →
+  profile, postings → libraries and `db`. A module never imports a higher one or a peer. Events go
+  up through listener ports wired in `endpoints/restate`; commands and reads go down.
 - Each module owns its tables in private `lib/tables.ts`, in its own Postgres schema (`profile`,
-  `postings`, `pipeline`, `job_list`). No foreign keys cross modules and runtime code never reads
-  another module's tables; modules keep each other's IDs and call public services.
+  `postings`, `pipeline`, `job_list`, `resume_export`). No foreign keys cross modules and runtime
+  code never reads another module's tables; modules keep each other's IDs and call public services.
 - Events, as durable one-way Restate sends:
   - `ResumeVersionAdded` (profile, IDs only; versions' text is immutable) →
     `ResumeAnalysis.onResumeVersionAdded`.
