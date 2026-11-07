@@ -24,6 +24,7 @@ import {
   type TextStatus,
 } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
+import { ResumeExport } from "#packages/resume-export/service";
 
 import { BackendApi } from "./api";
 
@@ -185,6 +186,18 @@ const notesHandlers = HttpApiBuilder.group(
   }),
 ).pipe(Layer.provide(Notes.layer));
 
+const resumeExportHandlers = HttpApiBuilder.group(
+  BackendApi,
+  "resumeExport",
+  Effect.fn(function* (handlers) {
+    const resumeExport = yield* ResumeExport.Service;
+    return handlers.handleAll({
+      preview: ({ payload }) => resumeExport.preview(payload),
+      pdf: ({ payload }) => resumeExport.pdf(payload),
+    });
+  }),
+).pipe(Layer.provide(ResumeExport.layer));
+
 const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
   Layer.provide([
     profileHandlers,
@@ -192,6 +205,7 @@ const apiRoutes = HttpApiBuilder.layer(BackendApi).pipe(
     pipelineHandlers,
     jobListHandlers,
     notesHandlers,
+    resumeExportHandlers,
   ]),
 );
 

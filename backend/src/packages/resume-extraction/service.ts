@@ -2,7 +2,7 @@
  * PDF to Markdown conversion by one model call. Expected model failures are {@link ModelError}s;
  * unexpected failures are defects.
  */
-export * as PdfToMarkdown from "./service";
+export * as ResumeExtraction from "./service";
 
 import { generateText } from "ai";
 import { Context, Effect, Layer } from "effect";
@@ -14,12 +14,12 @@ export interface Interface {
    * Converts a PDF document to Markdown; blank when it has no readable text.
    * One model call without retries: callers own retrying.
    */
-  readonly convert: (pdf: Uint8Array) => Effect.Effect<string, ModelError>;
+  readonly fromPdf: (pdf: Uint8Array) => Effect.Effect<string, ModelError>;
 }
 
 /** PDF to Markdown conversion. */
 export class Service extends Context.Service<Service, Interface>()(
-  "resume-match/pdf-to-markdown/PdfToMarkdown",
+  "resume-match/resume-extraction/ResumeExtraction",
 ) {}
 
 const prompt = `Convert this PDF to Markdown.
@@ -37,7 +37,7 @@ If the PDF has no readable text, reply with nothing.`;
 export const layer = Layer.succeed(
   Service,
   Service.of({
-    convert: Effect.fn("PdfToMarkdown.convert")((pdf) =>
+    fromPdf: Effect.fn("ResumeExtraction.fromPdf")((pdf) =>
       Effect.tryPromise({
         try: (signal) =>
           generateText({
@@ -58,7 +58,10 @@ export const layer = Layer.succeed(
             ],
           }).then(({ text }) => text),
         catch: (cause) => cause,
-      }).pipe(Effect.timeout("300 seconds"), Effect.catch(modelFailure("pdf-to-markdown:convert"))),
+      }).pipe(
+        Effect.timeout("300 seconds"),
+        Effect.catch(modelFailure("resume-extraction:fromPdf")),
+      ),
     ),
   }),
 );

@@ -7,6 +7,7 @@ import { CopyButton } from "#components/ui/copy-button"
 import { MarkdownContent } from "#components/ui/markdown-content"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#components/ui/tabs"
 import { resumeVersionQueryOptions } from "#pages/app/api/app.queries.ts"
+import { ResumeExportActions } from "./resume-export-actions"
 import { VersionTitleEditor } from "./version-title-editor"
 
 /** A cited line to scroll to and highlight, with its criterion's other cited lines. */
@@ -124,7 +125,16 @@ function ResumeLines({
           />
         </div>
         {ready?.markdown && (
-          <CopyButton value={ready.markdown} label="Copy resume as Markdown" />
+          <div className="flex shrink-0 items-center gap-1">
+            <ResumeExportActions
+              resumeVersionId={resumeVersionId}
+              versionTitle={versionTitle}
+            />
+            <CopyButton
+              value={ready.markdown}
+              label="Copy resume as Markdown"
+            />
+          </div>
         )}
       </div>
       <div

@@ -21,7 +21,7 @@ const PACKAGES_ROOT = "src/packages";
 const PACKAGE_LAYERS = [
   ["endpoints/api", "endpoints/restate"],
   ["job-list"],
-  ["pipeline"],
+  ["pipeline", "resume-export"],
   ["profile", "postings"],
   ["matching-core", "notes"],
   [
@@ -29,7 +29,7 @@ const PACKAGE_LAYERS = [
     "structured-resume",
     "classify",
     "job-scraper",
-    "pdf-to-markdown",
+    "resume-extraction",
     "structured-resume-v0",
     "structured-job",
   ],

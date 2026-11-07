@@ -6,6 +6,8 @@ CREATE SCHEMA "postings";
 --> statement-breakpoint
 CREATE SCHEMA "profile";
 --> statement-breakpoint
+CREATE SCHEMA "resume_export";
+--> statement-breakpoint
 CREATE TABLE "job_list"."entries" (
 	"profile_id" uuid,
 	"job_id" text,
@@ -183,6 +185,12 @@ CREATE TABLE "profile"."resumes" (
 	"creation_invocation_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone
+);
+--> statement-breakpoint
+CREATE TABLE "resume_export"."filled_templates" (
+	"resume_version_id" text PRIMARY KEY,
+	"template" jsonb NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE INDEX "entries_listed_idx" ON "job_list"."entries" ("profile_id") WHERE "deleted_at" is null;--> statement-breakpoint

@@ -84,6 +84,7 @@ import {
   resumeVersionSchema,
   updateProfileInputSchema,
 } from "#packages/profile/schema";
+import { ResumeNotExportable } from "#packages/resume-export/schema";
 
 /** Profile-owned profiles, resumes and their versions. */
 export class ProfileApi extends HttpApiGroup.make("profile")
@@ -270,6 +271,22 @@ export class NotesApi extends HttpApiGroup.make("notes")
   )
   .prefix("/notes") {}
 
+/** Resume versions exported in the resume template. */
+export class ResumeExportApi extends HttpApiGroup.make("resumeExport")
+  .add(
+    HttpApiEndpoint.post("preview", "/preview", {
+      payload: resumeVersionRefSchema,
+      success: Schema.Struct({ name: Schema.String, html: Schema.String }),
+      error: [ResumeVersionNotFound, ResumeNotExportable],
+    }),
+    HttpApiEndpoint.post("pdf", "/pdf", {
+      payload: resumeVersionRefSchema,
+      success: Schema.Struct({ name: Schema.String, pdf: Schema.Uint8ArrayFromBase64 }),
+      error: [ResumeVersionNotFound, ResumeNotExportable],
+    }),
+  )
+  .prefix("/resume-export") {}
+
 /** The backend HTTP API: serve it with `apiServerLayer`, call it through `HttpApiClient`. */
 export class BackendApi extends HttpApi.make("backend").add(
   ProfileApi,
@@ -277,4 +294,5 @@ export class BackendApi extends HttpApi.make("backend").add(
   PipelineApi,
   JobListApi,
   NotesApi,
+  ResumeExportApi,
 ) {}
