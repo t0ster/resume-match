@@ -125,7 +125,8 @@ export function CreateLabel() {
                   aria-label={option}
                   className={cn(
                     "size-5 cursor-pointer rounded-none border-0 ring-offset-2 ring-offset-popover after:inset-0 data-checked:ring-2 data-checked:ring-foreground [&_[data-slot=radio-group-indicator]]:hidden",
-                    labelColorClasses[option].dot
+                    labelColorClasses[option].dot,
+                    labelColorClasses[option].swatch
                   )}
                 />
               ))}
