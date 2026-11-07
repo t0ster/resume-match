@@ -56,6 +56,18 @@
       ]
     },
     {
+      "statementType": "create_schema",
+      "statementTarget": [
+        "schema",
+        "resume_export"
+      ],
+      "writes": [
+        "s|sch|resume_export",
+        "n|sch|resume_export",
+        "e|sch|resume_export"
+      ]
+    },
+    {
       "statementType": "create_table",
       "statementTarget": [
         "table",
@@ -340,6 +352,25 @@
       ],
       "reads": [
         "n|sch|profile"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "resume_export",
+        "filled_templates"
+      ],
+      "writes": [
+        "s|tbl|resume_export.filled_templates",
+        "n|tbl|resume_export.filled_templates",
+        "e|tbl|resume_export.filled_templates",
+        "n|rel|resume_export.filled_templates",
+        "n|type|resume_export.filled_templates",
+        "n|rel|resume_export.filled_templates_pkey"
+      ],
+      "reads": [
+        "n|sch|resume_export"
       ]
     },
     {
@@ -736,6 +767,10 @@
       "entityType": "schemas"
     },
     {
+      "name": "resume_export",
+      "entityType": "schemas"
+    },
+    {
       "schema": "job_list",
       "name": "entries",
       "isRlsEnabled": false,
@@ -822,6 +857,12 @@
     {
       "schema": "profile",
       "name": "resumes",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "resume_export",
+      "name": "filled_templates",
       "isRlsEnabled": false,
       "entityType": "tables"
     },
@@ -2473,6 +2514,45 @@
       "entityType": "columns"
     },
     {
+      "schema": "resume_export",
+      "table": "filled_templates",
+      "name": "resume_version_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "resume_export",
+      "table": "filled_templates",
+      "name": "template",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "resume_export",
+      "table": "filled_templates",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
       "schema": "job_list",
       "table": "entries",
       "name": "entries_listed_idx",
@@ -3043,6 +3123,16 @@
       "name": "resumes_pkey",
       "columns": [
         "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "resume_export",
+      "table": "filled_templates",
+      "name": "filled_templates_pkey",
+      "columns": [
+        "resume_version_id"
       ],
       "nameExplicit": false,
       "entityType": "pks"

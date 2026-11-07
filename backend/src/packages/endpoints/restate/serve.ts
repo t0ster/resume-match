@@ -24,6 +24,7 @@ import {
 import { PostingsRestateHandlers } from "#packages/postings/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 import { ResumeVersionAddedListener } from "#packages/profile/service";
+import { ResumeExportRestateHandlers } from "#packages/resume-export/restate.handlers";
 
 // Each package's handler Layer registers its services with the endpoint; job fetching uses the
 // fetch HTTP client. Restate streams both
@@ -75,6 +76,7 @@ export const restateServerLayer = Layer.mergeAll(
   PostingsRestateHandlers,
   PipelineRestateHandlers.pipe(Layer.provide(pipelineListenersLayer)),
   JobListRestateHandlers,
+  ResumeExportRestateHandlers,
 ).pipe(
   Layer.provide([Restate.layerHttp, FetchHttpClient.layer]),
   (handlers) => HttpRouter.serve(handlers, { disableLogger: true }),

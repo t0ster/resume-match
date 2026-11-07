@@ -25,6 +25,10 @@ export const appSettings = Config.all({
   /** Path to the `curl-impersonate` binary; checked only when a curl-impersonate request runs. */
   // Not `CURL_IMPERSONATE`: curl-impersonate itself reads that variable as its target name.
   curlImpersonateBin: Config.option(Config.NonEmptyString("CURL_IMPERSONATE_BIN")),
+  /** Path to the Chrome binary that prints resume PDFs; checked only when a PDF is printed. */
+  chromePath: Config.String("CHROME_PATH").pipe(
+    Config.withDefault("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+  ),
 });
 
 /** Settings type, as read by {@link appSettings}. */
