@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react"
+import type { ReactNode } from "react"
+import { useDefaultLayout } from "react-resizable-panels"
 import { useQuery } from "@tanstack/react-query"
 import {
   ArrowLeft,
@@ -30,6 +32,11 @@ import type {
   MatchDetailState,
 } from "../../state/use-job-detail"
 import { Button } from "#components/ui/button"
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "#components/ui/resizable"
 import { RefreshFailure } from "../refresh-failure"
 import { IconAction } from "../shared/icon-action"
 import { MatchFacts } from "./entry-facts"
@@ -47,8 +54,13 @@ import type { ResumeCitation, SideTab } from "./side-panel"
 
 const titleId = "job-detail-title"
 
-/** Width the job pane needs to dock the side panel beside its content (42rem). */
-const dockedMinRem = 42
+/** Docked minimums: the job column keeps the criteria usable, the side panel its lines. */
+const contentMinRem = 24
+const sideMinRem = 20
+/** The docked group's panel ids; the saved layout is keyed by them. */
+const panelIds = { content: "content", side: "side" } as const
+/** The resize handle's width (w-px). */
+const handlePx = 1
 
 /** The side panel's tab for this session; the pane remounts per job, so it lives outside it. */
 let sideTabMemory: SideTab = "resume"
@@ -128,7 +140,7 @@ export function EntryDetail({
     ...resumeVersionQueryOptions(selectedVersionId ?? ""),
     enabled: selectedVersionId !== undefined,
   })
-  const body = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLElement>(null)
   const [docked, setDocked] = useState(false)
   // Measured before paint, so a docked panel never flashes stacked.
   useLayoutEffect(() => {
@@ -138,13 +150,18 @@ export function EntryDetail({
       const rem = parseFloat(
         getComputedStyle(document.documentElement).fontSize
       )
-      setDocked(element.clientWidth >= dockedMinRem * rem)
+      // Dock only when both panel minimums and the handle fit.
+      setDocked(
+        element.clientWidth >= (contentMinRem + sideMinRem) * rem + handlePx
+      )
     }
     sync()
     const observer = new ResizeObserver(sync)
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
+  // Lives here, not in the editor: docking or stacking the side panel remounts the editor.
+  const [noteDraft, setNoteDraft] = useState<string>()
   const [tab, setTabState] = useState(sideTabMemory)
   const setTab = (next: SideTab) => {
     sideTabMemory = next
@@ -164,8 +181,129 @@ export function EntryDetail({
   const selectedVersion = inspectedResume?.versions.find(
     ({ id }) => id === selectedVersionId
   )
+  const content = (
+    <div className="space-y-8 px-6 py-6 lg:px-8">
+      <JobHeader
+        item={item}
+        detail={job.kind === "loaded" ? job.detail : undefined}
+        titleId={titleId}
+      />
+      <section aria-labelledby="match-heading" className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <div>
+            <h3 id="match-heading" className="text-sm font-semibold">
+              Match
+            </h3>
+            {detail?.matchStatus === "ready" && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                As of {monthLabel(detail.asOf)}
+              </p>
+            )}
+          </div>
+          {item.matches.length > 0 && (
+            <Select
+              items={item.matches.map(({ resumeId }) => ({
+                value: resumeId,
+                label: titles.get(resumeId) ?? "Resume",
+              }))}
+              value={inspectedResumeId ?? null}
+              onValueChange={(value) =>
+                value !== null && onInspectedResumeChange(value)
+              }
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Resume"
+                className="max-w-64 min-w-40"
+              >
+                <FileUser className="text-muted-foreground" />
+                <SelectValue placeholder="Choose a resume" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {item.matches.map(({ resumeId }) => (
+                    <SelectItem key={resumeId} value={resumeId}>
+                      {titles.get(resumeId) ?? "Resume"}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+        {inspectedResume &&
+          inspectedResume.versions.length > 1 &&
+          selectedVersionId !== undefined &&
+          job.kind === "loaded" && (
+            <VersionComparison
+              resume={inspectedResume}
+              versionMatches={job.detail.versionMatches}
+              selectedVersionId={selectedVersionId}
+              onSelect={onPickedVersionChange}
+            />
+          )}
+        {detail ? (
+          <MatchFacts
+            detail={detail}
+            scores={{ ...shownMatch?.scores }}
+            noMatch={
+              item.matches.length > 0
+                ? "No match for this version yet."
+                : "No resume has a match for this job."
+            }
+          />
+        ) : (
+          job.kind === "loaded" && <MatchPending match={match} />
+        )}
+        {match.kind === "loaded" && match.refreshFailure && (
+          <RefreshFailure what="match" failure={match.refreshFailure} />
+        )}
+      </section>
+      <DetailContent
+        state={job}
+        detail={detail}
+        jobId={item.id}
+        inspected={shownMatch}
+        onCite={cite}
+      />
+    </div>
+  )
+  const sidePanel = (
+    <SidePanel
+      docked={docked}
+      tab={tab}
+      onTabChange={setTab}
+      note={
+        job.kind === "loaded" ? (
+          <JobNoteEditor
+            jobId={item.id}
+            note={job.detail.note}
+            disabled={writing}
+            draft={noteDraft}
+            setDraft={setNoteDraft}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {job.kind === "loading"
+              ? "Loading note…"
+              : "The note is unavailable while job details are."}
+          </p>
+        )
+      }
+      resume={
+        selectedVersionId === undefined
+          ? undefined
+          : {
+              resumeVersionId: selectedVersionId,
+              title: `${inspectedResume?.title ?? "Resume"} · ${selectedVersion?.title ?? "Version"}`,
+              citation: citation?.citation,
+            }
+      }
+    />
+  )
   return (
     <article
+      ref={body}
       aria-labelledby={titleId}
       className={cn("flex min-h-0 flex-col", className)}
     >
@@ -210,137 +348,84 @@ export function EntryDetail({
           </IconAction>
         </div>
       </div>
-      {/* Docked: content and panel scroll side by side. Stacked: the panel follows the content. */}
-      <div
-        ref={body}
-        className={cn(
-          "flex min-h-0 flex-1",
-          docked ? "flex-row" : "flex-col overflow-y-auto overscroll-contain"
-        )}
-      >
-        <div
-          className={cn(
-            "min-w-0",
-            docked && "min-h-0 flex-1 overflow-y-auto overscroll-contain"
-          )}
-        >
-          <div className="mx-auto max-w-3xl space-y-8 px-6 py-6 lg:px-8">
-            <JobHeader
-              item={item}
-              detail={job.kind === "loaded" ? job.detail : undefined}
-              titleId={titleId}
-            />
-            <section aria-labelledby="match-heading" className="space-y-3">
-              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-                <div>
-                  <h3 id="match-heading" className="text-sm font-semibold">
-                    Match
-                  </h3>
-                  {detail?.matchStatus === "ready" && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      As of {monthLabel(detail.asOf)}
-                    </p>
-                  )}
-                </div>
-                {item.matches.length > 0 && (
-                  <Select
-                    items={item.matches.map(({ resumeId }) => ({
-                      value: resumeId,
-                      label: titles.get(resumeId) ?? "Resume",
-                    }))}
-                    value={inspectedResumeId ?? null}
-                    onValueChange={(value) =>
-                      value !== null && onInspectedResumeChange(value)
-                    }
-                  >
-                    <SelectTrigger
-                      size="sm"
-                      aria-label="Resume"
-                      className="max-w-64 min-w-40"
-                    >
-                      <FileUser className="text-muted-foreground" />
-                      <SelectValue placeholder="Choose a resume" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {item.matches.map(({ resumeId }) => (
-                          <SelectItem key={resumeId} value={resumeId}>
-                            {titles.get(resumeId) ?? "Resume"}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-              {inspectedResume &&
-                inspectedResume.versions.length > 1 &&
-                selectedVersionId !== undefined &&
-                job.kind === "loaded" && (
-                  <VersionComparison
-                    resume={inspectedResume}
-                    versionMatches={job.detail.versionMatches}
-                    selectedVersionId={selectedVersionId}
-                    onSelect={onPickedVersionChange}
-                  />
-                )}
-              {detail ? (
-                <MatchFacts
-                  detail={detail}
-                  scores={{ ...shownMatch?.scores }}
-                  noMatch={
-                    item.matches.length > 0
-                      ? "No match for this version yet."
-                      : "No resume has a match for this job."
-                  }
-                />
-              ) : (
-                job.kind === "loaded" && <MatchPending match={match} />
-              )}
-              {match.kind === "loaded" && match.refreshFailure && (
-                <RefreshFailure what="match" failure={match.refreshFailure} />
-              )}
-            </section>
-            <DetailContent
-              state={job}
-              detail={detail}
-              jobId={item.id}
-              inspected={shownMatch}
-              onCite={cite}
-            />
-          </div>
-        </div>
-        <SidePanel
-          docked={docked}
-          tab={tab}
-          onTabChange={setTab}
-          note={
-            job.kind === "loaded" ? (
-              <JobNoteEditor
-                jobId={item.id}
-                note={job.detail.note}
-                disabled={writing}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {job.kind === "loading"
-                  ? "Loading note…"
-                  : "The note is unavailable while job details are."}
-              </p>
-            )
+      {docked ? (
+        <DockedLayout
+          content={
+            <div className="h-full overflow-y-auto overscroll-contain">
+              {content}
+            </div>
           }
-          resume={
-            selectedVersionId === undefined
-              ? undefined
-              : {
-                  resumeVersionId: selectedVersionId,
-                  title: `${inspectedResume?.title ?? "Resume"} · ${selectedVersion?.title ?? "Version"}`,
-                  citation: citation?.citation,
-                }
-          }
+          side={sidePanel}
         />
-      </div>
+      ) : (
+        // Stacked: the panel follows the content.
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+          {content}
+          {sidePanel}
+        </div>
+      )}
     </article>
+  )
+}
+
+/**
+ * localStorage, minus saved layouts that are not exactly { content, side } numbers: the library
+ * reads them unchecked and would crash. An invalid value falls back to the defaults and is
+ * overwritten by the next resize.
+ */
+const validatedLayoutStorage = {
+  getItem: (key: string) => {
+    const item = localStorage.getItem(key)
+    try {
+      const layout: unknown = item === null ? null : JSON.parse(item)
+      return layout !== null &&
+        typeof layout === "object" &&
+        !Array.isArray(layout) &&
+        Object.keys(layout).sort().join() ===
+          Object.values(panelIds).sort().join() &&
+        Object.values(layout).every((size) => typeof size === "number")
+        ? item
+        : null
+    } catch {
+      return null
+    }
+  },
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+}
+
+/**
+ * Docked: content and side panel scroll side by side, split by a handle. Rendered only after the
+ * client measures the pane, so the stored width never meets server HTML.
+ */
+function DockedLayout({
+  content,
+  side,
+}: {
+  content: ReactNode
+  side: ReactNode
+}) {
+  const layout = useDefaultLayout({
+    id: "job-detail-side-panel",
+    storage: validatedLayoutStorage,
+  })
+  return (
+    <ResizablePanelGroup
+      defaultLayout={layout.defaultLayout}
+      onLayoutChanged={layout.onLayoutChanged}
+      className="min-h-0 flex-1"
+    >
+      <ResizablePanel id={panelIds.content} minSize={`${contentMinRem}rem`}>
+        {content}
+      </ResizablePanel>
+      <ResizableHandle withHandle />
+      <ResizablePanel
+        id={panelIds.side}
+        defaultSize="40%"
+        minSize={`${sideMinRem}rem`}
+      >
+        {side}
+      </ResizablePanel>
+    </ResizablePanelGroup>
   )
 }
 
@@ -430,7 +515,7 @@ function DetailContent({
             </h3>
             <MarkdownContent
               markdown={detail.jobMarkdown || "No description available."}
-              className="text-sm leading-6 break-words text-foreground/90"
+              className="max-w-prose text-sm leading-6 break-words text-foreground/90"
             />
             <p className="text-xs text-muted-foreground">
               Last fetched {longDate(detail.lastFetchedAt)} · {jobId}

@@ -1,5 +1,4 @@
 import { Schema } from "effect"
-import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { setJobNoteInputSchema } from "@repo/backend/job-list/schema"
@@ -11,19 +10,24 @@ import { jobActionMutationKey, jobQueryKey } from "../../api/app.queries"
 import type { JobDetailFacts, JobListItem } from "../../model/types"
 
 /**
- * Explicit note save; the note belongs to the job, whichever resume is inspected. The local draft
- * is discarded when this job's pane unmounts.
+ * Explicit note save; the note belongs to the job, whichever resume is inspected. The pane owns
+ * the draft, so it survives this editor remounting when the side panel docks or stacks, and is
+ * discarded when this job's pane unmounts.
  */
 export function JobNoteEditor({
   jobId,
   note,
   disabled,
+  draft,
+  setDraft,
 }: {
   jobId: JobListItem["id"]
   note: JobDetailFacts["note"]
   disabled: boolean
+  /** Undefined while the saved note is shown unchanged. */
+  draft: string | undefined
+  setDraft: React.Dispatch<React.SetStateAction<string | undefined>>
 }): React.JSX.Element {
-  const [draft, setDraft] = useState<string>()
   const text = draft ?? note ?? ""
   const client = useQueryClient()
   // The job's read, shared by every inspected version.

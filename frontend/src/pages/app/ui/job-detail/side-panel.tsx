@@ -48,9 +48,8 @@ export function SidePanel({
       aria-label="Job side panel"
       className={cn(
         "flex flex-col bg-background",
-        docked
-          ? "w-[45%] max-w-md shrink-0 border-l"
-          : "h-[80vh] shrink-0 border-t"
+        // Docked, the resizable panel sets the width and its handle draws the border.
+        docked ? "h-full" : "h-[80vh] shrink-0 border-t"
       )}
     >
       <Tabs

@@ -39,14 +39,19 @@ export function VersionComparison({
       <h3 id="compare-versions-heading" className="text-sm font-semibold">
         Compare versions
       </h3>
+      {/* Labels and titles wrap so the table fits a narrow job column without scrolling. */}
       <div className="overflow-hidden rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Version</TableHead>
-              <TableHead>Criteria met</TableHead>
-              <TableHead>{rowScoreLabels.cvRelevance.name}</TableHead>
-              <TableHead>{rowScoreLabels.seniorityFit.name}</TableHead>
+              <TableHead className="whitespace-normal">Version</TableHead>
+              <TableHead className="whitespace-normal">Criteria met</TableHead>
+              <TableHead className="whitespace-normal">
+                {rowScoreLabels.cvRelevance.name}
+              </TableHead>
+              <TableHead className="whitespace-normal">
+                {rowScoreLabels.seniorityFit.name}
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -65,13 +70,13 @@ export function VersionComparison({
                   )}
                   onClick={() => onSelect(version.id)}
                 >
-                  <TableCell>
+                  <TableCell className="whitespace-normal">
                     <Button
                       variant="ghost"
                       size="sm"
                       aria-pressed={isSelected}
                       aria-label={`Show ${version.title} version match`}
-                      className="h-auto gap-2 px-1 py-1 text-left font-normal focus-visible:ring-2"
+                      className="h-auto gap-2 px-1 py-1 text-left font-normal whitespace-normal focus-visible:ring-2"
                       onClick={(event) => {
                         event.stopPropagation()
                         onSelect(version.id)
@@ -87,7 +92,7 @@ export function VersionComparison({
                   {match ? (
                     <>
                       <TableCell>
-                        <MatchMeter match={match.match} />
+                        <MatchMeter match={match.match} className="flex-wrap" />
                       </TableCell>
                       <TableCell className="tabular-nums">
                         {match.scores.cvRelevance === undefined

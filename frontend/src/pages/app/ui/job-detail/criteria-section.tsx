@@ -342,7 +342,9 @@ function CriterionEvidence({
     // w-0 min-w-full: fill the spanning cell without feeding the evidence's content width into
     // automatic column sizing, which otherwise moves the summary columns when a row opens.
     <div className="w-0 min-w-full space-y-2">
-      <p className="text-sm text-muted-foreground">{criterion.reason}</p>
+      <p className="max-w-prose text-sm text-muted-foreground">
+        {criterion.reason}
+      </p>
       {criterion.jobQuotes.length > 0 && (
         <div aria-label="Job evidence" className="space-y-1 border-l-2 pl-3">
           <p className="text-xs font-medium text-muted-foreground">Job says</p>
