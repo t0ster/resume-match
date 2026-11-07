@@ -34,7 +34,10 @@ const stageIcons: Record<Stage, LucideIcon> = {
   withdrawn: Undo2,
 }
 
-/** Resume scopes, folders and pipeline stages; folder counts follow the scope. */
+/**
+ * Resume scopes, folders and pipeline stages; folder counts follow the scope. Collapsed, it is
+ * an icon rail: headings become rules and names move to tooltips.
+ */
 export function AppSidebar({
   resumes,
   resumeId,
@@ -43,6 +46,7 @@ export function AppSidebar({
   folder,
   onFolderChange,
   countOf,
+  collapsed,
   className,
 }: {
   resumes: ReadonlyArray<ResumePickerItem>
@@ -55,6 +59,7 @@ export function AppSidebar({
   onFolderChange: (folder: Folder) => void
   /** Undefined while no job list is shown. */
   countOf: ((folder: Folder) => FolderCount) | undefined
+  collapsed: boolean
   className?: string
 }) {
   const labels = useLabelCatalog()
@@ -63,28 +68,35 @@ export function AppSidebar({
     count: countOf?.(target),
     active: sameFolder(folder, target),
     onSelect: () => onFolderChange(target),
+    collapsed,
   })
+  const list = collapsed ? "space-y-0.5 px-2" : "space-y-0.5 pr-3"
+  const rule = <hr className="mx-3 border-sidebar-border" />
 
   return (
     <nav
       aria-label="Resumes and job folders"
       className={cn(
-        "flex min-h-0 flex-col gap-5 overflow-y-auto pb-6",
+        "flex min-h-0 flex-col overflow-y-auto pb-6",
+        collapsed ? "gap-3" : "gap-5",
         className
       )}
     >
-      <div className="pt-1">
+      <div className={collapsed ? "px-2" : "pt-1"}>
         <ResumeList
           resumes={resumes}
           resumeId={resumeId}
           onChange={onResumeChange}
           countOf={countOfResume}
+          collapsed={collapsed}
         />
       </div>
       {/* Resume scopes filter every folder below; the rule keeps them from reading as folders. */}
-      <hr className="mx-5 border-sidebar-border" />
+      <hr
+        className={cn("border-sidebar-border", collapsed ? "mx-3" : "mx-5")}
+      />
 
-      <ul className="space-y-0.5 pr-3">
+      <ul className={list}>
         <FolderLink
           icon={<Inbox aria-hidden="true" />}
           countUnseen
@@ -105,14 +117,18 @@ export function AppSidebar({
       </ul>
 
       <section aria-labelledby="pipeline-heading">
+        {collapsed && rule}
         <h2
           id="pipeline-heading"
-          className="mb-1 flex items-center gap-2 px-5 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase"
+          className={cn(
+            "mb-1 flex items-center gap-2 px-5 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase",
+            collapsed && "sr-only"
+          )}
         >
           <BriefcaseBusiness aria-hidden="true" className="size-3.5" />
           Pipeline
         </h2>
-        <ul className="space-y-0.5 pr-3">
+        <ul className={list}>
           <FolderLink
             icon={<Layers aria-hidden="true" />}
             {...link({ kind: "all" })}
@@ -130,16 +146,23 @@ export function AppSidebar({
         </ul>
       </section>
       <section aria-labelledby="labels-heading">
-        <div className="mb-1 flex items-center justify-between pr-4 pl-5">
+        {collapsed && rule}
+        <div
+          className={cn(
+            "mb-1 flex items-center justify-between pr-4 pl-5",
+            collapsed && "sr-only"
+          )}
+        >
           <h2
             id="labels-heading"
             className="text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase"
           >
             Labels
           </h2>
-          <CreateLabel />
+          {/* No room on the rail; expand to create a label. */}
+          {!collapsed && <CreateLabel />}
         </div>
-        <ul className="space-y-0.5 pr-3">
+        <ul className={list}>
           {labels.map((label) => (
             <FolderLink
               key={label.id}
