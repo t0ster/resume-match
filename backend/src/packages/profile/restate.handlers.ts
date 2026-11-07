@@ -6,7 +6,7 @@
 import { Restate } from "@t0ster/restate-effect";
 import { Effect, Layer, Schema } from "effect";
 
-import { PdfToMarkdown } from "#packages/pdf-to-markdown/service";
+import { ResumeExtraction } from "#packages/resume-extraction/service";
 
 import { ProfileStore } from "./lib/store";
 import { ProfileRestate } from "./restate";
@@ -87,7 +87,7 @@ const resumeCreationHandlers = ProfileRestate.ResumeCreation.toLayer(
 const prepareResume = (source: CreateResumeInput["source"]) =>
   Effect.gen(function* () {
     const store = yield* ProfileStore.Service;
-    const pdfToMarkdown = yield* PdfToMarkdown.Service;
+    const resumeExtraction = yield* ResumeExtraction.Service;
     const resumeVersionId = yield* currentResumeVersionId;
     // Model failures stay defects: each step gets three attempts, then the invocation fails and
     // `Restate.onError` marks the version failed.
@@ -95,8 +95,8 @@ const prepareResume = (source: CreateResumeInput["source"]) =>
       "markdown" in source
         ? source.markdown
         : yield* Restate.run(
-            "pdf-to-markdown",
-            pdfToMarkdown.convert(Uint8Array.fromBase64(source.pdfBase64)).pipe(Effect.orDie),
+            "resume-extraction",
+            resumeExtraction.fromPdf(Uint8Array.fromBase64(source.pdfBase64)).pipe(Effect.orDie),
             { success: Schema.String, error: Schema.Never },
           );
     // A PDF without text, e.g. a scan, converts to blank Markdown: nothing to analyze or match.
@@ -154,7 +154,7 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
     onDefect: "fail",
     runRetry: { maxAttempts: 3, initialInterval: "2 seconds" },
   },
-).pipe(Layer.provide([ProfileStore.layer, PdfToMarkdown.layer]));
+).pipe(Layer.provide([ProfileStore.layer, ResumeExtraction.layer]));
 
 /** Profile's Restate handlers; the endpoint provides {@link ResumeVersionAddedListener}. */
 export const ProfileRestateHandlers = Layer.mergeAll(

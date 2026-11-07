@@ -22,7 +22,7 @@
     "db:migrate": "bun run --cwd backend db:migrate",
     "restate:serve": "bun run --cwd backend restate:serve",
     "eval:structured-resume-v0": "bun run --cwd backend eval:structured-resume-v0",
-    "eval:pdf-to-markdown": "bun run --cwd backend eval:pdf-to-markdown",
+    "eval:resume-extraction": "bun run --cwd backend eval:resume-extraction",
     "eval:structured-job": "bun run --cwd backend eval:structured-job",
     "eval:postings": "bun run --cwd backend eval:postings",
     "eval:matching-core": "bun run --cwd backend eval:matching-core",

@@ -7,7 +7,7 @@ prompts:
 
 providers:
   - id: file://provider.ts
-    label: pdf-to-markdown
+    label: resume-extraction
 
 tests:
   - description: Preserve both pages and the candidate heading, not pagination footers

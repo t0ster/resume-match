@@ -29,7 +29,7 @@ const PACKAGE_LAYERS = [
     "structured-resume",
     "classify",
     "job-scraper",
-    "pdf-to-markdown",
+    "resume-extraction",
     "structured-resume-v0",
     "structured-job",
   ],

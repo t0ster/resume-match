@@ -5,19 +5,19 @@ import type { ApiProvider, CallApiContextParams, ProviderResponse } from "prompt
 
 import { evalErrorMessage } from "#lib/eval";
 
-import { PdfToMarkdown } from "../service";
+import { ResumeExtraction } from "../service";
 
 /** promptfoo provider: converts the committed synthetic fixture PDF named by `vars.fixture` with the real service. */
-export default class PdfToMarkdownProvider implements ApiProvider {
-  id = () => "pdf-to-markdown";
+export default class ResumeExtractionProvider implements ApiProvider {
+  id = () => "resume-extraction";
 
   async callApi(_prompt: string, context?: CallApiContextParams): Promise<ProviderResponse> {
     try {
       const pdf = await readFile(new URL(`./fixtures/${String(context?.vars.fixture)}`, import.meta.url));
       return {
         output: await Effect.runPromise(
-          PdfToMarkdown.Service.use((service) => service.convert(pdf)).pipe(
-            Effect.provide(PdfToMarkdown.layer),
+          ResumeExtraction.Service.use((service) => service.fromPdf(pdf)).pipe(
+            Effect.provide(ResumeExtraction.layer),
           ),
         ),
       };

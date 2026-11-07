@@ -44,7 +44,7 @@ at the caller, not in these wrappers.
 
 Pipeline stages are packages under `backend/src/packages/`; call their entry points (see `bun run docs:api`):
 
-- `pdf-to-markdown`: resume PDF → Markdown.
+- `resume-extraction`: resume PDF → Markdown.
 - `job-scraper`: djinni.co job page URL → Markdown with Djinni job metadata; Djinni job list → job URLs.
 - `structured-resume`: resume Markdown → numbered lines and stated roles (`StructuredResume.extract`); roles → timeline as of a month (`resolveTimeline`).
 - `structured-job`: job Markdown → criterions with evidence quotes.
