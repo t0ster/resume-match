@@ -5,24 +5,14 @@
 import { Restate } from "@t0ster/restate-effect";
 import { Effect, Layer, Schema } from "effect";
 
-import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm";
+import { modelErrorSchema } from "#lib/llm";
 import { ResumeVersionNotFound, resumeVersionIdSchema } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 
-import { fillTemplate } from "./lib/fill";
+import { fillAttempts, fillTemplate, isRetryableFillError } from "./lib/fill";
 import { ResumeExportStore } from "./lib/store";
 import { TemplateFilling } from "./restate";
 import { filledTemplateSchema, ResumeNotExportable } from "./schema";
-
-/**
- * Model attempts of one fill: retryable model errors (invalid output included) are retried,
- * ResumeNotExportable never.
- */
-const fillAttempts = 3;
-
-/** Whether another fill attempt may succeed: a model failure the shared policy retries. */
-const isRetryableFillError = (error: ResumeNotExportable | ModelError) =>
-  error._tag !== "ResumeNotExportable" && isRetryableModelError(error);
 
 /** The `TemplateFilling` key: the resume version ID; a key that is not one is a defect. */
 const currentResumeVersionId = Restate.key.pipe(

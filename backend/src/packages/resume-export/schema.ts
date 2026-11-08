@@ -41,6 +41,15 @@ export const resumeExportInputSchema = Schema.Struct({
 /** One of the user's resume versions in one of the resume templates. */
 export type ResumeExportInput = typeof resumeExportInputSchema.Type;
 
+/** Resume Markdown (not blank) and the resume template to render it in; no resume version involved. */
+export const markdownExportInputSchema = Schema.Struct({
+  markdown: Schema.String.check(Schema.isPattern(/\S/)),
+  template: resumeTemplateIdSchema,
+});
+
+/** Resume Markdown in one of the resume templates. */
+export type MarkdownExportInput = typeof markdownExportInputSchema.Type;
+
 /** One role in the resume templates' data. */
 const templateJobSchema = exactStruct({
   company: Schema.String,
