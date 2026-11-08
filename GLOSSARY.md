@@ -30,7 +30,7 @@ A resume prepared for matching: its numbered lines and its roles as stated; inde
 _Avoid_: Structured variant, structured candidate, prepared resume
 
 **Resume template**:
-The one fixed layout every resume version is exported in as a PDF, the same for all users. A version fits it only if it states every field the layout requires and has no section the layout lacks.
+One of the fixed layouts a resume version can be exported in, the same for all users; the user picks one per export. All templates show the same fields, so a version fits every template or none: it must state every field they require and have no section they lack.
 _Avoid_: User's template, theme
 
 **Stated role**:
