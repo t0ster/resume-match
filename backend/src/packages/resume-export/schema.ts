@@ -24,8 +24,8 @@ const exactStruct = <F extends Schema.Struct.Fields>(fields: F) => {
 };
 
 /**
- * The resume templates a version can be exported in: A (Technical Skills after the summary) or B
- * (Technical Skills at the very bottom, each role's first item italic).
+ * The resume templates a version can be exported in: A (Technologies and Languages after the summary) or B
+ * (Technologies and Languages at the very bottom, each role's first item italic).
  */
 export const resumeTemplateIdSchema = Schema.Literals(["a", "b"]);
 
@@ -67,7 +67,8 @@ export const filledTemplateSchema = exactStruct({
   }),
   /** Markdown: text, inline formatting and links only. */
   summary: Schema.String,
-  skills: Schema.Array(exactStruct({ category: Schema.String, skills: Schema.String })),
+  /** One entry per category line, e.g. category "Languages" (programming languages), items "TypeScript, Rust". */
+  technologies: Schema.Array(exactStruct({ category: Schema.String, items: Schema.String })),
   employment: Schema.Array(templateJobSchema),
   /** Shown compactly; the Earlier Experience section is hidden when empty. */
   earlierEmployment: Schema.Array(templateJobSchema),

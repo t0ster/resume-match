@@ -31,7 +31,7 @@ const sampleTemplate: FilledTemplate = {
   title: "Title",
   contact: { email: "a@example.com", phone: "+1", github: "https://github.com/sample" },
   summary: "Text **strong** *em* ~~del~~ `code` [link](https://example.com)",
-  skills: [{ category: "Category", skills: "Skills" }],
+  technologies: [{ category: "Category", items: "Items" }],
   employment: [
     { company: "C", title: "T", period: "P", description: ["D"], technologies: ["Tech"] },
   ],

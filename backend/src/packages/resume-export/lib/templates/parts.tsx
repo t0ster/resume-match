@@ -236,13 +236,13 @@ export function ResumePage({
   );
 }
 
-export function SkillsSection({ data, last = false }: SectionProps) {
+export function TechnologiesSection({ data, last = false }: SectionProps) {
   return (
     <Section last={last} keepTogether>
-      <h2 className={sectionHeading}>Technical Skills</h2>
-      {data.skills.map(({ category, skills }, index) => (
+      <h2 className={sectionHeading}>Technologies and Languages</h2>
+      {data.technologies.map(({ category, items }, index) => (
         <p key={index} className="text-sm mt-1">
-          <strong>{category}:</strong> {skills}
+          <strong>{category}:</strong> {items}
         </p>
       ))}
     </Section>

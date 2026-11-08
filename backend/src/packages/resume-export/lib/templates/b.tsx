@@ -1,5 +1,5 @@
 /**
- * Template B: template A with Technical Skills at the very bottom, and each role's first description
+ * Template B: template A with Technologies and Languages at the very bottom, and each role's first description
  * item as an italic line under the role heading instead of a bullet.
  */
 import type { FilledTemplate } from "../../schema";
@@ -10,7 +10,7 @@ import {
   JobDescription,
   LanguagesSection,
   ResumePage,
-  SkillsSection,
+  TechnologiesSection,
 } from "./parts";
 
 /** The first item as an italic line, the rest as bullets. */
@@ -32,7 +32,7 @@ export function TemplateB({ data }: { readonly data: FilledTemplate }) {
       <EarlierExperienceSection data={data} Description={LeadDescription} />
       <EducationSection data={data} />
       <LanguagesSection data={data} />
-      <SkillsSection data={data} last />
+      <TechnologiesSection data={data} last />
     </ResumePage>
   );
 }
