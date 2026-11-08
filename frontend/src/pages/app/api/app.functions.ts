@@ -11,7 +11,10 @@ import {
   renameResumeVersionInputSchema,
   resumeVersionRefSchema,
 } from "@repo/backend/profile/schema"
-import type { ResumeNotExportable } from "@repo/backend/resume-export/schema"
+import {
+  resumeExportInputSchema,
+  type ResumeNotExportable,
+} from "@repo/backend/resume-export/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
@@ -156,7 +159,7 @@ const notExportable = ({
 export const previewResumeVersion = createServerFn({ method: "POST" })
   .validator(
     Schema.toStandardSchemaV1(
-      resumeVersionRefSchema.mapFields(Struct.omit(["userId"]))
+      resumeExportInputSchema.mapFields(Struct.omit(["userId"]))
     )
   )
   .handler(({ data }) =>
@@ -174,7 +177,7 @@ export const previewResumeVersion = createServerFn({ method: "POST" })
 export const exportResumeVersionPdf = createServerFn({ method: "POST" })
   .validator(
     Schema.toStandardSchemaV1(
-      resumeVersionRefSchema.mapFields(Struct.omit(["userId"]))
+      resumeExportInputSchema.mapFields(Struct.omit(["userId"]))
     )
   )
   .handler(({ data }) =>

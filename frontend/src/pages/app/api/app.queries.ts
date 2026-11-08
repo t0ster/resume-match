@@ -1,5 +1,8 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
-import type { ResumeNotExportable } from "@repo/backend/resume-export/schema"
+import type {
+  ResumeNotExportable,
+  ResumeTemplateId,
+} from "@repo/backend/resume-export/schema"
 import type { JobListCursor, JobListSort } from "@repo/backend/job-list/schema"
 import { toJobListCounts } from "#pages/app/api/app.mappers.ts"
 import { encodeFolder } from "#pages/app/model/folders.ts"
@@ -155,12 +158,20 @@ export type ResumeExportRefusal = Pick<
   "_tag" | "missingFields" | "unsupportedSections"
 >
 
-/** A version's HTML preview; cached for the session once rendered, failures thrown, not cached. */
-export function resumePreviewQueryOptions(resumeVersionId: string) {
+/**
+ * A version's HTML preview in a template; cached for the session once rendered, failures thrown,
+ * not cached.
+ */
+export function resumePreviewQueryOptions(
+  resumeVersionId: string,
+  template: ResumeTemplateId
+) {
   return queryOptions({
-    queryKey: [...appQueryKey, "resumePreview", resumeVersionId],
+    queryKey: [...appQueryKey, "resumePreview", resumeVersionId, template],
     queryFn: async () => {
-      const result = await previewResumeVersion({ data: { resumeVersionId } })
+      const result = await previewResumeVersion({
+        data: { resumeVersionId, template },
+      })
       if (result._tag === "ResumeNotExportable")
         throw result satisfies ResumeExportRefusal
       return { name: result.name, html: result.html }

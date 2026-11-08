@@ -84,7 +84,7 @@ import {
   resumeVersionSchema,
   updateProfileInputSchema,
 } from "#packages/profile/schema";
-import { ResumeNotExportable } from "#packages/resume-export/schema";
+import { ResumeNotExportable, resumeExportInputSchema } from "#packages/resume-export/schema";
 
 /** Profile-owned profiles, resumes and their versions. */
 export class ProfileApi extends HttpApiGroup.make("profile")
@@ -271,16 +271,16 @@ export class NotesApi extends HttpApiGroup.make("notes")
   )
   .prefix("/notes") {}
 
-/** Resume versions exported in the resume template. */
+/** Resume versions exported in the resume templates. */
 export class ResumeExportApi extends HttpApiGroup.make("resumeExport")
   .add(
     HttpApiEndpoint.post("preview", "/preview", {
-      payload: resumeVersionRefSchema,
+      payload: resumeExportInputSchema,
       success: Schema.Struct({ name: Schema.String, html: Schema.String }),
       error: [ResumeVersionNotFound, ResumeNotExportable],
     }),
     HttpApiEndpoint.post("pdf", "/pdf", {
-      payload: resumeVersionRefSchema,
+      payload: resumeExportInputSchema,
       success: Schema.Struct({ name: Schema.String, pdf: Schema.Uint8ArrayFromBase64 }),
       error: [ResumeVersionNotFound, ResumeNotExportable],
     }),

@@ -79,8 +79,8 @@ const toJob = ({ technologies, ...job }: typeof jobOutputSchema.Type) => ({
 });
 
 /**
- * Fills the resume template from a version's Markdown by one model call, or reports what keeps the
- * version from fitting. No retries: callers own retrying.
+ * Fills the resume templates' shared fields from a version's Markdown by one model call, or
+ * reports what keeps the version from fitting. No retries: callers own retrying.
  */
 export const fillTemplate = Effect.fn("fillTemplate")(function* (
   markdown: string,
