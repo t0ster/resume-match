@@ -5,6 +5,8 @@
  */
 import { Schema, SchemaTransformation } from "effect";
 
+import { resumeVersionRefSchema } from "#packages/profile/schema";
+
 /** A struct whose decoding rejects keys it does not declare, whatever the caller's parse options. */
 const exactStruct = <F extends Schema.Struct.Fields>(fields: F) => {
   const struct = Schema.Struct(fields);
@@ -21,7 +23,25 @@ const exactStruct = <F extends Schema.Struct.Fields>(fields: F) => {
     .pipe(Schema.decodeTo(struct, SchemaTransformation.passthrough({ strict: false })));
 };
 
-/** One role in the resume template. */
+/**
+ * The resume templates a version can be exported in: A (Technologies and Languages after the summary) or B
+ * (Technologies and Languages at the very bottom, each role's first item italic).
+ */
+export const resumeTemplateIdSchema = Schema.Literals(["a", "b"]);
+
+/** One of the resume templates. */
+export type ResumeTemplateId = typeof resumeTemplateIdSchema.Type;
+
+/** One of the user's resume versions and the resume template to export it in. */
+export const resumeExportInputSchema = Schema.Struct({
+  ...resumeVersionRefSchema.fields,
+  template: resumeTemplateIdSchema,
+});
+
+/** One of the user's resume versions in one of the resume templates. */
+export type ResumeExportInput = typeof resumeExportInputSchema.Type;
+
+/** One role in the resume templates' data. */
 const templateJobSchema = exactStruct({
   company: Schema.String,
   title: Schema.String,
@@ -32,8 +52,9 @@ const templateJobSchema = exactStruct({
 });
 
 /**
- * The resume template's data: a resume version's content placed into the template's fields,
- * worded as the version states it. Unknown keys are rejected at every level.
+ * The resume templates' shared data: a resume version's content placed into the templates' fields,
+ * worded as the version states it; every template shows the same fields. Unknown keys are rejected
+ * at every level.
  */
 export const filledTemplateSchema = exactStruct({
   name: Schema.String,
@@ -46,7 +67,8 @@ export const filledTemplateSchema = exactStruct({
   }),
   /** Markdown: text, inline formatting and links only. */
   summary: Schema.String,
-  skills: Schema.Array(exactStruct({ category: Schema.String, skills: Schema.String })),
+  /** One entry per category line, e.g. category "Languages" (programming languages), items "TypeScript, Rust". */
+  technologies: Schema.Array(exactStruct({ category: Schema.String, items: Schema.String })),
   employment: Schema.Array(templateJobSchema),
   /** Shown compactly; the Earlier Experience section is hidden when empty. */
   earlierEmployment: Schema.Array(templateJobSchema),
@@ -59,12 +81,12 @@ export const filledTemplateSchema = exactStruct({
   languages: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
-/** A resume version's content in the resume template's fields. */
+/** A resume version's content in the resume templates' fields. */
 export type FilledTemplate = typeof filledTemplateSchema.Type;
 
 /**
- * The version does not fit the resume template: it lacks fields the template requires
- * (`missingFields`, as field paths such as "contact.github") or has sections the template has no
+ * The version does not fit the resume templates (they share one data shape): it lacks fields they
+ * require (`missingFields`, as field paths such as "contact.github") or has sections they have no
  * place for (`unsupportedSections`, the version's headings).
  */
 export class ResumeNotExportable extends Schema.TaggedError<ResumeNotExportable>()(

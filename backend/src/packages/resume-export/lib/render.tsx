@@ -1,6 +1,6 @@
 export * as ResumeRenderer from "./render";
 
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 
 import { compile } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
@@ -10,14 +10,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { settings } from "#lib/config";
 
-import type { FilledTemplate } from "../schema";
-import { ResumeDocument } from "./document";
+import type { FilledTemplate, ResumeTemplateId } from "../schema";
+import { resumeTemplates } from "./templates";
 
 export interface Interface {
-  /** The filled template as one self-contained HTML page: inline CSS, no scripts. */
-  readonly html: (template: FilledTemplate) => Effect.Effect<string>;
-  /** The filled template printed to an A4 PDF by headless Chrome. */
-  readonly pdf: (template: FilledTemplate) => Effect.Effect<Uint8Array>;
+  /** The filled template in the given template as one self-contained HTML page: inline CSS, no scripts. */
+  readonly html: (data: FilledTemplate, template: ResumeTemplateId) => Effect.Effect<string>;
+  /** The filled template in the given template printed to an A4 PDF by headless Chrome. */
+  readonly pdf: (data: FilledTemplate, template: ResumeTemplateId) => Effect.Effect<Uint8Array>;
 }
 
 /** Renders filled templates. Chrome failures and timeouts are defects. */
@@ -31,7 +31,7 @@ const sampleTemplate: FilledTemplate = {
   title: "Title",
   contact: { email: "a@example.com", phone: "+1", github: "https://github.com/sample" },
   summary: "Text **strong** *em* ~~del~~ `code` [link](https://example.com)",
-  skills: [{ category: "Category", skills: "Skills" }],
+  technologies: [{ category: "Category", items: "Items" }],
   employment: [
     { company: "C", title: "T", period: "P", description: ["D"], technologies: ["Tech"] },
   ],
@@ -43,19 +43,28 @@ const sampleTemplate: FilledTemplate = {
 };
 
 /**
- * The page's CSS, built once from trusted sources only: the template's source and a render of
- * {@link sampleTemplate}. Never scan rendered user content: Tailwind would turn arbitrary values
+ * The page's CSS, the same for every template and document, built once from trusted sources only:
+ * every file in `./templates` and a render of {@link sampleTemplate} in every template. Never scan rendered user content: Tailwind would turn arbitrary values
  * in user text into CSS, e.g. markup injected through `content-['…']`.
  */
 const buildCss = Effect.promise(async () => {
-  const source = await readFile(new URL("./document.tsx", import.meta.url), "utf8");
-  const sample = renderToStaticMarkup(<ResumeDocument data={sampleTemplate} />).replace(
-    /&(amp|lt|gt|quot|#x27|#39);/g,
-    (_, entity: string) =>
-      ({ amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'", "#39": "'" })[entity] ?? "",
+  const templatesDir = new URL("./templates/", import.meta.url);
+  const sources = await Promise.all(
+    (await readdir(templatesDir)).map(async (file) => ({
+      content: await readFile(new URL(file, templatesDir), "utf8"),
+      extension: file.split(".").pop() ?? "",
+    })),
   );
+  const sample = Object.values(resumeTemplates)
+    .map((Template) => renderToStaticMarkup(<Template data={sampleTemplate} />))
+    .join("")
+    .replace(
+      /&(amp|lt|gt|quot|#x27|#39);/g,
+      (_, entity: string) =>
+        ({ amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'", "#39": "'" })[entity] ?? "",
+    );
   const candidates = new Scanner({}).scanFiles([
-    { content: source, extension: "tsx" },
+    ...sources,
     { content: sample, extension: "html" },
   ]);
   const tailwind = await compile(`@import "tailwindcss";`, {
@@ -77,23 +86,25 @@ export const layer = Layer.effect(
     const fs = yield* FileSystem.FileSystem;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-    const html = (template: FilledTemplate) =>
-      Effect.sync(
-        () =>
+    const html = (data: FilledTemplate, template: ResumeTemplateId) =>
+      Effect.sync(() => {
+        const Template = resumeTemplates[template];
+        return (
           `<!doctype html><html><head><meta charset="utf-8">` +
           `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
-          `<title>${escapeHtml(`Resume - ${template.name}`)}</title><style>${css}</style></head>` +
-          `<body>${renderToStaticMarkup(<ResumeDocument data={template} />)}</body></html>`,
-      );
+          `<title>${escapeHtml(`Resume - ${data.name}`)}</title><style>${css}</style></head>` +
+          `<body>${renderToStaticMarkup(<Template data={data} />)}</body></html>`
+        );
+      });
 
     // shortcut: one Chrome per request, no concurrency limit; add a semaphore if exports pile up
     const pdf = Effect.fn("pdf")(
-      function* (template: FilledTemplate) {
+      function* (data: FilledTemplate, template: ResumeTemplateId) {
         // The page contains a phone: the directory, Chrome's profile included, is always removed.
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "resume-export-" });
         const htmlPath = `${dir}/resume.html`;
         const pdfPath = `${dir}/resume.pdf`;
-        yield* fs.writeFileString(htmlPath, yield* html(template));
+        yield* fs.writeFileString(htmlPath, yield* html(data, template));
         const [exitCode, stderr] = yield* Effect.scoped(
           Effect.gen(function* () {
             const chrome = yield* ChildProcess.make(

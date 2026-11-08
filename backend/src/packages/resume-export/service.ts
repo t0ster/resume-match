@@ -1,7 +1,7 @@
 /**
- * Resume export: a resume version in the one fixed resume template, as an HTML preview or a PDF.
- * A version is filled into the template once, by one model call, and the filled template is
- * stored. Infrastructure and model failures are defects; callers see only the domain errors in
+ * Resume export: a resume version in one of the fixed resume templates, as an HTML preview or a
+ * PDF. The templates share one data shape: a version is filled into it once, by one model call, and
+ * the filled template is stored; switching templates never calls the model. Infrastructure and model failures are defects; callers see only the domain errors in
  * `./schema` and profile's `ResumeVersionNotFound`.
  */
 export * as ResumeExport from "./service";
@@ -15,26 +15,26 @@ import { Profile } from "#packages/profile/service";
 
 import { ResumeRenderer } from "./lib/render";
 import { TemplateFilling } from "./restate";
-import type { FilledTemplate, ResumeNotExportable } from "./schema";
+import type { FilledTemplate, ResumeExportInput, ResumeNotExportable } from "./schema";
 
 export interface Interface {
   /**
-   * The user's version, with ready text, as one self-contained HTML page (inline CSS, no
+   * The user's version, with ready text, in the given template as one self-contained HTML page (inline CSS, no
    * scripts); `name` is the resume's name.
    */
   readonly preview: (
-    input: ResumeVersionRef,
+    input: ResumeExportInput,
   ) => Effect.Effect<{ name: string; html: string }, ResumeVersionNotFound | ResumeNotExportable>;
-  /** The user's version, with ready text, as an A4 PDF; `name` is the resume's name. */
+  /** The user's version, with ready text, in the given template as an A4 PDF; `name` is the resume's name. */
   readonly pdf: (
-    input: ResumeVersionRef,
+    input: ResumeExportInput,
   ) => Effect.Effect<
     { name: string; pdf: Uint8Array },
     ResumeVersionNotFound | ResumeNotExportable
   >;
 }
 
-/** Resume versions in the resume template. */
+/** Resume versions in the resume templates. */
 export class Service extends Context.Service<Service, Interface>()(
   "resume-match/resume-export/ResumeExport",
 ) {}
@@ -65,12 +65,12 @@ export const layer = Layer.effect(
 
     return Service.of({
       preview: Effect.fn("ResumeExport.preview")(function* (input) {
-        const template = yield* filledTemplate(input);
-        return { name: template.name, html: yield* renderer.html(template) };
+        const data = yield* filledTemplate(input);
+        return { name: data.name, html: yield* renderer.html(data, input.template) };
       }),
       pdf: Effect.fn("ResumeExport.pdf")(function* (input) {
-        const template = yield* filledTemplate(input);
-        return { name: template.name, pdf: yield* renderer.pdf(template) };
+        const data = yield* filledTemplate(input);
+        return { name: data.name, pdf: yield* renderer.pdf(data, input.template) };
       }),
     });
   }),

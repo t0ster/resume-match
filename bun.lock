@@ -25,6 +25,8 @@
         "ai": "^7.0.141",
         "drizzle-orm": "1.0.0-rc.5",
         "effect": "^4.1.2",
+        "mdast-util-from-markdown": "2.1.0",
+        "mdast-util-to-string": "4.0.0",
         "node-html-markdown": "^2.0.0",
         "node-html-parser": "^9.0.4",
         "react": "^19.3.0",

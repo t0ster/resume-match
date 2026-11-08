@@ -1,11 +1,12 @@
 /**
- * The resume template, ported from the homepage's v2 résumé document. Its Tailwind classes are the
- * trusted source of the page's CSS (see `./render`): keep every class name a literal here.
+ * The resume templates' shared building blocks, ported from the homepage's v2 résumé document;
+ * for template files only. Every file in this folder is a trusted source of the page's CSS (see
+ * `../render`): keep every class name a literal here.
  */
-import type { ReactNode } from "react";
+import type { FunctionComponent, ReactNode } from "react";
 import { type Components, Streamdown } from "streamdown";
 
-import type { FilledTemplate } from "../schema";
+import type { FilledTemplate } from "../../schema";
 
 type TemplateJob = FilledTemplate["employment"][number];
 
@@ -21,21 +22,21 @@ const summaryMarkdownComponents: Components = {
 const sectionHeading = "text-xl font-bold mb-2 pb-1 border-b border-gray-800 resume-keep-heading";
 
 /** The GitHub link target: a web URL, or a scheme-less address made one; other schemes are never linked. */
-const githubHref = (github: string) =>
+export const githubHref = (github: string) =>
   /^https?:\/\//i.test(github) ? github : github.includes(":") ? undefined : `https://${github}`;
 
 /**
  * A string as a quoted CSS string, safe inside `<style>`: string terminators (`\`, `"`, newlines,
  * form feed), markup characters and every other non-printable character become `\HH ` escapes.
  */
-const cssString = (value: string) =>
+export const cssString = (value: string) =>
   `"${value.replace(
     // oxlint-disable-next-line no-control-regex -- control characters are exactly what must be escaped
     /[\\"<>&\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
     (char) => `\\${char.charCodeAt(0).toString(16)} `,
   )}"`;
 
-function TechnologiesLine({ technologies }: { readonly technologies: string }) {
+export function TechnologiesLine({ technologies }: { readonly technologies: string }) {
   return (
     <p className="text-sm text-gray-700 mt-2 resume-keep-technologies">
       <strong className="text-black">Technologies:</strong> {technologies}
@@ -43,9 +44,21 @@ function TechnologiesLine({ technologies }: { readonly technologies: string }) {
   );
 }
 
-function DetailedJob({ job }: { readonly job: TemplateJob }) {
+/** Renders a role's description items. */
+export type DescriptionComponent = FunctionComponent<{
+  readonly description: ReadonlyArray<string>;
+}>;
+
+function DetailedJob({
+  job,
+  Description,
+}: {
+  readonly job: TemplateJob;
+  readonly Description: DescriptionComponent;
+}) {
+  // Whole job items stay on one page; Chrome still breaks an item taller than a page.
   return (
-    <article className="mb-3">
+    <article className="mb-3 resume-keep-together">
       <div className="mb-1 resume-keep-together resume-keep-heading">
         <div className="flex flex-wrap justify-between items-baseline gap-x-3">
           <h3 className="text-lg font-semibold">{job.company}</h3>
@@ -53,13 +66,19 @@ function DetailedJob({ job }: { readonly job: TemplateJob }) {
         </div>
         <div className="text-base font-medium text-gray-700">{job.title}</div>
       </div>
-      <JobDescription description={job.description} />
+      <Description description={job.description} />
       {job.technologies && <TechnologiesLine technologies={job.technologies.join(", ")} />}
     </article>
   );
 }
 
-function CompactJob({ job }: { readonly job: TemplateJob }) {
+function CompactJob({
+  job,
+  Description,
+}: {
+  readonly job: TemplateJob;
+  readonly Description: DescriptionComponent;
+}) {
   return (
     <article className="mb-2 resume-keep-together">
       <h3 className="text-base">
@@ -67,12 +86,13 @@ function CompactJob({ job }: { readonly job: TemplateJob }) {
         <span className="text-gray-700"> — {job.title}</span>
         <span className="text-sm italic text-gray-700 whitespace-nowrap"> | {job.period}</span>
       </h3>
-      <JobDescription description={job.description} />
+      <Description description={job.description} />
     </article>
   );
 }
 
-function JobDescription({ description }: { readonly description: ReadonlyArray<string> }) {
+/** Every description item as a bullet; no list when there are none. */
+export function JobDescription({ description }: { readonly description: ReadonlyArray<string> }) {
   if (description.length === 0) return null;
   return (
     <ul className="mt-1 pl-5 list-disc">
@@ -85,22 +105,41 @@ function JobDescription({ description }: { readonly description: ReadonlyArray<s
   );
 }
 
+/** A section; the last one on the page has no bottom margin. */
 function Section({
   children,
-  className,
+  last,
+  keepTogether,
 }: {
   readonly children: ReactNode;
-  readonly className?: string;
+  readonly last: boolean;
+  /** Keeps a short section on one page; Chrome still breaks one taller than a page. */
+  readonly keepTogether?: boolean;
 }) {
-  return <section className={className ?? "mb-5"}>{children}</section>;
+  const className = keepTogether
+    ? last
+      ? "resume-keep-together"
+      : "mb-5 resume-keep-together"
+    : last
+      ? undefined
+      : "mb-5";
+  return <section className={className}>{children}</section>;
 }
 
-/** The resume template filled with a version's content. */
-export function ResumeDocument({ data }: { readonly data: FilledTemplate }) {
-  const earlierTechnologies = [
-    ...new Set(data.earlierEmployment.flatMap((job) => job.technologies ?? [])),
-  ].join(", ");
+interface SectionProps {
+  readonly data: FilledTemplate;
+  /** The last section on the page has no bottom margin. */
+  readonly last?: boolean;
+}
 
+/** The page: print CSS with the page-number footer, the header, the summary, then the template's sections. */
+export function ResumePage({
+  data,
+  children,
+}: {
+  readonly data: FilledTemplate;
+  readonly children: ReactNode;
+}) {
   return (
     <>
       <style>{`
@@ -191,54 +230,93 @@ export function ResumeDocument({ data }: { readonly data: FilledTemplate }) {
           {data.summary}
         </Streamdown>
 
-        <Section>
-          <h2 className={sectionHeading}>Technical Skills</h2>
-          {data.skills.map(({ category, skills }, index) => (
-            <p key={index} className="text-sm mt-1">
-              <strong>{category}:</strong> {skills}
-            </p>
-          ))}
-        </Section>
-
-        <Section>
-          <h2 className={sectionHeading}>Experience</h2>
-          {data.employment.map((job, index) => (
-            <DetailedJob key={index} job={job} />
-          ))}
-        </Section>
-
-        {data.earlierEmployment.length > 0 && (
-          <Section>
-            <h2 className={sectionHeading}>Earlier Experience</h2>
-            {data.earlierEmployment.map((job, index) => (
-              <CompactJob key={index} job={job} />
-            ))}
-            {earlierTechnologies && <TechnologiesLine technologies={earlierTechnologies} />}
-          </Section>
-        )}
-
-        <Section
-          className={data.languages?.length ? "mb-5 resume-keep-together" : "resume-keep-together"}
-        >
-          <h2 className={sectionHeading}>Education</h2>
-          <div className="flex flex-wrap justify-between items-baseline gap-x-2">
-            <h3 className="text-lg font-semibold">{data.education.degree}</h3>
-            <span className="text-sm italic text-gray-700">{data.education.period}</span>
-          </div>
-          <p className="text-gray-700">{data.education.institution}</p>
-        </Section>
-
-        {data.languages && data.languages.length > 0 && (
-          <Section className="resume-keep-together">
-            <h2 className={sectionHeading}>Languages</h2>
-            {data.languages.map((language, index) => (
-              <p key={index} className="text-sm mt-1">
-                {language}
-              </p>
-            ))}
-          </Section>
-        )}
+        {children}
       </main>
     </>
   );
 }
+
+export function TechnologiesSection({ data, last = false }: SectionProps) {
+  return (
+    <Section last={last} keepTogether>
+      <h2 className={sectionHeading}>Technologies and Languages</h2>
+      {data.technologies.map(({ category, items }, index) => (
+        <p key={index} className="text-sm mt-1">
+          <strong>{category}:</strong> {items}
+        </p>
+      ))}
+    </Section>
+  );
+}
+
+interface JobsSectionProps extends SectionProps {
+  /** How each role's description renders; bullets by default. */
+  readonly Description?: DescriptionComponent;
+}
+
+export function ExperienceSection({
+  data,
+  last = false,
+  Description = JobDescription,
+}: JobsSectionProps) {
+  return (
+    <Section last={last}>
+      <h2 className={sectionHeading}>Experience</h2>
+      {data.employment.map((job, index) => (
+        <DetailedJob key={index} job={job} Description={Description} />
+      ))}
+    </Section>
+  );
+}
+
+/** Hidden when there is no earlier employment. */
+export function EarlierExperienceSection({
+  data,
+  last = false,
+  Description = JobDescription,
+}: JobsSectionProps) {
+  if (data.earlierEmployment.length === 0) return null;
+  const earlierTechnologies = [
+    ...new Set(data.earlierEmployment.flatMap((job) => job.technologies ?? [])),
+  ].join(", ");
+  return (
+    <Section last={last}>
+      <h2 className={sectionHeading}>Earlier Experience</h2>
+      {data.earlierEmployment.map((job, index) => (
+        <CompactJob key={index} job={job} Description={Description} />
+      ))}
+      {earlierTechnologies && <TechnologiesLine technologies={earlierTechnologies} />}
+    </Section>
+  );
+}
+
+export function EducationSection({ data, last = false }: SectionProps) {
+  return (
+    <Section last={last} keepTogether>
+      <h2 className={sectionHeading}>Education</h2>
+      <div className="flex flex-wrap justify-between items-baseline gap-x-2">
+        <h3 className="text-lg font-semibold">{data.education.degree}</h3>
+        <span className="text-sm italic text-gray-700">{data.education.period}</span>
+      </div>
+      <p className="text-gray-700">{data.education.institution}</p>
+    </Section>
+  );
+}
+
+/** Hidden when the version states no languages. */
+export function LanguagesSection({ data, last = false }: SectionProps) {
+  if (!data.languages?.length) return null;
+  return (
+    <Section last={last} keepTogether>
+      <h2 className={sectionHeading}>Languages</h2>
+      {data.languages.map((language, index) => (
+        <p key={index} className="text-sm mt-1">
+          {language}
+        </p>
+      ))}
+    </Section>
+  );
+}
+
+/** Whether the version states languages, i.e. whether the Languages section shows. */
+export const hasLanguages = (data: FilledTemplate) => (data.languages?.length ?? 0) > 0;
