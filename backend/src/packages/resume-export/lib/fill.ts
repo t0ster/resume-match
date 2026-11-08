@@ -5,6 +5,7 @@ import { toString } from "mdast-util-to-string";
 
 import {
   aiFailure,
+  isRetryableModelError,
   languageModelLayer,
   type ModelError,
   ModelOutputInvalid,
@@ -131,6 +132,16 @@ export const problems = (markdown: string, output: Output) => {
   });
   return { missingFields, unsupportedSections: [...new Set(unsupportedSections)] };
 };
+
+/**
+ * Model attempts of one fill: retryable model errors (invalid output included) are retried,
+ * ResumeNotExportable never.
+ */
+export const fillAttempts = 3;
+
+/** Whether another fill attempt may succeed: a model failure the shared policy retries. */
+export const isRetryableFillError = (error: ResumeNotExportable | ModelError) =>
+  error._tag !== "ResumeNotExportable" && isRetryableModelError(error);
 
 /**
  * Fills the resume templates' shared fields from a version's Markdown by one model call. Code, not

@@ -194,6 +194,7 @@ const resumeExportHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       preview: ({ payload }) => resumeExport.preview(payload),
       pdf: ({ payload }) => resumeExport.pdf(payload),
+      markdownPdf: ({ payload }) => resumeExport.markdownPdf(payload),
     });
   }),
 ).pipe(Layer.provide(ResumeExport.layer));
