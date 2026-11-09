@@ -54,7 +54,7 @@ Keep one migration: regenerate `<timestamp>_initial/{migration.sql,snapshot.json
 
 ## Landing
 
-Land with `but merge <branch> --no-ff`; never raw `git push`.
+Land with `but merge <branch>` (use `--no-ff` if there are more than one commit); never raw `git push`.
 
 ## Verification
 
