@@ -47,13 +47,6 @@ const orderSummarySchema = orderSchema.mapFields(Struct.pick(["id", "status"]));
 type Order = typeof orderSchema.Type;
 ```
 
-## Services
-
-- Put the service overview JSDoc on the `Service` class and method docs on its `Interface`.
-- Work that needs I/O, a dependency or config is a service method; plain functions for pure work (a URL check, a slug) are fine next to the service in `service.ts`: the capability itself is the method.
-- Model-calling packages use `#lib/llm` directly (no injectable model client); HTTP clients stay layer requirements.
-- Alongside the Vercel `ai` helpers, packages may use Effect AI's `LanguageModel` service, provided by `languageModelLayer` from `#lib/llm`.
-
 ## Persistence
 
 - Schema exports tables only; persistence types stay private.
