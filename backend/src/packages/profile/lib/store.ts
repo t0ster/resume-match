@@ -147,7 +147,7 @@ export interface Interface {
   ) => Effect.Effect<void, ResumeNotFound>;
 }
 
-/** Creation identity and original versions stay atomic. */
+/** Profile's tables: profiles, resumes and resume versions. A resume and its original version are created together. */
 export class Service extends Context.Service<Service, Interface>()(
   "resume-match/profile/ProfileStore",
 ) {}

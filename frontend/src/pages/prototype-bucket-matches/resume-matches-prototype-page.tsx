@@ -25,7 +25,7 @@ import { PrototypeVersionComparison } from "./prototype-version-comparison"
 import { usePrototypeTriage } from "./use-prototype-triage"
 import { PrototypeScopeSummary } from "./prototype-resume-scope"
 
-/** Chosen C prototype: shared triage, resume views, version matches and full triage interactions. */
+/** Resume matches prototype: shared triage, resume views, version matches and full triage interactions. */
 export function ResumeMatchesPrototypePage() {
   const {
     store,

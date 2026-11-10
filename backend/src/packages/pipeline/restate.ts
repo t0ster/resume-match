@@ -83,7 +83,7 @@ export const JobAnalysis = Restate.object(
   { ingressPrivate: true },
 );
 
-/** Operators' recovery of job analysis's events. */
+/** Operators' recovery of missing job analyses. */
 export const JobAnalysisBackfill = Restate.service("JobAnalysisBackfill", {
   /**
    * Sends `JobAnalysis.analyze` for at most `limit` stored postings with an incomplete analysis

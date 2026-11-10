@@ -127,7 +127,6 @@ export interface StoredListedJob extends StoredJobEntry {
   matches: ReadonlyArray<StoredMatchSummary>;
 }
 
-/** A job list page. */
 export interface StoredJobListPage {
   items: ReadonlyArray<StoredListedJob>;
   next: JobListCursor | null;
@@ -136,10 +135,9 @@ export interface StoredJobListPage {
 }
 
 /**
- * Persistence of job-list's tables: `jobs` (copies of postings and job classifiers), `entries`
- * (job list entries and triage), `match_list_items` (copies of matches), `labels` and
- * `entry_labels`. Profiles, resumes, postings and matches are read by callers from their owners. Database failures are defects; methods fail only with
- * the domain errors in `../schema`.
+ * Persistence of job-list's tables; callers read profiles, resumes, postings and matches from
+ * their owners. Database failures are defects; methods fail only with the domain errors in
+ * `../schema`.
  */
 export interface Interface {
   /**
@@ -1053,8 +1051,7 @@ function nullableDateTime(date: Date | null): DateTime.Utc | null {
   return date === null ? null : DateTime.fromDateUnsafe(date);
 }
 
-// Stored data is decoded with its owners' schemas; bad stored data is a defect. JSON columns
-// holding IDs are decoded whole (#16).
+// Stored data is decoded with its owners' schemas; bad stored data is a defect.
 const decodeJobId = (id: string) => Schema.decodeUnknownEffect(jobIdSchema)(id).pipe(Effect.orDie);
 const decodeResumeVersionId = (id: string) =>
   Schema.decodeUnknownEffect(resumeVersionIdSchema)(id).pipe(Effect.orDie);

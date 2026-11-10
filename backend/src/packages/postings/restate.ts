@@ -5,7 +5,8 @@
  * Every request to a job site goes through {@link SiteFetchSlot}, so at most two run at once per
  * job source, across all callers. pipeline's import batches call {@link JobFetching}.
  *
- * Database failures are defects, which Restate retries; declared failures are final.
+ * Database failures are defects: a step retries them, then the invocation fails; declared failures
+ * are final.
  */
 export * as PostingsRestate from "./restate";
 

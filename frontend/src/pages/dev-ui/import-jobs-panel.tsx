@@ -17,7 +17,6 @@ type ImportOutcome = ImportBatch["urls"][number]
 /** Status shown by a badge; a batch shows "pending" while any URL is. */
 type BadgeStatus = ImportOutcome["status"]
 
-/** A batch is complete once no URL is pending. */
 const isComplete = (batch: ImportBatch) =>
   batch.urls.every((outcome) => outcome.status !== "pending")
 

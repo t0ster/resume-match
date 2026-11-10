@@ -39,7 +39,6 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const db = yield* Database.Service;
-    /** Jobs returned by {@link listLatestJobs}. */
     const latestJobsLimit = 100;
 
     return Service.of({

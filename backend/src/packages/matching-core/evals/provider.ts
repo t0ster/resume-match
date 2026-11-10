@@ -23,9 +23,9 @@ export interface ProviderMatch {
 
 /**
  * promptfoo provider, end to end: job Markdown → criterions, resume Markdown → numbered lines and
- * roles, then one criterion assessment per criterion with the timeline as of `vars.asOf` (YYYY-MM). `output` is a
- * readable summary for the results table; assertions read the full `ProviderMatch` from
- * `metadata.match`.
+ * roles, then one criterion assessment per criterion with the timeline as of `vars.asOf`
+ * (YYYY-MM). `output` is a readable summary for the results table; assertions read the full
+ * `ProviderMatch` from `metadata.match`.
  */
 export default class MatchingProvider implements ApiProvider {
   id = () => "matching";

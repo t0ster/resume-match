@@ -32,9 +32,8 @@ import { ResumeTitleEditor } from "./resume-title-editor"
 import { ResumeVersions } from "./resume-versions"
 
 /**
- * Resume detail panel: one resume's title and Markdown, with removal. Loads in its own Suspense and error boundaries (streamed during SSR);
- * the resume query polls while the resume is processing. Reports removal after the resume list
- * is refreshed.
+ * Resume detail panel: one resume's title and versions, with removal. Loads in its own Suspense
+ * and error boundaries (streamed during SSR). Reports removal after the resume list is refreshed.
  */
 export function ResumeDetail({
   resumeId,

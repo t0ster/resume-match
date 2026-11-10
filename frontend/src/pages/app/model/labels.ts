@@ -1,8 +1,5 @@
 import type { SavedLabel } from "./types"
 
-/**
- * Label colors use the same dot and chip presentation as the reference page.
- */
 export const labelColorClasses: Record<
   SavedLabel["color"],
   { dot: string; chip: string }

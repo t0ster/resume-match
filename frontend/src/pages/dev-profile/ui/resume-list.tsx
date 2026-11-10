@@ -12,10 +12,7 @@ import {
 import { resumesQueryOptions } from "#pages/dev-profile/api/profile.queries.ts"
 import { resumeStatusLabel } from "#pages/dev-profile/profile-options.ts"
 
-/**
- * Resume list panel: the user's resumes with their status, read from the resume list query (polled while any resume is processing). Reports
- * selection and requests to add one.
- */
+/** Resume list panel: the user's resumes with their status; reports selection and requests to add one. */
 export function ResumeList({
   selectedId,
   onSelect,

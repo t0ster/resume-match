@@ -42,17 +42,17 @@ function scoreLabel(result: { score: number } | undefined) {
   return result ? `${Math.round(result.score * 100)}%` : "–"
 }
 
-/**
- * The user's job list with the selected resume's matches, and persisted job actions (shared by
- * all resumes); polled while any match is processing. Selecting a row shows its match and
- * single-job controls; checks target bulk actions.
- */
 /** Polls the job list while matches may still appear. */
 const jobListPoll = createJobListPoll(processingPollMs)
 
 /** Loaded pages beyond this stop polling. */
 const maxPolledPages = 4
 
+/**
+ * The user's job list with the selected resume's matches, and persisted job actions (shared by
+ * all resumes); polled while any match is processing. Selecting a row shows its match and
+ * single-job controls; checks target bulk actions.
+ */
 export function JobEntriesPanel({
   resumeId,
   selectedJobId,

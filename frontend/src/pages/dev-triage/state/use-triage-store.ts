@@ -57,5 +57,4 @@ export function useTriageStore(data: {
   }
 }
 
-/** Store interface consumed by navigation and action coordination, never by rendering. */
 export type TriageStore = ReturnType<typeof useTriageStore>

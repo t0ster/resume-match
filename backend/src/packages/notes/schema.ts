@@ -63,8 +63,7 @@ const SNIPPET_LENGTH = 160;
 
 /**
  * The body as a list shows it: whitespace collapsed to single spaces, trimmed, first 160
- * characters. No Markdown parsing, so nothing is dropped and client and server agree. The only
- * definition.
+ * characters. No Markdown parsing, so nothing is dropped and client and server agree.
  */
 export const noteSnippet = (body: string): string =>
   body.replace(/\s+/g, " ").trim().slice(0, SNIPPET_LENGTH);
@@ -103,7 +102,6 @@ export const listNotesInputSchema = Schema.Struct({
   limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
 });
 
-/** Input of listNotes. */
 export type ListNotesInput = typeof listNotesInputSchema.Type;
 
 /**
@@ -116,7 +114,6 @@ export const listNotesOutputSchema = Schema.Struct({
   after: Schema.NullOr(noteCursorSchema),
 });
 
-/** Output of listNotes. */
 export type ListNotesOutput = typeof listNotesOutputSchema.Type;
 
 /** One of the user's notes. Input of getNote and deleteNote. */
@@ -134,7 +131,6 @@ export const createNoteInputSchema = Schema.Struct({
   ...Struct.pick(noteSchema.fields, ["id", "title", "body", "tags"]),
 });
 
-/** Input of createNote. */
 export type CreateNoteInput = typeof createNoteInputSchema.Type;
 
 /**
@@ -146,7 +142,6 @@ export const updateNoteInputSchema = Schema.Struct({
   ...Struct.pick(noteSchema.fields, ["id", "title", "body"]),
 });
 
-/** Input of updateNote. */
 export type UpdateNoteInput = typeof updateNoteInputSchema.Type;
 
 /** Applies (`present: true`) or removes one catalog tag on a note; a setter, so repeats are safe. */
@@ -157,7 +152,6 @@ export const setNoteTagInputSchema = Schema.Struct({
   present: Schema.Boolean,
 });
 
-/** Input of setNoteTag. */
 export type SetNoteTagInput = typeof setNoteTagInputSchema.Type;
 
 /** The note is absent, deleted or not the user's; these cases are indistinguishable. */
