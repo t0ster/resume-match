@@ -1,10 +1,15 @@
+import {
+  matchingScopeSchema,
+  type MatchingScope,
+  type CreateResumeInput,
+} from "@repo/backend/profile/schema"
+import { MatchingScopeFields } from "./matching-scope-fields"
 import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { DateTime } from "effect"
+import { DateTime, Schema } from "effect"
 import { Plus } from "lucide-react"
-import type { CreateResumeInput } from "@repo/backend/profile/schema"
 import { Button } from "#components/ui/button"
 import { Card, CardContent } from "#components/ui/card"
 import {
@@ -34,6 +39,7 @@ export interface AddResumeVersionVariables {
   requestId: string
   resumeVersionId: string
   title: string
+  matchingScope: MatchingScope
   source: CreateResumeInput["source"]
   submittedAt: DateTime.Utc
 }
@@ -60,6 +66,8 @@ export function AddResumeVersion({
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<SourceMode>("markdown")
   const [markdown, setMarkdown] = useState("")
+  const [scopeKind, setScopeKind] = useState<MatchingScope["kind"]>("global")
+  const [jobId, setJobId] = useState("")
   const [file, setFile] = useState<File>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -103,6 +111,8 @@ export function AddResumeVersion({
         size="sm"
         disabled={!hydrated}
         onClick={() => {
+          setScopeKind("global")
+          setJobId("")
           setMarkdown("")
           setMode("markdown")
           pending.current = undefined
@@ -138,6 +148,9 @@ export function AddResumeVersion({
         }
         setBusy(true)
         try {
+          const matchingScope = Schema.decodeUnknownSync(matchingScopeSchema)(
+            scopeKind === "job" ? { kind: "job", jobId } : { kind: "global" }
+          )
           let source: CreateResumeInput["source"]
           if (mode === "markdown") {
             if (!markdown.trim()) {
@@ -164,10 +177,13 @@ export function AddResumeVersion({
             ...pending.current,
             title,
             source,
+            matchingScope,
             submittedAt: DateTime.nowUnsafe(),
           })
         } catch {
-          setError("This version could not be added. Please try again.")
+          setError(
+            "This version could not be added. Check the job ID and try again."
+          )
         } finally {
           setBusy(false)
         }
@@ -179,6 +195,19 @@ export function AddResumeVersion({
             Add a version
           </h4>
           <FieldGroup>
+            <MatchingScopeFields
+              kind={scopeKind}
+              jobId={jobId}
+              disabled={inactive}
+              onKindChange={(kind) => {
+                setScopeKind(kind)
+                pending.current = undefined
+              }}
+              onJobIdChange={(id) => {
+                setJobId(id)
+                pending.current = undefined
+              }}
+            />
             <Field>
               <FieldLabel htmlFor="version-title">Version name</FieldLabel>
               <Input

@@ -200,3 +200,18 @@ export const renameResumeVersion = createServerFn({ method: "POST" })
       })
     )
   )
+
+/** Enables matching against all imported jobs, including future imports. */
+export const enableGlobalMatching = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      resumeVersionRefSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(({ data }) =>
+    callBackend(({ profile }) =>
+      profile.enableGlobalMatching({
+        payload: { ...data, userId: profileUserId },
+      })
+    )
+  )

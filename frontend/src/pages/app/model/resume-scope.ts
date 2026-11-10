@@ -1,4 +1,15 @@
+import { matchesJob } from "@repo/backend/profile/schema"
 import type { JobListItem, ResumeMatchItem, ResumePickerItem } from "./types"
+
+/** Eligible versions, including ones still processing and not matched yet. */
+export function versionsForJob(
+  versions: ResumePickerItem["versions"],
+  jobId: JobListItem["id"]
+) {
+  return versions.filter(({ matchingScope }) =>
+    matchesJob(matchingScope, jobId)
+  )
+}
 
 /** Which resumes filter and score the job list; scopes never change triage. */
 export type ResumeScope =

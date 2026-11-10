@@ -6,12 +6,22 @@ import { Schema } from "effect"
 import { Button } from "#components/ui/button"
 import { Input } from "#components/ui/input"
 import { Textarea } from "#components/ui/textarea"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "#components/ui/select"
 import { createResumeVersion } from "#pages/app/api/app.functions.ts"
 import {
   jobListQueryKey,
   jobQueryKey,
   resumesQueryOptions,
 } from "#pages/app/api/app.queries.ts"
+import type { MatchingScope } from "@repo/backend/profile/schema"
+import type { JobListItem } from "../../model/types"
 
 const createErrors = {
   ResumeNotFound: "This resume no longer exists, so the version was not saved.",
@@ -29,6 +39,7 @@ export function VersionEditor({
   markdown,
   onCancel,
   onCreated,
+  jobId,
 }: {
   resumeId: string
   versionTitle: string
@@ -36,11 +47,13 @@ export function VersionEditor({
   onCancel: () => void
   /** Called once the API accepted the new version, still processing. */
   onCreated: (resumeVersionId: string) => void
+  jobId: JobListItem["id"]
 }) {
   const client = useQueryClient()
   const create = useServerFn(createResumeVersion)
   const [draft, setDraft] = useState(markdown)
   const [title, setTitle] = useState(`${versionTitle} Copy`)
+  const [scope, setScope] = useState<MatchingScope["kind"]>("global")
   const [validationError, setValidationError] = useState("")
   // Reused by retries of one unchanged save, so a lost response cannot create a second version.
   const pending = useRef<{ requestId: string; resumeVersionId: string }>(
@@ -59,6 +72,8 @@ export function VersionEditor({
           resumeId,
           title: input.title,
           source: { markdown: input.markdown },
+          matchingScope:
+            scope === "job" ? { kind: "job", jobId } : { kind: "global" },
         },
       })
       if (!result.ok) return result
@@ -136,6 +151,33 @@ export function VersionEditor({
             }}
           />
         </label>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-medium">Use for</span>
+          <Select
+            items={[
+              { value: "global", label: "All jobs" },
+              { value: "job", label: "This job only" },
+            ]}
+            disabled={busy}
+            value={scope}
+            onValueChange={(value) => {
+              if (value === "job" || value === "global") {
+                setScope(value)
+                changed()
+              }
+            }}
+          >
+            <SelectTrigger size="sm" aria-label="Use for">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="global">All jobs</SelectItem>
+                <SelectItem value="job">This job only</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
         {error && (
           <p
             id={errorId}
@@ -147,7 +189,9 @@ export function VersionEditor({
         )}
         <div className="flex items-center justify-end gap-2">
           <span className="mr-auto text-xs text-muted-foreground">
-            Saving re-runs analysis and ~61 matches.
+            {scope === "job"
+              ? "Saving re-runs analysis and 1 match."
+              : "Saving re-runs analysis and matching for all jobs."}
           </span>
           <Button
             type="button"

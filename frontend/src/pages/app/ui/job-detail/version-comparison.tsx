@@ -1,4 +1,4 @@
-import { Check, FileText } from "lucide-react"
+import { Check, FilePenLine } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "#components/ui/button"
 import {
@@ -13,6 +13,7 @@ import { percentLabel, rowScoreLabels } from "../../model/display"
 import { longDate } from "../../model/format"
 import type { ResumeMatchItem, ResumePickerItem } from "../../model/types"
 import { MatchMeter } from "../shared/match-meter"
+import { VersionScope } from "./version-scope"
 
 /**
  * The inspected resume's versions against this job, one row each; picking a row shows only that
@@ -23,12 +24,16 @@ export function VersionComparison({
   versionMatches,
   selectedVersionId,
   onSelect,
+  canCreate,
+  onNewVersion,
 }: {
   resume: ResumePickerItem
   /** The job's version matches; versions without one show as not evaluated. */
   versionMatches: ReadonlyArray<ResumeMatchItem>
   selectedVersionId: string
   onSelect: (resumeVersionId: string) => void
+  canCreate: boolean
+  onNewVersion: () => void
 }) {
   const selected = resume.versions.find(
     (version) => version.id === selectedVersionId
@@ -36,9 +41,20 @@ export function VersionComparison({
   const original = resume.versions.find((version) => version.parentId === null)
   return (
     <section aria-labelledby="compare-versions-heading" className="space-y-3">
-      <h3 id="compare-versions-heading" className="text-sm font-semibold">
-        Compare versions
-      </h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 id="compare-versions-heading" className="text-sm font-semibold">
+          Compare versions
+        </h3>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!canCreate}
+          onClick={onNewVersion}
+        >
+          <FilePenLine aria-hidden="true" />
+          New version
+        </Button>
+      </div>
       {/* Labels and titles wrap so the table fits a narrow job column without scrolling. */}
       <div className="overflow-hidden rounded-lg border">
         <Table>
@@ -82,7 +98,7 @@ export function VersionComparison({
                         onSelect(version.id)
                       }}
                     >
-                      <FileText aria-hidden="true" />
+                      <VersionScope scope={version.matchingScope} inButton />
                       <span>{version.title}</span>
                       {isSelected && (
                         <Check aria-hidden="true" className="text-sky-700" />
@@ -125,8 +141,14 @@ export function VersionComparison({
       </div>
       {selected && (
         <div className="border-b pb-3">
-          <p className="text-sm font-medium">
-            {resume.title} · {selected.title}
+          <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+            <VersionScope scope={selected.matchingScope} />
+            <span
+              className="truncate"
+              title={`${resume.title} · ${selected.title}`}
+            >
+              {resume.title} · {selected.title}
+            </span>
           </p>
           {selected.parentId !== null && (
             <p className="mt-1 text-xs text-muted-foreground">

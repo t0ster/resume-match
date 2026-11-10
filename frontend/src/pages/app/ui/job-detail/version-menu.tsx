@@ -1,8 +1,9 @@
+import type { MatchingScope } from "@repo/backend/profile/schema"
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Ellipsis, PenLine, Trash2 } from "lucide-react"
+import { Ellipsis, Layers, PenLine, Trash2 } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -20,8 +21,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "#components/ui/dropdown-menu"
-import { deleteResumeVersion } from "#pages/app/api/app.functions.ts"
 import {
+  deleteResumeVersion,
+  enableGlobalMatching,
+} from "#pages/app/api/app.functions.ts"
+import {
+  appQueryKey,
   jobListQueryKey,
   jobQueryKey,
   resumesQueryOptions,
@@ -40,6 +45,7 @@ export function VersionMenu({
   deletable,
   onRename,
   onDeleted,
+  matchingScope,
 }: {
   resumeVersionId: string
   title: string
@@ -48,10 +54,17 @@ export function VersionMenu({
   onRename: () => void
   /** Called once the version is deleted, before lists refresh. */
   onDeleted: () => void
+  matchingScope: MatchingScope
 }) {
   const client = useQueryClient()
   const hydrated = useHydrated()
   const remove = useServerFn(deleteResumeVersion)
+  const promote = useServerFn(enableGlobalMatching)
+  const promotion = useMutation({
+    mutationFn: () => promote({ data: { resumeVersionId } }),
+    // Its scope changes and matching starts: refresh versions, Compare versions and list scores.
+    onSuccess: () => client.invalidateQueries({ queryKey: appQueryKey }),
+  })
   const [confirming, setConfirming] = useState(false)
   const mutation = useMutation({
     mutationFn: () => remove({ data: { resumeVersionId } }),
@@ -85,7 +98,20 @@ export function VersionMenu({
             </IconAction>
           }
         />
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          className={matchingScope.kind === "job" ? "w-48" : undefined}
+        >
+          {matchingScope.kind === "job" && (
+            <DropdownMenuItem
+              disabled={promotion.isPending}
+              onClick={() => promotion.mutate()}
+              className="whitespace-nowrap"
+            >
+              <Layers aria-hidden="true" />
+              Use for all jobs
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={onRename}>
             <PenLine aria-hidden="true" />
             Rename…
@@ -104,6 +130,11 @@ export function VersionMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {promotion.isError && (
+        <p role="alert" className="text-xs text-red-700">
+          Could not enable matching for all jobs. Please try again.
+        </p>
+      )}
       <AlertDialog
         open={confirming}
         onOpenChange={(open) => {

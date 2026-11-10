@@ -13,6 +13,16 @@ import { ResumeExportActions } from "./resume-export-actions"
 import { VersionEditor } from "./version-editor"
 import { VersionMenu } from "./version-menu"
 import { VersionTitleEditor } from "./version-title-editor"
+import type { MatchingScope } from "@repo/backend/profile/schema"
+import type { JobListItem } from "../../model/types"
+import { VersionScope } from "./version-scope"
+
+interface EditorControls {
+  jobId: JobListItem["id"]
+  editing: boolean
+  onEditingChange: (editing: boolean) => void
+  onReady: (versionId: string | undefined) => void
+}
 
 /** A cited line to scroll to and highlight, with its criterion's other cited lines. */
 export interface ResumeCitation {
@@ -24,6 +34,7 @@ export type SideTab = "note" | "resume"
 
 /** The selected version to preview; citation is undefined when opened without one. */
 export interface ResumePreview {
+  matchingScope: MatchingScope
   resumeId: string
   resumeVersionId: string
   /** The resume's original version; undefined until the resume is listed. */
@@ -45,6 +56,10 @@ export function SidePanel({
   note,
   resume,
   onVersionChange,
+  jobId,
+  editing,
+  onEditingChange,
+  onReady,
 }: {
   docked: boolean
   tab: SideTab
@@ -54,7 +69,7 @@ export function SidePanel({
   resume: ResumePreview | undefined
   /** Shows another version of the same resume, e.g. a new or the original one. */
   onVersionChange: (resumeVersionId: string) => void
-}) {
+} & EditorControls) {
   return (
     <aside
       aria-label="Job side panel"
@@ -92,6 +107,10 @@ export function SidePanel({
               key={resume.resumeVersionId}
               {...resume}
               onVersionChange={onVersionChange}
+              jobId={jobId}
+              editing={editing}
+              onEditingChange={onEditingChange}
+              onReady={onReady}
             />
           )}
         </TabsContent>
@@ -109,14 +128,25 @@ function ResumeLines({
   versionTitle,
   citation,
   onVersionChange,
-}: ResumePreview & { onVersionChange: (resumeVersionId: string) => void }) {
-  const [editing, setEditing] = useState(false)
+  matchingScope,
+  jobId,
+  editing,
+  onEditingChange,
+  onReady,
+}: ResumePreview & {
+  onVersionChange: (resumeVersionId: string) => void
+} & EditorControls) {
   const [renaming, setRenaming] = useState(false)
   const version = useQuery(resumeVersionQueryOptions(resumeVersionId))
   const scroller = useRef<HTMLDivElement>(null)
   const cited = useRef<HTMLLIElement>(null)
   const ready = version.data?.status === "ready" ? version.data : undefined
+  const markdown = ready?.markdown
   const lines = ready?.structured.lines
+  useEffect(() => {
+    onReady(markdown !== undefined ? resumeVersionId : undefined)
+    return () => onReady(undefined)
+  }, [markdown, onReady, resumeVersionId])
 
   // Each citation is a new object, so citing the same line again scrolls back to it.
   useEffect(() => {
@@ -146,23 +176,26 @@ function ResumeLines({
             />
           </div>
         ) : (
-          <h3
-            className="min-w-0 flex-1 truncate text-sm font-semibold"
-            title={`${resumeTitle} · ${versionTitle}`}
-          >
-            {resumeTitle} · {versionTitle}
+          <h3 className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-semibold">
+            <VersionScope scope={matchingScope} />
+            <span
+              className="truncate"
+              title={`${resumeTitle} · ${versionTitle}`}
+            >
+              {resumeTitle} · {versionTitle}
+            </span>
           </h3>
         )}
         <div className="flex shrink-0 items-center gap-1">
-          {ready && !editing && (
+          {markdown !== undefined && !editing && (
             <IconAction
               label="Edit as new version"
-              onClick={() => setEditing(true)}
+              onClick={() => onEditingChange(true)}
             >
               <FilePenLine aria-hidden="true" />
             </IconAction>
           )}
-          {ready?.markdown && (
+          {markdown && (
             <>
               <ResumeExportActions
                 resumeVersionId={resumeVersionId}
@@ -170,7 +203,7 @@ function ResumeLines({
               />
               <Tooltip>
                 <TooltipTrigger render={<span className="inline-flex" />}>
-                  <CopyButton value={ready.markdown} label="Copy Markdown" />
+                  <CopyButton value={markdown} label="Copy Markdown" />
                 </TooltipTrigger>
                 <TooltipContent>Copy Markdown</TooltipContent>
               </Tooltip>
@@ -183,17 +216,19 @@ function ResumeLines({
               deletable={resumeVersionId !== originalVersionId}
               onRename={() => setRenaming(true)}
               onDeleted={() => onVersionChange(originalVersionId)}
+              matchingScope={matchingScope}
             />
           )}
         </div>
       </div>
-      {ready && editing ? (
+      {markdown !== undefined && editing ? (
         <VersionEditor
           resumeId={resumeId}
           versionTitle={versionTitle}
-          markdown={ready.markdown}
-          onCancel={() => setEditing(false)}
+          markdown={markdown}
+          onCancel={() => onEditingChange(false)}
           onCreated={onVersionChange}
+          jobId={jobId}
         />
       ) : (
         <div
