@@ -8,7 +8,12 @@ import { Effect } from "effect";
 import type { UserId } from "#lib/auth";
 import { Pipeline } from "#packages/pipeline/service";
 import { Postings } from "#packages/postings/service";
-import type { ProfileId, ResumeId, ResumeVersionId } from "#packages/profile/schema";
+import {
+  matchesJob,
+  type ProfileId,
+  type ResumeId,
+  type ResumeVersionId,
+} from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobId } from "#packages/structured-job/schema";
 
@@ -136,11 +141,10 @@ export const findJob = Effect.fn("findJob")(function* (userId: UserId, jobId: Jo
   const store = yield* JobListStore.Service;
   const entry = yield* store.findJobEntry(profileId, jobId);
   if (!entry) return yield* new JobNotInJobList();
-  const versions = yield* listAnalyzedResumeVersions(profileId);
-  const matches = yield* store.findMatches(
-    versions.map(({ resumeVersionId }) => resumeVersionId),
-    [jobId],
+  const versions = (yield* listAnalyzedResumeVersions(profileId)).filter(({ matchingScope }) =>
+    matchesJob(matchingScope, jobId),
   );
+  const matches = yield* store.findMatches(versions, [jobId]);
   const versionMatches = toEntryMatches(versions, matches);
   const { posting } = yield* (yield* Postings.Service).getJob(jobId).pipe(Effect.orDie);
   const [analysis] = yield* (yield* Pipeline.Service).listJobAnalyses([jobId]);
@@ -173,7 +177,8 @@ export const findMatch = Effect.fn("findMatch")(function* (
   if (!match) return yield* new MatchNotFound({ resumeVersionId, jobId });
   // A deleted version's or resume's matches are not shown.
   const version = yield* profile.getResumeVersion(resumeVersionId);
-  if (version?.profileId !== profileId) return yield* new MatchNotFound({ resumeVersionId, jobId });
+  if (version?.profileId !== profileId || !matchesJob(version.matchingScope, jobId))
+    return yield* new MatchNotFound({ resumeVersionId, jobId });
   const [analysis] = yield* pipeline.listJobAnalyses([jobId]);
   const structuredJob = analysis?.structured ?? null;
   const [resumeAnalysis] = yield* pipeline.listResumeAnalyses([resumeVersionId]);

@@ -5,9 +5,14 @@ import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
 import type { UserId } from "#lib/auth";
 import { Database } from "#packages/db/service";
+import { jobIdSchema } from "#packages/structured-job/schema";
 
 import {
   type CreateResumeInput,
+  type CreateResumeVersionInput,
+  type MatchingScope,
+  type ResumeVersionRef,
+  type GlobalMatchingEnabled,
   OriginalVersionNotDeletable,
   originalVersionId,
   originalVersionTitle,
@@ -36,6 +41,7 @@ export interface StoredResumeVersion {
   readonly profileId: ProfileId;
   /** Null for the original version. */
   readonly parentId: ResumeVersionId | null;
+  readonly matchingScope: MatchingScope;
   readonly title: string;
   readonly createdAt: DateTime.Utc;
   readonly textStatus: TextStatus;
@@ -84,7 +90,10 @@ export interface Interface {
    */
   readonly beginResumeVersionCreation: (
     userId: UserId,
-    version: { resumeId: ResumeId; resumeVersionId: ResumeVersionId; title: string },
+    version: Pick<
+      CreateResumeVersionInput,
+      "resumeId" | "resumeVersionId" | "title" | "matchingScope"
+    >,
     creationInvocationId: string,
   ) => Effect.Effect<
     "processing-required" | "already-processed",
@@ -122,7 +131,9 @@ export interface Interface {
   /** The versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
   readonly listProfilesReadyResumeVersionIds: (
     profileIds: ReadonlyArray<ProfileId>,
-  ) => Effect.Effect<ReadonlyArray<{ profileId: ProfileId; resumeVersionId: ResumeVersionId }>>;
+  ) => Effect.Effect<
+    ReadonlyArray<Pick<StoredResumeVersion, "profileId" | "resumeVersionId" | "matchingScope">>
+  >;
   /** One version of a non-deleted resume with its text; undefined otherwise. */
   readonly getResumeVersion: (
     resumeVersionId: ResumeVersionId,
@@ -133,6 +144,10 @@ export interface Interface {
   readonly renameResumeVersion: (
     input: RenameResumeVersionInput,
   ) => Effect.Effect<void, ResumeVersionNotFound>;
+  /** Promotes an owned nondeleted version; returns its identity also on a replay after the write. */
+  readonly enableGlobalMatching: (
+    input: ResumeVersionRef,
+  ) => Effect.Effect<GlobalMatchingEnabled, ResumeVersionNotFound>;
   /**
    * Soft-deletes one of the user's resumes; repeated deletion succeeds without changing its
    * timestamp. Its matches stop being read; the user's job list and triage are kept.
@@ -177,6 +192,7 @@ export const layer = Layer.effect(
       resumeId: resumes.id,
       profileId: resumes.profileId,
       parentId: resumeVersions.parentId,
+      targetJobId: resumeVersions.targetJobId,
       title: resumeVersions.title,
       createdAt: resumeVersions.createdAt,
       textStatus: resumeVersions.textStatus,
@@ -186,6 +202,7 @@ export const layer = Layer.effect(
       resumeId: string;
       profileId: string;
       parentId: string | null;
+      targetJobId: string | null;
       title: string;
       createdAt: Date;
       textStatus: TextStatus;
@@ -196,6 +213,7 @@ export const layer = Layer.effect(
         profileId: decodeProfileId(row.profileId),
         parentId:
           row.parentId === null ? Effect.succeed(null) : decodeResumeVersionId(row.parentId),
+        matchingScope: decodeMatchingScope(row.targetJobId),
         title: Effect.succeed(row.title),
         createdAt: Effect.succeed(DateTime.fromDateUnsafe(row.createdAt)),
         textStatus: Effect.succeed(row.textStatus),
@@ -340,7 +358,7 @@ export const layer = Layer.effect(
       }),
       beginResumeVersionCreation: Effect.fn("beginResumeVersionCreation")(function* (
         userId,
-        { resumeId, resumeVersionId, title },
+        { resumeId, resumeVersionId, title, matchingScope },
         creationInvocationId,
       ) {
         const parentId = originalVersionId(resumeId);
@@ -353,6 +371,9 @@ export const layer = Layer.effect(
                 id: sql<string>`${resumeVersionId}`.as("id"),
                 resumeId: resumes.id,
                 parentId: sql<string>`${parentId}`.as("parent_id"),
+                targetJobId: sql<
+                  string | null
+                >`${matchingScope.kind === "job" ? matchingScope.jobId : null}`.as("target_job_id"),
                 title: sql<string>`${title}`.as("title"),
                 textStatus: sql<TextStatus>`'extracting'`.as("text_status"),
                 creationInvocationId: sql<string>`${creationInvocationId}`.as(
@@ -487,7 +508,11 @@ export const layer = Layer.effect(
       ) {
         if (profileIds.length === 0) return [];
         const rows = yield* db
-          .select({ profileId: resumes.profileId, resumeVersionId: resumeVersions.id })
+          .select({
+            profileId: resumes.profileId,
+            resumeVersionId: resumeVersions.id,
+            targetJobId: resumeVersions.targetJobId,
+          })
           .from(resumes)
           .innerJoin(resumeVersions, eq(resumeVersions.resumeId, resumes.id))
           .where(
@@ -503,6 +528,7 @@ export const layer = Layer.effect(
           Effect.all({
             profileId: decodeProfileId(row.profileId),
             resumeVersionId: decodeResumeVersionId(row.resumeVersionId),
+            matchingScope: decodeMatchingScope(row.targetJobId),
           }),
         );
       }, Effect.orDie),
@@ -552,6 +578,34 @@ export const layer = Layer.effect(
           .pipe(Effect.orDie);
         if (!renamed.length) return yield* new ResumeVersionNotFound({ resumeVersionId });
       }),
+      enableGlobalMatching: Effect.fn("enableGlobalMatching")(function* ({
+        userId,
+        resumeVersionId,
+      }) {
+        const [version] = yield* db
+          .update(resumeVersions)
+          .set({ targetJobId: null })
+          .where(
+            and(
+              eq(resumeVersions.id, resumeVersionId),
+              isNull(resumeVersions.deletedAt),
+              inArray(
+                resumeVersions.resumeId,
+                db.select({ id: resumes.id }).from(resumes).where(ownedBy(userId)),
+              ),
+            ),
+          )
+          .returning({ resumeId: resumeVersions.resumeId })
+          .pipe(Effect.orDie);
+        if (!version) return yield* new ResumeVersionNotFound({ resumeVersionId });
+        const [owner] = yield* profileIdsOf(userId).pipe(Effect.orDie);
+        if (!owner) return yield* Effect.die(new Error("Promoted version has no profile"));
+        return {
+          profileId: yield* decodeProfileId(owner.id),
+          resumeId: yield* decodeResumeId(version.resumeId),
+          resumeVersionId,
+        };
+      }),
       softDeleteResume: Effect.fn("softDeleteResume")(function* (userId, resumeId) {
         const deleted = yield* db
           .update(resumes)
@@ -572,3 +626,11 @@ const decodeResumeId = (id: string) =>
   Schema.decodeUnknownEffect(resumeIdSchema)(id).pipe(Effect.orDie);
 const decodeResumeVersionId = (id: string) =>
   Schema.decodeUnknownEffect(resumeVersionIdSchema)(id).pipe(Effect.orDie);
+
+const decodeMatchingScope = (targetJobId: string | null): Effect.Effect<MatchingScope> =>
+  targetJobId === null
+    ? Effect.succeed({ kind: "global" })
+    : Schema.decodeUnknownEffect(jobIdSchema)(targetJobId).pipe(
+        Effect.map((jobId): MatchingScope => ({ kind: "job", jobId })),
+        Effect.orDie,
+      );

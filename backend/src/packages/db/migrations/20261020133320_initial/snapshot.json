@@ -2360,6 +2360,19 @@
     {
       "schema": "profile",
       "table": "resume_versions",
+      "name": "target_job_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "profile",
+      "table": "resume_versions",
       "name": "title",
       "type": "text",
       "typeSchema": null,
@@ -3159,6 +3172,13 @@
       ],
       "nullsNotDistinct": false,
       "entityType": "uniques"
+    },
+    {
+      "schema": "profile",
+      "table": "resume_versions",
+      "name": "resume_versions_original_global",
+      "value": "\"parent_id\" IS NOT NULL OR \"target_job_id\" IS NULL",
+      "entityType": "checks"
     }
   ]
 }

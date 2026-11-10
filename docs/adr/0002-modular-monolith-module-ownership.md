@@ -33,6 +33,8 @@ is one deployable (a modular monolith) with Restate for durable background work.
 - Events, as durable one-way Restate sends:
   - `ResumeVersionAdded` (profile, IDs only; versions' text is immutable) →
     `ResumeAnalysis.onResumeVersionAdded`.
+  - `GlobalMatchingEnabled` (profile, version identity) →
+    `MatchingTriggers.matchResumeVersion` from the first page, without re-analysis.
   - `JobImported` (pipeline: profile, job, posting revision and posting facts) →
     `JobListSync.onJobImported`: copies the posting and adds the entry unless one exists, so a
     deleted entry stays deleted.
@@ -52,6 +54,17 @@ is one deployable (a modular monolith) with Restate for durable background work.
   (`MatchingTriggers.matchJob`: the job's importers) and after a resume analysis
   (`MatchingTriggers.matchResumeVersion`: the profile's imported jobs). `PairMatching.matchMissing`,
   keyed by the pair, computes only absent results and retries failed ones.
+- Profile owns each version's matching scope: global or one job ID. Originals and existing versions
+  are global; derived-version creation requires an explicit scope. A job ID need not be imported
+  at creation, but matching always requires the profile's import log. All three fanouts and each
+  model step enforce scope and ownership. Job-list reads, scoring and counts use scopes read
+  through Profile, without cross-module SQL. Pending counts are eligible listed pairs minus
+  eligible stored matches, not the job/version Cartesian product.
+- `Profile.enableGlobalMatching` durably promotes an owned, nondeleted version in `ResumeMatching`,
+  then notifies a narrow Profile listener wired by endpoints. Promotion is one-way and idempotent;
+  repeating its notification fills only missing matches. It keeps text, analysis and existing
+  matches. Profile stores a nullable `target_job_id` without a cross-module foreign key; a check
+  keeps original versions global.
 - Analysis inputs stay fixed: a stored posting is never refetched, and analyses fill only absent
   results, never refreshing stored ones. Model steps run one per invocation (`JobAnalysisSteps`,
   `JobMatching`), re-check stored results inside the step, and retry a bounded number of times.

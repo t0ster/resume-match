@@ -19,8 +19,11 @@ One concrete resume text in a resume, as Markdown. Its text status is extracting
 _Avoid_: Resume variant, revision, CV
 
 **Original version**:
-The resume version a resume was created with, titled "Original"; it has no parent, shares its resume's ID and cannot be deleted on its own.
+The resume version a resume was created with, titled "Original"; it has no parent, shares its resume's ID and cannot be deleted on its own. Its matching scope is always global.
 _Avoid_: Original variant, root resume
+
+**Matching scope**:
+A resume version's eligible jobs within the profile's import log: global includes every imported job; job-scoped includes only its named job, once imported. A job-scoped version can be promoted to global matching without changing its text, analysis or existing matches; promotion cannot be reversed.
 
 **Resume analysis**:
 A resume version's structured resume, computed from its Markdown, with its analysis status: processing, ready once the structured resume is stored, or failed.
@@ -72,7 +75,7 @@ _Avoid_: Upload, crawl
 One import request's URLs and each URL's outcome: pending, imported with its job, or failed with a reason. A batch is complete once no URL is pending.
 
 **Import log**:
-The jobs each profile has imported: the matching scope, independent of what the job list shows.
+The jobs each profile has imported: the outer boundary of matching, independent of what the job list shows and narrowed by each version's matching scope.
 
 **Job list entry**:
 One job in the job list: its triage and one match per resume that has one, its best version's (highest CV relevance), none when the job's resumes were deleted, each with its assessment status; its detail also shows every version's match.

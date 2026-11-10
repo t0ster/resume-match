@@ -149,6 +149,8 @@ export interface Interface {
   // ---- import log
   /** Records that the profile imported the job; repeats keep the first import. */
   readonly recordImport: (profileId: ProfileId, jobId: JobId) => Effect.Effect<void>;
+  /** The import log is the boundary for matching, including direct step retries. */
+  readonly hasImportedJob: (profileId: ProfileId, jobId: JobId) => Effect.Effect<boolean>;
   /** Up to `limit` profiles that imported the job, by profile ID, after `afterProfileId` (keyset). */
   readonly listImporters: (
     jobId: JobId,
@@ -163,6 +165,7 @@ export interface Interface {
     profileId: ProfileId,
     afterJobId: JobId | null,
     limit: number,
+    targetJobId: JobId | null,
   ) => Effect.Effect<ReadonlyArray<JobId>>;
 }
 
@@ -419,6 +422,13 @@ export const layer = Layer.effect(
       recordImport: Effect.fn("recordImport")(function* (profileId, jobId) {
         yield* db.insert(importLog).values({ profileId, jobId }).onConflictDoNothing();
       }, Effect.orDie),
+      hasImportedJob: Effect.fn("hasImportedJob")(function* (profileId, jobId) {
+        const rows = yield* db
+          .select({ jobId: importLog.jobId })
+          .from(importLog)
+          .where(and(eq(importLog.profileId, profileId), eq(importLog.jobId, jobId)));
+        return rows.length > 0;
+      }, Effect.orDie),
       listImporters: Effect.fn("listImporters")(function* (jobId, afterProfileId, limit) {
         const rows = yield* db
           .select({ profileId: importLog.profileId })
@@ -439,6 +449,7 @@ export const layer = Layer.effect(
         profileId,
         afterJobId,
         limit,
+        targetJobId,
       ) {
         const rows = yield* db
           .select({ jobId: importLog.jobId })
@@ -447,6 +458,7 @@ export const layer = Layer.effect(
           .where(
             and(
               eq(importLog.profileId, profileId),
+              targetJobId === null ? undefined : eq(importLog.jobId, targetJobId),
               isNotNull(jobAnalyses.structured),
               afterJobId === null ? undefined : gt(importLog.jobId, afterJobId),
             ),

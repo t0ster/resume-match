@@ -10,6 +10,8 @@ import {
   countryCodeSchema,
   employmentTypeSchema,
   locationTypeSchema,
+  jobIdSchema,
+  type JobId,
 } from "#packages/structured-job/schema";
 import { structuredResumeSchema } from "#packages/structured-resume/schema";
 
@@ -33,6 +35,19 @@ export const resumeVersionIdSchema = Schema.NonEmptyString.pipe(Schema.brand("Re
 
 /** Profile-owned resume version ID; an original version reuses its resume's ID. */
 export type ResumeVersionId = typeof resumeVersionIdSchema.Type;
+
+/** Global matching uses imported jobs; job-scoped matching uses only the named imported job. */
+export const matchingScopeSchema = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("global") }),
+  Schema.Struct({ kind: Schema.Literal("job"), jobId: jobIdSchema }),
+]);
+
+/** A version's matching scope, owned by Profile. */
+export type MatchingScope = typeof matchingScopeSchema.Type;
+
+/** Scope eligibility only; the pipeline separately requires the profile's import. */
+export const matchesJob = (scope: MatchingScope, jobId: JobId): boolean =>
+  scope.kind === "global" || scope.jobId === jobId;
 
 /** The ID of a resume's original version, which reuses the resume's ID. */
 export const originalVersionId = (resumeId: ResumeId): ResumeVersionId =>
@@ -59,6 +74,15 @@ export const resumeVersionAddedSchema = Schema.Struct({
 
 /** A resume version's Markdown was stored. */
 export type ResumeVersionAdded = typeof resumeVersionAddedSchema.Type;
+
+/**
+ * Event: a job-scoped version was promoted to global matching. Same identity as
+ * {@link resumeVersionAddedSchema}; its text and analysis are unchanged.
+ */
+export const globalMatchingEnabledSchema = resumeVersionAddedSchema;
+
+/** A version was promoted to global matching. */
+export type GlobalMatchingEnabled = typeof globalMatchingEnabledSchema.Type;
 
 /** User-entered resume title; surrounding whitespace is trimmed. */
 const titleSchema = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200));
@@ -177,6 +201,7 @@ export const createResumeVersionInputSchema = Schema.Struct({
   resumeVersionId: resumeVersionIdSchema,
   title: titleSchema,
   source: createResumeInputSchema.fields.source,
+  matchingScope: matchingScopeSchema,
 });
 
 /** A new derived version and its source. */
@@ -220,6 +245,7 @@ const resumeVersionSummarySchema = Schema.Struct({
   id: resumeVersionIdSchema,
   /** Null for the original version. */
   parentId: Schema.NullOr(resumeVersionIdSchema),
+  matchingScope: matchingScopeSchema,
   title: titleSchema,
   createdAt: Schema.DateTimeUtcFromString,
   status: apiStatusSchema,

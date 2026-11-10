@@ -15,6 +15,8 @@ import {
   ResumeAlreadyExists,
   ResumeNotFound,
   ResumeVersionAlreadyExists,
+  resumeVersionRefSchema,
+  ResumeVersionNotFound,
 } from "./schema";
 
 /**
@@ -48,5 +50,14 @@ export const ResumeCreation = Restate.service("ResumeCreation", {
     input: createResumeVersionInputSchema.mapFields(Struct.omit(["requestId"])),
     success: createResumeVersionOutputSchema,
     error: Schema.Union([ResumeNotFound, ResumeVersionAlreadyExists]),
+  }),
+});
+
+/** Changes matching scope durably before notifying the matching listener; never re-analyzes text. */
+export const ResumeMatching = Restate.service("ResumeMatching", {
+  enableGlobalMatching: Restate.handler({
+    input: resumeVersionRefSchema,
+    success: Schema.Void,
+    error: ResumeVersionNotFound,
   }),
 });

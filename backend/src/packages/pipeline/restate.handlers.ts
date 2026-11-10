@@ -19,6 +19,8 @@ import {
   profileIdSchema,
   type ResumeVersionId,
   resumeVersionIdSchema,
+  matchingScopeSchema,
+  matchesJob,
 } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
@@ -304,6 +306,7 @@ const isolatedHandlerOptions = {
 const versionOwnerSchema = Schema.Struct({
   profileId: profileIdSchema,
   resumeVersionId: resumeVersionIdSchema,
+  matchingScope: matchingScopeSchema,
 });
 
 /** The versions whose analysis is ready; matching starts only for them. */
@@ -359,7 +362,11 @@ const importJob = Effect.fn("importJob")(function* (userId: UserId, stored: Stor
     Effect.flatMap(profile.listProfilesReadyResumeVersionIds([profileId]), analyzedVersions),
     { success: Schema.Array(versionOwnerSchema), error: Schema.Never },
   );
-  yield* requestFillMatches(versions.map((version) => ({ ...version, jobId })));
+  yield* requestFillMatches(
+    versions
+      .filter((version) => matchesJob(version.matchingScope, jobId))
+      .map(({ profileId, resumeVersionId }) => ({ profileId, resumeVersionId, jobId })),
+  );
 });
 
 const jobMatchingHandlers = JobMatching.toLayer(
@@ -492,10 +499,14 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
           Effect.gen(function* () {
             const [analysis] = yield* store.findResumeAnalyses([resumeVersionId]);
             if (analysis?.status !== "ready") return { profileId: null, jobIds: [], next: null };
+            const version = yield* (yield* Profile.Service).getResumeVersion(resumeVersionId);
+            if (version?.textStatus !== "ready" || version.profileId !== analysis.profileId)
+              return { profileId: null, jobIds: [], next: null };
             const jobIds = yield* store.listImportedStructuredJobIds(
               analysis.profileId,
               afterJobId,
               matchResumeVersionBatchSize,
+              version.matchingScope.kind === "job" ? version.matchingScope.jobId : null,
             );
             // Every pair: matchMissing skips complete ones and retries failed or incomplete ones.
             return {
@@ -534,9 +545,9 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
           Effect.gen(function* () {
             // The page bounds importers per invocation, not pairs: one may have several ready versions.
             const profileIds = yield* store.listImporters(jobId, afterProfileId, matchJobBatchSize);
-            const versions = yield* analyzedVersions(
+            const versions = (yield* analyzedVersions(
               yield* profile.listProfilesReadyResumeVersionIds(profileIds),
-            );
+            )).filter((version) => matchesJob(version.matchingScope, jobId));
             const matched = new Set<string>(
               yield* store.findMatchedVersionIds(
                 versions.map(({ resumeVersionId }) => resumeVersionId),
@@ -544,7 +555,9 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
               ),
             );
             return {
-              pairs: versions.filter(({ resumeVersionId }) => !matched.has(resumeVersionId)),
+              pairs: versions
+                .filter(({ resumeVersionId }) => !matched.has(resumeVersionId))
+                .map(({ profileId, resumeVersionId }) => ({ profileId, resumeVersionId })),
               next: profileIds.length < matchJobBatchSize ? null : (profileIds.at(-1) ?? null),
             };
           }),

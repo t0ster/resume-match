@@ -169,13 +169,15 @@ CREATE TABLE "profile"."resume_versions" (
 	"id" text PRIMARY KEY,
 	"resume_id" text NOT NULL,
 	"parent_id" text,
+	"target_job_id" text,
 	"title" text NOT NULL,
 	"text_status" text NOT NULL,
 	"markdown" text,
 	"creation_invocation_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone,
-	CONSTRAINT "resume_versions_resume_id_id_unique" UNIQUE("resume_id","id")
+	CONSTRAINT "resume_versions_resume_id_id_unique" UNIQUE("resume_id","id"),
+	CONSTRAINT "resume_versions_original_global" CHECK ("parent_id" IS NOT NULL OR "target_job_id" IS NULL)
 );
 --> statement-breakpoint
 CREATE TABLE "profile"."resumes" (
