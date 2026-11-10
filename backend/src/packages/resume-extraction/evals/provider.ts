@@ -13,7 +13,9 @@ export default class ResumeExtractionProvider implements ApiProvider {
 
   async callApi(_prompt: string, context?: CallApiContextParams): Promise<ProviderResponse> {
     try {
-      const pdf = await readFile(new URL(`./fixtures/${String(context?.vars.fixture)}`, import.meta.url));
+      const pdf = await readFile(
+        new URL(`./fixtures/${String(context?.vars.fixture)}`, import.meta.url),
+      );
       return {
         output: await Effect.runPromise(
           ResumeExtraction.Service.use((service) => service.fromPdf(pdf)).pipe(

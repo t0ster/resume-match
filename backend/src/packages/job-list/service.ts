@@ -111,7 +111,11 @@ export const layer = Layer.effect(
         return profileId ? yield* store.listLabels(profileId) : [];
       }),
       createLabel: Effect.fn("JobList.createLabel")(function* ({ userId, id, name, color }) {
-        return yield* store.createLabel(yield* profile.ensureProfileId(userId), { id, name, color });
+        return yield* store.createLabel(yield* profile.ensureProfileId(userId), {
+          id,
+          name,
+          color,
+        });
       }),
       setJobLabel: Effect.fn("JobList.setJobLabel")(function* (input) {
         return yield* store.saveJobLabel(yield* requireProfileId(input.userId), input);

@@ -3,7 +3,7 @@ description: PDF to Markdown — preserve resume content, omit page footers, one
 
 # The provider reads the committed PDF named by vars.fixture; the prompt only labels the row.
 prompts:
-  - '{{fixture}}'
+  - "{{fixture}}"
 
 providers:
   - id: file://provider.ts
