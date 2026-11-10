@@ -42,6 +42,8 @@ For `dependencies`:
 
 Backend code, configuration, `.env` and data live in `backend/`; shared scripts and scratch files live in root `scripts/` and `.scratch/`.
 
+Inside an Ultimate worktree (`~/.ultimate/projects/…/worktrees/…`), use plain `git` instead of `but`: running `but` there adopts it into the GitButler workspace. Ultimate's lander lands it on `master`.
+
 ## Dev processes
 
 Dev servers (`frontend:dev`, `api:serve`, `restate:serve`) run in Herdr tab `run`, one pane each. Read, restart and debug them there with `herdr pane`; reuse those panes for every server run. Restart a pane after `package.json#imports` changes: `bun --watch` misses them.
