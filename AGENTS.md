@@ -4,6 +4,10 @@
 
 Read `CODING_STANDARDS.md` before writing or reviewing TypeScript/Effect code.
 
+## Docs
+
+Do not create or edit README files unless asked.
+
 ## Agent skills
 
 ### Issue tracker
