@@ -1,8 +1,8 @@
 /**
  * Restate endpoint: serves the Restate contracts on `RESTATE_ENDPOINT_PORT`. Run with
  * `SERVE_RESTATE=true bun run serve` (or `bun run restate:serve` for Restate only); register it
- * with the Restate CLI (`restate deployments register --force http://127.0.0.1:9093`), again
- * after adding, removing or renaming services or handlers.
+ * with the Restate CLI (`restate deployments register http://127.0.0.1:9093`).
+ * See README "Recovery" before changing registrations.
  *
  * @packageDocumentation
  */
@@ -26,10 +26,9 @@ import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 import { ResumeVersionAddedListener } from "#packages/profile/service";
 import { ResumeExportRestateHandlers } from "#packages/resume-export/restate.handlers";
 
-// Each package's handler Layer registers its services with the endpoint; job fetching uses the
-// fetch HTTP client. Restate streams both
-// ways over HTTP/2 (experimental in Bun.serve); without disableLogger every invocation attempt
-// would be logged. Closing the server ends invocation attempts before the database pool closes.
+// Restate streams both ways over HTTP/2 (experimental in Bun.serve); without disableLogger every
+// invocation attempt would be logged. Closing the server ends invocation attempts before the
+// database pool closes.
 const resumeAnalysis = Restate.client(PipelineRestate.ResumeAnalysis);
 const jobListSync = Restate.client(JobListRestate.JobListSync);
 

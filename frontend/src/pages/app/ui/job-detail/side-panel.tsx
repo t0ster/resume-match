@@ -20,7 +20,6 @@ export interface ResumeCitation {
   cited: ReadonlySet<string>
 }
 
-/** The side panel's tabs. */
 export type SideTab = "note" | "resume"
 
 /** The selected version to preview; citation is undefined when opened without one. */

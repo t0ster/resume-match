@@ -35,7 +35,6 @@ export class Service extends Context.Service<Service, Interface>()(
   "resume-match/classify/Classify",
 ) {}
 
-/** Classifier function by ID. */
 const classifiers: {
   [K in ClassifierId]: (
     input: ClassifierInput<K>,

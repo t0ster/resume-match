@@ -97,7 +97,7 @@ const toJob = ({ technologies, ...job }: typeof jobOutputSchema.Type) => ({
 const headingKey = (markdown: string) =>
   toString(fromMarkdown(markdown)).replace(/\s+/g, " ").trim().toLowerCase();
 
-/** The text of the resume's level-1 and level-2 headings, without markup; exported for self-checks. */
+/** The text of the resume's level-1 and level-2 headings, without markup. */
 export const sectionHeadings = (markdown: string) =>
   fromMarkdown(markdown)
     .children.filter((node) => node.type === "heading" && node.depth <= 2)

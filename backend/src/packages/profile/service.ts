@@ -1,9 +1,9 @@
 /**
  * User profiles (candidate facts and preferences) and their resumes. Resume and version creation
  * return while text extraction continues in Restate; resumes and derived versions are
- * soft-deleted; repeated deletion succeeds and a deleted ID stays reserved. Operations take the external
- * user ID; the profile is created with its first write or resume. Infrastructure failures are
- * defects; callers see only the domain errors in `./schema`.
+ * soft-deleted; repeated deletion succeeds and a deleted ID stays reserved. Operations take the
+ * external user ID; the profile is created with its first write or resume. Infrastructure failures
+ * are defects; callers see only the domain errors in `./schema`.
  */
 export * as Profile from "./service";
 

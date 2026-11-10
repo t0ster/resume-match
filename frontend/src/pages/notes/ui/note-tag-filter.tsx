@@ -4,7 +4,7 @@ import { ToggleGroup, ToggleGroupItem } from "#components/ui/toggle-group"
 
 const filters: ReadonlyArray<NoteFilter> = ["all", ...noteTagSchema.literals]
 
-/** Single-select toggle group: "All" plus each catalog tag; the list's filter. Same primitive as NoteTagToggles. */
+/** Single-select toggle group: "All" plus each catalog tag; the list's filter. */
 export function NoteTagFilter({
   value,
   onChange,

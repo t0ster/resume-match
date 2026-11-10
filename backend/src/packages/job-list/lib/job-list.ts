@@ -184,8 +184,8 @@ export const findMatch = Effect.fn("findMatch")(function* (
   const pipeline = yield* Pipeline.Service;
   const profileId = yield* profile.getProfileId(userId);
   if (!profileId) return yield* new MatchNotFound({ resumeVersionId, jobId });
-  // Entry and match before Profile, as in findJobEntries: a stored match's version is ready
-  // or later deleted, never processing.
+  // Entry and match before Profile: a stored match's version is ready or later deleted, never
+  // processing.
   const entry = yield* (yield* JobListStore.Service).findJobEntry(profileId, jobId);
   if (!entry) return yield* new MatchNotFound({ resumeVersionId, jobId });
   const match = yield* pipeline.getMatch(profileId, resumeVersionId, jobId);

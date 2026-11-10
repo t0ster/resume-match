@@ -1,6 +1,6 @@
 /**
- * Persistence of pipeline's tables: `job_analyses`, `matches` and `import_log`: the store service,
- * its interface and layer. Database failures are defects.
+ * Persistence of pipeline's tables: `job_analyses`, `resume_analyses`, `matches` and `import_log`.
+ * Database failures are defects.
  */
 export * as PipelineStore from "./store";
 
@@ -171,7 +171,6 @@ export class Service extends Context.Service<Service, Interface>()(
   "resume-match/pipeline/PipelineStore",
 ) {}
 
-/** The store backed by the database. */
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {

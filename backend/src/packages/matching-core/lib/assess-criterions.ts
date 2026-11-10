@@ -9,9 +9,9 @@ import { resolveTimeline } from "#packages/structured-resume/timeline";
 import { type AssessCriterionsInput, assessmentSchema, type CriterionAssessment } from "../schema";
 
 /**
- * One answer per criterion ref (C1, C2, ...), citing only the supplied resume line IDs; its
- * `evidence` holds resume line IDs (L1, L2, ...). Reuses one JSON Schema definition for every
- * criterion rather than duplicating it.
+ * One answer per criterion ref (C1, C2, ...) whose `evidence` cites only the supplied resume line
+ * IDs (L1, L2, ...). Reuses one JSON Schema definition for every criterion rather than duplicating
+ * it.
  */
 function matchOutputSchema(
   criterionRefs: readonly string[],

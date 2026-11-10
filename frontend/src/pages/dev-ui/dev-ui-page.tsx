@@ -210,10 +210,6 @@ export function DevUiPage() {
   )
 }
 
-/**
- * One match of a resume: status and criterion assessments, with resume
- * evidence lines; polls while processing.
- */
 /** The selected job: a latest stored posting, or a job list entry's job. */
 type SelectedJob = {
   jobId: StoredPosting["jobId"]
@@ -222,6 +218,10 @@ type SelectedJob = {
   resumeVersionId?: string
 }
 
+/**
+ * One match of a resume: status and criterion assessments, with resume
+ * evidence lines; polls while processing.
+ */
 function MatchPanel({ resumeId, job }: { resumeId: string; job: SelectedJob }) {
   const match = useQuery(
     matchQueryOptions(job.resumeVersionId ?? resumeId, job.jobId)

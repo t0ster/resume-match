@@ -332,13 +332,12 @@ export const setJobArchivedInputSchema = Schema.Struct({
   archived: Schema.Boolean,
 });
 
-/** Input of setJobArchived. */
 export type SetJobArchivedInput = typeof setJobArchivedInputSchema.Type;
 
 /** Persisted archived and seen times for every unique requested job. */
 export const setJobArchivedOutputSchema = Schema.Array(jobTriageSchema(["archivedAt", "seenAt"]));
 
-/** Output of setJobArchived, including unchanged jobs. */
+/** Includes unchanged jobs. */
 export type SetJobArchivedOutput = typeof setJobArchivedOutputSchema.Type;
 
 /** Move 1–500 jobs of the user's job list to the trash or restore them; both actions mark jobs seen. */

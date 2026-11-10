@@ -1,8 +1,8 @@
-import { sql } from "drizzle-orm";
 /**
  * Job-list's tables, in the `job_list` Postgres schema; private to job-list. Profiles, resume
  * versions and postings are referenced by ID only, without foreign keys: other modules own them.
  */
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -208,10 +208,7 @@ export const matchListItems = schema.table(
 
 // ---------- labels (user tags) ----------
 
-/**
- * A profile's label. Flat for now; nesting (parent_id → labels.id) is a planned feature, add as
- * nullable column.
- */
+/** A profile's label. Flat; planned nesting adds a nullable `parent_id` → `labels.id`. */
 export const labels = schema.table("labels", {
   id: uuid("id").primaryKey(),
   profileId: uuid("profile_id").notNull(),

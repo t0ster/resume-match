@@ -18,7 +18,6 @@ export const profileQueryOptions = queryOptions({
   queryFn: () => getProfile(),
 })
 
-/** Whether any version of the resumes is processing. */
 const anyVersionProcessing = (
   resumes: ReadonlyArray<{ versions: ReadonlyArray<{ status: string }> }>
 ) =>

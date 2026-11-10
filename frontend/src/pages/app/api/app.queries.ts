@@ -51,7 +51,6 @@ export const resumesQueryOptions = queryOptions({
       : false,
 })
 
-/** Jobs per job list page. */
 export const jobListPageSize = 50
 
 /** Root key of every job list read, in any folder, sort, scope and query. */

@@ -1,7 +1,6 @@
 /**
- * Triage view model. Page-local, but aligned with the backend: names and shapes follow the
- * `structured-job`, `matching-core`, `job-list` and `profile` contracts and the
- * `resume_version_jobs` and `labels` tables. Fields this page does not use are left out.
+ * Triage view model. Page-local; names and shapes loosely follow the backend `structured-job`,
+ * `matching-core`, `job-list` and `profile` contracts. Fields this page does not use are left out.
  */
 import type { DateTime } from "effect"
 

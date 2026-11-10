@@ -283,9 +283,8 @@ const jobAnalysisBackfillHandlers = JobAnalysisBackfill.toLayer(
 );
 
 /**
- * Every handler: steps get three attempts, the first retry after two seconds, then a defect fails
- * the invocation at once, so callers die or get an error instead of waiting, and `Restate.onError`
- * cleanup runs.
+ * Steps get three attempts, the first retry after two seconds, then a defect fails the invocation
+ * at once, so callers die or get an error instead of waiting, and `Restate.onError` cleanup runs.
  */
 const handlerOptions = {
   onDefect: "fail",
@@ -293,8 +292,8 @@ const handlerOptions = {
 } as const;
 
 /**
- * New handlers: as {@link handlerOptions}, plus an explicit invocation retry policy of three
- * attempts, the first retry after two seconds.
+ * As {@link handlerOptions}, plus an invocation retry policy of three attempts, the first retry
+ * after two seconds.
  */
 const isolatedHandlerOptions = {
   ...handlerOptions,
