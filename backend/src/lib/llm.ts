@@ -1,5 +1,6 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { OpenAiClient, OpenAiLanguageModel } from "@effect/ai-openai-compat";
+import { Restate } from "@t0ster/restate-effect";
 import {
   APICallError,
   Experimental_DecisionRefusalError,
@@ -15,6 +16,14 @@ import type { AiError, LanguageModel as EffectLanguageModel } from "effect/ai";
 import { FetchHttpClient } from "effect/http";
 
 import { settings } from "./config";
+
+/**
+ * Caps concurrent gateway-heavy Restate steps across all invocations. The lease outlasts a step's
+ * longest hold: three attempts of a five-minute call.
+ */
+export const gatewaySemaphore = Restate.Semaphore.make("resume-match-llm-gateway", 4, {
+  lease: "30 minutes",
+});
 
 /**
  * Model and provider options for the OpenAI-compatible gateway, to spread into

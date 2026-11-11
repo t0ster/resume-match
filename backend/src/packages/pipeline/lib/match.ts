@@ -9,7 +9,12 @@
 import { Restate } from "@t0ster/restate-effect";
 import { DateTime, Effect, Schema } from "effect";
 
-import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm";
+import {
+  gatewaySemaphore,
+  isRetryableModelError,
+  type ModelError,
+  modelErrorSchema,
+} from "#lib/llm";
 import { type MatchClassifierId, matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import type { Assessment, CriterionAssessment } from "#packages/matching-core/schema";
@@ -279,7 +284,7 @@ export const assessCriterionsStep = (pair: MatchPair) =>
         success: Schema.Void,
         error: modelErrorSchema,
         retry: modelRetry,
-      });
+      }).pipe(Restate.Semaphore.withPermit(gatewaySemaphore));
     }).pipe(
       Restate.onError(() =>
         Effect.gen(function* () {
