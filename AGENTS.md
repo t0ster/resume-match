@@ -57,6 +57,7 @@ Land with `but merge <branch> --no-ff`; never raw `git push`.
 ## Verification
 
 - Verify changes with type checking, linting, and real code execution.
+- In any worktree, verify only with type checks, linting and smoke runs. For full e2e, first move the branch into the main checkout's GitButler workspace (`gitbutler/workspace`) and verify there.
 - Use an isolated browser session for verification. Attach to shared Chrome via CDP only when the user explicitly requests it.
 - Agent-written programmatic tests are throwaway unless explicitly requested otherwise.
 
