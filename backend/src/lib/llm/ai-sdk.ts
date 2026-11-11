@@ -96,3 +96,18 @@ export const toModelError: ToModelError<unknown> =
     }
     return Effect.die(cause);
   };
+
+/**
+ * Runs one AI SDK call as an Effect. `call` gets `{ abortSignal, maxRetries: 0 }` to spread into
+ * the SDK call: interruption aborts the request and the SDK never retries, so callers own
+ * retrying. Rejections become {@link ModelError}s by {@link toModelError}, unrecognized ones
+ * defects.
+ */
+export const callModel = <A>(
+  operation: string,
+  call: (options: { readonly abortSignal: AbortSignal; readonly maxRetries: 0 }) => PromiseLike<A>,
+): Effect.Effect<A, ModelError> =>
+  Effect.tryPromise({
+    try: (abortSignal) => call({ abortSignal, maxRetries: 0 }),
+    catch: (cause) => cause,
+  }).pipe(Effect.catch(toModelError(operation)));

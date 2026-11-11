@@ -7,7 +7,7 @@ import {
 import { Effect, Redacted } from "effect";
 
 import { settings } from "#lib/config";
-import { toModelError } from "#lib/llm/ai-sdk";
+import { callModel } from "#lib/llm/ai-sdk";
 
 import type { ClassifierId } from "../schema";
 
@@ -21,15 +21,12 @@ export const decideWithJev = Effect.fn("decideWithJev")(function* <
   const Q extends Record<string, Experimental_DecisionQuestion>,
 >(classifier: ClassifierId, state: Experimental_DecisionState, questions: Q) {
   yield* Effect.annotateCurrentSpan({ classifier, model: "jev-latest" });
-  return yield* Effect.tryPromise({
-    try: (signal) =>
-      experimental_decide({
-        model: typeSafeAi.decisionModel("jev-latest"),
-        state,
-        questions,
-        maxRetries: 0,
-        abortSignal: signal,
-      }),
-    catch: (cause) => cause,
-  }).pipe(Effect.catch(toModelError(`classify:${classifier}`)));
+  return yield* callModel(`classify:${classifier}`, (options) =>
+    experimental_decide({
+      ...options,
+      model: typeSafeAi.decisionModel("jev-latest"),
+      state,
+      questions,
+    }),
+  );
 });

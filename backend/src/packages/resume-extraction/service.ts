@@ -7,7 +7,7 @@ export * as ResumeExtraction from "./service";
 import { generateText } from "ai";
 import { Context, Effect, Layer } from "effect";
 
-import { modelSettings, toModelError } from "#lib/llm/ai-sdk";
+import { callModel, modelSettings } from "#lib/llm/ai-sdk";
 import { type ModelError } from "#lib/llm/errors";
 
 export interface Interface {
@@ -38,27 +38,24 @@ export const layer = Layer.succeed(
   Service,
   Service.of({
     fromPdf: Effect.fn("ResumeExtraction.fromPdf")((pdf) =>
-      Effect.tryPromise({
-        try: (signal) =>
-          generateText({
-            ...modelSettings(),
-            abortSignal: signal,
-            maxRetries: 0,
-            messages: [
-              {
-                role: "user",
-                content: [
-                  { type: "file", data: pdf, mediaType: "application/pdf" },
-                  {
-                    type: "text",
-                    text: prompt,
-                  },
-                ],
-              },
-            ],
-          }).then(({ text }) => text),
-        catch: (cause) => cause,
-      }).pipe(Effect.catch(toModelError("resume-extraction:fromPdf"))),
+      callModel("resume-extraction:fromPdf", (options) =>
+        generateText({
+          ...options,
+          ...modelSettings(),
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "file", data: pdf, mediaType: "application/pdf" },
+                {
+                  type: "text",
+                  text: prompt,
+                },
+              ],
+            },
+          ],
+        }).then(({ text }) => text),
+      ),
     ),
   }),
 );
