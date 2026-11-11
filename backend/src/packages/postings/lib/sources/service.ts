@@ -26,7 +26,7 @@ export class Service extends Context.Service<Service, Interface>()(
   "resume-match/postings/JobSources",
 ) {}
 
-/** Converts with the source modules; extracts salaries with `#lib/llm`. */
+/** Converts with the source modules; extracts salaries with `#lib/llm/effect-ai`. */
 export const layer = Layer.succeed(
   Service,
   Service.of({

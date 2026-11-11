@@ -2,7 +2,7 @@ import { generateText, Output } from "ai";
 import { Schema } from "effect";
 import type { AssertionValueFunctionContext, GradingResult } from "promptfoo";
 
-import { judgeModelSettings, modelOutputSchema } from "#lib/llm";
+import { judgeModelSettings, modelOutputSchema } from "#lib/llm/ai-sdk";
 import { parseMarkdownWithMeta } from "#lib/markdown";
 import type { StructuredJob } from "#packages/structured-job/schema";
 

@@ -1,7 +1,8 @@
 import { generateText, Output } from "ai";
 import { Effect, Schema, type Types } from "effect";
 
-import { type ModelError, modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
+import { modelOutputSchema, modelSettings, toModelError } from "#lib/llm/ai-sdk";
+import { type ModelError } from "#lib/llm/errors";
 
 import {
   type CandidateProfile,
@@ -64,7 +65,7 @@ never join separate passages into one quote.`,
     catch: (cause) => cause,
   }).pipe(
     Effect.timeout("120 seconds"),
-    Effect.catch(modelFailure("structured-resume-v0:extract")),
+    Effect.catch(toModelError("structured-resume-v0:extract")),
   );
 
   const evidenced = [

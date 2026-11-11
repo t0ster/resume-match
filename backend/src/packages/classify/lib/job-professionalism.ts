@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import type { ModelError } from "#lib/llm";
+import type { ModelError } from "#lib/llm/errors";
 
 import type { ClassifierInput, JobProfessionalismResult } from "../schema";
 import { decideWithJev } from "./jev";

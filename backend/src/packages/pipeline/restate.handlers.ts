@@ -7,12 +7,8 @@ import { Restate } from "@t0ster/restate-effect";
 import { Effect, Layer, Result, Schema } from "effect";
 
 import { type UserId, userIdSchema } from "#lib/auth";
-import {
-  gatewaySemaphore,
-  isRetryableModelError,
-  type ModelError,
-  modelErrorSchema,
-} from "#lib/llm";
+import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm/errors";
+import { gatewaySemaphore } from "#lib/llm/gateway";
 import { jobClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import { MatchingCore } from "#packages/matching-core/service";

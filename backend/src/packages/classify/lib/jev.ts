@@ -7,7 +7,7 @@ import {
 import { Effect, Redacted } from "effect";
 
 import { settings } from "#lib/config";
-import { modelFailure } from "#lib/llm";
+import { toModelError } from "#lib/llm/ai-sdk";
 
 import type { ClassifierId } from "../schema";
 
@@ -32,5 +32,5 @@ export const decideWithJev = Effect.fn("decideWithJev")(function* <
         abortSignal: signal,
       }),
     catch: (cause) => cause,
-  }).pipe(Effect.timeout("60 seconds"), Effect.catch(modelFailure(`classify:${classifier}`)));
+  }).pipe(Effect.timeout("60 seconds"), Effect.catch(toModelError(`classify:${classifier}`)));
 });

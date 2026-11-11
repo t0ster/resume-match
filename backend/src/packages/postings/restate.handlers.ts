@@ -168,10 +168,7 @@ const jobScraperHttpClient = Layer.effect(
 ).pipe(Layer.provide(BunServices.layer));
 
 /** Postings' Restate handlers, with their dependencies. */
-export const PostingsRestateHandlers = Layer.mergeAll(
-  jobFetchingHandlers,
-  siteFetchHandlers,
-).pipe(
+export const PostingsRestateHandlers = Layer.mergeAll(jobFetchingHandlers, siteFetchHandlers).pipe(
   Layer.provide([
     PostingsStore.layer,
     JobSources.layer,

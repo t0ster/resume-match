@@ -5,7 +5,7 @@
 import { Restate } from "@t0ster/restate-effect";
 import { Effect, Layer, Schema } from "effect";
 
-import { modelErrorSchema } from "#lib/llm";
+import { modelErrorSchema } from "#lib/llm/errors";
 import { ResumeVersionNotFound, resumeVersionIdSchema } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 

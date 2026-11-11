@@ -9,12 +9,8 @@
 import { Restate } from "@t0ster/restate-effect";
 import { DateTime, Effect, Schema } from "effect";
 
-import {
-  gatewaySemaphore,
-  isRetryableModelError,
-  type ModelError,
-  modelErrorSchema,
-} from "#lib/llm";
+import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm/errors";
+import { gatewaySemaphore } from "#lib/llm/gateway";
 import { type MatchClassifierId, matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import type { Assessment, CriterionAssessment } from "#packages/matching-core/schema";

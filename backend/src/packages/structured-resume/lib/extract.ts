@@ -1,7 +1,8 @@
 import { generateText, Output } from "ai";
 import { Effect, Schema } from "effect";
 
-import { modelFailure, ModelOutputInvalid, modelOutputSchema, modelSettings } from "#lib/llm";
+import { modelOutputSchema, modelSettings, toModelError } from "#lib/llm/ai-sdk";
+import { ModelOutputInvalid } from "#lib/llm/errors";
 
 import { type ResumeLine, resumeLineIdSchema, statedRoleSchema } from "../schema";
 
@@ -63,7 +64,7 @@ Omit roles without a supported start and end/current status. A lone date is not 
         prompt: lines.map(({ id, text }) => `[${id}] ${text}`).join("\n"),
       }).then(({ output }) => output),
     catch: (cause) => cause,
-  }).pipe(Effect.timeout("120 seconds"), Effect.catch(modelFailure(operation)));
+  }).pipe(Effect.timeout("120 seconds"), Effect.catch(toModelError(operation)));
 
   // The SDK decoded `output` with `schema`: line IDs are supplied ones.
   const roles = yield* Effect.forEach(output.roles, (output) =>

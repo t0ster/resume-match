@@ -7,7 +7,7 @@ export * as MatchingCore from "./service";
 
 import { Context, type Effect, Layer } from "effect";
 
-import type { ModelError } from "#lib/llm";
+import type { ModelError } from "#lib/llm/errors";
 
 import { assessCriterions } from "./lib/assess-criterions";
 import type * as MatchingCoreSchema from "./schema";

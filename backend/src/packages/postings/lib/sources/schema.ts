@@ -1,7 +1,7 @@
 /** Side-effect-free job source contracts: fetched jobs and expected failures. */
 import { Schema } from "effect";
 
-import type { ModelError } from "#lib/llm";
+import type { ModelError } from "#lib/llm/errors";
 import type { Job } from "#packages/structured-job/schema";
 
 /** A fetched job: the source-independent job and the source's own metadata, as published. */

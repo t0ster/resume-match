@@ -7,7 +7,8 @@ export * as ResumeExtraction from "./service";
 import { generateText } from "ai";
 import { Context, Effect, Layer } from "effect";
 
-import { type ModelError, modelFailure, modelSettings } from "#lib/llm";
+import { modelSettings, toModelError } from "#lib/llm/ai-sdk";
+import { type ModelError } from "#lib/llm/errors";
 
 export interface Interface {
   /**
@@ -60,7 +61,7 @@ export const layer = Layer.succeed(
         catch: (cause) => cause,
       }).pipe(
         Effect.timeout("300 seconds"),
-        Effect.catch(modelFailure("resume-extraction:fromPdf")),
+        Effect.catch(toModelError("resume-extraction:fromPdf")),
       ),
     ),
   }),

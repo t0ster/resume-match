@@ -1,7 +1,7 @@
 import { generateText, Output } from "ai";
 import { Effect, Schema } from "effect";
 
-import { modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
+import { modelOutputSchema, modelSettings, toModelError } from "#lib/llm/ai-sdk";
 
 import {
   criterionIdSchema,
@@ -99,5 +99,5 @@ never join separate passages into one quote.`,
         prompt: jobMarkdown,
       }).then(({ output }) => output),
     catch: (cause) => cause,
-  }).pipe(Effect.timeout("120 seconds"), Effect.catch(modelFailure("structured-job:extract")));
+  }).pipe(Effect.timeout("120 seconds"), Effect.catch(toModelError("structured-job:extract")));
 });

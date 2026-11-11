@@ -20,7 +20,7 @@ import {
   ModelRefused,
   ModelRequestRejected,
   ModelUnavailable,
-} from "#lib/llm";
+} from "#lib/llm/errors";
 import {
   crawledJobSchema,
   JobPageNotFound,

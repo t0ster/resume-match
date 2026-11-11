@@ -1,7 +1,8 @@
 import { Effect, Schema } from "effect";
 import { LanguageModel } from "effect/ai";
 
-import { aiFailure, languageModelLayer, ModelUnavailable } from "#lib/llm";
+import { languageModelLayer, toModelError } from "#lib/llm/effect-ai";
+import { ModelUnavailable } from "#lib/llm/errors";
 import {
   type Job,
   type JobSalary,
@@ -70,7 +71,7 @@ export const extractSalary = Effect.fn("Postings.extractSalary")(function* (
     Effect.map((response) => response.value),
     Effect.timeout("120 seconds"),
     Effect.catchTags({
-      AiError: aiFailure("postings:extract-salary"),
+      AiError: toModelError("postings:extract-salary"),
       TimeoutError: (cause) =>
         Effect.fail(new ModelUnavailable({ operation: "postings:extract-salary", cause })),
     }),

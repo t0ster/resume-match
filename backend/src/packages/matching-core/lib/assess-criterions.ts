@@ -1,7 +1,7 @@
 import { generateText, Output } from "ai";
 import { Effect, Schema } from "effect";
 
-import { modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
+import { modelOutputSchema, modelSettings, toModelError } from "#lib/llm/ai-sdk";
 import type { ResumeLineId } from "#packages/structured-resume/schema";
 import { resumeLineIdSchema } from "#packages/structured-resume/schema";
 import { resolveTimeline } from "#packages/structured-resume/timeline";
@@ -102,7 +102,7 @@ mention refs (C1, L1).`,
         ].join("\n"),
       }).then(({ output }) => output),
     catch: (cause) => cause,
-  }).pipe(Effect.timeout("5 minutes"), Effect.catch(modelFailure("matching-core:match")));
+  }).pipe(Effect.timeout("5 minutes"), Effect.catch(toModelError("matching-core:match")));
 
   return job.criterions.map((criterion, index): CriterionAssessment => {
     // The SDK validated every required Cn key and its evidence IDs against matchOutputSchema.
