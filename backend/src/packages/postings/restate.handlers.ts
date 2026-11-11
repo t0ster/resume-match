@@ -50,7 +50,8 @@ const retryableFindJobErrors = {
   JobPageUnreadable: false,
   JobConversionFailed: false,
   ModelUnavailable: true,
-  ModelRateLimited: true,
+  // Already waited out by the model client.
+  ModelRateLimited: false,
   ModelRequestRejected: false,
   ModelRefused: false,
   ModelOutputInvalid: true,

@@ -15,6 +15,9 @@ const idleTimeoutMs = 5 * 60_000;
 /** `fetch` with the model clients' network timeout; pass it as the `fetch` of every model client. */
 export const modelFetch: typeof fetch = Object.assign(
   (input: string | URL | Request, init?: RequestInit) =>
-    fetch(input, { ...init, timeout: idleTimeoutMs } satisfies BunFetchRequestInit),
+    fetch(input, {
+      ...init,
+      timeout: idleTimeoutMs,
+    } satisfies BunFetchRequestInit),
   { preconnect: fetch.preconnect },
 );

@@ -1,6 +1,6 @@
 /**
- * The AI SDK client for the gateway: model settings, structured output schemas, and translating
- * its failures into {@link ModelError}s.
+ * AI SDK model calls (the gateway's and TypeSafe's): gateway model settings, structured output
+ * schemas, and {@link callModel}, which translates failures into {@link ModelError}s.
  */
 import { createOpenAI } from "@ai-sdk/openai";
 import {
@@ -13,7 +13,8 @@ import {
   TypeValidationError,
   type LanguageModel,
 } from "ai";
-import { Effect, Redacted, Schema } from "effect";
+import { Clock, Duration, Effect, Redacted, Result, Schema } from "effect";
+import { Headers } from "effect/http";
 
 import { settings } from "../config";
 import {
@@ -22,7 +23,7 @@ import {
   ModelRateLimited,
   ModelRefused,
   ModelUnavailable,
-  type ToModelError,
+  retryRateLimits,
   unavailableOrRejected,
 } from "./errors";
 import { modelFetch } from "./transport";
@@ -67,21 +68,28 @@ export function modelOutputSchema<S extends Schema.Codec<unknown, unknown>>(sche
 }
 
 /**
- * Translates an AI SDK call's rejection into a {@link ModelError}, for `Effect.catch` after
- * `Effect.tryPromise`. HTTP 429 is a rate limit; other HTTP failures follow the AI SDK's
- * `isRetryable`; a successful status means the response body did not parse. Unrecognized
- * rejections, such as invalid arguments, are defects.
+ * Translates an AI SDK call's rejection into a {@link ModelError}. HTTP 429 is a rate limit;
+ * other HTTP failures follow the AI SDK's `isRetryable`; a successful status means the response
+ * body did not parse. Unrecognized rejections, such as invalid arguments, are defects.
  */
-export const toModelError: ToModelError<unknown> =
-  (operation) =>
-  (cause): Effect.Effect<never, ModelError> => {
+const toModelError =
+  (operation: string) =>
+  (cause: unknown): Effect.Effect<never, ModelError> => {
     if (APICallError.isInstance(cause)) {
       const { statusCode } = cause;
       if (statusCode !== undefined && statusCode < 300) {
         return Effect.fail(new ModelOutputInvalid({ operation, cause }));
       }
       if (statusCode === 429) {
-        return Effect.fail(new ModelRateLimited({ operation, cause }));
+        return Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          Effect.fail(
+            new ModelRateLimited({
+              operation,
+              retryAfter: retryAfter(cause.responseHeaders ?? {}, now),
+              cause,
+            }),
+          ),
+        );
       }
       return unavailableOrRejected(operation, cause.isRetryable, statusCode, cause);
     }
@@ -105,10 +113,27 @@ export const toModelError: ToModelError<unknown> =
   };
 
 /**
+ * How long a 429 response asks to wait: `retry-after-ms` (milliseconds), else `Retry-After`
+ * (seconds or an HTTP date, from `now`); absent or invalid headers give none. The AI SDK copies
+ * `Response.headers`, whose names are lowercase.
+ */
+const retryAfter = (
+  headers: Readonly<Record<string, string>>,
+  now: number,
+): Duration.Duration | undefined => {
+  const ms = headers["retry-after-ms"]?.trim();
+  if (ms && /^\d+(\.\d+)?$/.test(ms)) return Duration.millis(Number(ms));
+  const value = headers["retry-after"];
+  if (value === undefined) return undefined;
+  const parsed = Headers.parseRetryAfter(value);
+  return Result.isSuccess(parsed) ? Headers.retryAfterDelay(parsed.success, now) : undefined;
+};
+
+/**
  * Runs one AI SDK call as an Effect. `call` gets `{ abortSignal, maxRetries: 0 }` to spread into
- * the SDK call: interruption aborts the request and the SDK never retries, so callers own
- * retrying. Rejections become {@link ModelError}s by {@link toModelError}, unrecognized ones
- * defects.
+ * the SDK call: interruption aborts the request and the SDK never retries. Rate limits are waited
+ * out here ({@link retryRateLimits}); callers decide on other failures. Rejections become {@link ModelError}s by {@link toModelError}, unrecognized
+ * ones defects.
  */
 export const callModel = <A>(
   operation: string,
@@ -117,4 +142,4 @@ export const callModel = <A>(
   Effect.tryPromise({
     try: (abortSignal) => call({ abortSignal, maxRetries: 0 }),
     catch: (cause) => cause,
-  }).pipe(Effect.catch(toModelError(operation)));
+  }).pipe(Effect.catch(toModelError(operation)), retryRateLimits);

@@ -627,21 +627,20 @@ const analyzeResume = (resumeVersionId: ResumeVersionId, profileId: ProfileId, m
       { success: Schema.Literals(["ready", "processing"]), error: Schema.Never },
     );
     if (status === "ready") return;
-    // Model failures stay defects: the step gets three attempts, then the invocation fails and
-    // `Restate.onError` marks the analysis failed.
+    // Retryable model failures get three step attempts; then any model failure dies, the
+    // invocation fails and `Restate.onError` marks the analysis failed.
     yield* Restate.run(
       "structure-resume",
       Effect.gen(function* () {
         // Checked again in this step: a retry after its write committed must not call the model.
         const [analysis] = yield* store.findResumeAnalyses([resumeVersionId]);
         if (analysis?.status === "ready") return;
-        const structured = yield* (yield* StructuredResumeService.Service)
-          .extract(markdown)
-          .pipe(Effect.orDie);
+        const structured = yield* (yield* StructuredResumeService.Service).extract(markdown);
         yield* store.completeResumeAnalysis(resumeVersionId, structured);
       }),
-      { success: Schema.Void, error: Schema.Never },
+      { success: Schema.Void, error: modelErrorSchema, retry: { while: isRetryableModelError } },
     ).pipe(
+      Effect.orDie,
       Restate.onError(() =>
         Restate.run("fail-resume-analysis", store.failResumeAnalysis(resumeVersionId), {
           success: Schema.Void,

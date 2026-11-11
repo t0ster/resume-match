@@ -6,6 +6,7 @@
 import { Restate } from "@t0ster/restate-effect";
 import { Effect, Layer, Schema } from "effect";
 
+import { isRetryableModelError, modelErrorSchema } from "#lib/llm/errors";
 import { ResumeExtraction } from "#packages/resume-extraction/service";
 
 import { ProfileStore } from "./lib/store";
@@ -91,16 +92,20 @@ const prepareResume = (source: CreateResumeInput["source"]) =>
     const store = yield* ProfileStore.Service;
     const resumeExtraction = yield* ResumeExtraction.Service;
     const resumeVersionId = yield* currentResumeVersionId;
-    // Model failures stay defects: each step gets three attempts, then the invocation fails and
-    // `Restate.onError` marks the version failed.
+    // Retryable model failures get three step attempts; then any model failure dies, the
+    // invocation fails and `Restate.onError` marks the version failed.
     const markdown =
       "markdown" in source
         ? source.markdown
         : yield* Restate.run(
             "resume-extraction",
-            resumeExtraction.fromPdf(Uint8Array.fromBase64(source.pdfBase64)).pipe(Effect.orDie),
-            { success: Schema.String, error: Schema.Never },
-          );
+            resumeExtraction.fromPdf(Uint8Array.fromBase64(source.pdfBase64)),
+            {
+              success: Schema.String,
+              error: modelErrorSchema,
+              retry: { while: isRetryableModelError },
+            },
+          ).pipe(Effect.orDie);
     // A PDF without text, e.g. a scan, converts to blank Markdown: nothing to analyze or match.
     if (!markdown.trim()) {
       yield* Restate.run("fail-resume", store.failResumeVersion(resumeVersionId), {

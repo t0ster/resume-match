@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { LanguageModel } from "effect/ai";
 
-import { languageModelLayer, toModelError } from "#lib/llm/effect-ai";
+import { callLanguageModel } from "#lib/llm/effect-ai";
 import {
   type Job,
   type JobSalary,
@@ -59,17 +59,16 @@ export const extractSalary = Effect.fn("Postings.extractSalary")(function* (
   job: Pick<Job, "markdown" | "candidateCountries">,
 ): Effect.fn.Return<JobSalary | null, ExtractSalaryError> {
   if (!job.markdown.trim()) return null;
-  const output = yield* LanguageModel.generateObject({
-    objectName: "salary",
-    schema: salaryOutputSchema,
-    prompt: [
-      { role: "system", content: system },
-      { role: "user", content: job.markdown },
-    ],
-  }).pipe(
-    Effect.map((response) => response.value),
-    Effect.catchTag("AiError", toModelError("postings:extract-salary")),
-    Effect.provide(languageModelLayer),
+  const output = yield* callLanguageModel(
+    "postings:extract-salary",
+    LanguageModel.generateObject({
+      objectName: "salary",
+      schema: salaryOutputSchema,
+      prompt: [
+        { role: "system", content: system },
+        { role: "user", content: job.markdown },
+      ],
+    }).pipe(Effect.map((response) => response.value)),
   );
 
   for (const range of output.ranges) {
