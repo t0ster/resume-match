@@ -1,5 +1,4 @@
 import { DateTime, Effect, Result, Schema, type Types } from "effect";
-import { HttpClient } from "effect/http";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import type { HTMLElement } from "node-html-parser";
 
@@ -12,15 +11,7 @@ import type {
   LanguageLevel,
   LocationType,
 } from "../djinni.schema";
-import {
-  type JobPageNotFound,
-  type JobPageUnavailable,
-  type JobPageRequestRejected,
-  type JobPageUnreadable,
-  NotAJobPageUrl,
-  NotASearchUrl,
-  type SearchPage,
-} from "../schema";
+import { NotAJobPageUrl, NotASearchUrl, type SearchPage } from "../schema";
 import { fetchPage, parseJson, readPage, resolveLink, textOf, UnrecognizedContent } from "./page";
 import { employmentTypeSchema, salaryPeriodSchema } from "./schema-org";
 
@@ -259,13 +250,7 @@ export function isSearchUrl(url: URL): boolean {
  * https://djinni.co/jobs/keyword-fullstack/):
  * its job page URLs and the next page's URL, if any.
  */
-export const readSearchPage = Effect.fn("readSearchPage")(function* (
-  pageUrl: URL,
-): Effect.fn.Return<
-  SearchPage,
-  NotASearchUrl | JobPageNotFound | JobPageUnavailable | JobPageRequestRejected | JobPageUnreadable,
-  HttpClient.HttpClient
-> {
+export const readSearchPage = Effect.fn("readSearchPage")(function* (pageUrl: URL) {
   if (!isSearchUrl(pageUrl)) return yield* Effect.fail(new NotASearchUrl({ url: pageUrl.href }));
   const page = yield* fetchPage(pageUrl);
   return yield* readPage(pageUrl, () => readSearch(page, pageUrl));
@@ -301,9 +286,7 @@ function readSearch(page: HTMLElement, pageUrl: URL): SearchPage {
  * The stable job ID a djinni.co job page URL addresses, e.g. "djinni:853571" for
  * https://djinni.co/jobs/853571-some-slug/; independent of the slug, query and fragment.
  */
-export const jobPageId = Effect.fn("jobPageId")(function* (
-  url: URL,
-): Effect.fn.Return<string, NotAJobPageUrl> {
+export const jobPageId = Effect.fn("jobPageId")(function* (url: URL) {
   const listingId = jobPagePath.exec(url.pathname)?.[1];
   if (!listingId) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
   return `djinni:${listingId}`;
@@ -313,17 +296,7 @@ export const jobPageId = Effect.fn("jobPageId")(function* (
  * Fetches a djinni.co job page and converts it to separate metadata and Markdown title, company
  * and description.
  */
-export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (
-  url: URL,
-): Effect.fn.Return<
-  MarkdownWithMeta<DjinniJobMeta>,
-  | NotAJobPageUrl
-  | JobPageNotFound
-  | JobPageUnavailable
-  | JobPageRequestRejected
-  | JobPageUnreadable,
-  HttpClient.HttpClient
-> {
+export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (url: URL) {
   const id = yield* jobPageId(url);
   const page = yield* fetchPage(url);
   const lastFetchedAt = yield* DateTime.now;

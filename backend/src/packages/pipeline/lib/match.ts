@@ -20,7 +20,7 @@ import { Profile } from "#packages/profile/service";
 import type { JobCriterion, JobId, StructuredJob } from "#packages/structured-job/schema";
 
 import { JobMatching, type MatchPair, PairMatching } from "../restate";
-import { matchChangedSchema, type MatchSummary } from "../schema";
+import { matchChangedSchema } from "../schema";
 import { MatchChangedListener } from "../service";
 import { PipelineStore } from "./store";
 
@@ -40,7 +40,7 @@ const summarizeJobMatch = Effect.fnUntraced(function* (
   structuredJob: {
     criterions: readonly { id: string; importance: JobCriterion["importance"] }[];
   } | null,
-): Effect.fn.Return<MatchSummary | null> {
+) {
   if (assessments === null) return null;
   if (structuredJob === null) {
     return yield* Effect.die(new Error("Job match summary has assessments but no structured job"));
@@ -100,9 +100,7 @@ const requireStructuredJob = Effect.fnUntraced(function* (jobId: JobId) {
  * assessments are checked against the structured job; a resume no longer ready, such as a deleted
  * one, needs none. Marks processing only after loading the resume.
  */
-const startAssessment = Effect.fn("startAssessment")(function* (
-  pair: MatchPair,
-): Effect.fn.Return<boolean, never, PipelineStore.Service | Profile.Service> {
+const startAssessment = Effect.fn("startAssessment")(function* (pair: MatchPair) {
   const store = yield* PipelineStore.Service;
   const structured = yield* requireStructuredJob(pair.jobId);
   const stored = yield* store.findStoredMatch(pair.resumeVersionId, pair.jobId);
@@ -125,13 +123,7 @@ const startAssessment = Effect.fn("startAssessment")(function* (
  * stores its criterion assessments, unless stored: stored assessments keep their month and are
  * checked against the structured job; skips a resume no longer ready.
  */
-const assessCriterions = Effect.fn("assessCriterions")(function* (
-  pair: MatchPair,
-): Effect.fn.Return<
-  void,
-  ModelError,
-  PipelineStore.Service | Profile.Service | MatchingCore.Service
-> {
+const assessCriterions = Effect.fn("assessCriterions")(function* (pair: MatchPair) {
   const store = yield* PipelineStore.Service;
   const structured = yield* requireStructuredJob(pair.jobId);
   // Checked again in this step: a retry after its write committed must not call the model again.
@@ -164,11 +156,7 @@ const assessCriterions = Effect.fn("assessCriterions")(function* (
 const classifyMatch = Effect.fn("classifyMatch")(function* (
   pair: MatchPair,
   classifier: MatchClassifierId,
-): Effect.fn.Return<
-  void,
-  ModelError,
-  PipelineStore.Service | Postings.Service | Profile.Service | Classify.Service
-> {
+) {
   const store = yield* PipelineStore.Service;
   const stored = yield* store.findStoredMatch(pair.resumeVersionId, pair.jobId);
   if (stored?.classifierResults[classifier]) return;

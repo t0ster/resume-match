@@ -17,12 +17,7 @@ import { Profile } from "#packages/profile/service";
 import { fillAttempts, fillTemplate, isRetryableFillError } from "./lib/fill";
 import { ResumeRenderer } from "./lib/render";
 import { TemplateFilling } from "./restate";
-import type {
-  FilledTemplate,
-  MarkdownExportInput,
-  ResumeExportInput,
-  ResumeNotExportable,
-} from "./schema";
+import type { MarkdownExportInput, ResumeExportInput, ResumeNotExportable } from "./schema";
 
 export interface Interface {
   /**
@@ -65,10 +60,7 @@ export const layer = Layer.effect(
     const filledTemplate = Effect.fnUntraced(function* ({
       userId,
       resumeVersionId,
-    }: ResumeVersionRef): Effect.fn.Return<
-      FilledTemplate,
-      ResumeVersionNotFound | ResumeNotExportable
-    > {
+    }: ResumeVersionRef) {
       const profileId = yield* profile.getProfileId(userId);
       const version = yield* profile.getResumeVersion(resumeVersionId);
       if (!profileId || version?.profileId !== profileId || version.textStatus !== "ready") {

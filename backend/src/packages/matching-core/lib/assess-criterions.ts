@@ -1,7 +1,7 @@
 import { generateText, Output } from "ai";
 import { Effect, Schema } from "effect";
 
-import { type ModelError, modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
+import { modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
 import type { ResumeLineId } from "#packages/structured-resume/schema";
 import { resumeLineIdSchema } from "#packages/structured-resume/schema";
 import { resolveTimeline } from "#packages/structured-resume/timeline";
@@ -39,7 +39,7 @@ export const assessCriterions = Effect.fn("MatchingCore.assessCriterions")(funct
   resume,
   job,
   asOf,
-}: AssessCriterionsInput): Effect.fn.Return<CriterionAssessment[], ModelError> {
+}: AssessCriterionsInput) {
   const timeline = resolveTimeline(resume.roles, asOf);
   if (!job.criterions.length) return [];
 

@@ -1,20 +1,9 @@
 import { generateText, Output } from "ai";
 import { Effect, Schema } from "effect";
 
-import {
-  type ModelError,
-  modelFailure,
-  ModelOutputInvalid,
-  modelOutputSchema,
-  modelSettings,
-} from "#lib/llm";
+import { modelFailure, ModelOutputInvalid, modelOutputSchema, modelSettings } from "#lib/llm";
 
-import {
-  type ResumeLine,
-  resumeLineIdSchema,
-  type StructuredResume,
-  statedRoleSchema,
-} from "../schema";
+import { type ResumeLine, resumeLineIdSchema, statedRoleSchema } from "../schema";
 
 /**
  * Prepares one resume's Markdown for matching. Markdown is split into numbered lines in code;
@@ -24,7 +13,7 @@ import {
  */
 export const extractStructuredResume = Effect.fn("StructuredResume.extract")(function* (
   body: string,
-): Effect.fn.Return<StructuredResume, ModelError> {
+) {
   const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
   const texts = body
     .split(/\r?\n/)

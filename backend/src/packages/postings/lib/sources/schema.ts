@@ -2,7 +2,6 @@
 import { Schema } from "effect";
 
 import type { ModelError } from "#lib/llm";
-import type { JobPageIdError } from "#packages/job-scraper/schema";
 import type { Job } from "#packages/structured-job/schema";
 
 /** A fetched job: the source-independent job and the source's own metadata, as published. */
@@ -36,9 +35,6 @@ export class SalaryEvidenceNotFound extends Schema.TaggedError<SalaryEvidenceNot
       : "Salary currency not found in its quote";
   }
 }
-
-/** Expected failures of identifying a job by URL: an unsupported site or not a job page. */
-export type IdentifyJobError = JobPageIdError;
 
 /** Expected failures of extracting a salary from Job Markdown. */
 export type ExtractSalaryError = ModelError | SalaryEvidenceNotFound;

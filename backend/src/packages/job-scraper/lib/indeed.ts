@@ -6,14 +6,7 @@ import type { HTMLElement } from "node-html-parser";
 import type { MarkdownWithMeta } from "#lib/markdown";
 
 import { type IndeedJobMeta, indeedJobTypeSchema, indeedRemoteWorkSchema } from "../indeed.schema";
-import {
-  type JobPageNotFound,
-  type JobPageRequestRejected,
-  type JobPageUnavailable,
-  type JobPageUnreadable,
-  NotAJobPageUrl,
-  NotASearchUrl,
-} from "../schema";
+import { NotAJobPageUrl, NotASearchUrl } from "../schema";
 import { fetchPage, parseJson, readPage, UnrecognizedContent } from "./page";
 
 const absent = <S extends Schema.Top>(schema: S) => Schema.optional(Schema.NullOr(schema));
@@ -80,9 +73,7 @@ function canonicalUrl(jk: string): URL {
  * The stable job ID an Indeed job page URL addresses, e.g. "indeed:4258f583ef6a4733" for
  * https://es.indeed.com/viewjob?jk=4258f583ef6a4733; independent of the host and other query fields.
  */
-export const jobPageId = Effect.fn("jobPageId")(function* (
-  url: URL,
-): Effect.fn.Return<string, NotAJobPageUrl> {
+export const jobPageId = Effect.fn("jobPageId")(function* (url: URL) {
   const jk = jobKey(url);
   if (!jk) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
   return `indeed:${jk}`;
@@ -92,17 +83,7 @@ export const jobPageId = Effect.fn("jobPageId")(function* (
  * Fetches an Indeed job page from its canonical www URL and converts it to separate metadata and
  * Markdown title, company, location and description. A Cloudflare challenge is retried once.
  */
-export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (
-  url: URL,
-): Effect.fn.Return<
-  MarkdownWithMeta<IndeedJobMeta>,
-  | NotAJobPageUrl
-  | JobPageNotFound
-  | JobPageUnavailable
-  | JobPageRequestRejected
-  | JobPageUnreadable,
-  HttpClient.HttpClient
-> {
+export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (url: URL) {
   const id = yield* jobPageId(url);
   const canonical = canonicalUrl(id.slice("indeed:".length));
   const page = yield* fetchPage(canonical, { challengeRetryDelay: "15 seconds" });
