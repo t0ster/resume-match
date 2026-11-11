@@ -386,7 +386,7 @@ export const layer = Layer.effect(
           ),
         );
       return yield* Effect.forEach(rows, (row) =>
-        Effect.gen(function* (): Effect.fn.Return<StoredMatchSummary> {
+        Effect.gen(function* () {
           return {
             jobId: yield* decodeJobId(row.jobId),
             resumeVersionId: yield* decodeResumeVersionId(row.resumeVersionId),

@@ -1,14 +1,13 @@
 import { createTypeSafeAi } from "@ai-sdk/typesafe-ai";
 import {
   type Experimental_DecisionQuestion,
-  type Experimental_DecisionResult,
   type Experimental_DecisionState,
   experimental_decide,
 } from "ai";
 import { Effect, Redacted } from "effect";
 
 import { settings } from "#lib/config";
-import { type ModelError, modelFailure } from "#lib/llm";
+import { modelFailure } from "#lib/llm";
 
 import type { ClassifierId } from "../schema";
 
@@ -21,11 +20,7 @@ const typeSafeAi = createTypeSafeAi({ apiKey: Redacted.value(settings.typesafeAi
  */
 export const decideWithJev = Effect.fn("decideWithJev")(function* <
   const Q extends Record<string, Experimental_DecisionQuestion>,
->(
-  classifier: ClassifierId,
-  state: Experimental_DecisionState,
-  questions: Q,
-): Effect.fn.Return<Experimental_DecisionResult<Q>, ModelError> {
+>(classifier: ClassifierId, state: Experimental_DecisionState, questions: Q) {
   yield* Effect.annotateCurrentSpan({ classifier, model: "jev-latest" });
   return yield* Effect.tryPromise({
     try: (signal) =>

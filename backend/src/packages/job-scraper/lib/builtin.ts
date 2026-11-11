@@ -6,14 +6,7 @@ import { type HTMLElement, parse } from "node-html-parser";
 import type { MarkdownWithMeta } from "#lib/markdown";
 
 import { type BuiltinJobMeta, type BuiltinJobPosting, jobPostingSchema } from "../builtin.schema";
-import {
-  type JobPageNotFound,
-  type JobPageRequestRejected,
-  type JobPageUnavailable,
-  type JobPageUnreadable,
-  NotAJobPageUrl,
-  NotASearchUrl,
-} from "../schema";
+import { NotAJobPageUrl, NotASearchUrl } from "../schema";
 import { fetchPage, parseJson, readPage, textOf, UnrecognizedContent } from "./page";
 
 /** The page's JSON-LD JobPosting node: its description; the rest is metadata. */
@@ -40,9 +33,7 @@ export const readSearchPage = Effect.fn("readSearchPage")(function* (
  * "builtin:817927" for https://builtin.com/job/hr/recruiting-coordinator-contract/817927;
  * independent of the category, slug, query and fragment.
  */
-export const jobPageId = Effect.fn("jobPageId")(function* (
-  url: URL,
-): Effect.fn.Return<string, NotAJobPageUrl> {
+export const jobPageId = Effect.fn("jobPageId")(function* (url: URL) {
   const listingId = /^\/job\/(?:[^/]+\/)?[^/]+\/([1-9]\d*)\/?$/.exec(url.pathname)?.[1];
   if (!listingId) return yield* Effect.fail(new NotAJobPageUrl({ url: url.href }));
   return `builtin:${listingId}`;
@@ -52,17 +43,7 @@ export const jobPageId = Effect.fn("jobPageId")(function* (
  * Fetches a builtin.com job page and converts it to separate metadata and Markdown title, company
  * and description.
  */
-export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (
-  url: URL,
-): Effect.fn.Return<
-  MarkdownWithMeta<BuiltinJobMeta>,
-  | NotAJobPageUrl
-  | JobPageNotFound
-  | JobPageUnavailable
-  | JobPageRequestRejected
-  | JobPageUnreadable,
-  HttpClient.HttpClient
-> {
+export const jobPageToMarkdown = Effect.fn("jobPageToMarkdown")(function* (url: URL) {
   const id = yield* jobPageId(url);
   const page = yield* fetchPage(url);
   const lastFetchedAt = yield* DateTime.now;

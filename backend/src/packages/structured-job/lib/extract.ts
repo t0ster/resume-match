@@ -1,7 +1,7 @@
 import { generateText, Output } from "ai";
 import { Effect, Schema } from "effect";
 
-import { type ModelError, modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
+import { modelFailure, modelOutputSchema, modelSettings } from "#lib/llm";
 
 import {
   criterionIdSchema,
@@ -30,7 +30,7 @@ const jobCriterionsOutputSchema = Schema.Struct({
  */
 export const extractStructuredJob = Effect.fn("StructuredJob.extract")(function* (
   jobMarkdown: string,
-): Effect.fn.Return<StructuredJob, ModelError | StructuredJobEvidenceNotFound> {
+) {
   if (!jobMarkdown.trim()) return { criterions: [], evidence: {} };
   const output = yield* generateCriterions(jobMarkdown);
 
@@ -66,9 +66,7 @@ export const extractStructuredJob = Effect.fn("StructuredJob.extract")(function*
 });
 
 /** The model's criterions with inline evidence quotes, not yet checked against the Markdown. */
-const generateCriterions = Effect.fn("generateCriterions")(function* (
-  jobMarkdown: string,
-): Effect.fn.Return<typeof jobCriterionsOutputSchema.Type, ModelError> {
+const generateCriterions = Effect.fn("generateCriterions")(function* (jobMarkdown: string) {
   return yield* Effect.tryPromise({
     try: (signal) =>
       generateText({

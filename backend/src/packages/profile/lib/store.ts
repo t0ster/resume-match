@@ -1,10 +1,6 @@
 export * as ProfileStore from "./store";
 
 import { and, asc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
-import {
-  type EffectDrizzleQueryError,
-  EffectTransactionRollbackError,
-} from "drizzle-orm/effect-core";
 import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
 import type { UserId } from "#lib/auth";
@@ -283,10 +279,7 @@ export const layer = Layer.effect(
       ) {
         const result = yield* db
           .transaction((tx) =>
-            Effect.gen(function* (): Effect.fn.Return<
-              "processing-required" | "already-processed" | "conflict",
-              EffectDrizzleQueryError | EffectTransactionRollbackError
-            > {
+            Effect.gen(function* () {
               // A no-op update makes RETURNING yield the existing profile on conflict.
               const [profile] = yield* tx
                 .insert(profiles)

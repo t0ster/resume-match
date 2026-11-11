@@ -51,7 +51,7 @@ export const layer = Layer.succeed(
   Service.of({
     classify: Effect.fn("Classify.classify")(function* <K extends ClassifierId>(
       input: ClassifierInput<K>,
-    ): Effect.fn.Return<ClassifierResult<K>, ModelError> {
+    ) {
       // Checks only; the K-typed input is passed on.
       yield* Schema.decodeUnknownEffect(classifierInputSchema)(input).pipe(Effect.orDie);
       const classifier: K = input.classifier;

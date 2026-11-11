@@ -7,8 +7,6 @@ import { Effect } from "effect";
 import type { CrawledJob } from "#packages/job-scraper/schema";
 import type { JobId } from "#packages/structured-job/schema";
 
-import type { StoredPosting } from "../schema";
-import type { ConvertJobError } from "./sources/schema";
 import { JobSources } from "./sources/service";
 import { PostingsStore } from "./store";
 
@@ -20,7 +18,7 @@ export const storeCrawledJob = Effect.fn("storeCrawledJob")(function* (
   url: URL,
   jobId: JobId,
   crawled: CrawledJob,
-): Effect.fn.Return<StoredPosting, ConvertJobError, PostingsStore.Service | JobSources.Service> {
+) {
   const store = yield* PostingsStore.Service;
   // Stored meanwhile, or by an earlier attempt of this step: no conversion or model call again.
   const stored = yield* store.findJob(jobId);

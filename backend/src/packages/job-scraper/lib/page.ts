@@ -73,11 +73,7 @@ function jobPageFetchFailure(
 export const fetchPage = Effect.fn("fetchPage")(function* (
   url: URL,
   options?: { readonly challengeRetryDelay?: Duration.Input },
-): Effect.fn.Return<
-  HTMLElement,
-  JobPageNotFound | JobPageUnavailable | JobPageRequestRejected,
-  HttpClient.HttpClient
-> {
+) {
   const challengeRetryDelay = options?.challengeRetryDelay;
   const attempt = Effect.gen(function* () {
     const client = HttpClient.withScope(yield* HttpClient.HttpClient);

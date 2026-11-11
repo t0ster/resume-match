@@ -14,13 +14,9 @@ import type { JobId } from "#packages/structured-job/schema";
 
 import {
   type EntryMatch,
-  type InvalidCursor,
-  type JobEntryDetail,
   JobNotInJobList,
   type ListJobEntriesInput,
-  type ListJobEntriesOutput,
   MatchNotFound,
-  type ResumeMatch,
 } from "../schema";
 import { JobListStore, type StoredMatchSummary } from "./store";
 
@@ -51,11 +47,7 @@ export const findJobEntries = Effect.fn("findJobEntries")(function* ({
   userId,
   resumeId,
   ...page
-}: ListJobEntriesInput): Effect.fn.Return<
-  ListJobEntriesOutput,
-  InvalidCursor,
-  Profile.Service | JobListStore.Service | Pipeline.Service
-> {
+}: ListJobEntriesInput) {
   const profile = yield* Profile.Service;
   const profileId = yield* profile.getProfileId(userId);
   if (!profileId)
@@ -137,14 +129,7 @@ function bestMatches(matches: ReadonlyArray<EntryMatch>): Array<EntryMatch> {
 }
 
 /** One job of the user's job list with the user's triage, labels and ready resumes' matches. */
-export const findJob = Effect.fn("findJob")(function* (
-  userId: UserId,
-  jobId: JobId,
-): Effect.fn.Return<
-  JobEntryDetail,
-  JobNotInJobList,
-  Profile.Service | JobListStore.Service | Postings.Service | Pipeline.Service
-> {
+export const findJob = Effect.fn("findJob")(function* (userId: UserId, jobId: JobId) {
   const profile = yield* Profile.Service;
   const profileId = yield* profile.getProfileId(userId);
   if (!profileId) return yield* new JobNotInJobList();
@@ -175,11 +160,7 @@ export const findMatch = Effect.fn("findMatch")(function* (
   userId: UserId,
   resumeVersionId: ResumeVersionId,
   jobId: JobId,
-): Effect.fn.Return<
-  ResumeMatch,
-  MatchNotFound,
-  Profile.Service | JobListStore.Service | Pipeline.Service
-> {
+) {
   const profile = yield* Profile.Service;
   const pipeline = yield* Pipeline.Service;
   const profileId = yield* profile.getProfileId(userId);

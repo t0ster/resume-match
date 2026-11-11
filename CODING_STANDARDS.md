@@ -47,6 +47,10 @@ const orderSummarySchema = orderSchema.mapFields(Struct.pick(["id", "status"]));
 type Order = typeof orderSchema.Type;
 ```
 
+## Prefer inferred types
+
+Rely on type inference when possible; avoid explicit type annotations or interfaces unless necessary for exports or clarity.
+
 ## Persistence
 
 - Schema exports tables only; persistence types stay private.
