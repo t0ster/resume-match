@@ -25,8 +25,6 @@ const jobCriterionsOutputSchema = Schema.Struct({
 
 /**
  * Extracts job criterions from Job Markdown; every evidence quote is an exact substring of it.
- * One model call, without SDK retries: callers own retrying. Times out after 120 seconds,
- * aborting the request.
  */
 export const extractStructuredJob = Effect.fn("StructuredJob.extract")(function* (
   jobMarkdown: string,
@@ -99,5 +97,5 @@ never join separate passages into one quote.`,
         prompt: jobMarkdown,
       }).then(({ output }) => output),
     catch: (cause) => cause,
-  }).pipe(Effect.timeout("120 seconds"), Effect.catch(toModelError("structured-job:extract")));
+  }).pipe(Effect.catch(toModelError("structured-job:extract")));
 });

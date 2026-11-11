@@ -2,8 +2,8 @@
 import { Restate } from "@t0ster/restate-effect";
 
 /**
- * Caps concurrent gateway-heavy Restate steps across all invocations. The lease outlasts a step's
- * longest hold: three attempts of a five-minute call.
+ * Caps concurrent gateway-heavy Restate steps across all invocations. The 30-minute lease, which
+ * reclaims a killed holder's permit, outlasts a step's usual hold: a few model calls.
  */
 export const gatewaySemaphore = Restate.Semaphore.make("resume-match-llm-gateway", 4, {
   lease: "30 minutes",

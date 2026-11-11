@@ -32,8 +32,7 @@ function matchOutputSchema(
 /**
  * Assesses job criteria against numbered resume lines and their timeline as of `asOf`
  * ("YYYY-MM", usually the current month); metadata is not assessed. Returns one criterion
- * assessment per criterion, in job order. One model call with a five-minute timeout that aborts
- * the request; SDK retries are disabled.
+ * assessment per criterion, in job order.
  */
 export const assessCriterions = Effect.fn("MatchingCore.assessCriterions")(function* ({
   resume,
@@ -102,7 +101,7 @@ mention refs (C1, L1).`,
         ].join("\n"),
       }).then(({ output }) => output),
     catch: (cause) => cause,
-  }).pipe(Effect.timeout("5 minutes"), Effect.catch(toModelError("matching-core:match")));
+  }).pipe(Effect.catch(toModelError("matching-core:match")));
 
   return job.criterions.map((criterion, index): CriterionAssessment => {
     // The SDK validated every required Cn key and its evidence IDs against matchOutputSchema.

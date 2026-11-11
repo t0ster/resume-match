@@ -4,7 +4,7 @@
  */
 import { Effect, Schema } from "effect";
 
-/** A model call could not complete: network error, timeout or a transient non-429 status. */
+/** A model call could not complete: network error or a transient non-429 status. */
 export class ModelUnavailable extends Schema.TaggedError<ModelUnavailable>()("ModelUnavailable", {
   /** The model call, e.g. `classify:job-professionalism`. */
   operation: Schema.String,

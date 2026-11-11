@@ -34,7 +34,6 @@ Preserve the legitimate first-page name, headings and all unique content; do not
 Reply with the Markdown only, without code fences.
 If the PDF has no readable text, reply with nothing.`;
 
-/** Times out after five minutes, aborting the request. */
 export const layer = Layer.succeed(
   Service,
   Service.of({
@@ -59,10 +58,7 @@ export const layer = Layer.succeed(
             ],
           }).then(({ text }) => text),
         catch: (cause) => cause,
-      }).pipe(
-        Effect.timeout("300 seconds"),
-        Effect.catch(toModelError("resume-extraction:fromPdf")),
-      ),
+      }).pipe(Effect.catch(toModelError("resume-extraction:fromPdf"))),
     ),
   }),
 );

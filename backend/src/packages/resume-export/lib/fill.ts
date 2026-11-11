@@ -4,12 +4,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { toString } from "mdast-util-to-string";
 
 import { languageModelLayer, toModelError } from "#lib/llm/effect-ai";
-import {
-  isRetryableModelError,
-  type ModelError,
-  ModelOutputInvalid,
-  ModelUnavailable,
-} from "#lib/llm/errors";
+import { isRetryableModelError, type ModelError, ModelOutputInvalid } from "#lib/llm/errors";
 
 import { type FilledTemplate, ResumeNotExportable } from "../schema";
 
@@ -159,11 +154,7 @@ export const fillTemplate = Effect.fn("fillTemplate")(function* (
     ],
   }).pipe(
     Effect.map((response) => response.value),
-    Effect.timeout("2 minutes"),
-    Effect.catchTags({
-      AiError: toModelError(operation),
-      TimeoutError: (cause) => Effect.fail(new ModelUnavailable({ operation, cause })),
-    }),
+    Effect.catchTag("AiError", toModelError(operation)),
     Effect.provide(languageModelLayer),
   );
   const verdict = problems(markdown, output);

@@ -34,8 +34,7 @@ const candidateProfileOutputSchema = Schema.Struct({
 
 /**
  * Extracts a candidate profile from one resume, preserving metadata. The model sees only the
- * Markdown, and every evidence quote is an exact substring of it. Times out after 120 seconds,
- * aborting the request.
+ * Markdown, and every evidence quote is an exact substring of it.
  */
 export const extractCandidateProfile = Effect.fn("StructuredResumeV0.extract")(function* (
   input: ExtractCandidateProfileInput,
@@ -63,10 +62,7 @@ never join separate passages into one quote.`,
         prompt: resume,
       }).then(({ output }) => output),
     catch: (cause) => cause,
-  }).pipe(
-    Effect.timeout("120 seconds"),
-    Effect.catch(toModelError("structured-resume-v0:extract")),
-  );
+  }).pipe(Effect.catch(toModelError("structured-resume-v0:extract")));
 
   const evidenced = [
     ...output.experience,

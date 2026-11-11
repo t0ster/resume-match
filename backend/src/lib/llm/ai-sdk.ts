@@ -13,7 +13,7 @@ import {
   TypeValidationError,
   type LanguageModel,
 } from "ai";
-import { Cause, Effect, Redacted, Schema } from "effect";
+import { Effect, Redacted, Schema } from "effect";
 
 import { settings } from "../config";
 import {
@@ -21,7 +21,6 @@ import {
   ModelOutputInvalid,
   ModelRateLimited,
   ModelRefused,
-  ModelUnavailable,
   type ToModelError,
   unavailableOrRejected,
 } from "./errors";
@@ -82,9 +81,6 @@ export const toModelError: ToModelError<unknown> =
         return Effect.fail(new ModelRateLimited({ operation, cause }));
       }
       return unavailableOrRejected(operation, cause.isRetryable, statusCode, cause);
-    }
-    if (Cause.isTimeoutError(cause)) {
-      return Effect.fail(new ModelUnavailable({ operation, cause }));
     }
     if (Experimental_DecisionRefusalError.isInstance(cause)) {
       return Effect.fail(new ModelRefused({ operation, cause }));

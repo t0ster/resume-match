@@ -15,8 +15,7 @@ import type { ClassifierId } from "../schema";
 const typeSafeAi = createTypeSafeAi({ apiKey: Redacted.value(settings.typesafeAiApiKey) });
 
 /**
- * Asks Jev the questions about the state, once: no SDK retries, callers own retrying. Times out
- * after 60 seconds, aborting the request.
+ * Asks Jev the questions about the state.
  */
 export const decideWithJev = Effect.fn("decideWithJev")(function* <
   const Q extends Record<string, Experimental_DecisionQuestion>,
@@ -32,5 +31,5 @@ export const decideWithJev = Effect.fn("decideWithJev")(function* <
         abortSignal: signal,
       }),
     catch: (cause) => cause,
-  }).pipe(Effect.timeout("60 seconds"), Effect.catch(toModelError(`classify:${classifier}`)));
+  }).pipe(Effect.catch(toModelError(`classify:${classifier}`)));
 });
