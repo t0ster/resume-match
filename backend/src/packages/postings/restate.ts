@@ -14,7 +14,13 @@ export * as PostingsRestate from "./restate";
 import { Restate } from "@t0ster/restate-effect";
 import { Schema } from "effect";
 
-import { ModelOutputInvalid, ModelRefused, ModelRequestRejected, ModelUnavailable } from "#lib/llm";
+import {
+  ModelOutputInvalid,
+  ModelRateLimited,
+  ModelRefused,
+  ModelRequestRejected,
+  ModelUnavailable,
+} from "#lib/llm";
 import {
   crawledJobSchema,
   JobPageNotFound,
@@ -44,6 +50,7 @@ export const findJobError = Schema.Union([
   JobPageUnreadable,
   JobConversionFailed,
   ModelUnavailable,
+  ModelRateLimited,
   ModelRequestRejected,
   ModelOutputInvalid,
   ModelRefused,

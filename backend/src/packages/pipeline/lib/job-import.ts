@@ -28,6 +28,7 @@ const importFailureMessages = {
   JobPageUnreadable: "Job page could not be read",
   JobConversionFailed: "Job posting could not be converted",
   ModelUnavailable: "Model service is unavailable",
+  ModelRateLimited: "Model service is busy",
   ModelRequestRejected: "Model request was rejected",
   ModelRefused: "Model declined to process this content",
   ModelOutputInvalid: "Model returned an unusable result",

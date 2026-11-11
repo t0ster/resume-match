@@ -77,12 +77,15 @@ export const languageModelLayer: Layer.Layer<EffectLanguageModel.LanguageModel> 
 /**
  * Translates an Effect AI failure into a {@link ModelError}, for `Effect.catchTag("AiError", …)`:
  * output that did not parse or fit the schema is invalid output, a content policy refusal is a
- * refusal, and other failures are unavailability when retryable, otherwise rejections.
+ * refusal, a rate limit is a rate limit, and other failures are unavailability when retryable,
+ * otherwise rejections.
  */
 export function aiFailure(operation: string) {
   return (cause: AiError.AiError): Effect.Effect<never, ModelError> => {
     const statusCode = "http" in cause.reason ? cause.reason.http?.response?.status : undefined;
     switch (cause.reason._tag) {
+      case "RateLimitError":
+        return Effect.fail(new ModelRateLimited({ operation, cause }));
       case "InvalidOutputError":
       case "StructuredOutputError":
       case "InvalidResponseError":
@@ -108,7 +111,7 @@ export function modelOutputSchema<S extends Schema.Codec<unknown, unknown>>(sche
   return Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(Schema.toCodecJson(schema)));
 }
 
-/** A model call could not complete: network error, timeout or a transient error status. */
+/** A model call could not complete: network error, timeout or a transient non-429 status. */
 export class ModelUnavailable extends Schema.TaggedError<ModelUnavailable>()("ModelUnavailable", {
   /** The model call, e.g. `classify:job-professionalism`. */
   operation: Schema.String,
@@ -117,6 +120,16 @@ export class ModelUnavailable extends Schema.TaggedError<ModelUnavailable>()("Mo
 }) {
   override get message() {
     return `Model unavailable during ${this.operation}`;
+  }
+}
+
+/** The provider's rate limit (HTTP 429): retry after a longer wait. */
+export class ModelRateLimited extends Schema.TaggedError<ModelRateLimited>()("ModelRateLimited", {
+  operation: Schema.String,
+  cause: Schema.Defect(),
+}) {
+  override get message() {
+    return `Model rate limited during ${this.operation}`;
   }
 }
 
@@ -153,6 +166,7 @@ export class ModelRefused extends Schema.TaggedError<ModelRefused>()("ModelRefus
 /** Expected failures of a model call. */
 export type ModelError =
   | ModelUnavailable
+  | ModelRateLimited
   | ModelRequestRejected
   | ModelOutputInvalid
   | ModelRefused;
@@ -160,6 +174,7 @@ export type ModelError =
 /** Expected failures of a model call, as a schema: declared errors of model-calling handlers. */
 export const modelErrorSchema = Schema.Union([
   ModelUnavailable,
+  ModelRateLimited,
   ModelRequestRejected,
   ModelOutputInvalid,
   ModelRefused,
@@ -172,6 +187,7 @@ export const modelErrorSchema = Schema.Union([
  */
 const retryableModelErrors = {
   ModelUnavailable: true,
+  ModelRateLimited: true,
   ModelRequestRejected: false,
   ModelRefused: false,
   ModelOutputInvalid: true,
@@ -183,9 +199,9 @@ export const isRetryableModelError = (error: ModelError): boolean =>
 
 /**
  * Translates a model call's rejection into a {@link ModelError}, for `Effect.catch` after
- * `Effect.tryPromise`. HTTP failures follow the AI SDK's `isRetryable`; a successful status
- * means the response body did not parse. Unrecognized rejections, such as invalid arguments,
- * are defects.
+ * `Effect.tryPromise`. HTTP 429 is a rate limit; other HTTP failures follow the AI SDK's
+ * `isRetryable`; a successful status means the response body did not parse. Unrecognized
+ * rejections, such as invalid arguments, are defects.
  */
 export function modelFailure(operation: string) {
   return (cause: unknown): Effect.Effect<never, ModelError> => {
@@ -193,6 +209,9 @@ export function modelFailure(operation: string) {
       const { statusCode } = cause;
       if (statusCode !== undefined && statusCode < 300) {
         return Effect.fail(new ModelOutputInvalid({ operation, cause }));
+      }
+      if (statusCode === 429) {
+        return Effect.fail(new ModelRateLimited({ operation, cause }));
       }
       return Effect.fail(
         cause.isRetryable
