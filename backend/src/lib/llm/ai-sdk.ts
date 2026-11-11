@@ -21,9 +21,11 @@ import {
   ModelOutputInvalid,
   ModelRateLimited,
   ModelRefused,
+  ModelUnavailable,
   type ToModelError,
   unavailableOrRejected,
 } from "./errors";
+import { modelFetch } from "./transport";
 
 /**
  * Model and provider options for the OpenAI-compatible gateway, to spread into
@@ -46,6 +48,7 @@ function gatewaySettings(modelId: string, reasoningEffort: "low" | "medium") {
   const gateway = createOpenAI({
     baseURL: settings.gatewayBaseUrl.href,
     apiKey: Redacted.value(settings.gatewayApiKey),
+    fetch: modelFetch,
   });
   return {
     model: gateway.responses(modelId) satisfies LanguageModel,
@@ -81,6 +84,10 @@ export const toModelError: ToModelError<unknown> =
         return Effect.fail(new ModelRateLimited({ operation, cause }));
       }
       return unavailableOrRejected(operation, cause.isRetryable, statusCode, cause);
+    }
+    // The transport's idle timeout (`modelFetch`): the AI SDK passes it through unwrapped.
+    if (cause instanceof DOMException && cause.name === "TimeoutError") {
+      return Effect.fail(new ModelUnavailable({ operation, cause }));
     }
     if (Experimental_DecisionRefusalError.isInstance(cause)) {
       return Effect.fail(new ModelRefused({ operation, cause }));

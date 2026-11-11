@@ -16,6 +16,7 @@ import {
   type ToModelError,
   unavailableOrRejected,
 } from "./errors";
+import { modelFetch } from "./transport";
 
 /**
  * Effect AI's `LanguageModel` over the gateway's Chat Completions API, configured by
@@ -35,6 +36,7 @@ export const languageModelLayer: Layer.Layer<LanguageModel.LanguageModel> =
       }),
     ),
     Layer.provide(FetchHttpClient.layer),
+    Layer.provide(Layer.succeed(FetchHttpClient.Fetch, modelFetch)),
   );
 
 /**

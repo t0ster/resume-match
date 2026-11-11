@@ -8,11 +8,15 @@ import { Effect, Redacted } from "effect";
 
 import { settings } from "#lib/config";
 import { callModel } from "#lib/llm/ai-sdk";
+import { modelFetch } from "#lib/llm/transport";
 
 import type { ClassifierId } from "../schema";
 
 /** TypeSafe provider with the configured key, so no key is read at call time. */
-const typeSafeAi = createTypeSafeAi({ apiKey: Redacted.value(settings.typesafeAiApiKey) });
+const typeSafeAi = createTypeSafeAi({
+  apiKey: Redacted.value(settings.typesafeAiApiKey),
+  fetch: modelFetch,
+});
 
 /**
  * Asks Jev the questions about the state.
