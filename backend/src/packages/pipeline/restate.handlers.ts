@@ -4,10 +4,11 @@
  * never interrupt another.
  */
 import { Restate } from "@t0ster/restate-effect";
+import { Semaphore } from "@t0ster/restate-effect/semaphore";
 import { Effect, Layer, Result, Schema } from "effect";
 
 import { type UserId, userIdSchema } from "#lib/auth";
-import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm/errors";
+import { isRetryableModelError, modelErrorSchema } from "#lib/llm/errors";
 import { gatewaySemaphore } from "#lib/llm/gateway";
 import { jobClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
@@ -175,12 +176,14 @@ const jobAnalysisStepsHandlers = JobAnalysisSteps.toLayer(
         { success: Schema.Void, error: structureJobError },
         isRetryableStructureJobError,
       ).pipe(
-        Restate.Semaphore.withPermit(gatewaySemaphore),
+        Semaphore.withPermit(gatewaySemaphore),
         Effect.andThen(notifyJobAnalysisChanged(jobId)),
         // Right after the structured job is stored: match the job with its importers' resumes.
         Effect.flatMap((structured) =>
           structured
-            ? matchingTriggers.matchJob({ jobId, afterProfileId: null }, { discard: true })
+            ? Effect.asVoid(
+                matchingTriggers.matchJob({ jobId, afterProfileId: null }, { discard: true }),
+              )
             : Effect.void,
         ),
       ),
@@ -194,7 +197,9 @@ const jobAnalysisStepsHandlers = JobAnalysisSteps.toLayer(
   },
   {
     ...analysisHandlerOptions,
-    handlers: { structureJob: structureJobOptions },
+    // Holds a gateway permit, which a paused invocation would keep until the lease: fail instead;
+    // `JobAnalysis` tolerates it, and the structured job stays absent until the next analysis.
+    handlers: { structureJob: handlerOptions },
   },
 );
 

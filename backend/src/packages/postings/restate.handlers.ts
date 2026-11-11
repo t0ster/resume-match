@@ -4,10 +4,13 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { Restate } from "@t0ster/restate-effect";
+import { Semaphore } from "@t0ster/restate-effect/semaphore";
 import { Effect, Layer, Schema } from "effect";
 import { HttpClient, type HttpClientRequest } from "effect/http";
 
 import { makeCurlImpersonateHttpClient } from "#lib/curl-impersonate";
+import { retryableModelErrors } from "#lib/llm/errors";
+import { Semaphores } from "#lib/semaphores";
 import {
   crawledJobSchema,
   type JobSource,
@@ -49,27 +52,29 @@ const retryableFindJobErrors = {
   JobPageRequestRejected: false,
   JobPageUnreadable: false,
   JobConversionFailed: false,
-  ModelUnavailable: true,
-  // Already waited out by the model client.
-  ModelRateLimited: false,
-  ModelRequestRejected: false,
-  ModelRefused: false,
-  ModelOutputInvalid: true,
+  ...retryableModelErrors,
   SalaryEvidenceNotFound: true,
 } as const satisfies Record<FindJobError["_tag"], boolean>;
 
-/** Per job source, the most concurrent requests to that site, across all callers. */
-const siteSemaphores: Record<JobSource, Restate.Semaphore.Semaphore> = {
-  djinni: Restate.Semaphore.make("resume-match-site-djinni", 5),
-  builtin: Restate.Semaphore.make("resume-match-site-builtin", 5),
-  indeed: Restate.Semaphore.make("resume-match-site-indeed", 5),
-};
+/** The most concurrent requests to one job site, across all callers. */
+const permitsPerSite = 5;
 
-/** The URL's job source; an unsupported site fails. */
-const jobSource = (url: URL) => {
-  const source = JobScraper.jobSource(url);
-  return source ? Effect.succeed(source) : Effect.fail(new UnsupportedJobSite({ url: url.href }));
-};
+/** Per job source, the semaphore of requests to that site. */
+const siteSemaphores = {
+  djinni: Semaphore.make(Semaphores, "site-djinni", permitsPerSite),
+  builtin: Semaphore.make(Semaphores, "site-builtin", permitsPerSite),
+  indeed: Semaphore.make(Semaphores, "site-indeed", permitsPerSite),
+} satisfies Record<JobSource, Semaphore.Semaphore<typeof Semaphores.name>>;
+
+/** Runs `self` holding a permit of the URL's job source; an unsupported site fails. */
+const withSitePermit =
+  (url: URL) =>
+  <A, E, R>(self: Effect.Effect<A, E, R>) => {
+    const source = JobScraper.jobSource(url);
+    return source
+      ? self.pipe(Semaphore.withPermit(siteSemaphores[source]))
+      : Effect.fail(new UnsupportedJobSite({ url: url.href }));
+  };
 
 /** Only temporary fetch failures are worth another site request. */
 const retryUnavailable = {
@@ -118,29 +123,25 @@ const jobFetchingHandlers = JobFetching.toLayer(
 const siteFetchHandlers = SiteFetch.toLayer(
   {
     crawlJobPage: (url) =>
-      Effect.flatMap(jobSource(url), (source) =>
-        Restate.run(
-          "crawl-job-page",
-          Effect.flatMap(JobScraper.Service, (scraper) => scraper.jobPageToMarkdown(url)),
-          {
-            success: crawledJobSchema,
-            error: SiteFetch.handlers.crawlJobPage.error,
-            retry: retryUnavailable,
-          },
-        ).pipe(Restate.Semaphore.withPermit(siteSemaphores[source])),
-      ),
+      Restate.run(
+        "crawl-job-page",
+        Effect.flatMap(JobScraper.Service, (scraper) => scraper.jobPageToMarkdown(url)),
+        {
+          success: crawledJobSchema,
+          error: SiteFetch.handlers.crawlJobPage.error,
+          retry: retryUnavailable,
+        },
+      ).pipe(withSitePermit(url)),
     readSearchPage: (url) =>
-      Effect.flatMap(jobSource(url), (source) =>
-        Restate.run(
-          "read-search-page",
-          Effect.flatMap(JobScraper.Service, (scraper) => scraper.readSearchPage(url)),
-          {
-            success: searchPageSchema,
-            error: SiteFetch.handlers.readSearchPage.error,
-            retry: retryUnavailable,
-          },
-        ).pipe(Restate.Semaphore.withPermit(siteSemaphores[source])),
-      ),
+      Restate.run(
+        "read-search-page",
+        Effect.flatMap(JobScraper.Service, (scraper) => scraper.readSearchPage(url)),
+        {
+          success: searchPageSchema,
+          error: SiteFetch.handlers.readSearchPage.error,
+          retry: retryUnavailable,
+        },
+      ).pipe(withSitePermit(url)),
   },
   handlerOptions,
 );

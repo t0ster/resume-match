@@ -1,14 +1,13 @@
 /** The LLM gateway as a shared resource. */
-import { Restate } from "@t0ster/restate-effect";
+import { Semaphore } from "@t0ster/restate-effect/semaphore";
+
+import { Semaphores } from "../semaphores";
 
 /**
- * Caps concurrent gateway-heavy Restate steps across all invocations. The 30-minute lease, which
- * reclaims a killed holder's permit, outlasts a step's usual hold: a few model calls.
+ * Caps concurrent gateway-heavy Restate steps across all invocations. The 45-minute lease, which
+ * reclaims a killed holder's permit, outlasts a step's usual hold: three attempts at Restate's
+ * default attempt ceiling of about 11 minutes.
  */
-export const gatewaySemaphore = Restate.Semaphore.make(
-  "resume-match-llm-gateway",
-  4,
-  {
-    lease: "30 minutes",
-  },
-);
+export const gatewaySemaphore = Semaphore.make(Semaphores, "llm-gateway", 4, {
+  lease: "45 minutes",
+});

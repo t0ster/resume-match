@@ -12,6 +12,7 @@ import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
+import { Semaphores } from "#lib/semaphores";
 import { JobListRestate } from "#packages/job-list/restate";
 import { JobListRestateHandlers } from "#packages/job-list/restate.handlers";
 import { PipelineRestate } from "#packages/pipeline/restate";
@@ -93,6 +94,7 @@ export const restateServerLayer = Layer.mergeAll(
   JobListRestateHandlers,
   ResumeExportRestateHandlers,
 ).pipe(
+  Layer.provideMerge(Semaphores.layer),
   Layer.provide([Restate.layerHttp, FetchHttpClient.layer]),
   (handlers) => HttpRouter.serve(handlers, { disableLogger: true }),
   Layer.provide(BunHttpServer.layer({ port: settings.restateEndpointPort, http2: true })),
