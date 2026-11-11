@@ -22,10 +22,10 @@ import { identifyJob } from "./lib/sources/identify-job";
 import { SearchFoundNoJobs } from "./lib/sources/schema";
 import { JobSources } from "./lib/sources/service";
 import { PostingsStore } from "./lib/store";
-import { type FindJobError, findJobError, JobFetching, SiteFetchSlot } from "./restate";
+import { type FindJobError, findJobError, JobFetching, SiteFetch } from "./restate";
 import { storedPostingSchema } from "./schema";
 
-const siteFetchSlot = Restate.Client.orDie(Restate.client(SiteFetchSlot));
+const siteFetch = Restate.Client.orDie(Restate.client(SiteFetch));
 
 /**
  * Every handler: steps get three attempts, the first retry after two seconds, then a defect fails
@@ -56,21 +56,12 @@ const retryableFindJobErrors = {
   SalaryEvidenceNotFound: true,
 } as const satisfies Record<FindJobError["_tag"], boolean>;
 
-/** Fetch slots per job source: the most concurrent requests to one site. */
-const slotsPerSource = 2;
-
-/** A stable 32-bit FNV-1a hash of the text. */
-function hash(text: string): number {
-  let value = 0x811c9dc5;
-  for (let index = 0; index < text.length; index++) {
-    value = Math.imul(value ^ text.charCodeAt(index), 0x01000193);
-  }
-  return value >>> 0;
-}
-
-/** The `SiteFetchSlot` key of a request to `url`: its job source and a slot chosen by URL hash. */
-const fetchSlotKey = (source: JobSource, url: URL) =>
-  `${source}:${hash(url.href) % slotsPerSource}`;
+/** Per job source, the most concurrent requests to that site, across all callers. */
+const siteSemaphores: Record<JobSource, Restate.Semaphore.Semaphore> = {
+  djinni: Restate.Semaphore.make("resume-match-site-djinni", 5),
+  builtin: Restate.Semaphore.make("resume-match-site-builtin", 5),
+  indeed: Restate.Semaphore.make("resume-match-site-indeed", 5),
+};
 
 /** The URL's job source; an unsupported site fails. */
 const jobSource = (url: URL) => {
@@ -97,9 +88,7 @@ const jobFetchingHandlers = JobFetching.toLayer(
           { success: Schema.NullOr(storedPostingSchema), error: Schema.Never },
         );
         if (stored) return stored;
-        const crawled = yield* siteFetchSlot
-          .key(fetchSlotKey(yield* jobSource(url), url))
-          .crawlJobPage(url);
+        const crawled = yield* siteFetch.crawlJobPage(url);
         return yield* Restate.run("store-job", storeCrawledJob(url, jobId, crawled), {
           success: storedPostingSchema,
           error: findJobError,
@@ -108,15 +97,12 @@ const jobFetchingHandlers = JobFetching.toLayer(
       }),
     searchJobUrls: (url) =>
       Effect.gen(function* () {
-        const source = yield* jobSource(url);
         const jobUrls = new Map<string, URL>();
         const visited = new Set<string>();
         let pageUrl: URL | undefined = url;
         while (pageUrl && !visited.has(pageUrl.href)) {
           visited.add(pageUrl.href);
-          const page: SearchPage = yield* siteFetchSlot
-            .key(fetchSlotKey(source, pageUrl))
-            .readSearchPage(pageUrl);
+          const page: SearchPage = yield* siteFetch.readSearchPage(pageUrl);
           for (const jobUrl of page.jobUrls) jobUrls.set(jobUrl.href, jobUrl);
           pageUrl = page.nextPageUrl;
         }
@@ -127,27 +113,31 @@ const jobFetchingHandlers = JobFetching.toLayer(
   handlerOptions,
 );
 
-const siteFetchSlotHandlers = SiteFetchSlot.toLayer(
+const siteFetchHandlers = SiteFetch.toLayer(
   {
     crawlJobPage: (url) =>
-      Restate.run(
-        "crawl-job-page",
-        Effect.flatMap(JobScraper.Service, (scraper) => scraper.jobPageToMarkdown(url)),
-        {
-          success: crawledJobSchema,
-          error: SiteFetchSlot.handlers.crawlJobPage.error,
-          retry: retryUnavailable,
-        },
+      Effect.flatMap(jobSource(url), (source) =>
+        Restate.run(
+          "crawl-job-page",
+          Effect.flatMap(JobScraper.Service, (scraper) => scraper.jobPageToMarkdown(url)),
+          {
+            success: crawledJobSchema,
+            error: SiteFetch.handlers.crawlJobPage.error,
+            retry: retryUnavailable,
+          },
+        ).pipe(Restate.Semaphore.withPermit(siteSemaphores[source])),
       ),
     readSearchPage: (url) =>
-      Restate.run(
-        "read-search-page",
-        Effect.flatMap(JobScraper.Service, (scraper) => scraper.readSearchPage(url)),
-        {
-          success: searchPageSchema,
-          error: SiteFetchSlot.handlers.readSearchPage.error,
-          retry: retryUnavailable,
-        },
+      Effect.flatMap(jobSource(url), (source) =>
+        Restate.run(
+          "read-search-page",
+          Effect.flatMap(JobScraper.Service, (scraper) => scraper.readSearchPage(url)),
+          {
+            success: searchPageSchema,
+            error: SiteFetch.handlers.readSearchPage.error,
+            retry: retryUnavailable,
+          },
+        ).pipe(Restate.Semaphore.withPermit(siteSemaphores[source])),
       ),
   },
   handlerOptions,
@@ -179,7 +169,7 @@ const jobScraperHttpClient = Layer.effect(
 /** Postings' Restate handlers, with their dependencies. */
 export const PostingsRestateHandlers = Layer.mergeAll(
   jobFetchingHandlers,
-  siteFetchSlotHandlers,
+  siteFetchHandlers,
 ).pipe(
   Layer.provide([
     PostingsStore.layer,
