@@ -7,9 +7,10 @@
  * Every match write step is followed by `MatchChanged` with the match's persisted list facts.
  */
 import { Restate } from "@t0ster/restate-effect";
+import { Semaphore } from "@t0ster/restate-effect/semaphore";
 import { DateTime, Effect, Schema } from "effect";
 
-import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm";
+import { isRetryableModelError, modelErrorSchema } from "#lib/llm/errors";
 import { type MatchClassifierId, matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import type { Assessment, CriterionAssessment } from "#packages/matching-core/schema";
@@ -22,6 +23,7 @@ import type { JobCriterion, JobId, StructuredJob } from "#packages/structured-jo
 import { JobMatching, type MatchPair, PairMatching } from "../restate";
 import { matchChangedSchema } from "../schema";
 import { MatchChangedListener } from "../service";
+import { gatewaySemaphore } from "./gateway-permit";
 import { PipelineStore } from "./store";
 
 /*
@@ -198,9 +200,6 @@ function assertAssessesCriterions(
 const jobMatching = Restate.client(JobMatching);
 const pairMatching = Restate.client(PairMatching);
 
-/** Model failures worth another step attempt; the handler layer's `runRetry` bounds attempts. */
-const modelRetry = { while: (error: ModelError) => isRetryableModelError(error) };
-
 /** The `PairMatching` key of a pair. */
 const pairKey = ({ resumeVersionId, jobId }: MatchPair) => JSON.stringify([resumeVersionId, jobId]);
 
@@ -278,8 +277,9 @@ export const assessCriterionsStep = (pair: MatchPair) =>
       yield* Restate.run("assess-criterions", assessCriterions(pair), {
         success: Schema.Void,
         error: modelErrorSchema,
-        retry: modelRetry,
-      });
+        // The handler layer's `runRetry` bounds attempts.
+        retry: { while: isRetryableModelError },
+      }).pipe(Semaphore.withPermit(gatewaySemaphore));
     }).pipe(
       Restate.onError(() =>
         Effect.gen(function* () {
@@ -303,5 +303,5 @@ export const classifyMatchStep = ({
   Restate.run(`classify-${classifier}`, classifyMatch(pair, classifier), {
     success: Schema.Void,
     error: modelErrorSchema,
-    retry: modelRetry,
+    retry: { while: isRetryableModelError },
   }).pipe(Effect.tap(() => notifyMatchChanged(pair)));

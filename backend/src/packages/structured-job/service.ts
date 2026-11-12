@@ -7,7 +7,7 @@ export * as StructuredJob from "./service";
 
 import { Context, type Effect, Layer } from "effect";
 
-import type { ModelError } from "#lib/llm";
+import type { ModelError } from "#lib/llm/errors";
 
 import { extractStructuredJob } from "./lib/extract";
 import type * as StructuredJobSchema from "./schema";

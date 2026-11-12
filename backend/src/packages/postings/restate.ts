@@ -2,8 +2,9 @@
  * Restate contracts of postings: finding or fetching jobs by URL and reading searches. Schemas and
  * declared failures only; `./restate.handlers` implements them.
  *
- * Every request to a job site goes through {@link SiteFetchSlot}, so at most two run at once per
- * job source, across all callers. pipeline's import batches call {@link JobFetching}.
+ * Every request to a job site goes through {@link SiteFetch}, which holds a durable per-source
+ * semaphore permit, so at most `permitsPerSite` (`./restate.handlers`) run at once per job source,
+ * across all callers. pipeline's import batches call {@link JobFetching}.
  *
  * Database failures are defects: a step retries them, then the invocation fails; declared failures
  * are final.
@@ -13,7 +14,13 @@ export * as PostingsRestate from "./restate";
 import { Restate } from "@t0ster/restate-effect";
 import { Schema } from "effect";
 
-import { ModelOutputInvalid, ModelRefused, ModelRequestRejected, ModelUnavailable } from "#lib/llm";
+import {
+  ModelOutputInvalid,
+  ModelRateLimited,
+  ModelRefused,
+  ModelRequestRejected,
+  ModelUnavailable,
+} from "#lib/llm/errors";
 import {
   crawledJobSchema,
   JobPageNotFound,
@@ -43,6 +50,7 @@ export const findJobError = Schema.Union([
   JobPageUnreadable,
   JobConversionFailed,
   ModelUnavailable,
+  ModelRateLimited,
   ModelRequestRejected,
   ModelOutputInvalid,
   ModelRefused,
@@ -93,11 +101,11 @@ export const JobFetching = Restate.service(
 );
 
 /**
- * One concurrent request to a job site. Keyed `<source>:<n>`, n ∈ {0, 1}, chosen by URL hash;
- * handlers are exclusive, so a key runs one request at a time. Holds only the HTTP read.
+ * One request to a job site. Each handler holds a permit of its job source's semaphore for the
+ * HTTP read only, so a site sees a bounded number of concurrent requests.
  */
-export const SiteFetchSlot = Restate.object(
-  "SiteFetchSlot",
+export const SiteFetch = Restate.service(
+  "SiteFetch",
   {
     /** Fetches and reads a job page. */
     crawlJobPage: Restate.handler({

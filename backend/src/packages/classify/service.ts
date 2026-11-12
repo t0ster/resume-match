@@ -7,7 +7,7 @@ export * as Classify from "./service";
 
 import { Context, Effect, Layer, Schema } from "effect";
 
-import type { ModelError } from "#lib/llm";
+import type { ModelError } from "#lib/llm/errors";
 
 import { scoreCvRelevance } from "./lib/cv-relevance";
 import { scoreJobProfessionalism } from "./lib/job-professionalism";

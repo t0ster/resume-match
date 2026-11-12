@@ -3,14 +3,8 @@ import { LanguageModel } from "effect/ai";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { toString } from "mdast-util-to-string";
 
-import {
-  aiFailure,
-  isRetryableModelError,
-  languageModelLayer,
-  type ModelError,
-  ModelOutputInvalid,
-  ModelUnavailable,
-} from "#lib/llm";
+import { callLanguageModel } from "#lib/llm/effect-ai";
+import { isRetryableModelError, type ModelError, ModelOutputInvalid } from "#lib/llm/errors";
 
 import { type FilledTemplate, ResumeNotExportable } from "../schema";
 
@@ -151,21 +145,16 @@ export const isRetryableFillError = (error: ResumeNotExportable | ModelError) =>
 export const fillTemplate = Effect.fn("fillTemplate")(function* (
   markdown: string,
 ): Effect.fn.Return<FilledTemplate, ModelError | ResumeNotExportable> {
-  const output = yield* LanguageModel.generateObject({
-    objectName: "resume_template",
-    schema: templateOutputSchema,
-    prompt: [
-      { role: "system", content: system },
-      { role: "user", content: markdown },
-    ],
-  }).pipe(
-    Effect.map((response) => response.value),
-    Effect.timeout("2 minutes"),
-    Effect.catchTags({
-      AiError: aiFailure(operation),
-      TimeoutError: (cause) => Effect.fail(new ModelUnavailable({ operation, cause })),
-    }),
-    Effect.provide(languageModelLayer),
+  const output = yield* callLanguageModel(
+    operation,
+    LanguageModel.generateObject({
+      objectName: "resume_template",
+      schema: templateOutputSchema,
+      prompt: [
+        { role: "system", content: system },
+        { role: "user", content: markdown },
+      ],
+    }).pipe(Effect.map((response) => response.value)),
   );
   const verdict = problems(markdown, output);
   if (verdict.missingFields.length > 0 || verdict.unsupportedSections.length > 0) {

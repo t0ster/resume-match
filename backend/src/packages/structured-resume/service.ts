@@ -6,7 +6,7 @@ export * as StructuredResume from "./service";
 
 import { Context, type Effect, Layer } from "effect";
 
-import type { ModelError } from "#lib/llm";
+import type { ModelError } from "#lib/llm/errors";
 
 import { extractStructuredResume } from "./lib/extract";
 import type * as StructuredResumeSchema from "./schema";

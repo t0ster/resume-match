@@ -19,7 +19,7 @@ import { Restate } from "@t0ster/restate-effect";
 import { Schema, Struct } from "effect";
 
 import { userIdSchema } from "#lib/auth";
-import { modelErrorSchema } from "#lib/llm";
+import { modelErrorSchema } from "#lib/llm/errors";
 import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
 import {
   profileIdSchema,

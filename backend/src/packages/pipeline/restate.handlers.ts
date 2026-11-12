@@ -4,10 +4,11 @@
  * never interrupt another.
  */
 import { Restate } from "@t0ster/restate-effect";
+import { Semaphore } from "@t0ster/restate-effect/semaphore";
 import { Effect, Layer, Result, Schema } from "effect";
 
 import { type UserId, userIdSchema } from "#lib/auth";
-import { isRetryableModelError, type ModelError, modelErrorSchema } from "#lib/llm";
+import { isRetryableModelError, modelErrorSchema } from "#lib/llm/errors";
 import { jobClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import { MatchingCore } from "#packages/matching-core/service";
@@ -27,6 +28,7 @@ import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 import { StructuredJob } from "#packages/structured-job/service";
 import { StructuredResume as StructuredResumeService } from "#packages/structured-resume/service";
 
+import { gatewaySemaphore } from "./lib/gateway-permit";
 import { classifyJob, structureJob } from "./lib/job-analysis";
 import { isBatchComplete, runImport, searchFailureMessages } from "./lib/job-import";
 import {
@@ -78,7 +80,28 @@ const currentJobId = Restate.key.pipe(
 );
 
 /**
- * `JobAnalysisSteps` and backfill: no `runRetry` and no step `retry`, so a failed `Restate.run`
+ * Steps get three attempts, the first retry after two seconds, then a defect fails the invocation
+ * at once, so callers die or get an error instead of waiting, and `Restate.onError` cleanup runs.
+ */
+const handlerOptions = {
+  onDefect: "fail",
+  runRetry: { maxAttempts: 3, initialInterval: "2 seconds" },
+} as const;
+
+/**
+ * As {@link handlerOptions}, plus an invocation retry policy of three attempts, the first retry
+ * after two seconds, so attempts Restate aborts (a call busy past about 11 minutes) are bounded
+ * too; after them the invocation pauses: visible in Restate, its caller waits until it is resumed
+ * or cancelled. For handlers whose failure must stay their own (`PairMatching`) and for holders of
+ * a gateway permit (`structureJob`, `assessCriterions`), whose hold this bounds within the lease.
+ */
+const isolatedHandlerOptions = {
+  ...handlerOptions,
+  retryPolicy: { maxAttempts: 3, initialInterval: "2 seconds" },
+} as const;
+
+/**
+ * `classifyJob` and backfill: no `runRetry` and no step `retry`, so a failed `Restate.run`
  * attempt never gives up and journals no terminal completion: a defect (database, network) fails
  * the attempt, Restate retries the invocation with backoff, then pauses it (default `onDefect`);
  * resuming re-runs the step, and the awaiting `JobAnalysis` call continues once the child ends.
@@ -99,8 +122,7 @@ const declaredAttempts = 3;
  * Runs `action` as journaled steps, re-running it after a retryable declared failure up to
  * {@link declaredAttempts} times with a durable backoff; the attempt count comes from the
  * journaled results, so replays never reset it. The last declared failure is the result.
- * Defects are not handled here: without a step retry policy they fail the attempt, and the
- * invocation retries, then pauses.
+ * Defects are not handled here: the handler's `runRetry` and `onDefect` decide.
  */
 const runWithDeclaredRetries = <
   S extends Schema.Codec<any, any>,
@@ -160,30 +182,25 @@ const notifyJobAnalysisChanged = (jobId: JobId) =>
 const jobAnalysisStepsHandlers = JobAnalysisSteps.toLayer(
   {
     structureJob: (jobId) =>
-      runWithDeclaredRetries(
-        "structure-job",
-        structureJob(jobId),
-        { success: Schema.Void, error: structureJobError },
-        isRetryableStructureJobError,
-      ).pipe(
-        Effect.andThen(notifyJobAnalysisChanged(jobId)),
-        // Right after the structured job is stored: match the job with its importers' resumes.
-        Effect.flatMap((structured) =>
-          structured
-            ? matchingTriggers.matchJob({ jobId, afterProfileId: null }, { discard: true })
-            : Effect.void,
-        ),
-        Effect.asVoid,
-      ),
+      Restate.run("structure-job", structureJob(jobId), {
+        success: Schema.Void,
+        error: structureJobError,
+        retry: { while: isRetryableStructureJobError },
+      }).pipe(Semaphore.withPermit(gatewaySemaphore)),
     classifyJob: ({ jobId, classifier }) =>
       runWithDeclaredRetries(
         `classify-${classifier}`,
         classifyJob(jobId, classifier),
         { success: Schema.Void, error: modelErrorSchema },
-        (error: ModelError) => isRetryableModelError(error),
+        isRetryableModelError,
       ).pipe(Effect.andThen(notifyJobAnalysisChanged(jobId)), Effect.asVoid),
   },
-  analysisHandlerOptions,
+  {
+    ...analysisHandlerOptions,
+    // Holds a gateway permit: a defect fails it instead of pausing (`JobAnalysis` tolerates that;
+    // the structured job stays absent until the next analysis); three aborted attempts pause it.
+    handlers: { structureJob: isolatedHandlerOptions },
+  },
 );
 
 const jobAnalysisHandlers = JobAnalysis.toLayer(
@@ -197,20 +214,42 @@ const jobAnalysisHandlers = JobAnalysis.toLayer(
           error: Schema.Never,
         });
         // Independent calls: structuring and each classifier never wait for or fail each other.
-        const calls = [
-          ...(stored?.structured ? [] : [jobAnalysisSteps.structureJob(jobId)]),
-          ...jobClassifierIdSchema.literals
-            .filter((classifier) => !stored?.classifiers[classifier])
-            .map((classifier) => jobAnalysisSteps.classifyJob({ jobId, classifier })),
-        ].map((call) => Restate.result(call).pipe(Restate.asVoid));
-        if (calls.length > 0) yield* Restate.all(calls);
+        // `structureJob` fails with a remote defect after its step retries: its result stays
+        // absent, as after a declared failure. Replays see the same journaled failure.
+        const succeeded = (call: Restate.Fiber<Result.Result<void, unknown>, never>) =>
+          Restate.join(call).pipe(
+            Restate.map(Result.isSuccess),
+            Effect.catchDefect((defect) =>
+              Effect.as(
+                Effect.logWarning("Job analysis step failed with a defect", { jobId, defect }),
+                false,
+              ),
+            ),
+          );
+        const structuring = stored?.structured
+          ? undefined
+          : yield* Restate.fork(Restate.result(jobAnalysisSteps.structureJob(jobId)));
+        const classifying = yield* Effect.forEach(
+          jobClassifierIdSchema.literals.filter((classifier) => !stored?.classifiers[classifier]),
+          (classifier) =>
+            Restate.fork(Restate.result(jobAnalysisSteps.classifyJob({ jobId, classifier }))),
+        );
+        // Right after the structured job is stored: notify, and match the job with its importers'
+        // resumes. Here rather than in `structureJob`, so a failure here retries rather than being
+        // tolerated as a failed step.
+        if (structuring && (yield* succeeded(structuring))) {
+          if (yield* notifyJobAnalysisChanged(jobId)) {
+            yield* matchingTriggers.matchJob({ jobId, afterProfileId: null }, { discard: true });
+          }
+        }
+        for (const fiber of classifying) yield* succeeded(fiber);
       }),
   },
   /*
    * A dropped request would leave the job unanalyzed until the next import or backfill, so never fail
    * for good: retry without an attempt limit, backing off to one minute; a persistent defect
-   * retries, then pauses. Failed analysis steps are expected failures here: their results stay
-   * absent.
+   * retries, then pauses. Failed analysis steps, declared or defects, are expected failures here:
+   * their results stay absent.
    */
   {
     runRetry: { initialInterval: "1 second", maxInterval: "1 minute", exponentiationFactor: 2 },
@@ -284,24 +323,6 @@ const jobAnalysisBackfillHandlers = JobAnalysisBackfill.toLayer(
   analysisHandlerOptions,
 );
 
-/**
- * Steps get three attempts, the first retry after two seconds, then a defect fails the invocation
- * at once, so callers die or get an error instead of waiting, and `Restate.onError` cleanup runs.
- */
-const handlerOptions = {
-  onDefect: "fail",
-  runRetry: { maxAttempts: 3, initialInterval: "2 seconds" },
-} as const;
-
-/**
- * As {@link handlerOptions}, plus an invocation retry policy of three attempts, the first retry
- * after two seconds.
- */
-const isolatedHandlerOptions = {
-  ...handlerOptions,
-  retryPolicy: { maxAttempts: 3, initialInterval: "2 seconds" },
-} as const;
-
 /** A resume version and its owner. */
 const versionOwnerSchema = Schema.Struct({
   profileId: profileIdSchema,
@@ -371,7 +392,8 @@ const importJob = Effect.fn("importJob")(function* (userId: UserId, stored: Stor
 
 const jobMatchingHandlers = JobMatching.toLayer(
   { assessCriterions: assessCriterionsStep, classifyMatch: classifyMatchStep },
-  handlerOptions,
+  // `assessCriterions` holds a gateway permit: bounded attempts.
+  { ...handlerOptions, handlers: { assessCriterions: isolatedHandlerOptions } },
 );
 
 const jobImportBatchHandlers = JobImportBatch.toLayer(
@@ -615,21 +637,20 @@ const analyzeResume = (resumeVersionId: ResumeVersionId, profileId: ProfileId, m
       { success: Schema.Literals(["ready", "processing"]), error: Schema.Never },
     );
     if (status === "ready") return;
-    // Model failures stay defects: the step gets three attempts, then the invocation fails and
-    // `Restate.onError` marks the analysis failed.
+    // Retryable model failures get three step attempts; then any model failure dies, the
+    // invocation fails and `Restate.onError` marks the analysis failed.
     yield* Restate.run(
       "structure-resume",
       Effect.gen(function* () {
         // Checked again in this step: a retry after its write committed must not call the model.
         const [analysis] = yield* store.findResumeAnalyses([resumeVersionId]);
         if (analysis?.status === "ready") return;
-        const structured = yield* (yield* StructuredResumeService.Service)
-          .extract(markdown)
-          .pipe(Effect.orDie);
+        const structured = yield* (yield* StructuredResumeService.Service).extract(markdown);
         yield* store.completeResumeAnalysis(resumeVersionId, structured);
       }),
-      { success: Schema.Void, error: Schema.Never },
+      { success: Schema.Void, error: modelErrorSchema, retry: { while: isRetryableModelError } },
     ).pipe(
+      Effect.orDie,
       Restate.onError(() =>
         Restate.run("fail-resume-analysis", store.failResumeAnalysis(resumeVersionId), {
           success: Schema.Void,

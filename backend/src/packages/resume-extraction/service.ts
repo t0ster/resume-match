@@ -7,7 +7,8 @@ export * as ResumeExtraction from "./service";
 import { generateText } from "ai";
 import { Context, Effect, Layer } from "effect";
 
-import { type ModelError, modelFailure, modelSettings } from "#lib/llm";
+import { callModel, modelSettings } from "#lib/llm/ai-sdk";
+import { type ModelError } from "#lib/llm/errors";
 
 export interface Interface {
   /**
@@ -33,34 +34,27 @@ Preserve the legitimate first-page name, headings and all unique content; do not
 Reply with the Markdown only, without code fences.
 If the PDF has no readable text, reply with nothing.`;
 
-/** Times out after five minutes, aborting the request. */
 export const layer = Layer.succeed(
   Service,
   Service.of({
     fromPdf: Effect.fn("ResumeExtraction.fromPdf")((pdf) =>
-      Effect.tryPromise({
-        try: (signal) =>
-          generateText({
-            ...modelSettings(),
-            abortSignal: signal,
-            maxRetries: 0,
-            messages: [
-              {
-                role: "user",
-                content: [
-                  { type: "file", data: pdf, mediaType: "application/pdf" },
-                  {
-                    type: "text",
-                    text: prompt,
-                  },
-                ],
-              },
-            ],
-          }).then(({ text }) => text),
-        catch: (cause) => cause,
-      }).pipe(
-        Effect.timeout("300 seconds"),
-        Effect.catch(modelFailure("resume-extraction:fromPdf")),
+      callModel("resume-extraction:fromPdf", (options) =>
+        generateText({
+          ...options,
+          ...modelSettings(),
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "file", data: pdf, mediaType: "application/pdf" },
+                {
+                  type: "text",
+                  text: prompt,
+                },
+              ],
+            },
+          ],
+        }).then(({ text }) => text),
       ),
     ),
   }),

@@ -1,6 +1,6 @@
 /**
  * Storing a crawled job: `JobFetching.findOrFetchJob` finds a stored job first, crawls absent ones
- * through a `SiteFetchSlot`, then stores them with {@link storeCrawledJob} as one durable step.
+ * through `SiteFetch`, then stores them with {@link storeCrawledJob} as one durable step.
  */
 import { Effect } from "effect";
 
