@@ -19,7 +19,8 @@ is one deployable (a modular monolith) with Restate for durable background work.
   - `pipeline`: imports (`Imports`, persisted in `pipeline.imports` and `pipeline.import_pages`,
     one row per page visited) and the import log, job analysis
     (`JobAnalysis`, `JobAnalysisSteps`), resume analysis (`ResumeAnalysis`) and matching
-    (`MatchingTriggers`, `PairMatching`, `JobMatching`). Knows nothing about job lists or triage.
+    (`MatchingTriggers`, `PairMatching`, `JobMatching`). Knows nothing about job lists or triage:
+    it reads which jobs its matching skips through its `JobExclusions` port.
   - `resume-export`: resume template filling (`TemplateFilling`, keyed by resume version ID), the
     stored filled templates and their rendering as HTML and PDF; reads versions through Profile.
   - `job-list`: what the user sees and curates: entries, triage, notes, labels, and the paged list
@@ -28,7 +29,8 @@ is one deployable (a modular monolith) with Restate for durable background work.
     resume's status from its text status and its resume analysis) and wires events to consumers.
 - Layers (`backend/.dependency-cruiser.cjs`): endpoints → job-list → pipeline, resume-export →
   profile, postings → libraries and `db`. A module never imports a higher one or a peer. Events go
-  up through listener ports wired in `endpoints/restate`; commands and reads go down.
+  up through listener ports wired in `endpoints/restate`; commands and reads go down. A lower
+  module that must read a higher one's state declares a port the same way (`JobExclusions`).
 - Each module owns its tables in private `lib/tables.ts`, in its own Postgres schema (`profile`,
   `postings`, `pipeline`, `job_list`, `resume_export`). No foreign keys cross modules and runtime
   code never reads another module's tables; modules keep each other's IDs and call public services.
@@ -56,6 +58,15 @@ is one deployable (a modular monolith) with Restate for durable background work.
   (`MatchingTriggers.matchJob`: the job's importers) and after a resume analysis
   (`MatchingTriggers.matchResumeVersion`: the profile's imported jobs). `PairMatching.matchMissing`,
   keyed by the pair, computes only absent results and retries failed ones.
+- Matching skips a profile's jobs its job list excludes: deleted, trashed or archived entries; a
+  job without an entry is included. Pipeline reads this live through its `JobExclusions` port,
+  which endpoints wires to job-list's reads, inside the fanout steps, `matchMissing`, before an
+  assessment marks the match processing and before each classifier call; an assessment already
+  started finishes. Nothing is copied, so there is no drift or backfill. Restoring, unarchiving
+  or setting a stage sends `MatchingTriggers.matchJobs` (through `Pipeline.matchJobs`, after the
+  commit) for the touched jobs now included, on every such call, so a retried request re-sends;
+  a failed send fails the request. Exclusion wins over a version scoped to the job. Job-list's
+  matching counters (`pending`, `processing`, `unclassified`) count only included jobs.
 - Profile owns each version's matching scope: global or one job ID. Originals and existing versions
   are global; derived-version creation requires an explicit scope. A job ID need not be imported
   at creation, but matching always requires the profile's import log. All three fanouts and each
@@ -81,8 +92,9 @@ is one deployable (a modular monolith) with Restate for durable background work.
 
 - job-list's copies are eventually consistent with postings, analyses and matches; the list may
   briefly show older facts. Reads across modules are separate queries, not one snapshot.
-- Deleting a job from the job list keeps its import, so later resume versions are still matched
-  against it (paid calls; hidden on read).
+- Deleting, trashing or archiving a job keeps its import but stops new matching work for it;
+  deleted is final, even when the job is imported again. Archived jobs with a stage get no matches
+  for new versions until unarchived.
 - Changing step order or shapes, or removing a service, can break in-flight invocations: drain
   them before deploying, then re-register the deployment.
 - HTTP paths follow ownership (`/profile/*`, `/postings/*`, `/pipeline/*`, `/job-list/*`).

@@ -5,7 +5,9 @@ import { Context, Effect, Layer } from "effect";
 
 import { Pipeline } from "#packages/pipeline/service";
 import { Postings } from "#packages/postings/service";
+import type { ProfileId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
+import type { JobId } from "#packages/structured-job/schema";
 
 import { findJob, findJobEntries, findMatch } from "./lib/job-list";
 import { JobListStore } from "./lib/store";
@@ -33,7 +35,10 @@ export interface Interface {
   readonly setJobSeen: (
     input: JobListSchema.SetJobSeenInput,
   ) => Effect.Effect<JobListSchema.SetJobSeenOutput, JobListSchema.JobNotInJobList>;
-  /** Sets jobs' stage, atomically; transitions mark jobs seen and record their time. */
+  /**
+   * Sets jobs' stage and unarchives them, atomically; transitions mark jobs seen and record their
+   * time. Then starts matching the jobs not trashed (`Pipeline.matchJobs`).
+   */
   readonly setJobStage: (
     input: JobListSchema.SetJobStageInput,
   ) => Effect.Effect<JobListSchema.SetJobStageOutput, JobListSchema.JobNotInJobList>;
@@ -41,11 +46,17 @@ export interface Interface {
   readonly setJobStarred: (
     input: JobListSchema.SetJobStarredInput,
   ) => Effect.Effect<JobListSchema.SetJobStarredOutput, JobListSchema.JobNotInJobList>;
-  /** Archives or unarchives jobs, atomically; both mark them seen. */
+  /**
+   * Archives or unarchives jobs, atomically; both mark them seen. Unarchiving then starts matching
+   * the jobs not trashed (`Pipeline.matchJobs`).
+   */
   readonly setJobArchived: (
     input: JobListSchema.SetJobArchivedInput,
   ) => Effect.Effect<JobListSchema.SetJobArchivedOutput, JobListSchema.JobNotInJobList>;
-  /** Moves jobs to trash or restores them, atomically; both mark them seen. */
+  /**
+   * Moves jobs to trash or restores them, atomically; both mark them seen. Restoring then starts
+   * matching the jobs not archived (`Pipeline.matchJobs`).
+   */
   readonly setJobTrashed: (
     input: JobListSchema.SetJobTrashedInput,
   ) => Effect.Effect<JobListSchema.SetJobTrashedOutput, JobListSchema.JobNotInJobList>;
@@ -77,14 +88,29 @@ export interface Interface {
   readonly listJobEntries: (
     input: JobListSchema.ListJobEntriesInput,
   ) => Effect.Effect<JobListSchema.ListJobEntriesOutput, JobListSchema.InvalidCursor>;
+  /**
+   * Of `jobIds`, those excluded from the profile's matching: deleted, trashed or archived in its
+   * job list. Jobs without an entry are not excluded.
+   */
+  readonly excludedJobIds: (
+    profileId: ProfileId,
+    jobIds: ReadonlyArray<JobId>,
+  ) => Effect.Effect<ReadonlyArray<JobId>>;
+  /** Of `profileIds`, those whose job list excludes the job from matching, as `excludedJobIds`. */
+  readonly excludedProfileIds: (
+    jobId: JobId,
+    profileIds: ReadonlyArray<ProfileId>,
+  ) => Effect.Effect<ReadonlyArray<ProfileId>>;
 }
 
 /**
  * Job list: a user's job list with shared triage and labels, and the matches of the user's resumes
  * against its jobs. Owns job list entries, labels and copies of postings, job classifiers and match
  * list items, kept current from pipeline's events; resumes come from profile, postings from
- * postings, structured jobs and match details from pipeline. Infrastructure failures are defects;
- * callers see only the domain errors in `./schema`.
+ * postings, structured jobs and match details from pipeline. Its deleted, trashed and archived
+ * entries are excluded from matching (read by pipeline's `JobExclusions` port); bringing jobs back
+ * starts their matching. Infrastructure failures are defects; callers see only the domain errors
+ * in `./schema`.
  */
 export class Service extends Context.Service<Service, Interface>()(
   "resume-match/job-list/JobList",
@@ -96,6 +122,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const store = yield* JobListStore.Service;
     const profile = yield* Profile.Service;
+    const pipeline = yield* Pipeline.Service;
     const context = yield* Effect.context<
       Profile.Service | JobListStore.Service | Postings.Service | Pipeline.Service
     >();
@@ -104,6 +131,19 @@ export const layer = Layer.effect(
       Effect.flatMap(profile.getProfileId(userId), (profileId) =>
         profileId ? Effect.succeed(profileId) : Effect.fail(new JobNotInJobList()),
       );
+    /**
+     * After a write that may bring jobs back into matching: starts matching those now included.
+     * Every call sends, not only transitions, so a request retried after a failed send re-sends.
+     */
+    const matchIncluded = Effect.fnUntraced(function* (
+      profileId: ProfileId,
+      rows: ReadonlyArray<{ jobId: JobId }>,
+    ) {
+      const jobIds = rows.map(({ jobId }) => jobId);
+      const excluded = new Set<string>(yield* store.findExcludedJobIds(profileId, jobIds));
+      const included = jobIds.filter((jobId) => !excluded.has(jobId));
+      if (included.length > 0) yield* pipeline.matchJobs(profileId, included);
+    });
 
     return Service.of({
       listLabels: Effect.fn("JobList.listLabels")(function* ({ userId }) {
@@ -124,16 +164,25 @@ export const layer = Layer.effect(
         return yield* store.saveJobSeen(yield* requireProfileId(input.userId), input);
       }),
       setJobStage: Effect.fn("JobList.setJobStage")(function* (input) {
-        return yield* store.saveJobStage(yield* requireProfileId(input.userId), input);
+        const profileId = yield* requireProfileId(input.userId);
+        const rows = yield* store.saveJobStage(profileId, input);
+        yield* matchIncluded(profileId, rows);
+        return rows;
       }),
       setJobStarred: Effect.fn("JobList.setJobStarred")(function* (input) {
         return yield* store.saveJobStarred(yield* requireProfileId(input.userId), input);
       }),
       setJobArchived: Effect.fn("JobList.setJobArchived")(function* (input) {
-        return yield* store.saveJobArchived(yield* requireProfileId(input.userId), input);
+        const profileId = yield* requireProfileId(input.userId);
+        const rows = yield* store.saveJobArchived(profileId, input);
+        if (!input.archived) yield* matchIncluded(profileId, rows);
+        return rows;
       }),
       setJobTrashed: Effect.fn("JobList.setJobTrashed")(function* (input) {
-        return yield* store.saveJobTrashed(yield* requireProfileId(input.userId), input);
+        const profileId = yield* requireProfileId(input.userId);
+        const rows = yield* store.saveJobTrashed(profileId, input);
+        if (!input.trashed) yield* matchIncluded(profileId, rows);
+        return rows;
       }),
       deleteJobs: Effect.fn("JobList.deleteJobs")(function* (input) {
         const profileId = yield* profile.getProfileId(input.userId);
@@ -154,6 +203,12 @@ export const layer = Layer.effect(
       ),
       listJobEntries: Effect.fn("JobList.listJobEntries")((input) =>
         findJobEntries(input).pipe(Effect.provide(context)),
+      ),
+      excludedJobIds: Effect.fn("JobList.excludedJobIds")((profileId, jobIds) =>
+        store.findExcludedJobIds(profileId, jobIds),
+      ),
+      excludedProfileIds: Effect.fn("JobList.excludedProfileIds")((jobId, profileIds) =>
+        store.findExcludedProfileIds(jobId, profileIds),
       ),
     });
   }),

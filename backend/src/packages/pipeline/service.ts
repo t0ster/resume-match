@@ -61,6 +61,12 @@ export interface Interface {
     resumeVersionId: ResumeVersionId,
     jobId: JobId,
   ) => Effect.Effect<MatchDetail | undefined>;
+  /**
+   * Starts matching the profile's analyzed resume versions against the jobs, without waiting;
+   * for jobs that came back into its matching (see {@link JobExclusions}). Computes only missing
+   * or failed results; jobs still excluded or without a structured job are skipped.
+   */
+  readonly matchJobs: (profileId: ProfileId, jobIds: ReadonlyArray<JobId>) => Effect.Effect<void>;
 }
 
 /**
@@ -81,6 +87,9 @@ export const layer = Layer.effect(
     const profile = yield* Profile.Service;
     // Bound to the process transport (ingress): calls are never journaled, even inside a handler.
     const imports = Restate.Client.orDie(yield* Restate.makeClient(PipelineRestate.Imports));
+    const matchingTriggers = Restate.Client.orDie(
+      yield* Restate.makeClient(PipelineRestate.MatchingTriggers),
+    );
 
     /** The user's import; fails `ImportNotFound` when absent or another user's. */
     const ownImport = Effect.fnUntraced(function* ({ userId, importId }: PipelineSchema.ImportRef) {
@@ -133,6 +142,9 @@ export const layer = Layer.effect(
       getMatch: Effect.fn("Pipeline.getMatch")((profileId, resumeVersionId, jobId) =>
         store.findMatch(profileId, resumeVersionId, jobId),
       ),
+      matchJobs: Effect.fn("Pipeline.matchJobs")(function* (profileId, jobIds) {
+        yield* matchingTriggers.matchJobs({ profileId, jobIds }, { discard: true });
+      }),
     });
   }),
 ).pipe(Layer.provide([PipelineStore.layer, Profile.layer]));
@@ -171,6 +183,29 @@ export interface MatchChangedListenerInterface {
     event: PipelineSchema.MatchChanged,
   ) => Effect.Effect<void, never, Restate.Transport>;
 }
+
+/**
+ * Which jobs a profile's matching skips; matching starts no new work for them. Read inside the
+ * steps that start or continue matching, so it is always current. Provided by the Restate
+ * endpoint that serves pipeline; `Pipeline.matchJobs` starts matching jobs that came back.
+ */
+export interface JobExclusionsInterface {
+  /** Of `jobIds`, those the profile's matching skips. */
+  readonly excludedJobIds: (
+    profileId: ProfileId,
+    jobIds: ReadonlyArray<JobId>,
+  ) => Effect.Effect<ReadonlyArray<JobId>>;
+  /** Of `profileIds`, those whose matching skips the job. */
+  readonly excludedProfileIds: (
+    jobId: JobId,
+    profileIds: ReadonlyArray<ProfileId>,
+  ) => Effect.Effect<ReadonlyArray<ProfileId>>;
+}
+
+/** Answers {@link JobExclusionsInterface}. */
+export class JobExclusions extends Context.Service<JobExclusions, JobExclusionsInterface>()(
+  "resume-match/pipeline/JobExclusions",
+) {}
 
 /** Receives {@link PipelineSchema.MatchChanged}. */
 export class MatchChangedListener extends Context.Service<

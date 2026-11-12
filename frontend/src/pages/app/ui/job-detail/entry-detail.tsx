@@ -247,9 +247,14 @@ export function EntryDetail({
             detail={detail}
             scores={{ ...shownMatch?.scores }}
             noMatch={
-              item.matches.length > 0
-                ? "No match for this version yet."
-                : "No resume has a match for this job."
+              // Matching skips trashed and archived jobs until they come back.
+              item.trashed
+                ? "Not matched while in Trash."
+                : item.archived
+                  ? "Not matched while archived."
+                  : item.matches.length > 0
+                    ? "No match for this version yet."
+                    : "No resume has a match for this job."
             }
           />
         ) : (

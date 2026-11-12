@@ -171,8 +171,9 @@ export const ResumeAnalysis = Restate.object("ResumeAnalysis", {
 
 /**
  * Starts matching when either side of a pair becomes ready: a resume version's analysis
- * (`matchResumeVersion`) or an imported job's structured job (`matchJob`, sent right after the
- * structured job is stored).
+ * (`matchResumeVersion`), an imported job's structured job (`matchJob`, sent right after the
+ * structured job is stored) or a job back in a profile's matching (`matchJobs`). Every handler
+ * skips jobs the profile's matching excludes (`JobExclusions`).
  */
 export const MatchingTriggers = Restate.service("MatchingTriggers", {
   /**
@@ -197,6 +198,16 @@ export const MatchingTriggers = Restate.service("MatchingTriggers", {
     input: Schema.Struct({ jobId: jobIdSchema, afterProfileId: Schema.NullOr(profileIdSchema) }),
     success: Schema.Void,
     options: { ingressPrivate: true },
+  }),
+  /**
+   * Starts matching the profile's analyzed resume versions against the jobs, skipping jobs its
+   * matching excludes and jobs without a structured job (`matchJob` matches those once
+   * structured). Sent through ingress by `Pipeline.matchJobs` when jobs come back.
+   * `PairMatching.matchMissing` skips complete pairs and retries failed or incomplete ones.
+   */
+  matchJobs: Restate.handler({
+    input: Schema.Struct({ profileId: profileIdSchema, jobIds: Schema.Array(jobIdSchema) }),
+    success: Schema.Void,
   }),
 });
 

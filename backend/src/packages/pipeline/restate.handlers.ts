@@ -50,6 +50,7 @@ import {
   JobMatching,
   JobAnalysisSteps,
   MatchingTriggers,
+  matchPairSchema,
   PairMatching,
   pageAttemptSchema,
   queuedPageSchema,
@@ -58,7 +59,7 @@ import {
   structureJobError,
 } from "./restate";
 import { type ImportId, type JobAnalysis as StoredJobAnalysis, jobAnalysisSchema } from "./schema";
-import { JobAnalysisChangedListener, JobImportedListener } from "./service";
+import { JobAnalysisChangedListener, JobExclusions, JobImportedListener } from "./service";
 
 const jobFetching = Restate.Client.orDie(Restate.client(JobFetching));
 const imports = Restate.Client.orDie(Restate.client(Imports));
@@ -349,7 +350,8 @@ const analyzedVersions = Effect.fnUntraced(function* (
  * the page is no longer queued at its attempt (stopped, or retried since), does nothing more.
  * Then publishes `JobImported`, starts the job's analysis (it computes only absent results, so a
  * known job's incomplete analysis is retried) and, once the job has its structured job, starts matching it
- * against the user's analyzed resumes. A job analyzed later is matched by `MatchingTriggers.matchJob`;
+ * against the user's analyzed resumes, unless the user's matching excludes it (`JobExclusions`,
+ * e.g. a re-import of a trashed job). A job analyzed later is matched by `MatchingTriggers.matchJob`;
  * a resume analyzed later by `MatchingTriggers.matchResumeVersion`.
  */
 const importJob = Effect.fn("importJob")(function* (
@@ -386,7 +388,11 @@ const importJob = Effect.fn("importJob")(function* (
   if (!structured) return;
   const versions = yield* Restate.run(
     "list-analyzed-resumes",
-    Effect.flatMap(profile.listProfilesReadyResumeVersionIds([profileId]), analyzedVersions),
+    Effect.gen(function* () {
+      const excluded = yield* (yield* JobExclusions).excludedJobIds(profileId, [jobId]);
+      if (excluded.length > 0) return [];
+      return yield* analyzedVersions(yield* profile.listProfilesReadyResumeVersionIds([profileId]));
+    }),
     { success: Schema.Array(versionOwnerSchema), error: Schema.Never },
   );
   yield* requestFillMatches(
@@ -569,10 +575,14 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
               matchResumeVersionBatchSize,
               version.matchingScope.kind === "job" ? version.matchingScope.jobId : null,
             );
+            const excluded = new Set<string>(
+              yield* (yield* JobExclusions).excludedJobIds(analysis.profileId, jobIds),
+            );
             // Every pair: matchMissing skips complete ones and retries failed or incomplete ones.
             return {
               profileId: analysis.profileId,
-              jobIds,
+              jobIds: jobIds.filter((jobId) => !excluded.has(jobId)),
+              // Pages by the unfiltered page, so excluded jobs never end the chain early.
               next: jobIds.length < matchResumeVersionBatchSize ? null : (jobIds.at(-1) ?? null),
             };
           }),
@@ -606,8 +616,13 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
           Effect.gen(function* () {
             // The page bounds importers per invocation, not pairs: one may have several ready versions.
             const profileIds = yield* store.listImporters(jobId, afterProfileId, matchJobBatchSize);
+            const excluded = new Set<string>(
+              yield* (yield* JobExclusions).excludedProfileIds(jobId, profileIds),
+            );
             const versions = (yield* analyzedVersions(
-              yield* profile.listProfilesReadyResumeVersionIds(profileIds),
+              yield* profile.listProfilesReadyResumeVersionIds(
+                profileIds.filter((profileId) => !excluded.has(profileId)),
+              ),
             )).filter((version) => matchesJob(version.matchingScope, jobId));
             const matched = new Set<string>(
               yield* store.findMatchedVersionIds(
@@ -619,6 +634,7 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
               pairs: versions
                 .filter(({ resumeVersionId }) => !matched.has(resumeVersionId))
                 .map(({ profileId, resumeVersionId }) => ({ profileId, resumeVersionId })),
+              // Pages by the unfiltered page, so excluded importers never end the chain early.
               next: profileIds.length < matchJobBatchSize ? null : (profileIds.at(-1) ?? null),
             };
           }),
@@ -643,6 +659,37 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
           );
         }
       }),
+    matchJobs: ({ profileId, jobIds }) =>
+      Effect.gen(function* () {
+        const store = yield* PipelineStore.Service;
+        const profile = yield* Profile.Service;
+        // shortcut: unpaged, and complete pairs are not filtered here (matchMissing skips them);
+        // fine while profiles have few versions.
+        const pairs = yield* Restate.run(
+          "list-included-pairs",
+          Effect.gen(function* () {
+            const requested = [...new Set(jobIds)];
+            const excluded = new Set<string>(
+              yield* (yield* JobExclusions).excludedJobIds(profileId, requested),
+            );
+            const structured = (yield* store.findJobAnalyses(
+              requested.filter((jobId) => !excluded.has(jobId)),
+            ))
+              .filter(({ structured }) => structured !== null)
+              .map(({ jobId }) => jobId);
+            const versions = yield* analyzedVersions(
+              yield* profile.listProfilesReadyResumeVersionIds([profileId]),
+            );
+            return structured.flatMap((jobId) =>
+              versions
+                .filter((version) => matchesJob(version.matchingScope, jobId))
+                .map(({ resumeVersionId }) => ({ profileId, resumeVersionId, jobId })),
+            );
+          }),
+          { success: Schema.Array(matchPairSchema), error: Schema.Never },
+        );
+        yield* requestFillMatches(pairs);
+      }),
   },
   // Per handler, so no service-level `maxAttempts` reaches `matchJob`: a lost page leaves the job
   // unmatched for those importers until they import it again, so its steps (no step `retry`) and
@@ -651,6 +698,7 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
     handlers: {
       matchResumeVersion: { retryPolicy: unlimitedRetryPolicy },
       matchJob: { retryPolicy: unlimitedRetryPolicy },
+      matchJobs: { retryPolicy: unlimitedRetryPolicy },
     },
   },
 );
