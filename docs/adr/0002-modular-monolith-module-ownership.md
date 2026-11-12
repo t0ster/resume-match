@@ -14,8 +14,10 @@ is one deployable (a modular monolith) with Restate for durable background work.
   - `profile`: profiles, resumes, resume versions and their text extraction (`ResumeProcessing`,
     keyed by resume version ID; an original version's ID is its resume's).
   - `postings`: global job postings, one per job ID: fetch via job-scraper, normalize, store
-    (`JobFetching.findOrFetchJob`). Publishes nothing.
-  - `pipeline`: imports (`JobImports`, `JobImportBatch`) and the import log, job analysis
+    (`JobFetching.findOrFetchJob`); reads index pages (`JobFetching.readIndexPage`) and identifies
+    import pages (`Postings.identifyPage`). Publishes nothing.
+  - `pipeline`: imports (`Imports`, persisted in `pipeline.imports` and `pipeline.import_pages`,
+    one row per page visited) and the import log, job analysis
     (`JobAnalysis`, `JobAnalysisSteps`), resume analysis (`ResumeAnalysis`) and matching
     (`MatchingTriggers`, `PairMatching`, `JobMatching`). Knows nothing about job lists or triage.
   - `resume-export`: resume template filling (`TemplateFilling`, keyed by resume version ID), the

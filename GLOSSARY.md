@@ -68,11 +68,19 @@ A job's criterions, each with its own description and the job Markdown quotes it
 The jobs a profile curates: one job list entry per imported job, added after the import, with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains. Matching does not depend on the job list.
 
 **Import**:
-A user's request to bring jobs in by their URLs. Each URL ends imported, once its job is fetched and recorded in the import log, or failed with a reason; the job list entry, job analysis and matching follow on their own.
-_Avoid_: Upload, crawl
+A user's submission of seeds and every import page found from them. It is running while any import page is queued, finished otherwise; its status and counts are derived from its pages. Stopping it fails its queued pages; retrying it queues its failed pages again. A job page's job is new when this import recorded it in the import log first; the job list entry, job analysis and matching follow on their own.
+_Avoid_: Upload, crawl, import batch
 
-**Import batch**:
-One import request's URLs and each URL's outcome: pending, imported with its job, or failed with a reason. A batch is complete once no URL is pending.
+**Seed**:
+One URL the user submitted in an import: a job page or an index page of a supported site. An import with any other URL is rejected whole.
+_Avoid_: Start URL
+
+**Import page**:
+One URL an import visits: a seed or a link found on an index page; a job page or an index page, visited once per import (the first to find it wins). It is queued until visited, then done (a job page with its job, new or already imported; an index page with its links found) or failed with a reason.
+
+**Index page**:
+A page listing links to job pages and other index pages, including its own next page, e.g. a Djinni search results page.
+_Avoid_: Search page, listing
 
 **Import log**:
 The jobs each profile has imported: the outer boundary of matching, independent of what the job list shows and narrowed by each version's matching scope.

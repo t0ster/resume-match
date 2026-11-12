@@ -28,7 +28,9 @@ the same URL (`META0004`). Keep the old endpoint up for in-flight work; never `-
 
 Restate resumes work after crashes. Before paid recovery, count missing work read-only.
 Missing job analyses: `JobAnalysisBackfill/analyzeMissing` (dry run first). Missing job or
-matches: re-import with a new `batchId`. Paused invocations: fix, then `restate invocations resume <id>`.
+matches: re-import with a new `importId`. Stuck import: `/pipeline/stopImport`, then
+`/pipeline/retryImport`, then kill or resume its leftover paused visits (`restate invocations
+kill|resume <id>`): they settle nothing. Paused invocations: fix, then `restate invocations resume <id>`.
 
 ## Check
 
