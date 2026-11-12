@@ -13,7 +13,7 @@ import {
   TypeValidationError,
   type LanguageModel,
 } from "ai";
-import { Clock, Duration, Effect, Redacted, Result, Schema } from "effect";
+import { Clock, Duration, Effect, Option, Redacted, Result, Schema } from "effect";
 import { Headers } from "effect/http";
 
 import { settings } from "../config";
@@ -31,7 +31,7 @@ import { modelFetch } from "./transport";
 /**
  * Model and provider options for the OpenAI-compatible gateway, to spread into
  * `generateText`/`streamText`. Configured by GATEWAY_BASE_URL, GATEWAY_API_KEY
- * and GATEWAY_MODEL.
+ * and GATEWAY_MODEL, with optional GATEWAY_SERVICE_TIER.
  */
 export function modelSettings() {
   return gatewaySettings(settings.gatewayModel, "low");
@@ -54,7 +54,16 @@ function gatewaySettings(modelId: string, reasoningEffort: "low" | "medium") {
   return {
     model: gateway.responses(modelId) satisfies LanguageModel,
     // The gateway rejects stored responses.
-    providerOptions: { openai: { store: false, reasoningEffort } },
+    providerOptions: {
+      openai: {
+        store: false,
+        reasoningEffort,
+        ...Option.match(settings.gatewayServiceTier, {
+          onNone: () => ({}),
+          onSome: (serviceTier) => ({ serviceTier }),
+        }),
+      },
+    },
   };
 }
 

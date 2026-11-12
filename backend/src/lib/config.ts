@@ -1,6 +1,6 @@
 /**
  * Backend settings: the only reader of the environment. Every variable is required in every
- * process, except where a default is given; secrets are `Redacted`.
+ * process, except where optional or a default is given; secrets are `Redacted`.
  *
  * Effect code reads {@link appSettings} with `yield*`; other code uses {@link settings}, loaded
  * once at import. Importing this module exits the process when a variable is missing or invalid.
@@ -16,6 +16,7 @@ export const appSettings = Config.all({
   gatewayBaseUrl: Config.URL("GATEWAY_BASE_URL"),
   gatewayApiKey: Config.Redacted("GATEWAY_API_KEY"),
   gatewayModel: Config.NonEmptyString("GATEWAY_MODEL"),
+  gatewayServiceTier: Config.option(Config.NonEmptyString("GATEWAY_SERVICE_TIER")),
   judgeModel: Config.NonEmptyString("JUDGE_MODEL"),
   typesafeAiApiKey: Config.Redacted("TYPESAFE_AI_API_KEY"),
   serveRestate: Config.Boolean("SERVE_RESTATE").pipe(Config.withDefault(false)),
