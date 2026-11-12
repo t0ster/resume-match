@@ -58,7 +58,7 @@ const retryableFindJobErrors = {
 const permitsPerSite = 5;
 
 /** Per job source, the semaphore of requests to that site. */
-const siteSemaphores = {
+export const siteSemaphores = {
   djinni: Semaphore.make(Semaphores, "site-djinni", permitsPerSite),
   builtin: Semaphore.make(Semaphores, "site-builtin", permitsPerSite),
   indeed: Semaphore.make(Semaphores, "site-indeed", permitsPerSite),

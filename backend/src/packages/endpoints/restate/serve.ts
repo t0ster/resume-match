@@ -17,14 +17,14 @@ import { JobListRestate } from "#packages/job-list/restate";
 import { JobListRestateHandlers } from "#packages/job-list/restate.handlers";
 import { JobList } from "#packages/job-list/service";
 import { PipelineRestate } from "#packages/pipeline/restate";
-import { PipelineRestateHandlers } from "#packages/pipeline/restate.handlers";
+import { gatewaySemaphore, PipelineRestateHandlers } from "#packages/pipeline/restate.handlers";
 import {
   JobAnalysisChangedListener,
   JobExclusions,
   JobImportedListener,
   MatchChangedListener,
 } from "#packages/pipeline/service";
-import { PostingsRestateHandlers } from "#packages/postings/restate.handlers";
+import { PostingsRestateHandlers, siteSemaphores } from "#packages/postings/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
 import {
   GlobalMatchingEnabledListener,
@@ -107,7 +107,7 @@ export const restateServerLayer = Layer.mergeAll(
   JobListRestateHandlers,
   ResumeExportRestateHandlers,
 ).pipe(
-  Layer.provideMerge(Semaphores.layer),
+  Layer.provideMerge(Semaphores.layer(gatewaySemaphore, ...Object.values(siteSemaphores))),
   Layer.provide([Restate.layerHttp, FetchHttpClient.layer]),
   (handlers) => HttpRouter.serve(handlers, { disableLogger: true }),
   Layer.provide(BunHttpServer.layer({ port: settings.restateEndpointPort, http2: true })),

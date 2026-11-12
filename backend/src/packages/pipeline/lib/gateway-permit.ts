@@ -11,6 +11,6 @@ import { Semaphores } from "#lib/semaphores";
  * (a call busy past that ceiling) count only toward the invocation's three attempts; after them it
  * pauses, keeping its permit until the lease runs out while its caller waits.
  */
-export const gatewaySemaphore = Semaphore.make(Semaphores, "llm-gateway", 4, {
+export const gatewaySemaphore = Semaphore.make(Semaphores, "llm-gateway", 16, {
   lease: "45 minutes",
 });

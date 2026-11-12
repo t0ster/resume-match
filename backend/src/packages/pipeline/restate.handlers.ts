@@ -29,6 +29,8 @@ import { StructuredJob } from "#packages/structured-job/service";
 import { StructuredResume as StructuredResumeService } from "#packages/structured-resume/service";
 
 import { gatewaySemaphore } from "./lib/gateway-permit";
+
+export { gatewaySemaphore };
 import {
   identifyPages,
   indexPageFailureMessages,
