@@ -5,10 +5,10 @@
  */
 import { TerminalError } from "@restatedev/restate-sdk";
 import { Restate } from "@t0ster/restate-effect";
-import { Semaphore } from "@t0ster/restate-effect/semaphore";
 import { Effect, Layer, Result, Schema } from "effect";
 
 import { isRetryableModelError, modelErrorSchema } from "#lib/llm/errors";
+import * as Semaphore from "#lib/semaphore";
 import { jobClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import { MatchingCore } from "#packages/matching-core/service";

@@ -4,13 +4,12 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { Restate } from "@t0ster/restate-effect";
-import { Semaphore } from "@t0ster/restate-effect/semaphore";
 import { Effect, Layer, Schema } from "effect";
 import { HttpClient, type HttpClientRequest } from "effect/http";
 
 import { makeCurlImpersonateHttpClient } from "#lib/curl-impersonate";
 import { retryableModelErrors } from "#lib/llm/errors";
-import { Semaphores } from "#lib/semaphores";
+import * as Semaphore from "#lib/semaphore";
 import {
   crawledJobSchema,
   type JobSource,
@@ -59,10 +58,10 @@ const permitsPerSite = 5;
 
 /** Per job source, the semaphore of requests to that site. */
 export const siteSemaphores = {
-  djinni: Semaphore.make(Semaphores, "site-djinni", permitsPerSite),
-  builtin: Semaphore.make(Semaphores, "site-builtin", permitsPerSite),
-  indeed: Semaphore.make(Semaphores, "site-indeed", permitsPerSite),
-} satisfies Record<JobSource, Semaphore.Semaphore<typeof Semaphores.name>>;
+  djinni: Semaphore.make("site-djinni", permitsPerSite),
+  builtin: Semaphore.make("site-builtin", permitsPerSite),
+  indeed: Semaphore.make("site-indeed", permitsPerSite),
+} satisfies Record<JobSource, Semaphore.Semaphore>;
 
 /** Runs `self` holding a permit of the URL's job source; an unsupported site fails. */
 const withSitePermit =

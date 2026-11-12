@@ -12,7 +12,7 @@ import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 
 import { settings } from "#lib/config";
-import { Semaphores } from "#lib/semaphores";
+import { Semaphores } from "#lib/semaphore";
 import { JobListRestate } from "#packages/job-list/restate";
 import { JobListRestateHandlers } from "#packages/job-list/restate.handlers";
 import { JobList } from "#packages/job-list/service";

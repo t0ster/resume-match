@@ -1,7 +1,5 @@
 /** The LLM gateway as a shared resource of pipeline's model steps. */
-import { Semaphore } from "@t0ster/restate-effect/semaphore";
-
-import { Semaphores } from "#lib/semaphores";
+import * as Semaphore from "#lib/semaphore";
 
 /**
  * Caps concurrent gateway-heavy Restate steps (`structure-job`, `assess-criterions`) across all
@@ -11,6 +9,6 @@ import { Semaphores } from "#lib/semaphores";
  * (a call busy past that ceiling) count only toward the invocation's three attempts; after them it
  * pauses, keeping its permit until the lease runs out while its caller waits.
  */
-export const gatewaySemaphore = Semaphore.make(Semaphores, "llm-gateway", 16, {
+export const gatewaySemaphore = Semaphore.make("llm-gateway", 16, {
   lease: "45 minutes",
 });

@@ -5,6 +5,7 @@
   "type": "module",
   "imports": {
     "#packages/*": "./src/packages/*.ts",
+    "#lib/semaphore": "./src/lib/semaphore/index.ts",
     "#lib/*": "./src/lib/*.ts"
   },
   "exports": {

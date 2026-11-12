@@ -7,10 +7,10 @@
  * Every match write step is followed by `MatchChanged` with the match's persisted list facts.
  */
 import { Restate } from "@t0ster/restate-effect";
-import { Semaphore } from "@t0ster/restate-effect/semaphore";
 import { DateTime, Effect, Schema } from "effect";
 
 import { isRetryableModelError, modelErrorSchema } from "#lib/llm/errors";
+import * as Semaphore from "#lib/semaphore";
 import { type MatchClassifierId, matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import type { Assessment, CriterionAssessment } from "#packages/matching-core/schema";
