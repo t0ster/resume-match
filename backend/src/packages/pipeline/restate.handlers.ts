@@ -9,7 +9,6 @@ import { Effect, Layer, Result, Schema } from "effect";
 
 import { type UserId, userIdSchema } from "#lib/auth";
 import { isRetryableModelError, modelErrorSchema } from "#lib/llm/errors";
-import { gatewaySemaphore } from "#lib/llm/gateway";
 import { jobClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import { MatchingCore } from "#packages/matching-core/service";
@@ -29,6 +28,7 @@ import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 import { StructuredJob } from "#packages/structured-job/service";
 import { StructuredResume as StructuredResumeService } from "#packages/structured-resume/service";
 
+import { gatewaySemaphore } from "./lib/gateway-permit";
 import { classifyJob, structureJob } from "./lib/job-analysis";
 import { isBatchComplete, runImport, searchFailureMessages } from "./lib/job-import";
 import {
@@ -86,6 +86,18 @@ const currentJobId = Restate.key.pipe(
 const handlerOptions = {
   onDefect: "fail",
   runRetry: { maxAttempts: 3, initialInterval: "2 seconds" },
+} as const;
+
+/**
+ * As {@link handlerOptions}, plus an invocation retry policy of three attempts, the first retry
+ * after two seconds, so attempts Restate aborts (a call busy past about 11 minutes) are bounded
+ * too; after them the invocation pauses: visible in Restate, its caller waits until it is resumed
+ * or cancelled. For handlers whose failure must stay their own (`PairMatching`) and for holders of
+ * a gateway permit (`structureJob`, `assessCriterions`), whose hold this bounds within the lease.
+ */
+const isolatedHandlerOptions = {
+  ...handlerOptions,
+  retryPolicy: { maxAttempts: 3, initialInterval: "2 seconds" },
 } as const;
 
 /**
@@ -170,23 +182,11 @@ const notifyJobAnalysisChanged = (jobId: JobId) =>
 const jobAnalysisStepsHandlers = JobAnalysisSteps.toLayer(
   {
     structureJob: (jobId) =>
-      runWithDeclaredRetries(
-        "structure-job",
-        structureJob(jobId),
-        { success: Schema.Void, error: structureJobError },
-        isRetryableStructureJobError,
-      ).pipe(
-        Semaphore.withPermit(gatewaySemaphore),
-        Effect.andThen(notifyJobAnalysisChanged(jobId)),
-        // Right after the structured job is stored: match the job with its importers' resumes.
-        Effect.flatMap((structured) =>
-          structured
-            ? Effect.asVoid(
-                matchingTriggers.matchJob({ jobId, afterProfileId: null }, { discard: true }),
-              )
-            : Effect.void,
-        ),
-      ),
+      Restate.run("structure-job", structureJob(jobId), {
+        success: Schema.Void,
+        error: structureJobError,
+        retry: { while: isRetryableStructureJobError },
+      }).pipe(Semaphore.withPermit(gatewaySemaphore)),
     classifyJob: ({ jobId, classifier }) =>
       runWithDeclaredRetries(
         `classify-${classifier}`,
@@ -197,9 +197,9 @@ const jobAnalysisStepsHandlers = JobAnalysisSteps.toLayer(
   },
   {
     ...analysisHandlerOptions,
-    // Holds a gateway permit, which a paused invocation would keep until the lease: fail instead;
-    // `JobAnalysis` tolerates it, and the structured job stays absent until the next analysis.
-    handlers: { structureJob: handlerOptions },
+    // Holds a gateway permit: a defect fails it instead of pausing (`JobAnalysis` tolerates that;
+    // the structured job stays absent until the next analysis); three aborted attempts pause it.
+    handlers: { structureJob: isolatedHandlerOptions },
   },
 );
 
@@ -214,22 +214,35 @@ const jobAnalysisHandlers = JobAnalysis.toLayer(
           error: Schema.Never,
         });
         // Independent calls: structuring and each classifier never wait for or fail each other.
-        const calls = [
-          ...(stored?.structured ? [] : [jobAnalysisSteps.structureJob(jobId)]),
-          ...jobClassifierIdSchema.literals
-            .filter((classifier) => !stored?.classifiers[classifier])
-            .map((classifier) => jobAnalysisSteps.classifyJob({ jobId, classifier })),
-        ].map((call) => Restate.result(call).pipe(Restate.asVoid));
-        const fibers = yield* Effect.forEach(calls, Restate.fork);
-        for (const fiber of fibers) {
-          // `structureJob` fails with a remote defect after its step retries: its result stays
-          // absent, as after a declared failure. Replays see the same journaled failure.
-          yield* Restate.join(fiber).pipe(
+        // `structureJob` fails with a remote defect after its step retries: its result stays
+        // absent, as after a declared failure. Replays see the same journaled failure.
+        const succeeded = (call: Restate.Fiber<Result.Result<void, unknown>, never>) =>
+          Restate.join(call).pipe(
+            Restate.map(Result.isSuccess),
             Effect.catchDefect((defect) =>
-              Effect.logWarning("Job analysis step failed with a defect", { jobId, defect }),
+              Effect.as(
+                Effect.logWarning("Job analysis step failed with a defect", { jobId, defect }),
+                false,
+              ),
             ),
           );
+        const structuring = stored?.structured
+          ? undefined
+          : yield* Restate.fork(Restate.result(jobAnalysisSteps.structureJob(jobId)));
+        const classifying = yield* Effect.forEach(
+          jobClassifierIdSchema.literals.filter((classifier) => !stored?.classifiers[classifier]),
+          (classifier) =>
+            Restate.fork(Restate.result(jobAnalysisSteps.classifyJob({ jobId, classifier }))),
+        );
+        // Right after the structured job is stored: notify, and match the job with its importers'
+        // resumes. Here rather than in `structureJob`, so a failure here retries rather than being
+        // tolerated as a failed step.
+        if (structuring && (yield* succeeded(structuring))) {
+          if (yield* notifyJobAnalysisChanged(jobId)) {
+            yield* matchingTriggers.matchJob({ jobId, afterProfileId: null }, { discard: true });
+          }
         }
+        for (const fiber of classifying) yield* succeeded(fiber);
       }),
   },
   /*
@@ -310,15 +323,6 @@ const jobAnalysisBackfillHandlers = JobAnalysisBackfill.toLayer(
   analysisHandlerOptions,
 );
 
-/**
- * As {@link handlerOptions}, plus an invocation retry policy of three attempts, the first retry
- * after two seconds.
- */
-const isolatedHandlerOptions = {
-  ...handlerOptions,
-  retryPolicy: { maxAttempts: 3, initialInterval: "2 seconds" },
-} as const;
-
 /** A resume version and its owner. */
 const versionOwnerSchema = Schema.Struct({
   profileId: profileIdSchema,
@@ -388,7 +392,8 @@ const importJob = Effect.fn("importJob")(function* (userId: UserId, stored: Stor
 
 const jobMatchingHandlers = JobMatching.toLayer(
   { assessCriterions: assessCriterionsStep, classifyMatch: classifyMatchStep },
-  handlerOptions,
+  // `assessCriterions` holds a gateway permit: bounded attempts.
+  { ...handlerOptions, handlers: { assessCriterions: isolatedHandlerOptions } },
 );
 
 const jobImportBatchHandlers = JobImportBatch.toLayer(

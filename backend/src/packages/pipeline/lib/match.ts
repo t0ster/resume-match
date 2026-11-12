@@ -11,7 +11,6 @@ import { Semaphore } from "@t0ster/restate-effect/semaphore";
 import { DateTime, Effect, Schema } from "effect";
 
 import { isRetryableModelError, modelErrorSchema } from "#lib/llm/errors";
-import { gatewaySemaphore } from "#lib/llm/gateway";
 import { type MatchClassifierId, matchClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import type { Assessment, CriterionAssessment } from "#packages/matching-core/schema";
@@ -24,6 +23,7 @@ import type { JobCriterion, JobId, StructuredJob } from "#packages/structured-jo
 import { JobMatching, type MatchPair, PairMatching } from "../restate";
 import { matchChangedSchema } from "../schema";
 import { MatchChangedListener } from "../service";
+import { gatewaySemaphore } from "./gateway-permit";
 import { PipelineStore } from "./store";
 
 /*
