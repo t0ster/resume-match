@@ -42,6 +42,7 @@ import type {
 import { type PostingFacts, postingFactsSchema } from "#packages/postings/schema";
 import {
   type ProfileId,
+  profileIdSchema,
   type ResumeId,
   type ResumeVersionId,
   resumeVersionIdSchema,
@@ -229,6 +230,19 @@ export interface Interface {
     profileId: ProfileId,
     input: Pick<DeleteJobsInput, "jobIds"> | Pick<EmptyTrashInput, never>,
   ) => Effect.Effect<DeleteJobsOutput>;
+  /**
+   * Of `jobIds`, those whose entry in the profile's job list is deleted, trashed or archived:
+   * excluded from its matching. Jobs without an entry are not excluded.
+   */
+  readonly findExcludedJobIds: (
+    profileId: ProfileId,
+    jobIds: ReadonlyArray<JobId>,
+  ) => Effect.Effect<ReadonlyArray<JobId>>;
+  /** Of `profileIds`, those whose job list entry for the job is deleted, trashed or archived. */
+  readonly findExcludedProfileIds: (
+    jobId: JobId,
+    profileIds: ReadonlyArray<ProfileId>,
+  ) => Effect.Effect<ReadonlyArray<ProfileId>>;
   /** Stores one private note without modifying any timestamps or other fields. */
   readonly saveJobNote: (
     profileId: ProfileId,
@@ -748,6 +762,9 @@ export const layer = Layer.effect(
                         .where(and(listed, eligibleMatches(matchListItems, resumeVersions))),
                     ).pipe(Effect.map((total) => ({ resumeId, total }))),
                 );
+                // Matching counters (they drive discovery polling) skip jobs excluded from
+                // matching: trashed or archived ones get no new matches or classifier results.
+                const included = and(listed, isNull(entries.trashedAt), isNull(entries.archivedAt));
                 const scopeMatchCount = (condition?: SQL) =>
                   countOf(
                     tx
@@ -755,7 +772,7 @@ export const layer = Layer.effect(
                       .from(entries)
                       .innerJoin(jobs, listedJobCopy)
                       .innerJoin(matchListItems, eq(matchListItems.jobId, entries.jobId))
-                      .where(and(listed, eligibleMatches(matchListItems, versions), condition)),
+                      .where(and(included, eligibleMatches(matchListItems, versions), condition)),
                   );
                 // Not joined with job copies: emptyTrash deletes entries without one too.
                 const trashAll = yield* countOf(
@@ -768,7 +785,7 @@ export const layer = Layer.effect(
                   eq(matchListItems.assessmentStatus, "processing"),
                 );
                 const matched = yield* scopeMatchCount();
-                // Count eligible listed pairs, not every job × every version.
+                // Count eligible included pairs, not every job × every version.
                 const eligiblePairs = yield* countOf(
                   tx
                     .select({
@@ -788,7 +805,7 @@ export const layer = Layer.effect(
                     })
                     .from(entries)
                     .innerJoin(jobs, listedJobCopy)
-                    .where(listed),
+                    .where(included),
                 );
                 // Assessments stored (counts are non-null exactly then), some classifier result absent.
                 const unclassified = yield* scopeMatchCount(
@@ -1032,6 +1049,34 @@ export const layer = Layer.effect(
           .pipe(Effect.orDie);
         return yield* Effect.forEach(rows, (row) => decodeJobId(row.jobId));
       }),
+      findExcludedJobIds: Effect.fn("findExcludedJobIds")(function* (profileId, jobIds) {
+        if (jobIds.length === 0) return [];
+        const rows = yield* db
+          .select({ jobId: entries.jobId })
+          .from(entries)
+          .where(
+            and(
+              eq(entries.profileId, profileId),
+              inArray(entries.jobId, [...new Set(jobIds)]),
+              excludedEntry,
+            ),
+          );
+        return yield* Effect.forEach(rows, (row) => decodeJobId(row.jobId));
+      }, Effect.orDie),
+      findExcludedProfileIds: Effect.fn("findExcludedProfileIds")(function* (jobId, profileIds) {
+        if (profileIds.length === 0) return [];
+        const rows = yield* db
+          .select({ profileId: entries.profileId })
+          .from(entries)
+          .where(
+            and(
+              eq(entries.jobId, jobId),
+              inArray(entries.profileId, [...new Set(profileIds)]),
+              excludedEntry,
+            ),
+          );
+        return yield* Effect.forEach(rows, (row) => decodeProfileId(row.profileId));
+      }, Effect.orDie),
       saveJobNote: Effect.fn("saveJobNote")(function* (profileId, input) {
         return yield* withJobEntries(profileId, { jobIds: [input.jobId] }, (tx, selected) =>
           Effect.gen(function* () {
@@ -1067,7 +1112,16 @@ function nullableDateTime(date: Date | null): DateTime.Utc | null {
   return date === null ? null : DateTime.fromDateUnsafe(date);
 }
 
+/** An entry excluded from its profile's matching: deleted, trashed or archived. */
+const excludedEntry = or(
+  isNotNull(entries.deletedAt),
+  isNotNull(entries.trashedAt),
+  isNotNull(entries.archivedAt),
+);
+
 // Stored data is decoded with its owners' schemas; bad stored data is a defect.
+const decodeProfileId = (id: string) =>
+  Schema.decodeUnknownEffect(profileIdSchema)(id).pipe(Effect.orDie);
 const decodeJobId = (id: string) => Schema.decodeUnknownEffect(jobIdSchema)(id).pipe(Effect.orDie);
 const decodeResumeVersionId = (id: string) =>
   Schema.decodeUnknownEffect(resumeVersionIdSchema)(id).pipe(Effect.orDie);

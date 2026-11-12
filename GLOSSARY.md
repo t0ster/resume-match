@@ -15,7 +15,7 @@ A titled collection of one user's resume versions, e.g. one per kind of role. It
 _Avoid_: Resume bucket, persona, track, resume group
 
 **Resume version**:
-One concrete resume text in a resume, as Markdown. Its text status is extracting until the Markdown is stored, then ready, or failed, e.g. a PDF without text; its resume analysis has its own status. A version is matched once its text and its resume analysis are ready, against the profile's imported jobs. Each version has a required title, e.g. "Original" or "Tuned for fintech"; the title can be renamed, the text never changes. Every other version is added from Markdown or an uploaded file and has the original version as its parent, one level deep. The caller generates each non-original version's ID; version IDs share one namespace with resume IDs, and a deleted version's ID is never reused. Non-original versions are soft-deleted on their own (repeats succeed; a deleted version is never read or undeleted); the original goes only with its resume. HTTP responses identify each version and show its status: processing while its text or resume analysis is computed, ready once both are, failed when either failed; a resume's own status is its original version's.
+One concrete resume text in a resume, as Markdown. Its text status is extracting until the Markdown is stored, then ready, or failed, e.g. a PDF without text; its resume analysis has its own status. A version is matched once its text and its resume analysis are ready, against the profile's imported jobs not excluded by its job list. Each version has a required title, e.g. "Original" or "Tuned for fintech"; the title can be renamed, the text never changes. Every other version is added from Markdown or an uploaded file and has the original version as its parent, one level deep. The caller generates each non-original version's ID; version IDs share one namespace with resume IDs, and a deleted version's ID is never reused. Non-original versions are soft-deleted on their own (repeats succeed; a deleted version is never read or undeleted); the original goes only with its resume. HTTP responses identify each version and show its status: processing while its text or resume analysis is computed, ready once both are, failed when either failed; a resume's own status is its original version's.
 _Avoid_: Resume variant, revision, CV
 
 **Original version**:
@@ -65,7 +65,7 @@ A job's structured job and its job classifier results, computed from the job Mar
 A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once and shared by every resume matched against the job.
 
 **Job list**:
-The jobs a profile curates: one job list entry per imported job, added after the import, with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains. Matching does not depend on the job list.
+The jobs a profile curates: one job list entry per imported job, added after the import, with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains. Matching skips the profile's deleted, trashed and archived jobs, even for a version scoped to that job, and starts no new work for them; work already started on an assessment finishes. Restoring, unarchiving or setting a stage brings a job back into matching, which then computes only missing or failed results.
 
 **Import**:
 A user's submission of seeds and every import page found from them. It is running while any import page is queued, finished otherwise; its status and counts are derived from its pages. Stopping it fails its queued pages; retrying it queues its failed pages again. A job page's job is new when this import recorded it in the import log first; the job list entry, job analysis and matching follow on their own.
@@ -83,7 +83,7 @@ A page listing links to job pages and other index pages, including its own next 
 _Avoid_: Search page, listing
 
 **Import log**:
-The jobs each profile has imported: the outer boundary of matching, independent of what the job list shows and narrowed by each version's matching scope.
+The jobs each profile has imported: the outer boundary of matching, narrowed by each version's matching scope and by the jobs its job list excludes (deleted, trashed or archived).
 
 **Job list entry**:
 One job in the job list: its triage and one match per resume that has one, its best version's (highest CV relevance), none when the job's resumes were deleted, each with its assessment status; its detail also shows every version's match.

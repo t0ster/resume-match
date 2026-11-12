@@ -15,10 +15,12 @@ import { settings } from "#lib/config";
 import { Semaphores } from "#lib/semaphores";
 import { JobListRestate } from "#packages/job-list/restate";
 import { JobListRestateHandlers } from "#packages/job-list/restate.handlers";
+import { JobList } from "#packages/job-list/service";
 import { PipelineRestate } from "#packages/pipeline/restate";
 import { PipelineRestateHandlers } from "#packages/pipeline/restate.handlers";
 import {
   JobAnalysisChangedListener,
+  JobExclusions,
   JobImportedListener,
   MatchChangedListener,
 } from "#packages/pipeline/service";
@@ -85,12 +87,23 @@ const pipelineListenersLayer = Layer.mergeAll(
   ),
 );
 
+// Pipeline's matching skips what the job list excludes (deleted, trashed or archived jobs).
+const jobExclusionsLayer = Layer.effect(
+  JobExclusions,
+  Effect.map(JobList.Service, (jobList) =>
+    JobExclusions.of({
+      excludedJobIds: jobList.excludedJobIds,
+      excludedProfileIds: jobList.excludedProfileIds,
+    }),
+  ),
+).pipe(Layer.provide(JobList.layer));
+
 export const restateServerLayer = Layer.mergeAll(
   ProfileRestateHandlers.pipe(
     Layer.provide([resumeVersionAddedListenerLayer, globalMatchingEnabledListenerLayer]),
   ),
   PostingsRestateHandlers,
-  PipelineRestateHandlers.pipe(Layer.provide(pipelineListenersLayer)),
+  PipelineRestateHandlers.pipe(Layer.provide([pipelineListenersLayer, jobExclusionsLayer])),
   JobListRestateHandlers,
   ResumeExportRestateHandlers,
 ).pipe(

@@ -202,7 +202,10 @@ export const jobListCountsSchema = Schema.Struct({
   resumes: Schema.Array(Schema.Struct({ resumeId: resumeIdSchema, total: countSchema })),
   /** Every trashed job: what emptyTrash deletes. */
   trashAll: countSchema,
-  /** Processing matches of the scope's ready versions (job × version pairs). */
+  /**
+   * Processing matches of the scope's ready versions (job × version pairs). This and the next two
+   * count only jobs neither trashed nor archived: those are excluded from matching.
+   */
   processing: countSchema,
   /** Pairs of a listed job and a scope's ready version without a match yet. */
   pending: countSchema,

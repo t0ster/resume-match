@@ -193,9 +193,8 @@ export const matches = schema.table(
 
 /**
  * That a profile imported a job: the pipeline's matching scope. Matching starts on import, when the
- * job's structured job is stored, or when a resume becomes ready, once both inputs exist.
- * shortcut: deleting a job from the job list keeps its import, so a later resume version is still
- * matched against it (paid calls; hidden on read); revisit once that cost matters.
+ * job's structured job is stored, or when a resume becomes ready, once both inputs exist. Kept when
+ * the job list excludes the job (`JobExclusions`); matching then skips it.
  */
 export const importLog = schema.table(
   "import_log",

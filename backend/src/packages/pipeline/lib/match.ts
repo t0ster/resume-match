@@ -22,7 +22,7 @@ import type { JobCriterion, JobId, StructuredJob } from "#packages/structured-jo
 
 import { JobMatching, type MatchPair, PairMatching } from "../restate";
 import { matchChangedSchema } from "../schema";
-import { MatchChangedListener } from "../service";
+import { JobExclusions, MatchChangedListener } from "../service";
 import { gatewaySemaphore } from "./gateway-permit";
 import { PipelineStore } from "./store";
 
@@ -97,6 +97,16 @@ const readyResume = Effect.fnUntraced(function* ({ resumeVersionId, profileId, j
   return { markdown: version.markdown, structured: analysis.structured };
 });
 
+/**
+ * Whether the profile's matching excludes the pair's job. Checked before starting new work: when
+ * assessment starts and before each classifier call, not inside the assessment step, so an
+ * admitted assessment always finishes ready or failed, never left processing.
+ */
+const isExcluded = Effect.fnUntraced(function* ({ profileId, jobId }: MatchPair) {
+  const excluded = yield* (yield* JobExclusions).excludedJobIds(profileId, [jobId]);
+  return excluded.length > 0;
+});
+
 /** The job's stored structured job; a job without one is a defect here. */
 const requireStructuredJob = Effect.fnUntraced(function* (jobId: JobId) {
   const analysis = yield* (yield* PipelineStore.Service).getJobAnalysis(jobId);
@@ -108,10 +118,12 @@ const requireStructuredJob = Effect.fnUntraced(function* (jobId: JobId) {
 /**
  * Whether the pair still needs criterion assessments; if so, marks the match processing. Stored
  * assessments are checked against the structured job; a resume no longer ready, such as a deleted
- * one, needs none. Marks processing only after loading the resume.
+ * one, or a job its profile's matching excludes needs none. Marks processing only after loading
+ * the resume.
  */
 const startAssessment = Effect.fn("startAssessment")(function* (pair: MatchPair) {
   const store = yield* PipelineStore.Service;
+  if (yield* isExcluded(pair)) return false;
   const resume = yield* readyResume(pair);
   if (!resume) return false;
   const structured = yield* requireStructuredJob(pair.jobId);
@@ -161,7 +173,8 @@ const assessCriterions = Effect.fn("assessCriterions")(function* (pair: MatchPai
 
 /**
  * Computes and stores one match classifier result from the resume's and the job's stored
- * Markdown, unless stored. Skips a version no longer ready, which keeps its results.
+ * Markdown, unless stored. Skips a version no longer ready, which keeps its results, and a job its
+ * profile's matching excludes.
  */
 const classifyMatch = Effect.fn("classifyMatch")(function* (
   pair: MatchPair,
@@ -170,6 +183,7 @@ const classifyMatch = Effect.fn("classifyMatch")(function* (
   const store = yield* PipelineStore.Service;
   const stored = yield* store.findStoredMatch(pair.resumeVersionId, pair.jobId);
   if (stored?.classifierResults[classifier]) return;
+  if (yield* isExcluded(pair)) return;
   const resume = yield* readyResume(pair);
   if (!resume) return;
   const {
@@ -232,24 +246,26 @@ export const requestFillMatches = (pairs: ReadonlyArray<MatchPair>) =>
 
 /**
  * `PairMatching.matchMissing`: computes only the Match's absent results (also retrying failed
- * assessments). A complete Match (assessments and every match classifier stored) is read in one
- * journaled step and starts nothing. Failures stay visible on the stored Match.
+ * assessments). A complete Match (assessments and every match classifier stored), or one whose job
+ * its profile's matching excludes, is read in one journaled step and starts nothing. Failures stay
+ * visible on the stored Match.
  */
 export const fillMatch = Effect.fn("fillMatch")(function* (pair: MatchPair) {
   const store = yield* PipelineStore.Service;
-  const complete = yield* Restate.run(
+  const skip = yield* Restate.run(
     "read-match",
-    Effect.map(
-      store.findStoredMatch(pair.resumeVersionId, pair.jobId),
-      (stored) =>
+    Effect.gen(function* () {
+      const stored = yield* store.findStoredMatch(pair.resumeVersionId, pair.jobId);
+      const complete =
         stored?.assessments !== undefined &&
         matchClassifierIdSchema.literals.every(
           (classifier) => stored.classifierResults[classifier],
-        ),
-    ),
+        );
+      return complete || (yield* isExcluded(pair));
+    }),
     { success: Schema.Boolean, error: Schema.Never },
   );
-  if (complete) return;
+  if (skip) return;
   // Sequential, not `Restate.all`: a defect then stops before the next call starts, so no child
   // call is still running when the pair's invocation ends and the next one is admitted. Each
   // call's failure is ignored: it stays visible on the stored Match.
