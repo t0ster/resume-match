@@ -42,13 +42,11 @@ const rootPropsSchema = Schema.Struct({
   }),
 });
 
-/** Indeed searches are not supported. */
-export function isSearchUrl(_url: URL): boolean {
-  return false;
-}
+/** Indeed has no index pages. */
+export const indexKey = (_url: URL): string | undefined => undefined;
 
-/** Indeed searches are not supported. */
-export const readSearchPage = Effect.fn("readSearchPage")(function* (
+/** Indeed index pages are not supported. */
+export const readIndexPage = Effect.fn("readIndexPage")(function* (
   pageUrl: URL,
 ): Effect.fn.Return<never, NotASearchUrl, HttpClient.HttpClient> {
   return yield* Effect.fail(new NotASearchUrl({ url: pageUrl.href }));

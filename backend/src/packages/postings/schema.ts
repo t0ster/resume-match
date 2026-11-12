@@ -5,7 +5,7 @@
  */
 import { Schema, Struct } from "effect";
 
-import { jobSchema } from "#packages/structured-job/schema";
+import { type JobId, jobSchema } from "#packages/structured-job/schema";
 
 /** A job posting from a job source, shared by every user: posting facts and Job Markdown. */
 export const postingSchema = jobSchema.mapFields(Struct.omit(["id"]));
@@ -39,6 +39,20 @@ export const importUrlSchema = Schema.URLFromString.check(
     expected: "an http(s) URL",
   }),
 );
+
+/** The kinds of page an import visits: a job page, or an index page listing links. */
+export const pageKindSchema = Schema.Literals(["job", "index"]);
+
+/** A kind of import page. */
+export type PageKind = typeof pageKindSchema.Type;
+
+/**
+ * What an import URL addresses, keyed so URL variants of one page share the key: a job page by its
+ * job ID, an index page by its site's canonical index key.
+ */
+export type ImportPageIdentity =
+  | { readonly kind: "job"; readonly key: JobId }
+  | { readonly kind: "index"; readonly key: string };
 
 /** No job with this ID is stored. */
 export class JobNotFound extends Schema.TaggedError<JobNotFound>()("JobNotFound", {

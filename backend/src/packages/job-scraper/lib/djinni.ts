@@ -11,7 +11,7 @@ import type {
   LanguageLevel,
   LocationType,
 } from "../djinni.schema";
-import { NotAJobPageUrl, NotASearchUrl, type SearchPage } from "../schema";
+import { type IndexPage, NotAJobPageUrl, NotASearchUrl } from "../schema";
 import { fetchPage, parseJson, readPage, resolveLink, textOf, UnrecognizedContent } from "./page";
 import { employmentTypeSchema, salaryPeriodSchema } from "./schema-org";
 
@@ -234,52 +234,63 @@ function parseRequirementSections(page: HTMLElement): RequirementFields {
 const jobPagePath = /^\/jobs\/([1-9]\d*)(?:-[^/]+)?\/?$/;
 
 /**
- * Whether the URL is a Djinni search: `djinni.co/jobs`, or any path under `/jobs/` that is not a
- * job page (e.g. `/jobs/keyword-fullstack/`, `/jobs/l-kyiv/`), any query.
+ * The canonical key of a Djinni index page URL (a search: `djinni.co/jobs`, or any path under
+ * `/jobs/` that is not a job page, e.g. `/jobs/keyword-fullstack/`, any query): its path with a
+ * trailing slash, its query sorted by name, without `page=1` (the first page) or fragment;
+ * `/jobs?x` and `/jobs/?x&page=1` share one. Undefined for any other URL.
  */
-export function isSearchUrl(url: URL): boolean {
-  return (
+export function indexKey(url: URL): string | undefined {
+  const isIndex =
     url.hostname === "djinni.co" &&
     (url.pathname === "/jobs" || url.pathname.startsWith("/jobs/")) &&
-    !jobPagePath.test(url.pathname)
-  );
+    !jobPagePath.test(url.pathname);
+  if (!isIndex) return undefined;
+  const key = new URL(url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`, url.origin);
+  const query = new URLSearchParams(url.search);
+  if (query.get("page") === "1") query.delete("page");
+  query.sort();
+  key.search = query.toString();
+  return key.href;
 }
 
 /**
- * Fetches one page of a Djinni search (e.g. https://djinni.co/jobs/?primary_keyword=Fullstack or
- * https://djinni.co/jobs/keyword-fullstack/):
- * its job page URLs and the next page's URL, if any.
+ * Fetches one Djinni index page (e.g. https://djinni.co/jobs/?primary_keyword=Fullstack or
+ * https://djinni.co/jobs/keyword-fullstack/): its job page links and its next page's link, if any.
  */
-export const readSearchPage = Effect.fn("readSearchPage")(function* (pageUrl: URL) {
-  if (!isSearchUrl(pageUrl)) return yield* Effect.fail(new NotASearchUrl({ url: pageUrl.href }));
+export const readIndexPage = Effect.fn("readIndexPage")(function* (pageUrl: URL) {
+  if (indexKey(pageUrl) === undefined) {
+    return yield* Effect.fail(new NotASearchUrl({ url: pageUrl.href }));
+  }
   const page = yield* fetchPage(pageUrl);
-  return yield* readPage(pageUrl, () => readSearch(page, pageUrl));
+  return yield* readPage(pageUrl, () => readIndex(page, pageUrl));
 });
 
-/** Reads a fetched search page: its job page URLs and the next page's URL, if any. */
-function readSearch(page: HTMLElement, pageUrl: URL): SearchPage {
+/** Reads a fetched index page: its distinct job page links, then its next page's link, if any. */
+function readIndex(page: HTMLElement, pageUrl: URL): IndexPage {
   const list = page.querySelector("ul.list-jobs");
   if (!list) {
     const notice = page
       .querySelectorAll("p.text-secondary")
       .some((p) => textOf(p).startsWith("No jobs found"));
-    if (notice) return { jobUrls: [] };
+    if (notice) return { links: [] };
     throw new UnrecognizedContent("No job list");
   }
-  const jobUrls = list.querySelectorAll('a[href^="/jobs/"]').flatMap((link) => {
+  const links = new Map<string, URL>();
+  for (const link of list.querySelectorAll('a[href^="/jobs/"]')) {
     const href = link.getAttribute("href");
-    if (!href || !/^\/jobs\/\d+-/.test(href)) return [];
+    if (!href || !/^\/jobs\/\d+-/.test(href)) continue;
     const jobUrl = resolveLink(href, pageUrl);
     jobUrl.search = "";
     jobUrl.hash = "";
-    return [jobUrl];
-  });
+    links.set(jobUrl.href, jobUrl);
+  }
   const nextLink = page.querySelector('.pagination use[href$="#chevron-right"]')?.closest("a");
   const nextHref = nextLink?.getAttribute("href");
-  return {
-    jobUrls,
-    nextPageUrl: nextHref && nextHref !== "#" ? resolveLink(nextHref, pageUrl) : undefined,
-  };
+  if (nextHref && nextHref !== "#") {
+    const nextUrl = resolveLink(nextHref, pageUrl);
+    links.set(nextUrl.href, nextUrl);
+  }
+  return { links: [...links.values()] };
 }
 
 /**

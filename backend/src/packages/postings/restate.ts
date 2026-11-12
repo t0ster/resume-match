@@ -1,5 +1,5 @@
 /**
- * Restate contracts of postings: finding or fetching jobs by URL and reading searches. Schemas and
+ * Restate contracts of postings: finding or fetching jobs by URL and reading index pages. Schemas and
  * declared failures only; `./restate.handlers` implements them.
  *
  * Every request to a job site goes through {@link SiteFetch}, which holds a durable per-source
@@ -29,7 +29,7 @@ import {
   JobPageUnreadable,
   NotAJobPageUrl,
   NotASearchUrl,
-  searchPageSchema,
+  indexPageSchema,
   UnsupportedJobSite,
 } from "#packages/job-scraper/schema";
 
@@ -60,6 +60,19 @@ export const findJobError = Schema.Union([
 /** Failures of finding or fetching a job by URL. */
 export type FindJobError = typeof findJobError.Type;
 
+/** Failures of reading one index page. */
+export const readIndexPageError = Schema.Union([
+  UnsupportedJobSite,
+  NotASearchUrl,
+  JobPageNotFound,
+  JobPageUnavailable,
+  JobPageRequestRejected,
+  JobPageUnreadable,
+]);
+
+/** Failures of reading one index page. */
+export type ReadIndexPageError = typeof readIndexPageError.Type;
+
 /** Failures of reading a whole search. */
 export const searchJobUrlsError = Schema.Union([
   UnsupportedJobSite,
@@ -74,7 +87,7 @@ export const searchJobUrlsError = Schema.Union([
 /** Failures of reading a whole search. */
 export type SearchJobUrlsError = typeof searchJobUrlsError.Type;
 
-/** Finds stored jobs by URL, fetches absent ones, and reads searches. */
+/** Finds stored jobs by URL, fetches absent ones, and reads index pages. */
 export const JobFetching = Restate.service(
   "JobFetching",
   {
@@ -86,6 +99,12 @@ export const JobFetching = Restate.service(
       input: importUrlSchema,
       success: storedPostingSchema,
       error: findJobError,
+    }),
+    /** One index page's links: job pages, other index pages and its next page. */
+    readIndexPage: Restate.handler({
+      input: importUrlSchema,
+      success: indexPageSchema,
+      error: readIndexPageError,
     }),
     /**
      * A search's job page URLs, deduplicated, in page order: every page from the submitted one to
@@ -120,18 +139,11 @@ export const SiteFetch = Restate.service(
         JobPageUnreadable,
       ]),
     }),
-    /** Fetches and reads one search page. */
-    readSearchPage: Restate.handler({
+    /** Fetches and reads one index page. */
+    readIndexPage: Restate.handler({
       input: importUrlSchema,
-      success: searchPageSchema,
-      error: Schema.Union([
-        UnsupportedJobSite,
-        NotASearchUrl,
-        JobPageNotFound,
-        JobPageUnavailable,
-        JobPageRequestRejected,
-        JobPageUnreadable,
-      ]),
+      success: indexPageSchema,
+      error: readIndexPageError,
     }),
   },
   { ingressPrivate: true },

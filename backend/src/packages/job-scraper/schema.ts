@@ -1,5 +1,5 @@
 /**
- * Side-effect-free job scraper contracts: crawled job documents, search pages and expected
+ * Side-effect-free job scraper contracts: crawled job documents, index pages and expected
  * failures. Source metadata schemas are in `./djinni.schema`, `./builtin.schema` and `./indeed.schema`.
  * @packageDocumentation
  */
@@ -31,17 +31,22 @@ export const crawledJobSchema = Schema.Union([
 /** A crawled job page as Markdown, discriminated by `source`. */
 export type CrawledJob = typeof crawledJobSchema.Type;
 
-/** A job source: the site a job page or search belongs to. */
+/** A job source: the site a job page or index page belongs to. */
 export type JobSource = CrawledJob["source"];
 
-/** One read search page: its job page URLs (query removed) and the next page, if any. */
-export const searchPageSchema = Schema.Struct({
-  jobUrls: Schema.Array(Schema.URLFromString),
-  nextPageUrl: Schema.optional(Schema.URLFromString),
+/**
+ * One read index page: the distinct links it yields, in page order: job pages (query removed),
+ * other index pages and its next page.
+ */
+export const indexPageSchema = Schema.Struct({
+  links: Schema.Array(Schema.URLFromString),
 });
 
-/** One read search page. */
-export type SearchPage = typeof searchPageSchema.Type;
+/** One read index page. */
+export type IndexPage = typeof indexPageSchema.Type;
+
+/** What a URL addresses: a job page keyed by its job page ID, or an index page by its canonical key. */
+export type PageIdentity = { kind: "job"; key: string } | { kind: "index"; key: string };
 
 /** No site module handles the URL's hostname. */
 export class UnsupportedJobSite extends Schema.TaggedError<UnsupportedJobSite>()(
@@ -62,7 +67,7 @@ export class NotAJobPageUrl extends Schema.TaggedError<NotAJobPageUrl>()("NotAJo
   }
 }
 
-/** The URL is on a supported site but is not a search. */
+/** The URL is on a supported site but is not an index page. */
 export class NotASearchUrl extends Schema.TaggedError<NotASearchUrl>()("NotASearchUrl", {
   url: Schema.String,
 }) {
@@ -131,10 +136,10 @@ export type JobPageError =
   | JobPageUnreadable;
 
 /**
- * Expected failures of reading one search page. A page with Djinni's "No jobs found" notice reads
- * as no job URLs; any other page without a job list is `JobPageUnreadable`.
+ * Expected failures of reading one index page. A page with Djinni's "No jobs found" notice reads
+ * as no links; any other page without a job list is `JobPageUnreadable`.
  */
-export type SearchPageError =
+export type IndexPageError =
   | UnsupportedJobSite
   | NotASearchUrl
   | JobPageNotFound
