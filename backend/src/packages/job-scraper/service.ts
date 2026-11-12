@@ -2,8 +2,8 @@
  * Job scraper: reads one page of a supported job site (Djinni, Built In, Indeed) over HTTP: a job page as
  * Markdown with the site's own metadata, or one index page's links. Dispatches on the URL's
  * hostname. Expected HTTP and page failures are the errors in `./schema`; unexpected failures are
- * defects. URL-only questions (`jobPageId`, `identifyPage`, `isIndexUrl`, `jobSource`) are plain
- * functions here, not service methods.
+ * defects. URL-only questions (`jobPageId`, `identifyPage`, `jobSource`) are plain functions
+ * here, not service methods.
  */
 export * as JobScraper from "./service";
 
@@ -59,14 +59,6 @@ export const jobPageId = Effect.fn("JobScraper.jobPageId")(function* (
   const site = yield* jobSite(url);
   return yield* site.jobPageId(url);
 });
-
-/**
- * Whether the URL is an index page of a supported site (Djinni: `djinni.co/jobs` or a path under
- * `/jobs/` that is not a job page, any query); reads only the URL.
- */
-export function isIndexUrl(url: URL): boolean {
-  return findJobSite(url)?.indexKey(url) !== undefined;
-}
 
 /**
  * The page a URL addresses, from the URL alone: a job page keyed by its job page ID, or an index

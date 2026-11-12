@@ -44,13 +44,3 @@ export type ExtractSalaryError = ModelError | SalaryEvidenceNotFound;
  * the source states no salary, extracting one.
  */
 export type ConvertJobError = JobConversionFailed | ExtractSalaryError;
-
-/** A search was read and lists no jobs. */
-export class SearchFoundNoJobs extends Schema.TaggedError<SearchFoundNoJobs>()(
-  "SearchFoundNoJobs",
-  { url: Schema.String },
-) {
-  override get message() {
-    return `Search found no jobs: ${this.url}`;
-  }
-}

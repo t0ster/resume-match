@@ -1,77 +1,115 @@
 import { useEffect, useRef, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { cn } from "cn"
 import { LoaderCircle } from "lucide-react"
 import { DateTime } from "effect"
-import type { ImportBatch } from "@repo/backend/pipeline/schema"
+import type {
+  ImportPage,
+  ImportSummary,
+  PageCounts,
+} from "@repo/backend/pipeline/schema"
 import { Button } from "#components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "#components/ui/card"
 import { Field, FieldLabel } from "#components/ui/field"
 import { Textarea } from "#components/ui/textarea"
 import { devUiQueryKey } from "#pages/dev-ui/api/jobs.queries.ts"
-import { importUrls } from "#pages/dev-ui/api/imports.functions.ts"
-import { importsQueryOptions } from "#pages/dev-ui/api/imports.queries.ts"
+import {
+  retryImport,
+  startImport,
+  stopImport,
+} from "#pages/dev-ui/api/imports.functions.ts"
+import {
+  importPagesQueryOptions,
+  importsQueryKey,
+  importsQueryOptions,
+  runningPollMs,
+} from "#pages/dev-ui/api/imports.queries.ts"
 
-type ImportOutcome = ImportBatch["urls"][number]
-
-/** Status shown by a badge; a batch shows "pending" while any URL is. */
-type BadgeStatus = ImportOutcome["status"]
-
-const isComplete = (batch: ImportBatch) =>
-  batch.urls.every((outcome) => outcome.status !== "pending")
-
-/** Lines of the textarea that are http(s) URLs; undefined when any other line is not empty. */
-function parseUrls(text: string): Array<string> | undefined {
+/** The textarea's non-empty lines, and those that are not http(s) URLs. */
+function parseLines(text: string) {
   const lines = text
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean)
-  const urls = lines.filter(
-    (line) => URL.canParse(line) && /^https?:/.test(line)
-  )
-  return urls.length === lines.length ? urls : undefined
+  return {
+    lines,
+    invalid: lines.filter(
+      (line) => !(URL.canParse(line) && /^https?:/.test(line))
+    ),
+  }
 }
 
 /**
- * Imports job and Djinni search URLs into the development user's ready resumes and lists recent import batches,
- * polled while any URL is pending, with each URL's outcome.
+ * Imports job pages and index pages (e.g. Djinni searches) for the development user and lists
+ * the newest imports, polled while any is running, with each seed's progress and pages.
  */
 export function ImportJobsPanel() {
   const queryClient = useQueryClient()
   const imports = useQuery(importsQueryOptions)
   const [text, setText] = useState("")
-  const [error, setError] = useState("")
-  const batchId = useRef<string>(undefined)
+  const [badLines, setBadLines] = useState<ReadonlyArray<string>>([])
+  const importId = useRef<string>(undefined)
 
   const importMutation = useMutation({
     mutationFn: (urls: Array<string>) => {
-      batchId.current ??= crypto.randomUUID()
-      return importUrls({ data: { batchId: batchId.current, urls } })
+      importId.current ??= crypto.randomUUID()
+      return startImport({ data: { importId: importId.current, urls } })
     },
-    onSuccess: async () => {
-      batchId.current = undefined
+    onSuccess: async ({ unsupportedUrls }) => {
+      if (unsupportedUrls.length > 0) {
+        setBadLines(unsupportedUrls)
+        return
+      }
+      importId.current = undefined
       setText("")
-      await queryClient.invalidateQueries({
-        queryKey: importsQueryOptions.queryKey,
-      })
+      await queryClient.invalidateQueries({ queryKey: importsQueryKey })
     },
   })
 
-  // Completed batches may have added jobs. Refresh job lists whenever a batch is first seen
-  // complete, including one that completed before any poll saw it pending; batches already
-  // complete at the first load are known.
+  // Finished imports may have added jobs: refresh job lists whenever an import is first seen
+  // finished, including one that finished before any poll saw it running; imports already
+  // finished at the first load are known. A retried import is forgotten, so its end counts again.
   const finishedIds = useRef<Set<string>>(undefined)
   useEffect(() => {
     if (!imports.data) return
     const finished = imports.data
-      .filter(isComplete)
-      .map((batch) => batch.batchId)
+      .filter((summary) => summary.status === "finished")
+      .map((summary) => summary.importId)
     const known = finishedIds.current
-    if (known && finished.some((id) => !known.has(id))) {
+    const newlyFinished = known ? finished.filter((id) => !known.has(id)) : []
+    if (newlyFinished.length > 0) {
       void queryClient.invalidateQueries({ queryKey: devUiQueryKey })
+      // Open page lists stop polling once finished: read them once more.
+      for (const id of newlyFinished) {
+        void queryClient.invalidateQueries({
+          queryKey: [...importsQueryKey, id],
+        })
+      }
     }
     finishedIds.current = new Set(finished)
   }, [imports.data, queryClient])
+  const forget = (id: string) => finishedIds.current?.delete(id)
+
+  const error =
+    badLines.length > 0 ? (
+      <>
+        Unsupported lines: not a job page or index page of a supported site:
+        <ul className="mt-1 list-disc pl-5 font-mono text-xs">
+          {badLines.map((line) => (
+            <li key={line} className="break-all">
+              {line}
+            </li>
+          ))}
+        </ul>
+      </>
+    ) : (
+      importMutation.error?.message
+    )
 
   return (
     <Card className="mb-8">
@@ -84,13 +122,18 @@ export function ImportJobsPanel() {
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault()
-            const urls = parseUrls(text)
-            if (!urls?.length) {
-              setError("Enter one http(s) job or search URL per line.")
+            const { lines, invalid } = parseLines(text)
+            if (lines.length === 0) {
+              setBadLines([])
+              importMutation.reset()
               return
             }
-            setError("")
-            importMutation.mutate(urls)
+            if (invalid.length > 0) {
+              setBadLines(invalid)
+              return
+            }
+            setBadLines([])
+            importMutation.mutate(lines)
           }}
         >
           <p className="text-muted-foreground">
@@ -99,14 +142,14 @@ export function ImportJobsPanel() {
           </p>
           <Field>
             <FieldLabel htmlFor="import-urls">
-              Job or Djinni search URLs, one per line
+              Job pages and index pages (e.g. Djinni searches), one per line
             </FieldLabel>
             <Textarea
               id="import-urls"
               value={text}
               onChange={(event) => {
                 setText(event.target.value)
-                batchId.current = undefined
+                importId.current = undefined
               }}
               placeholder={
                 "https://djinni.co/jobs/123456-…\nhttps://djinni.co/jobs/?primary_keyword=…"
@@ -116,14 +159,14 @@ export function ImportJobsPanel() {
               className="font-mono text-xs"
             />
           </Field>
-          {(error || importMutation.error) && (
-            <p
+          {error && (
+            <div
               id="import-urls-error"
               role="alert"
               className="text-red-700 dark:text-red-300"
             >
-              {error || importMutation.error?.message}
-            </p>
+              {error}
+            </div>
           )}
           <Button type="submit" disabled={importMutation.isPending}>
             {importMutation.isPending && (
@@ -145,9 +188,13 @@ export function ImportJobsPanel() {
         ) : imports.data.length === 0 ? (
           <p className="text-muted-foreground">No imports yet.</p>
         ) : (
-          <ul className="space-y-4" aria-label="Import batches">
-            {imports.data.map((batch) => (
-              <ImportBatchRow key={batch.batchId} batch={batch} />
+          <ul className="space-y-4" aria-label="Imports">
+            {imports.data.map((summary) => (
+              <ImportRow
+                key={summary.importId}
+                summary={summary}
+                onRetry={() => forget(summary.importId)}
+              />
             ))}
           </ul>
         )}
@@ -166,68 +213,225 @@ function submittedLabel(dateTime: DateTime.Utc) {
   })
 }
 
-function ImportBatchRow({ batch }: { batch: ImportBatch }) {
-  const count = (status: ImportOutcome["status"]) =>
-    batch.urls.filter((outcome) => outcome.status === status).length
-  const complete = isComplete(batch)
+/** e.g. "3 new · 1 already imported · 2 index pages read · 1 failed · 4 queued". */
+function countsLabel(counts: PageCounts) {
+  return [
+    `${counts.jobNew} new`,
+    `${counts.jobAlreadyImported} already imported`,
+    `${counts.indexDone} index pages read`,
+    counts.failed > 0 && `${counts.failed} failed`,
+    counts.queued > 0 && `${counts.queued} queued`,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+}
+
+function ImportRow({
+  summary,
+  onRetry,
+}: {
+  summary: ImportSummary
+  onRetry: () => void
+}) {
+  const queryClient = useQueryClient()
+  const running = summary.status === "running"
+  const ref = { importId: summary.importId }
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: importsQueryKey })
+  const retry = useMutation({
+    mutationFn: () => retryImport({ data: ref }),
+    // Forgotten only once requeued, so a poll before that cannot record it finished again.
+    onSuccess: () => {
+      onRetry()
+      return refresh()
+    },
+    onError: refresh,
+  })
+  const stop = useMutation({
+    mutationFn: () => stopImport({ data: ref }),
+    onSettled: refresh,
+  })
+  const actionError = retry.error ?? stop.error
 
   return (
     <li
       className="space-y-2 border-t pt-4"
-      aria-label={`Import ${batch.batchId}`}
+      aria-label={`Import ${summary.importId}`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge status={complete ? "imported" : "pending"}>
-          {complete ? "Completed" : "Running"}
+        <StatusBadge status={running ? "queued" : "done"}>
+          {running ? "Running" : "Finished"}
         </StatusBadge>
-        <span>
-          Jobs {count("imported")}/{batch.urls.length} imported
-          {count("failed") > 0 && ` · ${count("failed")} failed`}
-        </span>
+        <span>{countsLabel(summary.counts)}</span>
         <time
-          dateTime={DateTime.formatIso(batch.createdAt)}
+          dateTime={DateTime.formatIso(summary.createdAt)}
           className="text-xs text-muted-foreground"
         >
-          {submittedLabel(batch.createdAt)}
+          {submittedLabel(summary.createdAt)}
         </time>
         <span className="font-mono text-xs text-muted-foreground">
-          {batch.batchId}
+          {summary.importId}
         </span>
+        {summary.counts.failed > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={retry.isPending}
+            onClick={() => retry.mutate()}
+          >
+            Retry {summary.counts.failed} failed
+          </Button>
+        )}
+        {running && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={stop.isPending}
+            onClick={() => stop.mutate()}
+          >
+            Stop
+          </Button>
+        )}
       </div>
-      <ul className="space-y-1.5">
-        {batch.urls.map((outcome) => (
-          <ImportOutcomeRow key={outcome.url.href} outcome={outcome} />
+      {actionError && (
+        <p role="alert" className="text-xs text-red-700 dark:text-red-300">
+          {actionError.message}
+        </p>
+      )}
+      <ul className="space-y-3">
+        {summary.seeds.map((seed) => (
+          <SeedRow
+            key={seed.page.key}
+            importId={summary.importId}
+            seed={seed}
+            running={running}
+          />
         ))}
       </ul>
     </li>
   )
 }
 
-function ImportOutcomeRow({ outcome }: { outcome: ImportOutcome }) {
+function SeedRow({
+  importId,
+  seed,
+  running,
+}: {
+  importId: ImportSummary["importId"]
+  seed: ImportSummary["seeds"][number]
+  running: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const isIndex = seed.page.kind === "index"
   return (
-    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
-      <StatusBadge status={outcome.status}>
-        {outcome.status === "pending"
-          ? "Importing"
-          : outcome.status === "imported"
-            ? "Imported"
-            : "Failed"}
+    <li className="space-y-1">
+      <PageLine page={seed.page} />
+      {isIndex && (
+        <div className="flex flex-wrap items-center gap-2 pl-4 text-xs text-muted-foreground">
+          <span>Found: {countsLabel(seed.counts)}</span>
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Hide pages" : "Show pages"}
+          </Button>
+        </div>
+      )}
+      {open && (
+        <SeedPages
+          importId={importId}
+          seedKey={seed.page.key}
+          running={running}
+        />
+      )}
+    </li>
+  )
+}
+
+/** The pages found from a seed, in discovery order; refetched while the import runs. */
+function SeedPages({
+  importId,
+  seedKey,
+  running,
+}: {
+  importId: ImportSummary["importId"]
+  seedKey: string
+  running: boolean
+}) {
+  const pages = useInfiniteQuery({
+    ...importPagesQueryOptions(importId, seedKey),
+    refetchInterval: running ? runningPollMs : false,
+  })
+  if (pages.isPending)
+    return <p className="pl-4 text-xs text-muted-foreground">Loading pages…</p>
+  if (pages.error)
+    return (
+      <p role="alert" className="pl-4 text-xs text-red-700 dark:text-red-300">
+        {pages.error.message}
+      </p>
+    )
+  const items = pages.data.pages.flatMap((page) => page.items)
+  return (
+    <div className="space-y-1 pl-4">
+      <ul className="space-y-1">
+        {items.map((page) => (
+          <li key={page.key}>
+            <PageLine page={page} />
+          </li>
+        ))}
+      </ul>
+      {pages.hasNextPage && (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={pages.isFetchingNextPage}
+          onClick={() => void pages.fetchNextPage()}
+        >
+          Show more
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** One import page: its kind, URL and outcome. */
+function PageLine({ page }: { page: ImportPage }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
+      <StatusBadge status={page.status}>
+        {page.status === "queued"
+          ? "Queued"
+          : page.status === "failed"
+            ? "Failed"
+            : page.kind === "index"
+              ? "Read"
+              : page.isNew
+                ? "New"
+                : "Already imported"}
       </StatusBadge>
+      <span className="text-muted-foreground">{page.kind}</span>
       <a
-        href={outcome.url.href}
+        href={page.url.href}
         target="_blank"
         rel="noreferrer"
         className="break-all hover:underline"
       >
-        {outcome.url.href}
+        {page.url.href}
       </a>
-      {outcome.status === "imported" && (
-        <span className="text-muted-foreground">{outcome.jobId}</span>
+      {page.status === "done" && page.kind === "job" && (
+        <span className="text-muted-foreground">{page.jobId}</span>
       )}
-      {outcome.status === "failed" && (
-        <span className="text-red-700 dark:text-red-300">{outcome.error}</span>
+      {page.status === "done" && page.kind === "index" && (
+        <span className="text-muted-foreground">
+          {page.linksFound} links · {page.linksAdded} new to this import
+        </span>
       )}
-    </li>
+      {page.status === "failed" && (
+        <span className="text-red-700 dark:text-red-300">{page.error}</span>
+      )}
+    </div>
   )
 }
 
@@ -235,22 +439,22 @@ function StatusBadge({
   status,
   children,
 }: {
-  status: BadgeStatus
+  status: ImportPage["status"]
   children: React.ReactNode
 }) {
   return (
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium",
-        status === "imported" &&
+        status === "done" &&
           "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
-        status === "pending" &&
+        status === "queued" &&
           "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
         status === "failed" &&
           "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200"
       )}
     >
-      {status === "pending" && (
+      {status === "queued" && (
         <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />
       )}
       {children}

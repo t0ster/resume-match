@@ -224,6 +224,44 @@
       "statementTarget": [
         "table",
         "pipeline",
+        "import_pages"
+      ],
+      "writes": [
+        "s|tbl|pipeline.import_pages",
+        "n|tbl|pipeline.import_pages",
+        "e|tbl|pipeline.import_pages",
+        "n|rel|pipeline.import_pages",
+        "n|type|pipeline.import_pages",
+        "n|rel|pipeline.import_pages_pkey"
+      ],
+      "reads": [
+        "n|sch|pipeline"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "pipeline",
+        "imports"
+      ],
+      "writes": [
+        "s|tbl|pipeline.imports",
+        "n|tbl|pipeline.imports",
+        "e|tbl|pipeline.imports",
+        "n|rel|pipeline.imports",
+        "n|type|pipeline.imports",
+        "n|rel|pipeline.imports_pkey"
+      ],
+      "reads": [
+        "n|sch|pipeline"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "pipeline",
         "job_analyses"
       ],
       "writes": [
@@ -547,6 +585,70 @@
       "statementTarget": [
         "index",
         "pipeline",
+        "import_pages",
+        "import_pages_seed_idx"
+      ],
+      "writes": [
+        "s|idx|pipeline.import_pages_seed_idx",
+        "n|idx|pipeline.import_pages_seed_idx",
+        "e|idx|pipeline.import_pages_seed_idx",
+        "n|rel|pipeline.import_pages_seed_idx"
+      ],
+      "reads": [
+        "n|tbl|pipeline.import_pages",
+        "n|sch|pipeline",
+        "n|col|pipeline.import_pages.import_id",
+        "n|col|pipeline.import_pages.seed_key",
+        "n|col|pipeline.import_pages.seq"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "pipeline",
+        "import_pages",
+        "import_pages_parent_idx"
+      ],
+      "writes": [
+        "s|idx|pipeline.import_pages_parent_idx",
+        "n|idx|pipeline.import_pages_parent_idx",
+        "e|idx|pipeline.import_pages_parent_idx",
+        "n|rel|pipeline.import_pages_parent_idx"
+      ],
+      "reads": [
+        "n|tbl|pipeline.import_pages",
+        "n|sch|pipeline",
+        "n|col|pipeline.import_pages.import_id",
+        "n|col|pipeline.import_pages.parent_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "pipeline",
+        "imports",
+        "imports_profile_id_created_at_idx"
+      ],
+      "writes": [
+        "s|idx|pipeline.imports_profile_id_created_at_idx",
+        "n|idx|pipeline.imports_profile_id_created_at_idx",
+        "e|idx|pipeline.imports_profile_id_created_at_idx",
+        "n|rel|pipeline.imports_profile_id_created_at_idx"
+      ],
+      "reads": [
+        "n|tbl|pipeline.imports",
+        "n|sch|pipeline",
+        "n|col|pipeline.imports.profile_id",
+        "n|col|pipeline.imports.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "pipeline",
         "matches",
         "matches_job_id_idx"
       ],
@@ -675,6 +777,29 @@
         "n|col|public.notes.user_id",
         "n|col|public.notes.id",
         "e|uniqueness|public.notes.id.user_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "pipeline",
+        "import_pages"
+      ],
+      "writes": [
+        "s|fk|pipeline.import_pages.import_pages_import_id_imports_id_fkey",
+        "n|fk|pipeline.import_pages.import_pages_import_id_imports_id_fkey",
+        "e|fk|pipeline.import_pages.import_pages_import_id_imports_id_fkey",
+        "n|con|pipeline.import_pages.import_pages_import_id_imports_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|pipeline.import_pages",
+        "n|sch|pipeline",
+        "n|tbl|pipeline.imports",
+        "n|sch|pipeline",
+        "n|col|pipeline.import_pages.import_id",
+        "n|col|pipeline.imports.id",
+        "e|uniqueness|pipeline.imports.id"
       ]
     },
     {
@@ -815,6 +940,18 @@
     {
       "schema": "pipeline",
       "name": "import_log",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "pipeline",
+      "name": "import_pages",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "pipeline",
+      "name": "imports",
       "isRlsEnabled": false,
       "entityType": "tables"
     },
@@ -1711,6 +1848,201 @@
       "schema": "pipeline",
       "table": "import_log",
       "name": "imported_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "import_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "page_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "url",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "seed_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "parent_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "seq",
+      "type": "bigserial",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "status",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'queued'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "attempt",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "is_new",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "links_found",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "error",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "imports",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "imports",
+      "name": "profile_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "pipeline",
+      "table": "imports",
+      "name": "created_at",
       "type": "timestamp with time zone",
       "typeSchema": null,
       "notNull": true,
@@ -2798,6 +3130,97 @@
     },
     {
       "schema": "pipeline",
+      "table": "import_pages",
+      "name": "import_pages_seed_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "import_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "seed_key",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "seq",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "entityType": "indexes"
+    },
+    {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "import_pages_parent_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "import_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "parent_key",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "entityType": "indexes"
+    },
+    {
+      "schema": "pipeline",
+      "table": "imports",
+      "name": "imports_profile_id_created_at_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "profile_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "created_at",
+          "isExpression": false,
+          "asc": false,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "entityType": "indexes"
+    },
+    {
+      "schema": "pipeline",
       "table": "matches",
       "name": "matches_job_id_idx",
       "nameExplicit": true,
@@ -2929,6 +3352,23 @@
       "entityType": "fks"
     },
     {
+      "schema": "pipeline",
+      "table": "import_pages",
+      "name": "import_pages_import_id_imports_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "import_id"
+      ],
+      "schemaTo": "pipeline",
+      "tableTo": "imports",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
       "schema": "profile",
       "table": "resume_versions",
       "name": "resume_versions_resume_id_resumes_id_fkey",
@@ -3051,6 +3491,17 @@
     },
     {
       "schema": "pipeline",
+      "table": "import_pages",
+      "name": "import_pages_pkey",
+      "columns": [
+        "import_id",
+        "page_key"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "pipeline",
       "table": "matches",
       "name": "matches_pkey",
       "columns": [
@@ -3074,6 +3525,16 @@
       "schema": "job_list",
       "table": "labels",
       "name": "labels_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "pipeline",
+      "table": "imports",
+      "name": "imports_pkey",
       "columns": [
         "id"
       ],

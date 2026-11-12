@@ -5,6 +5,8 @@
  */
 import {
   bigint,
+  bigserial,
+  boolean,
   index,
   integer,
   jsonb,
@@ -210,4 +212,65 @@ export const importLog = schema.table(
   ],
 );
 
-// Import batches (progress per URL): Restate state of the `JobImports` object, not a table.
+// ---------- imports ----------
+
+/** An import page's kind: a job page, or an index page listing links. */
+type PageKind = "job" | "index";
+
+/** An import page's status: queued until visited (also while visited), then done or failed. */
+type ImportPageStatus = "queued" | "done" | "failed";
+
+/** One import: a user's submission of seeds. Status and counts are derived from its pages. */
+export const imports = schema.table(
+  "imports",
+  {
+    /** Caller-generated import ID. */
+    id: uuid("id").primaryKey(),
+    /** The importing profile; visits import jobs for it. */
+    profileId: uuid("profile_id").notNull(),
+    createdAt: createdAt(),
+  },
+  // A profile's newest imports.
+  (t) => [index("imports_profile_id_created_at_idx").on(t.profileId, t.createdAt.desc())],
+);
+
+/**
+ * One page an import visits, once per import (the first discoverer wins): a seed (no parent) or a
+ * link found on an index page. Settled only while queued at the visit's attempt.
+ */
+export const importPages = schema.table(
+  "import_pages",
+  {
+    importId: uuid("import_id")
+      .notNull()
+      .references(() => imports.id),
+    /** A job page's job ID, or an index page's canonical index key. */
+    pageKey: text("page_key").notNull(),
+    url: text("url").notNull(),
+    /** See {@link PageKind}. */
+    kind: text("kind").$type<PageKind>().notNull(),
+    /** The key of the seed it was found from; a seed's own key. */
+    seedKey: text("seed_key").notNull(),
+    /** The key of the index page it was found on; NULL for a seed. */
+    parentKey: text("parent_key"),
+    /** Discovery order within the import. */
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    /** See {@link ImportPageStatus}. */
+    status: text("status").$type<ImportPageStatus>().notNull().default("queued"),
+    /** Incremented by each retry; a visit settles only the attempt it was sent for. */
+    attempt: integer("attempt").notNull().default(0),
+    /** A done job page: whether this import recorded the job in the import log first. */
+    isNew: boolean("is_new"),
+    /** A done index page: its distinct supported links. */
+    linksFound: integer("links_found"),
+    /** A failed page: its safe error message. */
+    error: text("error"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.importId, t.pageKey] }),
+    // A seed's pages in discovery order (counts, page lists).
+    index("import_pages_seed_idx").on(t.importId, t.seedKey, t.seq),
+    // An index page's children (links added, visits to send).
+    index("import_pages_parent_idx").on(t.importId, t.parentKey),
+  ],
+);

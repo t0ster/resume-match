@@ -6,7 +6,7 @@ import { type HTMLElement, parse } from "node-html-parser";
 import type { MarkdownWithMeta } from "#lib/markdown";
 
 import { type BuiltinJobMeta, type BuiltinJobPosting, jobPostingSchema } from "../builtin.schema";
-import { NotAJobPageUrl, NotASearchUrl } from "../schema";
+import { NotAJobPageUrl, NotAnIndexUrl } from "../schema";
 import { fetchPage, parseJson, readPage, textOf, UnrecognizedContent } from "./page";
 
 /** The page's JSON-LD JobPosting node: its description; the rest is metadata. */
@@ -21,8 +21,8 @@ export const indexKey = (_url: URL): string | undefined => undefined;
 /** Built In index pages are not supported. */
 export const readIndexPage = Effect.fn("readIndexPage")(function* (
   pageUrl: URL,
-): Effect.fn.Return<never, NotASearchUrl, HttpClient.HttpClient> {
-  return yield* Effect.fail(new NotASearchUrl({ url: pageUrl.href }));
+): Effect.fn.Return<never, NotAnIndexUrl, HttpClient.HttpClient> {
+  return yield* Effect.fail(new NotAnIndexUrl({ url: pageUrl.href }));
 });
 
 /**

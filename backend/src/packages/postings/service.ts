@@ -55,12 +55,6 @@ export const layer = Layer.effect(
 ).pipe(Layer.provide(PostingsStore.layer));
 
 /**
- * Whether an import URL is a search, from the URL alone: its job page URLs, read by
- * `JobFetching.searchJobUrls`, are imported in its place.
- */
-export const isSearchUrl = (url: URL): boolean => JobScraper.isIndexUrl(url);
-
-/**
  * The page an import URL addresses, from the URL alone (no network access): a job page keyed by
  * its job ID, or an index page keyed by its site's canonical index key; URL variants of one page
  * share its key. Undefined when the URL is neither.

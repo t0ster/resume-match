@@ -68,11 +68,11 @@ export class NotAJobPageUrl extends Schema.TaggedError<NotAJobPageUrl>()("NotAJo
 }
 
 /** The URL is on a supported site but is not an index page. */
-export class NotASearchUrl extends Schema.TaggedError<NotASearchUrl>()("NotASearchUrl", {
+export class NotAnIndexUrl extends Schema.TaggedError<NotAnIndexUrl>()("NotAnIndexUrl", {
   url: Schema.String,
 }) {
   override get message() {
-    return `Not a search URL: ${this.url}`;
+    return `Not an index page URL: ${this.url}`;
   }
 }
 
@@ -141,7 +141,7 @@ export type JobPageError =
  */
 export type IndexPageError =
   | UnsupportedJobSite
-  | NotASearchUrl
+  | NotAnIndexUrl
   | JobPageNotFound
   | JobPageUnavailable
   | JobPageRequestRejected

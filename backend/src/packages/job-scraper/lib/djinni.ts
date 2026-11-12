@@ -11,7 +11,7 @@ import type {
   LanguageLevel,
   LocationType,
 } from "../djinni.schema";
-import { type IndexPage, NotAJobPageUrl, NotASearchUrl } from "../schema";
+import { type IndexPage, NotAJobPageUrl, NotAnIndexUrl } from "../schema";
 import { fetchPage, parseJson, readPage, resolveLink, textOf, UnrecognizedContent } from "./page";
 import { employmentTypeSchema, salaryPeriodSchema } from "./schema-org";
 
@@ -259,7 +259,7 @@ export function indexKey(url: URL): string | undefined {
  */
 export const readIndexPage = Effect.fn("readIndexPage")(function* (pageUrl: URL) {
   if (indexKey(pageUrl) === undefined) {
-    return yield* Effect.fail(new NotASearchUrl({ url: pageUrl.href }));
+    return yield* Effect.fail(new NotAnIndexUrl({ url: pageUrl.href }));
   }
   const page = yield* fetchPage(pageUrl);
   return yield* readPage(pageUrl, () => readIndex(page, pageUrl));

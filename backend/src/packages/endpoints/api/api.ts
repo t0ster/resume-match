@@ -55,10 +55,14 @@ import {
   updateNoteInputSchema,
 } from "#packages/notes/schema";
 import {
-  importBatchSchema,
-  importUrlsInputSchema,
+  ImportNotFound,
+  importRefSchema,
+  listImportPagesInputSchema,
+  listImportPagesOutputSchema,
   listImportsInputSchema,
   listImportsOutputSchema,
+  startImportInputSchema,
+  UnsupportedImportUrls,
 } from "#packages/pipeline/schema";
 import { listLatestJobsOutputSchema } from "#packages/postings/schema";
 import {
@@ -157,16 +161,29 @@ export class PostingsApi extends HttpApiGroup.make("postings")
   )
   .prefix("/postings") {}
 
-/** URL imports: each job is added to the user's job list, analyzed and matched. */
+/** Imports of job pages and index pages: each job is added to the user's job list, analyzed and matched. */
 export class PipelineApi extends HttpApiGroup.make("pipeline")
   .add(
-    HttpApiEndpoint.post("importUrls", "/importUrls", {
-      payload: importUrlsInputSchema,
-      success: importBatchSchema,
+    HttpApiEndpoint.post("startImport", "/startImport", {
+      payload: startImportInputSchema,
+      error: UnsupportedImportUrls,
     }),
     HttpApiEndpoint.post("listImports", "/listImports", {
       payload: listImportsInputSchema,
       success: listImportsOutputSchema,
+    }),
+    HttpApiEndpoint.post("listImportPages", "/listImportPages", {
+      payload: listImportPagesInputSchema,
+      success: listImportPagesOutputSchema,
+      error: ImportNotFound,
+    }),
+    HttpApiEndpoint.post("retryImport", "/retryImport", {
+      payload: importRefSchema,
+      error: ImportNotFound,
+    }),
+    HttpApiEndpoint.post("stopImport", "/stopImport", {
+      payload: importRefSchema,
+      error: ImportNotFound,
     }),
   )
   .prefix("/pipeline") {}

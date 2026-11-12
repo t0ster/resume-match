@@ -21,7 +21,6 @@ import { JobScraper } from "#packages/job-scraper/service";
 
 import { storeCrawledJob } from "./lib/job-fetching";
 import { identifyJob } from "./lib/sources/identify-job";
-import { SearchFoundNoJobs } from "./lib/sources/schema";
 import { JobSources } from "./lib/sources/service";
 import { PostingsStore } from "./lib/store";
 import { type FindJobError, findJobError, JobFetching, SiteFetch } from "./restate";
@@ -102,23 +101,6 @@ const jobFetchingHandlers = JobFetching.toLayer(
         });
       }),
     readIndexPage: (url) => siteFetch.readIndexPage(url),
-    searchJobUrls: (url) =>
-      Effect.gen(function* () {
-        const jobUrls = new Map<string, URL>();
-        const visited = new Set<string>();
-        const pending = [url];
-        for (let pageUrl = pending.shift(); pageUrl; pageUrl = pending.shift()) {
-          if (visited.has(pageUrl.href)) continue;
-          visited.add(pageUrl.href);
-          const page = yield* siteFetch.readIndexPage(pageUrl);
-          for (const link of page.links) {
-            if (JobScraper.isIndexUrl(link)) pending.push(link);
-            else jobUrls.set(link.href, link);
-          }
-        }
-        if (jobUrls.size === 0) return yield* new SearchFoundNoJobs({ url: url.href });
-        return [...jobUrls.values()];
-      }),
   },
   handlerOptions,
 );
