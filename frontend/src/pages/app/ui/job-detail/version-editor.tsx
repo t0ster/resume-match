@@ -53,7 +53,7 @@ export function VersionEditor({
   const create = useServerFn(createResumeVersion)
   const [draft, setDraft] = useState(markdown)
   const [title, setTitle] = useState(`${versionTitle} Copy`)
-  const [scope, setScope] = useState<MatchingScope["kind"]>("global")
+  const [scope, setScope] = useState<MatchingScope["kind"]>("job")
   const [validationError, setValidationError] = useState("")
   // Reused by retries of one unchanged save, so a lost response cannot create a second version.
   const pending = useRef<{ requestId: string; resumeVersionId: string }>(
@@ -155,8 +155,8 @@ export function VersionEditor({
           <span className="font-medium">Use for</span>
           <Select
             items={[
-              { value: "global", label: "All jobs" },
               { value: "job", label: "This job only" },
+              { value: "global", label: "All jobs" },
             ]}
             disabled={busy}
             value={scope}
@@ -172,8 +172,8 @@ export function VersionEditor({
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="global">All jobs</SelectItem>
                 <SelectItem value="job">This job only</SelectItem>
+                <SelectItem value="global">All jobs</SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>
