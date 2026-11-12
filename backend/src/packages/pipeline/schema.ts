@@ -1,5 +1,5 @@
 /**
- * Side-effect-free pipeline contracts: URL imports, job analyses, matches and the events pipeline
+ * Side-effect-free pipeline contracts: imports, job analyses, matches and the events pipeline
  * publishes; shared by the service and HTTP clients.
  * @packageDocumentation
  */
@@ -12,7 +12,7 @@ import {
   matchClassifierResultsSchema,
 } from "#packages/classify/schema";
 import { assessmentSchema } from "#packages/matching-core/schema";
-import { importUrlSchema, postingFactsSchema } from "#packages/postings/schema";
+import { importUrlSchema, pageKindSchema, postingFactsSchema } from "#packages/postings/schema";
 import { profileIdSchema, resumeVersionIdSchema } from "#packages/profile/schema";
 import {
   jobCriterionSchema,
@@ -132,65 +132,167 @@ export const jobImportedSchema = Schema.Struct({
 /** An import found a job for a profile. */
 export type JobImported = typeof jobImportedSchema.Type;
 
-/** Caller-generated import batch ID; reuse it when retrying the same submission. */
-export const importBatchIdSchema = Schema.String.check(Schema.isUUID()).pipe(
-  Schema.brand("ImportBatchId"),
-);
+/** Caller-generated import ID; reuse it when retrying the same submission. */
+export const importIdSchema = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("ImportId"));
 
-/** Identifies one import batch, not an individual execution attempt. */
-export type ImportBatchId = typeof importBatchIdSchema.Type;
+/** Identifies one import. */
+export type ImportId = typeof importIdSchema.Type;
 
 /**
- * One URL of an import batch: pending until its job is found, imported with the job ID, or failed
- * with a safe error message (also when an internal failure stopped the batch).
+ * An import page's key, unique within its import: a job page's job ID, or an index page's
+ * canonical index key (see `Postings.identifyPage`).
  */
-export const importOutcomeSchema = Schema.Union([
-  Schema.Struct({ url: importUrlSchema, status: Schema.Literal("pending") }),
-  Schema.Struct({ url: importUrlSchema, status: Schema.Literal("imported"), jobId: jobIdSchema }),
+export const importPageKeySchema = Schema.NonEmptyString;
+
+const countSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+/** What every import page shows: its key, URL, kind and the seed it was found from. */
+const importPageFields = {
+  key: importPageKeySchema,
+  url: importUrlSchema,
+  seedKey: importPageKeySchema,
+};
+
+/**
+ * One page an import visits: a seed or a link found on an index page. Queued until visited (also
+ * while its visit runs); then done (a job page: its job, and whether this import recorded it in
+ * the import log first; an index page: its links found, and how many of them were new to this
+ * import) or failed with a safe error message.
+ */
+export const importPageSchema = Schema.Union([
+  Schema.Struct({ ...importPageFields, kind: pageKindSchema, status: Schema.Literal("queued") }),
   Schema.Struct({
-    url: importUrlSchema,
+    ...importPageFields,
+    kind: Schema.Literal("job"),
+    status: Schema.Literal("done"),
+    jobId: jobIdSchema,
+    isNew: Schema.Boolean,
+  }),
+  Schema.Struct({
+    ...importPageFields,
+    kind: Schema.Literal("index"),
+    status: Schema.Literal("done"),
+    linksFound: countSchema,
+    linksAdded: countSchema,
+  }),
+  Schema.Struct({
+    ...importPageFields,
+    kind: pageKindSchema,
     status: Schema.Literal("failed"),
     error: Schema.NonEmptyString,
   }),
 ]);
 
-/** One URL of an import batch. */
-export type ImportOutcome = typeof importOutcomeSchema.Type;
+/** One page an import visits. */
+export type ImportPage = typeof importPageSchema.Type;
 
 /**
- * Import URLs for a user supplied by the authenticated server; a URL may be a search, whose job
- * page URLs are imported in its place. Each job is added to the user's
- * job list; matching against their ready resumes starts automatically afterwards.
+ * An import page's outcome, as counted: queued, failed, an index page read, or a job page done,
+ * new to the import log or already imported.
  */
-export const importUrlsInputSchema = Schema.Struct({
+export const pageOutcomeSchema = Schema.Literals([
+  "queued",
+  "failed",
+  "indexDone",
+  "jobNew",
+  "jobAlreadyImported",
+]);
+
+/** An import page's outcome. */
+export type PageOutcome = typeof pageOutcomeSchema.Type;
+
+/** Import pages by outcome. */
+export const pageCountsSchema = Schema.Record(pageOutcomeSchema, countSchema);
+
+/** Import pages by outcome. */
+export type PageCounts = typeof pageCountsSchema.Type;
+
+/**
+ * One import as listed: running while any page is queued, finished otherwise; its page counts and
+ * its seeds in submission order, each with the counts of the pages found from it (itself included).
+ * Derived from its pages on every read.
+ */
+export const importSummarySchema = Schema.Struct({
+  importId: importIdSchema,
+  /** When the import was submitted. */
+  createdAt: Schema.DateTimeUtcFromString,
+  status: Schema.Literals(["running", "finished"]),
+  counts: pageCountsSchema,
+  seeds: Schema.Array(Schema.Struct({ page: importPageSchema, counts: pageCountsSchema })),
+});
+
+/** One import as listed. */
+export type ImportSummary = typeof importSummarySchema.Type;
+
+/**
+ * Starts an import for a user supplied by the authenticated server: each URL is a job page or an
+ * index page (e.g. a Djinni search) whose links are visited in turn. Each job is added to the
+ * user's job list; matching against their ready resumes starts automatically afterwards.
+ */
+export const startImportInputSchema = Schema.Struct({
   userId: userIdSchema,
-  batchId: importBatchIdSchema,
+  importId: importIdSchema,
   urls: Schema.Array(importUrlSchema).check(Schema.isMinLength(1)),
 });
 
-/** A user's URL import submission. */
-export type ImportUrlsInput = typeof importUrlsInputSchema.Type;
+/** A user's import submission. */
+export type StartImportInput = typeof startImportInputSchema.Type;
 
-/** An import batch: complete once no URL is pending. */
-export const importBatchSchema = Schema.Struct({
-  batchId: importBatchIdSchema,
-  /** When the batch was submitted. */
-  createdAt: Schema.DateTimeUtcFromString,
-  /**
-   * One outcome per distinct URL, in submission order; a read search is replaced by its job page
-   * URLs not already in the batch, and a search that cannot be read stays, failed.
-   */
-  urls: Schema.Array(importOutcomeSchema),
+/** One of the user's imports. */
+export const importRefSchema = Schema.Struct({ userId: userIdSchema, importId: importIdSchema });
+
+/** One of the user's imports. */
+export type ImportRef = typeof importRefSchema.Type;
+
+/** List the authenticated user's newest imports. */
+export const listImportsInputSchema = Schema.Struct({
+  userId: userIdSchema,
+  limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
 });
 
-/** User-visible progress of one import batch. */
-export type ImportBatch = typeof importBatchSchema.Type;
-
-/** List visible imports for an authenticated user. */
-export const listImportsInputSchema = Schema.Struct({ userId: userIdSchema });
-
-/** Whose import batches to list. */
+/** Whose imports to list, and how many. */
 export type ListImportsInput = typeof listImportsInputSchema.Type;
 
-/** Visible import batches, newest submission first; this is not a permanent activity history. */
-export const listImportsOutputSchema = Schema.Array(importBatchSchema);
+/** The user's imports, newest submission first. */
+export const listImportsOutputSchema = Schema.Array(importSummarySchema);
+
+/** A position in a seed's pages, from a page's `next`. */
+export const importPagesCursorSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+/** A page of the pages found from one seed of the user's import, in discovery order. */
+export const listImportPagesInputSchema = Schema.Struct({
+  ...importRefSchema.fields,
+  seedKey: importPageKeySchema,
+  cursor: Schema.optional(importPagesCursorSchema),
+  limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+});
+
+/** Which seed's pages to read, and from where. */
+export type ListImportPagesInput = typeof listImportPagesInputSchema.Type;
+
+/** A page of a seed's import pages (the seed first); `next` reads the next one, null at the end. */
+export const listImportPagesOutputSchema = Schema.Struct({
+  items: Schema.Array(importPageSchema),
+  next: Schema.NullOr(importPagesCursorSchema),
+});
+
+/** A page of a seed's import pages. */
+export type ListImportPagesOutput = typeof listImportPagesOutputSchema.Type;
+
+/** Some submitted URLs are neither job pages nor index pages of a supported site; nothing was imported. */
+export class UnsupportedImportUrls extends Schema.TaggedError<UnsupportedImportUrls>()(
+  "UnsupportedImportUrls",
+  { urls: Schema.Array(Schema.String) },
+  { httpApiStatus: 400 },
+) {
+  override get message() {
+    return `Unsupported URLs: ${this.urls.join(", ")}`;
+  }
+}
+
+/** The import is absent or not the user's; these cases are indistinguishable. */
+export class ImportNotFound extends Schema.TaggedError<ImportNotFound>()(
+  "ImportNotFound",
+  { importId: importIdSchema },
+  { httpApiStatus: 404 },
+) {}

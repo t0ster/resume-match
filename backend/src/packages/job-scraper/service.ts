@@ -1,13 +1,13 @@
 /**
  * Job scraper: reads one page of a supported job site (Djinni, Built In, Indeed) over HTTP: a job page as
- * Markdown with the site's own metadata, or one search page. Dispatches on the URL's hostname.
- * Expected HTTP and page failures are the errors in `./schema`; unexpected failures are defects.
- * URL-only questions (`jobPageId`, `isSearchUrl`, `jobSource`) are plain functions here, not
- * service methods.
+ * Markdown with the site's own metadata, or one index page's links. Dispatches on the URL's
+ * hostname. Expected HTTP and page failures are the errors in `./schema`; unexpected failures are
+ * defects. URL-only questions (`jobPageId`, `identifyPage`, `jobSource`) are plain functions
+ * here, not service methods.
  */
 export * as JobScraper from "./service";
 
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 import { HttpClient } from "effect/http";
 
 import { findJobSite, jobSite } from "./lib/job-site";
@@ -18,13 +18,13 @@ export interface Interface {
   readonly jobPageToMarkdown: (
     url: URL,
   ) => Effect.Effect<JobScraperSchema.CrawledJob, JobScraperSchema.JobPageError>;
-  /** Fetches one search page: its job page URLs and the next page's URL. */
-  readonly readSearchPage: (
+  /** Fetches one index page: its links to job pages, other index pages and its next page. */
+  readonly readIndexPage: (
     pageUrl: URL,
-  ) => Effect.Effect<JobScraperSchema.SearchPage, JobScraperSchema.SearchPageError>;
+  ) => Effect.Effect<JobScraperSchema.IndexPage, JobScraperSchema.IndexPageError>;
 }
 
-/** Job pages and search pages of supported job sites. */
+/** Job pages and index pages of supported job sites. */
 export class Service extends Context.Service<Service, Interface>()(
   "resume-match/job-scraper/JobScraper",
 ) {}
@@ -41,9 +41,9 @@ export const layer = Layer.effect(
         const site = yield* jobSite(url);
         return yield* site.jobPageToMarkdown(url).pipe(withHttpClient);
       }),
-      readSearchPage: Effect.fn("JobScraper.readSearchPage")(function* (pageUrl) {
+      readIndexPage: Effect.fn("JobScraper.readIndexPage")(function* (pageUrl) {
         const site = yield* jobSite(pageUrl);
-        return yield* site.readSearchPage(pageUrl).pipe(withHttpClient);
+        return yield* site.readIndexPage(pageUrl).pipe(withHttpClient);
       }),
     });
   }),
@@ -61,12 +61,19 @@ export const jobPageId = Effect.fn("JobScraper.jobPageId")(function* (
 });
 
 /**
- * Whether the URL is a search of a supported site (Djinni: `djinni.co/jobs` or a path under
- * `/jobs/` that is not a job page, any query); reads only the URL.
+ * The page a URL addresses, from the URL alone: a job page keyed by its job page ID, or an index
+ * page by its canonical key (URL variants of one page share it); undefined when it is neither.
  */
-export function isSearchUrl(url: URL): boolean {
-  return findJobSite(url)?.isSearchUrl(url) ?? false;
-}
+export const identifyPage = Effect.fn("JobScraper.identifyPage")(function* (
+  url: URL,
+): Effect.fn.Return<JobScraperSchema.PageIdentity | undefined> {
+  const site = findJobSite(url);
+  if (!site) return undefined;
+  const id = yield* Effect.option(site.jobPageId(url));
+  if (Option.isSome(id)) return { kind: "job", key: id.value };
+  const key = site.indexKey(url);
+  return key === undefined ? undefined : { kind: "index", key };
+});
 
 /** The job source of a supported site's URL; reads only the URL. */
 export function jobSource(url: URL): JobScraperSchema.JobSource | undefined {

@@ -1,12 +1,11 @@
 /**
- * Restate contracts of the pipeline: URL imports, job analysis and matching. Schemas and declared
+ * Restate contracts of the pipeline: imports, job analysis and matching. Schemas and declared
  * failures only; `./restate.handlers` implements them.
  *
- * {@link JobImports}, keyed by user ID, holds the user's import batches and starts
- * {@link JobImportBatch} for each, after reading submitted searches through postings'
- * `JobFetching`; the batch reports its progress back to the user's object. The
- * batch fetches jobs through postings' `JobFetching`, records each import, publishes `JobImported`
- * and starts {@link JobAnalysis}, which computes what is absent through {@link JobAnalysisSteps}, one
+ * {@link Imports} stores each import and its pages in Postgres and visits each page in its own
+ * invocation: an index page through postings' `JobFetching.readIndexPage`, adding its links as new
+ * pages; a job page through `JobFetching.findOrFetchJob`, recording the import, publishing
+ * `JobImported` and starting {@link JobAnalysis}, which computes what is absent through {@link JobAnalysisSteps}, one
  * durable step per invocation, so one step's retry never interrupts another.
  * {@link JobMatching} computes each match's results the same way, serialized per pair by
  * {@link PairMatching}; {@link MatchingTriggers} starts pairs as their inputs become ready.
@@ -21,6 +20,7 @@ import { Schema, Struct } from "effect";
 import { userIdSchema } from "#lib/auth";
 import { modelErrorSchema } from "#lib/llm/errors";
 import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
+import { importUrlSchema, pageKindSchema } from "#packages/postings/schema";
 import {
   profileIdSchema,
   resumeVersionAddedSchema,
@@ -28,12 +28,7 @@ import {
 } from "#packages/profile/schema";
 import { jobIdSchema, StructuredJobEvidenceNotFound } from "#packages/structured-job/schema";
 
-import {
-  importBatchIdSchema,
-  importBatchSchema,
-  importUrlsInputSchema,
-  listImportsOutputSchema,
-} from "./schema";
+import { importIdSchema, importPageKeySchema } from "./schema";
 
 /** Failures of computing a structured job. */
 export const structureJobError = Schema.Union([
@@ -162,25 +157,6 @@ export const PairMatching = Restate.object(
 );
 
 /**
- * Runs one import batch: finds or fetches each URL's posting, records the import, publishes
- * `JobImported` and starts the job's analysis (`JobAnalysis.analyze`); an already analyzed job is
- * then matched against the user's resumes ready at that point (others once analyzed). A URL is
- * ready once its import is recorded, failed if finding the job failed; matching failures are not
- * reported. A defect stops the batch as failed.
- */
-export const JobImportBatch = Restate.service(
-  "JobImportBatch",
-  {
-    /** Imports the batch's URLs and starts matching imported jobs; reports to {@link JobImports}. */
-    run: Restate.handler({
-      input: Schema.Struct({ userId: userIdSchema, batch: importBatchSchema }),
-      success: Schema.Void,
-    }),
-  },
-  { ingressPrivate: true },
-);
-
-/**
  * Structures resume versions, keyed by resume version ID: one version's requests run one at a
  * time. Reachable through ingress, so operators can re-send a `ResumeVersionAdded`.
  */
@@ -224,34 +200,63 @@ export const MatchingTriggers = Restate.service("MatchingTriggers", {
   }),
 });
 
-/** A user's URL import batches, keyed by user ID. */
-export const JobImports = Restate.object("JobImports", {
+/** One page of an import at one attempt; its visit is sent with this as its idempotency key. */
+export const pageVisitSchema = Schema.Struct({
+  importId: importIdSchema,
+  pageKey: importPageKeySchema,
+  attempt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+
+/** One page of an import at one attempt. */
+export type PageVisit = typeof pageVisitSchema.Type;
+
+/** An import page at one attempt, within its import. */
+export const pageAttemptSchema = pageVisitSchema.mapFields(Struct.pick(["pageKey", "attempt"]));
+
+/** A page to add to an import: its key, URL and kind. */
+export const newImportPageSchema = Schema.Struct({
+  key: importPageKeySchema,
+  url: importUrlSchema,
+  kind: pageKindSchema,
+});
+
+/** A queued page a visit is for: its URL and kind, and its import's owner. */
+export const queuedPageSchema = Schema.Struct({
+  url: importUrlSchema,
+  kind: pageKindSchema,
+  profileId: profileIdSchema,
+});
+
+/**
+ * Imports, stored in Postgres: each step returns state read after its write, so a re-run step
+ * sends the same visits. `start` and `retry` are called through ingress by `Pipeline`, after
+ * ownership checks.
+ */
+export const Imports = Restate.service("Imports", {
   /**
-   * Reads the submitted searches into their job page URLs (a search that cannot be read, or lists
-   * no jobs, is failed at its URL), lists the batch, starts importing its pending URLs, and returns
-   * the batch without waiting for them. Resubmitting a listed batch ID starts nothing and returns
-   * the listed batch.
+   * Creates the import with its seeds (already identified) for the user's profile, unless it
+   * exists, then sends a visit for each seed still queued. Called with the idempotency key
+   * `<userId>:<importId>`. An import of another profile is left alone.
    */
-  importUrls: Restate.handler({
-    input: importUrlsInputSchema.mapFields(Struct.omit(["userId"])),
-    success: importBatchSchema,
-  }),
-  /** The user's batches, newest submission first: pending, and recently completed. */
-  listImports: Restate.shared(
-    Restate.handler({ input: Schema.Void, success: listImportsOutputSchema }),
-  ),
-  /**
-   * Replaces a batch's outcomes while it has pending URLs; a completed batch cannot regress and is
-   * removed a day after it completes.
-   */
-  saveProgress: Restate.handler({
-    input: importBatchSchema,
+  start: Restate.handler({
+    input: Schema.Struct({
+      userId: userIdSchema,
+      importId: importIdSchema,
+      seeds: Schema.Array(newImportPageSchema),
+    }),
     success: Schema.Void,
-    options: { ingressPrivate: true },
   }),
-  /** Removes a batch from the user's list; sent only by `saveProgress`, delayed. */
-  removeBatch: Restate.handler({
-    input: importBatchIdSchema,
+  /** Queues the import's failed pages again at their next attempt and sends a visit for each. */
+  retry: Restate.handler({ input: importIdSchema, success: Schema.Void }),
+  /**
+   * Visits one page while it is queued at the attempt: a job page imports its job; an index page
+   * adds its links as pages and sends a visit for each. Settles the page done, or failed with a
+   * safe message. A defect retries, then pauses the visit with its page still queued, so a resumed
+   * visit completes the work its committed settle owes; cancelling it fails a still-queued page
+   * "Import stopped".
+   */
+  visitPage: Restate.handler({
+    input: pageVisitSchema,
     success: Schema.Void,
     options: { ingressPrivate: true },
   }),

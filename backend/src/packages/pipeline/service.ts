@@ -5,25 +5,45 @@ import { Restate } from "@t0ster/restate-effect";
 import { Context, Effect, Layer } from "effect";
 
 import type { ProfileId, ResumeVersionId } from "#packages/profile/schema";
+import { Profile } from "#packages/profile/service";
 import type { JobId } from "#packages/structured-job/schema";
 
+import { identifyPages } from "./lib/imports";
 import { type MatchDetail, PipelineStore } from "./lib/store";
 import { PipelineRestate } from "./restate";
 import type * as PipelineSchema from "./schema";
+import { ImportNotFound, UnsupportedImportUrls } from "./schema";
 
-/** URL imports, and reads of job analyses and matches for other modules. */
+/** Imports, and reads of job analyses and matches for other modules. */
 export interface Interface {
   /**
-   * Starts importing URLs for the user and returns without waiting; the batch is listed at once.
-   * Resubmitting a listed batch ID starts nothing; the first submission's URLs win.
+   * Starts an import of the URLs for the user and returns without waiting for its pages; the
+   * import and its seeds are listed at once. Resubmitting an import ID adds nothing: the first
+   * submission's seeds win. Fails `UnsupportedImportUrls`, creating nothing, when any URL is
+   * neither a job page nor an index page of a supported site.
    */
-  readonly importUrls: (
-    input: PipelineSchema.ImportUrlsInput,
-  ) => Effect.Effect<PipelineSchema.ImportBatch>;
-  /** The user's import batches, newest submission first: running, and recently finished. */
+  readonly startImport: (
+    input: PipelineSchema.StartImportInput,
+  ) => Effect.Effect<void, PipelineSchema.UnsupportedImportUrls>;
+  /** The user's `limit` newest imports, newest submission first; read from Postgres. */
   readonly listImports: (
     input: PipelineSchema.ListImportsInput,
-  ) => Effect.Effect<ReadonlyArray<PipelineSchema.ImportBatch>>;
+  ) => Effect.Effect<ReadonlyArray<PipelineSchema.ImportSummary>>;
+  /** A page of the pages found from one seed of the user's import, in discovery order. */
+  readonly listImportPages: (
+    input: PipelineSchema.ListImportPagesInput,
+  ) => Effect.Effect<PipelineSchema.ListImportPagesOutput, PipelineSchema.ImportNotFound>;
+  /** Queues the failed pages of the user's import again; a retried index page continues. */
+  readonly retryImport: (
+    input: PipelineSchema.ImportRef,
+  ) => Effect.Effect<void, PipelineSchema.ImportNotFound>;
+  /**
+   * Stops the user's import: its queued pages fail "Import stopped", and visits still running
+   * settle and add nothing. `retryImport` queues them again.
+   */
+  readonly stopImport: (
+    input: PipelineSchema.ImportRef,
+  ) => Effect.Effect<void, PipelineSchema.ImportNotFound>;
   /** Stored job analyses of any of the jobs; jobs never analyzed are omitted. */
   readonly listJobAnalyses: (
     jobIds: ReadonlyArray<JobId>,
@@ -44,8 +64,8 @@ export interface Interface {
 }
 
 /**
- * Pipeline: turns postings and resumes into job analyses and matches. Imports URLs per user, keeps
- * the import log that scopes matching, analyzes jobs and matches each user's imported jobs with
+ * Pipeline: turns postings and resumes into job analyses and matches. Imports job pages and index
+ * pages per user (persisted with their pages), keeps the import log that scopes matching, analyzes jobs and matches each user's imported jobs with
  * their analyzed resume versions; structures resume versions. Runs on Restate (`./restate`); publishes `JobImported`,
  * `JobAnalysisChanged` and `MatchChanged`. Infrastructure failures are defects.
  */
@@ -53,21 +73,57 @@ export class Service extends Context.Service<Service, Interface>()(
   "resume-match/pipeline/Pipeline",
 ) {}
 
-/** The pipeline backed by its store and Restate ingress clients. */
+/** The pipeline backed by its store, profiles and Restate ingress clients. */
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* PipelineStore.Service;
+    const profile = yield* Profile.Service;
     // Bound to the process transport (ingress): calls are never journaled, even inside a handler.
-    const jobImports = Restate.Client.orDie(yield* Restate.makeClient(PipelineRestate.JobImports));
+    const imports = Restate.Client.orDie(yield* Restate.makeClient(PipelineRestate.Imports));
+
+    /** The user's import; fails `ImportNotFound` when absent or another user's. */
+    const ownImport = Effect.fnUntraced(function* ({ userId, importId }: PipelineSchema.ImportRef) {
+      const profileId = yield* profile.getProfileId(userId);
+      const owner = yield* store.findImportOwner(importId);
+      if (profileId === undefined || owner !== profileId) {
+        return yield* new ImportNotFound({ importId });
+      }
+    });
 
     return Service.of({
-      importUrls: Effect.fn("Pipeline.importUrls")(({ userId, ...input }) =>
-        jobImports.key(userId).importUrls(input),
-      ),
-      listImports: Effect.fn("Pipeline.listImports")(({ userId }) =>
-        jobImports.key(userId).listImports(undefined),
-      ),
+      startImport: Effect.fn("Pipeline.startImport")(function* ({ userId, importId, urls }) {
+        const { pages, unsupported } = yield* identifyPages(urls);
+        if (unsupported.length > 0) {
+          return yield* new UnsupportedImportUrls({ urls: unsupported.map((url) => url.href) });
+        }
+        // Namespaced by user, so another user's import ID never returns this user's result.
+        yield* imports.start(
+          { userId, importId, seeds: pages },
+          { idempotencyKey: `${userId}:${importId}` },
+        );
+      }),
+      listImports: Effect.fn("Pipeline.listImports")(function* ({ userId, limit }) {
+        const profileId = yield* profile.getProfileId(userId);
+        return profileId === undefined ? [] : yield* store.listImports(profileId, limit);
+      }),
+      listImportPages: Effect.fn("Pipeline.listImportPages")(function* (input) {
+        yield* ownImport(input);
+        return yield* store.listImportPages(
+          input.importId,
+          input.seedKey,
+          input.cursor,
+          input.limit,
+        );
+      }),
+      retryImport: Effect.fn("Pipeline.retryImport")(function* (input) {
+        yield* ownImport(input);
+        yield* imports.retry(input.importId);
+      }),
+      stopImport: Effect.fn("Pipeline.stopImport")(function* (input) {
+        yield* ownImport(input);
+        yield* store.stopImport(input.importId);
+      }),
       listJobAnalyses: Effect.fn("Pipeline.listJobAnalyses")((jobIds) =>
         store.findJobAnalyses(jobIds),
       ),
@@ -79,7 +135,7 @@ export const layer = Layer.effect(
       ),
     });
   }),
-).pipe(Layer.provide(PipelineStore.layer));
+).pipe(Layer.provide([PipelineStore.layer, Profile.layer]));
 
 /**
  * Pipeline's event ports. Each is called from inside a Restate handler after the write it reports;

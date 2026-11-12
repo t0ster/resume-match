@@ -3,11 +3,11 @@
  * the Restate endpoint. Step services run one durable step per invocation, so a step's retries
  * never interrupt another.
  */
+import { TerminalError } from "@restatedev/restate-sdk";
 import { Restate } from "@t0ster/restate-effect";
 import { Semaphore } from "@t0ster/restate-effect/semaphore";
 import { Effect, Layer, Result, Schema } from "effect";
 
-import { type UserId, userIdSchema } from "#lib/auth";
 import { isRetryableModelError, modelErrorSchema } from "#lib/llm/errors";
 import { jobClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
@@ -29,40 +29,39 @@ import { StructuredJob } from "#packages/structured-job/service";
 import { StructuredResume as StructuredResumeService } from "#packages/structured-resume/service";
 
 import { gatewaySemaphore } from "./lib/gateway-permit";
+import {
+  identifyPages,
+  indexPageFailureMessages,
+  jobPageFailureMessages,
+  remoteFailureMessage,
+} from "./lib/imports";
 import { classifyJob, structureJob } from "./lib/job-analysis";
-import { isBatchComplete, runImport, searchFailureMessages } from "./lib/job-import";
 import {
   assessCriterionsStep,
   classifyMatchStep,
   fillMatch,
   requestFillMatches,
 } from "./lib/match";
-import { PipelineStore } from "./lib/store";
+import { importStoppedMessage, type PageAttempt, PipelineStore } from "./lib/store";
 import {
   JobAnalysis,
   JobAnalysisBackfill,
-  JobImportBatch,
-  JobImports,
+  Imports,
   JobMatching,
   JobAnalysisSteps,
   MatchingTriggers,
   PairMatching,
+  pageAttemptSchema,
+  queuedPageSchema,
   ResumeAnalysis,
   type StructureJobError,
   structureJobError,
 } from "./restate";
-import {
-  type ImportBatch,
-  type ImportOutcome,
-  type JobAnalysis as StoredJobAnalysis,
-  jobAnalysisSchema,
-  listImportsOutputSchema,
-} from "./schema";
+import { type ImportId, type JobAnalysis as StoredJobAnalysis, jobAnalysisSchema } from "./schema";
 import { JobAnalysisChangedListener, JobImportedListener } from "./service";
 
 const jobFetching = Restate.Client.orDie(Restate.client(JobFetching));
-const jobImportBatch = Restate.client(JobImportBatch);
-const jobImports = Restate.client(JobImports);
+const imports = Restate.Client.orDie(Restate.client(Imports));
 const matchingTriggers = Restate.client(MatchingTriggers);
 
 const jobAnalysisSteps = Restate.client(JobAnalysisSteps);
@@ -346,29 +345,36 @@ const analyzedVersions = Effect.fnUntraced(function* (
 });
 
 /**
- * Records that the user imported the posting (creating the profile on first use), publishes
- * `JobImported`, starts the job's analysis (it computes only absent results, so a known job's
- * incomplete analysis is retried) and, once the job has its structured job, starts matching it
+ * Records that the profile imported the posting and settles its job page done, in one step; when
+ * the page is no longer queued at its attempt (stopped, or retried since), does nothing more.
+ * Then publishes `JobImported`, starts the job's analysis (it computes only absent results, so a
+ * known job's incomplete analysis is retried) and, once the job has its structured job, starts matching it
  * against the user's analyzed resumes. A job analyzed later is matched by `MatchingTriggers.matchJob`;
  * a resume analyzed later by `MatchingTriggers.matchResumeVersion`.
  */
-const importJob = Effect.fn("importJob")(function* (userId: UserId, stored: StoredPosting) {
+const importJob = Effect.fn("importJob")(function* (
+  importId: ImportId,
+  page: PageAttempt,
+  profileId: ProfileId,
+  stored: StoredPosting,
+) {
   const store = yield* PipelineStore.Service;
   const profile = yield* Profile.Service;
   const { jobId } = stored;
-  const { profileId, structured } = yield* Restate.run(
+  const { settled, structured } = yield* Restate.run(
     "record-import",
     Effect.gen(function* () {
-      const profileId = yield* profile.ensureProfileId(userId);
-      yield* store.recordImport(profileId, jobId);
+      // Read back after the write: a re-run sees the stored outcome, never its own insert's.
+      const isNew = yield* store.settleJobPage(importId, page, profileId);
       const analysis = yield* store.getJobAnalysis(jobId);
-      return { profileId, structured: analysis?.structured != null };
+      return { settled: isNew !== undefined, structured: analysis?.structured != null };
     }),
     {
-      success: Schema.Struct({ profileId: profileIdSchema, structured: Schema.Boolean }),
+      success: Schema.Struct({ settled: Schema.Boolean, structured: Schema.Boolean }),
       error: Schema.Never,
     },
   );
+  if (!settled) return;
   const { markdown: _, ...posting } = stored.posting;
   yield* (yield* JobImportedListener).jobImported({
     profileId,
@@ -396,98 +402,131 @@ const jobMatchingHandlers = JobMatching.toLayer(
   { ...handlerOptions, handlers: { assessCriterions: isolatedHandlerOptions } },
 );
 
-const jobImportBatchHandlers = JobImportBatch.toLayer(
+/** Sends a visit per page; the idempotency key runs each page's attempt once, however often sent. */
+const sendVisits = (importId: ImportId, pages: ReadonlyArray<PageAttempt>) =>
+  Effect.forEach(
+    pages,
+    ({ pageKey, attempt }) =>
+      imports.visitPage(
+        { importId, pageKey, attempt },
+        { discard: true, idempotencyKey: `${importId}:${pageKey}:${attempt}` },
+      ),
+    { discard: true },
+  );
+
+/**
+ * A postings call's result, or undefined when postings failed it for good with an undeclared
+ * failure (a defect there): that failure is journaled, so retrying would only replay it. Any
+ * other defect still dies, so the visit retries, then pauses.
+ */
+const remoteResult = <A, E, R>(call: Effect.Effect<A, E, R>) =>
+  call.pipe(
+    Effect.catchDefect((defect) =>
+      defect instanceof TerminalError ? Effect.succeed(undefined) : Effect.die(defect),
+    ),
+  );
+
+/** Visits a queued page at its attempt: imports a job page's job, or reads an index page's links. */
+const visitPage = Effect.fn("visitPage")(function* (
+  importId: ImportId,
+  page: PageAttempt,
+  store: PipelineStore.Interface,
+) {
+  const queued = yield* Restate.run(
+    "read-page",
+    Effect.map(store.findQueuedPage(importId, page), (found) => found ?? null),
+    {
+      success: Schema.NullOr(queuedPageSchema),
+      error: Schema.Never,
+    },
+  );
+  if (!queued) return;
+  const fail = (error: string) =>
+    Restate.run("fail-page", store.failPage(importId, page, error), {
+      success: Schema.Void,
+      error: Schema.Never,
+    });
+  if (queued.kind === "job") {
+    const found = yield* remoteResult(Restate.result(jobFetching.findOrFetchJob(queued.url)));
+    if (found === undefined) return yield* fail(remoteFailureMessage);
+    if (Result.isFailure(found)) return yield* fail(jobPageFailureMessages[found.failure._tag]);
+    if (found.success.jobId !== page.pageKey) {
+      return yield* Effect.die(new Error(`Found job ${found.success.jobId}, not ${page.pageKey}`));
+    }
+    return yield* importJob(importId, page, queued.profileId, found.success);
+  }
+  const read = yield* remoteResult(Restate.result(jobFetching.readIndexPage(queued.url)));
+  if (read === undefined) return yield* fail(remoteFailureMessage);
+  if (Result.isFailure(read)) return yield* fail(indexPageFailureMessages[read.failure._tag]);
+  const children = yield* Restate.run(
+    "add-links",
+    Effect.gen(function* () {
+      // Links of unsupported pages are skipped.
+      const { pages } = yield* identifyPages(read.success.links);
+      yield* store.settleIndexPage(importId, page, pages);
+      // Read back after the write: a re-run sends the same visits.
+      return yield* store.listQueuedPages(importId, page.pageKey);
+    }),
+    { success: Schema.Array(pageAttemptSchema), error: Schema.Never },
+  );
+  yield* sendVisits(importId, children);
+});
+
+const importsHandlers = Imports.toLayer(
   {
-    run: ({ userId, batch }) =>
-      runImport(batch, {
-        saveJob: (stored) => importJob(userId, stored).pipe(Effect.orDie),
-        saveProgress: (progress) =>
-          jobImports.key(userId).saveProgress(progress, { discard: true }).pipe(Effect.orDie),
-      }),
-  },
-  handlerOptions,
-);
-
-/** The `JobImports` key: the user ID; a key that is not one is a defect. */
-const currentUserId = Restate.key.pipe(
-  Effect.flatMap(Schema.decodeEffect(userIdSchema)),
-  Effect.orDie,
-);
-
-/** The user's batches as `JobImports` state stores them, newest submission first. */
-const getBatches = Effect.map(
-  Restate.state.get("batches", listImportsOutputSchema),
-  (batches): ReadonlyArray<ImportBatch> => batches ?? [],
-);
-const setBatches = (batches: ReadonlyArray<ImportBatch>) =>
-  Restate.state.set("batches", listImportsOutputSchema, batches);
-
-const jobImportsHandlers = JobImports.toLayer(
-  {
-    importUrls: ({ batchId, urls }) =>
+    start: ({ userId, importId, seeds }) =>
       Effect.gen(function* () {
-        const batches = yield* getBatches;
-        const listed = batches.find((batch) => batch.batchId === batchId);
-        if (listed) return listed;
-        // One outcome per distinct URL, in submission order; a read search gives way to its job URLs.
-        const outcomes = new Map<string, ImportOutcome>();
-        const addPending = (url: URL) => {
-          if (!outcomes.has(url.href)) outcomes.set(url.href, { url, status: "pending" });
-        };
-        for (const url of urls) {
-          if (!Postings.isSearchUrl(url)) {
-            addPending(url);
-            continue;
-          }
-          if (outcomes.has(url.href)) continue;
-          const read = yield* Restate.result(jobFetching.searchJobUrls(url));
-          if (Result.isSuccess(read)) read.success.forEach(addPending);
-          else
-            outcomes.set(url.href, {
-              url,
-              status: "failed",
-              error: searchFailureMessages[read.failure._tag],
-            });
-        }
-        const batch: ImportBatch = {
-          batchId,
-          createdAt: yield* Restate.now,
-          urls: [...outcomes.values()],
-        };
-        yield* setBatches([batch, ...batches]);
-        if (isBatchComplete(batch)) {
-          // A finished batch stays listed, and its batch ID deduplicated, for a day.
-          yield* jobImports
-            .key(yield* Restate.key)
-            .removeBatch(batchId, { discard: true, delay: "1 day" });
-        } else {
-          yield* jobImportBatch.run({ userId: yield* currentUserId, batch }, { discard: true });
-        }
-        return batch;
-      }),
-    listImports: () => getBatches,
-    saveProgress: (progress) =>
-      Effect.gen(function* () {
-        const batches = yield* getBatches;
-        const listed = batches.find((batch) => batch.batchId === progress.batchId);
-        if (!listed || isBatchComplete(listed)) return;
-        yield* setBatches(
-          batches.map((batch) => (batch.batchId === progress.batchId ? progress : batch)),
+        const store = yield* PipelineStore.Service;
+        const profile = yield* Profile.Service;
+        const queued = yield* Restate.run(
+          "create-import",
+          Effect.gen(function* () {
+            const profileId = yield* profile.ensureProfileId(userId);
+            yield* store.createImport(importId, profileId, seeds);
+            // Read back after the write: a re-run sends the same visits. Another profile's
+            // import with this ID gets none.
+            if ((yield* store.findImportOwner(importId)) !== profileId) return [];
+            return yield* store.listQueuedPages(importId, null);
+          }),
+          { success: Schema.Array(pageAttemptSchema), error: Schema.Never },
         );
-        if (isBatchComplete(progress)) {
-          // A finished batch stays listed, and its batch ID deduplicated, for a day.
-          yield* jobImports
-            .key(yield* Restate.key)
-            .removeBatch(progress.batchId, { discard: true, delay: "1 day" });
-        }
+        yield* sendVisits(importId, queued);
       }),
-    removeBatch: (batchId) =>
+    retry: (importId) =>
       Effect.gen(function* () {
-        const batches = yield* getBatches;
-        yield* setBatches(batches.filter((batch) => batch.batchId !== batchId));
+        const store = yield* PipelineStore.Service;
+        const failed = yield* Restate.run("list-failed-pages", store.listFailedPages(importId), {
+          success: Schema.Array(pageAttemptSchema),
+          error: Schema.Never,
+        });
+        // Guarded by each page's failed attempt, so a re-run or a concurrent retry requeues nothing twice.
+        yield* Restate.run("requeue-pages", store.requeuePages(importId, failed), {
+          success: Schema.Void,
+          error: Schema.Never,
+        });
+        yield* sendVisits(
+          importId,
+          failed.map(({ pageKey, attempt }) => ({ pageKey, attempt: attempt + 1 })),
+        );
       }),
+    visitPage: ({ importId, ...page }) =>
+      Effect.flatMap(PipelineStore.Service, (store) =>
+        visitPage(importId, page, store).pipe(
+          // On cancellation: fails the page only while it is still queued at this attempt.
+          Restate.onError(() =>
+            Restate.run("stop-page", store.failPage(importId, page, importStoppedMessage), {
+              success: Schema.Void,
+              error: Schema.Never,
+            }).pipe(Effect.orDie),
+          ),
+        ),
+      ),
   },
-  handlerOptions,
+  // Restate's default for all three: a defect (e.g. the database down after a settle committed)
+  // retries the invocation, then pauses it, so a resumed one still sends the visits, `JobImported`,
+  // analysis and matching its committed settle owes. A paused visit's page stays queued until it
+  // is resumed, or until Stop fails it; a resumed visit then finds it not queued and settles
+  // nothing. Fetch failures are bounded by postings and settle the page failed.
 );
 
 const pairMatchingHandlers = PairMatching.toLayer(
@@ -706,8 +745,7 @@ export const PipelineRestateHandlers = Layer.mergeAll(
   jobAnalysisBackfillHandlers,
   resumeAnalysisHandlers,
   jobMatchingHandlers,
-  jobImportBatchHandlers,
-  jobImportsHandlers,
+  importsHandlers,
   pairMatchingHandlers,
   matchingTriggersHandlers,
 ).pipe(

@@ -1,10 +1,10 @@
 /**
- * Persistence of pipeline's tables: `job_analyses`, `resume_analyses`, `matches` and `import_log`.
- * Database failures are defects.
+ * Persistence of pipeline's tables: `job_analyses`, `resume_analyses`, `matches`, `import_log`,
+ * `imports` and `import_pages`. Database failures are defects.
  */
 export * as PipelineStore from "./store";
 
-import { and, asc, eq, gt, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 
 import type {
@@ -13,26 +13,35 @@ import type {
   MatchClassifierId,
   MatchClassifierResults,
 } from "#packages/classify/schema";
-import { Database } from "#packages/db/service";
+import { Database, isDatabaseError } from "#packages/db/service";
 import {
   type CriterionAssessment,
   criterionAssessmentSchema,
 } from "#packages/matching-core/schema";
+import type { PageKind } from "#packages/postings/schema";
 import { type ProfileId, profileIdSchema, type ResumeVersionId } from "#packages/profile/schema";
 import { type JobId, jobIdSchema, type StructuredJob } from "#packages/structured-job/schema";
 import type { StructuredResume } from "#packages/structured-resume/schema";
 
+import type { newImportPageSchema, pageAttemptSchema, queuedPageSchema } from "../restate";
 import {
   type AssessmentStatus,
+  type ImportId,
+  importPageSchema,
+  type ImportSummary,
+  importSummarySchema,
   type JobAnalysis,
   jobAnalysisSchema,
+  type ListImportPagesOutput,
   type MatchChanged,
   matchChangedSchema,
   type MatchSummary,
+  type PageOutcome,
+  pageOutcomeSchema,
   type ResumeAnalysis,
   resumeAnalysisSchema,
 } from "../schema";
-import { importLog, jobAnalyses, matches, resumeAnalyses } from "./tables";
+import { importLog, importPages, imports, jobAnalyses, matches, resumeAnalyses } from "./tables";
 
 /** One resume version, one job and the version's owner: what a match row is keyed and owned by. */
 export interface MatchOwner {
@@ -59,6 +68,15 @@ export interface MatchDetail {
   readonly asOf: string | null;
   readonly criterionAssessments: readonly CriterionAssessment[] | null;
 }
+
+/** A page to add to an import: its key, URL and kind. */
+export type NewImportPage = typeof newImportPageSchema.Type;
+
+/** An import page at one attempt: what a visit is sent for, and what it may settle. */
+export type PageAttempt = typeof pageAttemptSchema.Type;
+
+/** A queued import page a visit is for: its URL and kind, and its import's owner. */
+export type QueuedPage = typeof queuedPageSchema.Type;
 
 /** Reads and writes of pipeline's tables. */
 export interface Interface {
@@ -145,6 +163,79 @@ export interface Interface {
     classifier: K,
     result: NonNullable<MatchClassifierResults[K]>,
   ) => Effect.Effect<void>;
+
+  // ---- imports (every write to a page is guarded by its status and attempt)
+  /**
+   * Creates the import with its seeds as queued pages, in one transaction, unless the import
+   * exists: the first submission's seeds win.
+   */
+  readonly createImport: (
+    importId: ImportId,
+    profileId: ProfileId,
+    seeds: ReadonlyArray<NewImportPage>,
+  ) => Effect.Effect<void>;
+  /** The import's owner; undefined when the import is absent. */
+  readonly findImportOwner: (importId: ImportId) => Effect.Effect<ProfileId | undefined>;
+  /** The import's queued pages found on `parentKey` (null: its seeds), in discovery order. */
+  readonly listQueuedPages: (
+    importId: ImportId,
+    parentKey: string | null,
+  ) => Effect.Effect<ReadonlyArray<PageAttempt>>;
+  /** The page while it is queued at the attempt; undefined otherwise. */
+  readonly findQueuedPage: (
+    importId: ImportId,
+    page: PageAttempt,
+  ) => Effect.Effect<QueuedPage | undefined>;
+  /**
+   * While the index page is queued at the attempt, in one transaction: adds its links not yet in
+   * the import as its queued children (the first discoverer wins) and settles it done with its
+   * links found. Otherwise does nothing, so a stopped page adds no links.
+   */
+  readonly settleIndexPage: (
+    importId: ImportId,
+    page: PageAttempt,
+    links: ReadonlyArray<NewImportPage>,
+  ) => Effect.Effect<void>;
+  /**
+   * While the job page is queued at the attempt, in one transaction: records the profile's import
+   * of the job (`page_key`) in the import log and settles the page done, new when this insert
+   * recorded it. Returns the page's stored `is_new` when it is done at the attempt, by this call or
+   * an earlier one; undefined otherwise (stopped, or retried since).
+   */
+  readonly settleJobPage: (
+    importId: ImportId,
+    page: PageAttempt,
+    profileId: ProfileId,
+  ) => Effect.Effect<boolean | undefined>;
+  /** Marks the page failed with a safe message while it is queued at the attempt. */
+  readonly failPage: (importId: ImportId, page: PageAttempt, error: string) => Effect.Effect<void>;
+  /** The import's failed pages, in discovery order. */
+  readonly listFailedPages: (importId: ImportId) => Effect.Effect<ReadonlyArray<PageAttempt>>;
+  /** Queues each page again at its next attempt while it is still failed at the given one. */
+  readonly requeuePages: (
+    importId: ImportId,
+    pages: ReadonlyArray<PageAttempt>,
+  ) => Effect.Effect<void>;
+  /**
+   * Marks the import's queued pages failed "Import stopped". Serialized with index and job page
+   * settles, so no page is added or settled done after it.
+   */
+  readonly stopImport: (importId: ImportId) => Effect.Effect<void>;
+  /** The profile's `limit` newest imports, newest first, with status and counts derived. */
+  readonly listImports: (
+    profileId: ProfileId,
+    limit: number,
+  ) => Effect.Effect<ReadonlyArray<ImportSummary>>;
+  /**
+   * Up to `limit` of the pages found from the seed (the seed first), in discovery order after
+   * `cursor`; `next` is the last one's position while more follow.
+   */
+  readonly listImportPages: (
+    importId: ImportId,
+    seedKey: string,
+    cursor: number | undefined,
+    limit: number,
+  ) => Effect.Effect<ListImportPagesOutput>;
 
   // ---- import log
   /** Records that the profile imported the job; repeats keep the first import. */
@@ -419,6 +510,263 @@ export const layer = Layer.effect(
             set: { classifierResults: sql`${computed} || ${stored}`, revision: nextMatchRevision },
           });
       }, Effect.orDie),
+      createImport: Effect.fn("createImport")(function* (importId, profileId, seeds) {
+        yield* db
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              const created = yield* tx
+                .insert(imports)
+                .values({ id: importId, profileId })
+                .onConflictDoNothing()
+                .returning({ id: imports.id });
+              if (created.length === 0 || seeds.length === 0) return;
+              yield* tx
+                .insert(importPages)
+                .values(
+                  seeds.map(({ key, url, kind }) => ({
+                    importId,
+                    pageKey: key,
+                    url: url.href,
+                    kind,
+                    seedKey: key,
+                  })),
+                )
+                .onConflictDoNothing();
+            }),
+          )
+          .pipe(Effect.catchIf(isDatabaseError, Effect.die));
+      }, Effect.orDie),
+      findImportOwner: Effect.fn("findImportOwner")(function* (importId) {
+        const [row] = yield* db
+          .select({ profileId: imports.profileId })
+          .from(imports)
+          .where(eq(imports.id, importId));
+        return row && (yield* Schema.decodeUnknownEffect(profileIdSchema)(row.profileId));
+      }, Effect.orDie),
+      listQueuedPages: Effect.fn("listQueuedPages")(function* (importId, parentKey) {
+        return yield* db
+          .select(pageAttemptColumns)
+          .from(importPages)
+          .where(
+            and(
+              eq(importPages.importId, importId),
+              parentKey === null
+                ? isNull(importPages.parentKey)
+                : eq(importPages.parentKey, parentKey),
+              eq(importPages.status, "queued"),
+            ),
+          )
+          .orderBy(asc(importPages.seq));
+      }, Effect.orDie),
+      findQueuedPage: Effect.fn("findQueuedPage")(function* (importId, page) {
+        const [row] = yield* db
+          .select({ url: importPages.url, kind: importPages.kind, profileId: imports.profileId })
+          .from(importPages)
+          .innerJoin(imports, eq(imports.id, importPages.importId))
+          .where(queuedAt(importId, page));
+        if (!row) return undefined;
+        return {
+          url: new URL(row.url),
+          kind: row.kind,
+          profileId: yield* Schema.decodeUnknownEffect(profileIdSchema)(row.profileId),
+        };
+      }, Effect.orDie),
+      settleIndexPage: Effect.fn("settleIndexPage")(function* (importId, page, links) {
+        yield* db
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              const [parent] = yield* lockQueuedPage(tx, importId, page);
+              if (!parent) return;
+              if (links.length > 0) {
+                yield* tx
+                  .insert(importPages)
+                  .values(
+                    // In key order, so settles sharing links lock their rows in the same order.
+                    [...links].sort(byKey).map(({ key, url, kind }) => ({
+                      importId,
+                      pageKey: key,
+                      url: url.href,
+                      kind,
+                      seedKey: parent.seedKey,
+                      parentKey: page.pageKey,
+                    })),
+                  )
+                  .onConflictDoNothing();
+              }
+              yield* tx
+                .update(importPages)
+                .set({ status: "done", linksFound: links.length, error: null })
+                .where(queuedAt(importId, page));
+            }),
+          )
+          .pipe(Effect.catchIf(isDatabaseError, Effect.die));
+      }, Effect.orDie),
+      settleJobPage: Effect.fn("settleJobPage")(function* (importId, page, profileId) {
+        return yield* db
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              const [queued] = yield* lockQueuedPage(tx, importId, page);
+              if (queued) {
+                const recorded = yield* tx
+                  .insert(importLog)
+                  .values({ profileId, jobId: page.pageKey })
+                  .onConflictDoNothing()
+                  .returning({ jobId: importLog.jobId });
+                yield* tx
+                  .update(importPages)
+                  .set({ status: "done", isNew: recorded.length > 0, error: null })
+                  .where(queuedAt(importId, page));
+              }
+              const [settled] = yield* tx
+                .select({ isNew: importPages.isNew })
+                .from(importPages)
+                .where(
+                  and(
+                    pageKeyOf(importId, page.pageKey),
+                    eq(importPages.attempt, page.attempt),
+                    eq(importPages.status, "done"),
+                  ),
+                );
+              return settled?.isNew ?? undefined;
+            }),
+          )
+          .pipe(Effect.catchIf(isDatabaseError, Effect.die));
+      }, Effect.orDie),
+      failPage: Effect.fn("failPage")(function* (importId, page, error) {
+        yield* db
+          .update(importPages)
+          .set({ status: "failed", error })
+          .where(queuedAt(importId, page));
+      }, Effect.orDie),
+      listFailedPages: Effect.fn("listFailedPages")(function* (importId) {
+        return yield* db
+          .select(pageAttemptColumns)
+          .from(importPages)
+          .where(and(eq(importPages.importId, importId), eq(importPages.status, "failed")))
+          .orderBy(asc(importPages.seq));
+      }, Effect.orDie),
+      requeuePages: Effect.fn("requeuePages")(function* (importId, pages) {
+        if (pages.length === 0) return;
+        yield* db
+          .update(importPages)
+          .set({
+            status: "queued",
+            attempt: sql`${importPages.attempt} + 1`,
+            isNew: null,
+            linksFound: null,
+            error: null,
+          })
+          .where(
+            and(
+              eq(importPages.importId, importId),
+              eq(importPages.status, "failed"),
+              sql`(${importPages.pageKey}, ${importPages.attempt}) in (${sql.join(
+                pages.map(({ pageKey, attempt }) => sql`(${pageKey}, ${attempt}::int)`),
+                sql`, `,
+              )})`,
+            ),
+          );
+      }, Effect.orDie),
+      stopImport: Effect.fn("stopImport")(function* (importId) {
+        yield* db
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              // Waits for running settles, which share-lock the import; its UPDATE then sees
+              // every page they added.
+              yield* tx
+                .select({ id: imports.id })
+                .from(imports)
+                .where(eq(imports.id, importId))
+                .for("update");
+              yield* tx
+                .update(importPages)
+                .set({ status: "failed", error: importStoppedMessage })
+                .where(and(eq(importPages.importId, importId), eq(importPages.status, "queued")));
+            }),
+          )
+          .pipe(Effect.catchIf(isDatabaseError, Effect.die));
+      }, Effect.orDie),
+      listImports: Effect.fn("listImports")(function* (profileId, limit) {
+        const listed = yield* db
+          .select({ id: imports.id, createdAt: imports.createdAt })
+          .from(imports)
+          .where(eq(imports.profileId, profileId))
+          .orderBy(desc(imports.createdAt), desc(imports.id))
+          .limit(limit);
+        if (listed.length === 0) return [];
+        const importIds = listed.map(({ id }) => id);
+        const tallies = yield* db
+          .select({
+            importId: importPages.importId,
+            seedKey: importPages.seedKey,
+            status: importPages.status,
+            kind: importPages.kind,
+            isNew: importPages.isNew,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(importPages)
+          .where(inArray(importPages.importId, importIds))
+          .groupBy(
+            importPages.importId,
+            importPages.seedKey,
+            importPages.status,
+            importPages.kind,
+            importPages.isNew,
+          );
+        const seedRows = yield* db
+          .select(pageColumns)
+          .from(importPages)
+          .where(and(inArray(importPages.importId, importIds), isNull(importPages.parentKey)))
+          .orderBy(asc(importPages.seq));
+        const linksAdded = yield* countChildren(importIds, seedRows);
+        const countsOf = (importId: string, seedKey?: string) => {
+          const counts = emptyCounts();
+          for (const tally of tallies) {
+            if (tally.importId !== importId) continue;
+            if (seedKey !== undefined && tally.seedKey !== seedKey) continue;
+            counts[outcomeOf(tally)] += tally.count;
+          }
+          return counts;
+        };
+        return yield* Effect.forEach(listed, ({ id, createdAt }) =>
+          Effect.gen(function* () {
+            const counts = countsOf(id);
+            const seeds = seedRows.filter((row) => row.importId === id);
+            return yield* Schema.decodeUnknownEffect(importSummarySchema)({
+              importId: id,
+              createdAt: createdAt.toISOString(),
+              status: counts.queued > 0 ? "running" : "finished",
+              counts,
+              seeds: seeds.map((row) => ({
+                page: pageOf(row, linksAdded),
+                counts: countsOf(id, row.pageKey),
+              })),
+            });
+          }),
+        );
+      }, Effect.orDie),
+      listImportPages: Effect.fn("listImportPages")(function* (importId, seedKey, cursor, limit) {
+        const rows = yield* db
+          .select(pageColumns)
+          .from(importPages)
+          .where(
+            and(
+              eq(importPages.importId, importId),
+              eq(importPages.seedKey, seedKey),
+              cursor === undefined ? undefined : gt(importPages.seq, cursor),
+            ),
+          )
+          .orderBy(asc(importPages.seq))
+          .limit(limit + 1);
+        const items = rows.slice(0, limit);
+        const linksAdded = yield* countChildren([importId], items);
+        return {
+          items: yield* Effect.forEach(items, (row) =>
+            Schema.decodeUnknownEffect(importPageSchema)(pageOf(row, linksAdded)),
+          ),
+          next: rows.length > limit ? (items.at(-1)?.seq ?? null) : null,
+        };
+      }, Effect.orDie),
       recordImport: Effect.fn("recordImport")(function* (profileId, jobId) {
         yield* db.insert(importLog).values({ profileId, jobId }).onConflictDoNothing();
       }, Effect.orDie),
@@ -470,8 +818,132 @@ export const layer = Layer.effect(
         );
       }, Effect.orDie),
     });
+
+    /** Children per index page, keyed by `importId` and page key, for the given pages. */
+    function countChildren(
+      importIds: ReadonlyArray<string>,
+      parents: ReadonlyArray<{ pageKey: string; kind: PageKind }>,
+    ) {
+      const parentKeys = parents.filter(({ kind }) => kind === "index").map((row) => row.pageKey);
+      if (parentKeys.length === 0) return Effect.succeed(new Map<string, number>());
+      return db
+        .select({
+          importId: importPages.importId,
+          parentKey: importPages.parentKey,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(importPages)
+        .where(
+          and(
+            inArray(importPages.importId, [...importIds]),
+            inArray(importPages.parentKey, parentKeys),
+          ),
+        )
+        .groupBy(importPages.importId, importPages.parentKey)
+        .pipe(
+          Effect.map(
+            (rows) =>
+              new Map(rows.map((row) => [childKey(row.importId, row.parentKey ?? ""), row.count])),
+          ),
+        );
+    }
   }),
 );
+
+/** The import page at `pageKey`. */
+const pageKeyOf = (importId: ImportId, pageKey: string) =>
+  and(eq(importPages.importId, importId), eq(importPages.pageKey, pageKey));
+
+/** The page, while it is queued at the attempt. */
+const queuedAt = (importId: ImportId, page: PageAttempt) =>
+  and(
+    pageKeyOf(importId, page.pageKey),
+    eq(importPages.status, "queued"),
+    eq(importPages.attempt, page.attempt),
+  );
+
+/** The safe message of a page failed by a stop or a cancelled visit. */
+export const importStoppedMessage = "Import stopped";
+
+/**
+ * In a settle's transaction: share-locks the import (so a concurrent `stopImport` waits for the
+ * settle), then locks the page while it is queued at the attempt; returns it, or nothing.
+ */
+const lockQueuedPage = (
+  tx: Parameters<Parameters<Database.Interface["transaction"]>[0]>[0],
+  importId: ImportId,
+  page: PageAttempt,
+) =>
+  Effect.andThen(
+    tx.select({ id: imports.id }).from(imports).where(eq(imports.id, importId)).for("share"),
+    tx
+      .select({ seedKey: importPages.seedKey })
+      .from(importPages)
+      .where(queuedAt(importId, page))
+      .for("update"),
+  );
+
+const pageAttemptColumns = { pageKey: importPages.pageKey, attempt: importPages.attempt };
+
+const pageColumns = {
+  importId: importPages.importId,
+  pageKey: importPages.pageKey,
+  url: importPages.url,
+  kind: importPages.kind,
+  seedKey: importPages.seedKey,
+  seq: importPages.seq,
+  status: importPages.status,
+  isNew: importPages.isNew,
+  linksFound: importPages.linksFound,
+  error: importPages.error,
+};
+
+type PageRow = Pick<
+  typeof importPages.$inferSelect,
+  "importId" | "pageKey" | "url" | "kind" | "seedKey" | "status" | "isNew" | "linksFound" | "error"
+>;
+
+const byKey = (a: { key: string }, b: { key: string }) =>
+  a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+
+const childKey = (importId: string, pageKey: string) => JSON.stringify([importId, pageKey]);
+
+/** A stored page as the API shows it, before decoding; a done index page's links added counted. */
+function pageOf(row: PageRow, linksAdded: ReadonlyMap<string, number>) {
+  const base = { key: row.pageKey, url: row.url, seedKey: row.seedKey, kind: row.kind };
+  switch (row.status) {
+    case "queued":
+      return { ...base, status: row.status };
+    case "failed":
+      return { ...base, status: row.status, error: row.error };
+    case "done":
+      return row.kind === "job"
+        ? { ...base, status: row.status, jobId: row.pageKey, isNew: row.isNew }
+        : {
+            ...base,
+            status: row.status,
+            linksFound: row.linksFound,
+            linksAdded: linksAdded.get(childKey(row.importId, row.pageKey)) ?? 0,
+          };
+  }
+}
+
+/** Counts with every outcome at zero. */
+const emptyCounts = (): Record<PageOutcome, number> =>
+  Object.fromEntries(pageOutcomeSchema.literals.map((outcome) => [outcome, 0])) as Record<
+    PageOutcome,
+    number
+  >;
+
+/** A page's outcome, from its status, kind and `is_new`. */
+const outcomeOf = (row: Pick<PageRow, "status" | "kind" | "isNew">): PageOutcome =>
+  row.status !== "done"
+    ? row.status
+    : row.kind === "index"
+      ? "indexDone"
+      : row.isNew
+        ? "jobNew"
+        : "jobAlreadyImported";
 
 const analysisColumns = {
   jobId: jobAnalyses.jobId,

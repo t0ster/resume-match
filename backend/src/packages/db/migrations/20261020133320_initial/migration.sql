@@ -103,6 +103,28 @@ CREATE TABLE "pipeline"."import_log" (
 	CONSTRAINT "import_log_pkey" PRIMARY KEY("profile_id","job_id")
 );
 --> statement-breakpoint
+CREATE TABLE "pipeline"."import_pages" (
+	"import_id" uuid,
+	"page_key" text,
+	"url" text NOT NULL,
+	"kind" text NOT NULL,
+	"seed_key" text NOT NULL,
+	"parent_key" text,
+	"seq" bigserial,
+	"status" text DEFAULT 'queued' NOT NULL,
+	"attempt" integer DEFAULT 0 NOT NULL,
+	"is_new" boolean,
+	"links_found" integer,
+	"error" text,
+	CONSTRAINT "import_pages_pkey" PRIMARY KEY("import_id","page_key")
+);
+--> statement-breakpoint
+CREATE TABLE "pipeline"."imports" (
+	"id" uuid PRIMARY KEY,
+	"profile_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "pipeline"."job_analyses" (
 	"job_id" text PRIMARY KEY,
 	"structured" jsonb,
@@ -203,12 +225,16 @@ CREATE INDEX "match_list_items_profile_id_job_id_idx" ON "job_list"."match_list_
 CREATE INDEX "note_tags_user_tag_seq_idx" ON "note_tags" ("user_id","tag","note_seq");--> statement-breakpoint
 CREATE INDEX "notes_live_user_seq_idx" ON "notes" ("user_id","seq") WHERE ("deleted_at" is null);--> statement-breakpoint
 CREATE INDEX "import_log_job_id_profile_id_idx" ON "pipeline"."import_log" ("job_id","profile_id");--> statement-breakpoint
+CREATE INDEX "import_pages_seed_idx" ON "pipeline"."import_pages" ("import_id","seed_key","seq");--> statement-breakpoint
+CREATE INDEX "import_pages_parent_idx" ON "pipeline"."import_pages" ("import_id","parent_key");--> statement-breakpoint
+CREATE INDEX "imports_profile_id_created_at_idx" ON "pipeline"."imports" ("profile_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "matches_job_id_idx" ON "pipeline"."matches" ("job_id","resume_version_id");--> statement-breakpoint
 CREATE INDEX "resume_analyses_profile_id_idx" ON "pipeline"."resume_analyses" ("profile_id","resume_version_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "resume_versions_one_original_per_resume" ON "profile"."resume_versions" ("resume_id") WHERE ("parent_id" is null);--> statement-breakpoint
 ALTER TABLE "job_list"."entry_labels" ADD CONSTRAINT "entry_labels_label_id_labels_id_fkey" FOREIGN KEY ("label_id") REFERENCES "job_list"."labels"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "job_list"."entry_labels" ADD CONSTRAINT "entry_labels_entry_fk" FOREIGN KEY ("profile_id","job_id") REFERENCES "job_list"."entries"("profile_id","job_id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "note_tags" ADD CONSTRAINT "note_tags_note_fk" FOREIGN KEY ("user_id","note_id") REFERENCES "notes"("user_id","id") ON DELETE CASCADE;--> statement-breakpoint
+ALTER TABLE "pipeline"."import_pages" ADD CONSTRAINT "import_pages_import_id_imports_id_fkey" FOREIGN KEY ("import_id") REFERENCES "pipeline"."imports"("id");--> statement-breakpoint
 ALTER TABLE "profile"."resume_versions" ADD CONSTRAINT "resume_versions_resume_id_resumes_id_fkey" FOREIGN KEY ("resume_id") REFERENCES "profile"."resumes"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "profile"."resume_versions" ADD CONSTRAINT "resume_versions_parent_fk" FOREIGN KEY ("resume_id","parent_id") REFERENCES "profile"."resume_versions"("resume_id","id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "profile"."resumes" ADD CONSTRAINT "resumes_profile_id_profiles_id_fkey" FOREIGN KEY ("profile_id") REFERENCES "profile"."profiles"("id") ON DELETE CASCADE;

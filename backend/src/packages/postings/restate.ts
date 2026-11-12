@@ -1,10 +1,10 @@
 /**
- * Restate contracts of postings: finding or fetching jobs by URL and reading searches. Schemas and
+ * Restate contracts of postings: finding or fetching jobs by URL and reading index pages. Schemas and
  * declared failures only; `./restate.handlers` implements them.
  *
  * Every request to a job site goes through {@link SiteFetch}, which holds a durable per-source
  * semaphore permit, so at most `permitsPerSite` (`./restate.handlers`) run at once per job source,
- * across all callers. pipeline's import batches call {@link JobFetching}.
+ * across all callers. pipeline's imports call {@link JobFetching}.
  *
  * Database failures are defects: a step retries them, then the invocation fails; declared failures
  * are final.
@@ -28,16 +28,12 @@ import {
   JobPageUnavailable,
   JobPageUnreadable,
   NotAJobPageUrl,
-  NotASearchUrl,
-  searchPageSchema,
+  NotAnIndexUrl,
+  indexPageSchema,
   UnsupportedJobSite,
 } from "#packages/job-scraper/schema";
 
-import {
-  JobConversionFailed,
-  SalaryEvidenceNotFound,
-  SearchFoundNoJobs,
-} from "./lib/sources/schema";
+import { JobConversionFailed, SalaryEvidenceNotFound } from "./lib/sources/schema";
 import { importUrlSchema, storedPostingSchema } from "./schema";
 
 /** Failures of finding or fetching a job by URL. */
@@ -60,21 +56,20 @@ export const findJobError = Schema.Union([
 /** Failures of finding or fetching a job by URL. */
 export type FindJobError = typeof findJobError.Type;
 
-/** Failures of reading a whole search. */
-export const searchJobUrlsError = Schema.Union([
+/** Failures of reading one index page. */
+export const readIndexPageError = Schema.Union([
   UnsupportedJobSite,
-  NotASearchUrl,
-  SearchFoundNoJobs,
+  NotAnIndexUrl,
   JobPageNotFound,
   JobPageUnavailable,
   JobPageRequestRejected,
   JobPageUnreadable,
 ]);
 
-/** Failures of reading a whole search. */
-export type SearchJobUrlsError = typeof searchJobUrlsError.Type;
+/** Failures of reading one index page. */
+export type ReadIndexPageError = typeof readIndexPageError.Type;
 
-/** Finds stored jobs by URL, fetches absent ones, and reads searches. */
+/** Finds stored jobs by URL, fetches absent ones, and reads index pages. */
 export const JobFetching = Restate.service(
   "JobFetching",
   {
@@ -87,14 +82,11 @@ export const JobFetching = Restate.service(
       success: storedPostingSchema,
       error: findJobError,
     }),
-    /**
-     * A search's job page URLs, deduplicated, in page order: every page from the submitted one to
-     * the last, one durable step per page. Fails `SearchFoundNoJobs` when it lists none.
-     */
-    searchJobUrls: Restate.handler({
+    /** One index page's links: job pages, other index pages and its next page. */
+    readIndexPage: Restate.handler({
       input: importUrlSchema,
-      success: Schema.Array(importUrlSchema),
-      error: searchJobUrlsError,
+      success: indexPageSchema,
+      error: readIndexPageError,
     }),
   },
   { ingressPrivate: true },
@@ -120,18 +112,11 @@ export const SiteFetch = Restate.service(
         JobPageUnreadable,
       ]),
     }),
-    /** Fetches and reads one search page. */
-    readSearchPage: Restate.handler({
+    /** Fetches and reads one index page. */
+    readIndexPage: Restate.handler({
       input: importUrlSchema,
-      success: searchPageSchema,
-      error: Schema.Union([
-        UnsupportedJobSite,
-        NotASearchUrl,
-        JobPageNotFound,
-        JobPageUnavailable,
-        JobPageRequestRejected,
-        JobPageUnreadable,
-      ]),
+      success: indexPageSchema,
+      error: readIndexPageError,
     }),
   },
   { ingressPrivate: true },

@@ -149,8 +149,11 @@ const pipelineHandlers = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const pipeline = yield* Pipeline.Service;
     return handlers.handleAll({
-      importUrls: ({ payload }) => pipeline.importUrls(payload),
+      startImport: ({ payload }) => pipeline.startImport(payload),
       listImports: ({ payload }) => pipeline.listImports(payload),
+      listImportPages: ({ payload }) => pipeline.listImportPages(payload),
+      retryImport: ({ payload }) => pipeline.retryImport(payload),
+      stopImport: ({ payload }) => pipeline.stopImport(payload),
     });
   }),
 ).pipe(Layer.provide(Pipeline.layer));

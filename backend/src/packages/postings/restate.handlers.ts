@@ -14,15 +14,13 @@ import { Semaphores } from "#lib/semaphores";
 import {
   crawledJobSchema,
   type JobSource,
-  type SearchPage,
-  searchPageSchema,
+  indexPageSchema,
   UnsupportedJobSite,
 } from "#packages/job-scraper/schema";
 import { JobScraper } from "#packages/job-scraper/service";
 
 import { storeCrawledJob } from "./lib/job-fetching";
 import { identifyJob } from "./lib/sources/identify-job";
-import { SearchFoundNoJobs } from "./lib/sources/schema";
 import { JobSources } from "./lib/sources/service";
 import { PostingsStore } from "./lib/store";
 import { type FindJobError, findJobError, JobFetching, SiteFetch } from "./restate";
@@ -102,20 +100,7 @@ const jobFetchingHandlers = JobFetching.toLayer(
           retry: { while: (error: FindJobError) => retryableFindJobErrors[error._tag] },
         });
       }),
-    searchJobUrls: (url) =>
-      Effect.gen(function* () {
-        const jobUrls = new Map<string, URL>();
-        const visited = new Set<string>();
-        let pageUrl: URL | undefined = url;
-        while (pageUrl && !visited.has(pageUrl.href)) {
-          visited.add(pageUrl.href);
-          const page: SearchPage = yield* siteFetch.readSearchPage(pageUrl);
-          for (const jobUrl of page.jobUrls) jobUrls.set(jobUrl.href, jobUrl);
-          pageUrl = page.nextPageUrl;
-        }
-        if (jobUrls.size === 0) return yield* new SearchFoundNoJobs({ url: url.href });
-        return [...jobUrls.values()];
-      }),
+    readIndexPage: (url) => siteFetch.readIndexPage(url),
   },
   handlerOptions,
 );
@@ -132,13 +117,13 @@ const siteFetchHandlers = SiteFetch.toLayer(
           retry: retryUnavailable,
         },
       ).pipe(withSitePermit(url)),
-    readSearchPage: (url) =>
+    readIndexPage: (url) =>
       Restate.run(
-        "read-search-page",
-        Effect.flatMap(JobScraper.Service, (scraper) => scraper.readSearchPage(url)),
+        "read-index-page",
+        Effect.flatMap(JobScraper.Service, (scraper) => scraper.readIndexPage(url)),
         {
-          success: searchPageSchema,
-          error: SiteFetch.handlers.readSearchPage.error,
+          success: indexPageSchema,
+          error: SiteFetch.handlers.readIndexPage.error,
           retry: retryUnavailable,
         },
       ).pipe(withSitePermit(url)),

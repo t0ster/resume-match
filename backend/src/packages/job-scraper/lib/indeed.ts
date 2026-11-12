@@ -6,7 +6,7 @@ import type { HTMLElement } from "node-html-parser";
 import type { MarkdownWithMeta } from "#lib/markdown";
 
 import { type IndeedJobMeta, indeedJobTypeSchema, indeedRemoteWorkSchema } from "../indeed.schema";
-import { NotAJobPageUrl, NotASearchUrl } from "../schema";
+import { NotAJobPageUrl, NotAnIndexUrl } from "../schema";
 import { fetchPage, parseJson, readPage, UnrecognizedContent } from "./page";
 
 const absent = <S extends Schema.Top>(schema: S) => Schema.optional(Schema.NullOr(schema));
@@ -42,16 +42,14 @@ const rootPropsSchema = Schema.Struct({
   }),
 });
 
-/** Indeed searches are not supported. */
-export function isSearchUrl(_url: URL): boolean {
-  return false;
-}
+/** Indeed has no index pages. */
+export const indexKey = (_url: URL): string | undefined => undefined;
 
-/** Indeed searches are not supported. */
-export const readSearchPage = Effect.fn("readSearchPage")(function* (
+/** Indeed index pages are not supported. */
+export const readIndexPage = Effect.fn("readIndexPage")(function* (
   pageUrl: URL,
-): Effect.fn.Return<never, NotASearchUrl, HttpClient.HttpClient> {
-  return yield* Effect.fail(new NotASearchUrl({ url: pageUrl.href }));
+): Effect.fn.Return<never, NotAnIndexUrl, HttpClient.HttpClient> {
+  return yield* Effect.fail(new NotAnIndexUrl({ url: pageUrl.href }));
 });
 
 /** The job key of an `https://{www,<cc>}.indeed.com/viewjob?jk=<jk>` URL. */
