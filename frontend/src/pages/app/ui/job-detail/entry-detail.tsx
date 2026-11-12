@@ -25,6 +25,7 @@ import type {
   ResumePickerItem,
 } from "../../model/types"
 import { longDate, monthLabel } from "../../model/format"
+import { versionsForJob } from "../../model/resume-scope"
 import { useJobDetail } from "../../state/use-job-detail"
 import type {
   JobDetailState,
@@ -101,19 +102,28 @@ export function EntryDetail({
   onClose: () => void
   className?: string
 }) {
+  const [editingVersionId, setEditingVersionId] = useState<string>()
+  const [readyVersionId, setReadyVersionId] = useState<string>()
+  const selectVersion = (id: string) => {
+    setEditingVersionId(undefined)
+    onPickedVersionChange(id)
+  }
   const inspected = item.matches.find(
     (match) => match.resumeId === inspectedResumeId
   )
-  const inspectedResume = resumes.find(
+  const sourceResume = resumes.find(
     (candidate) => candidate.id === inspectedResumeId
   )
-  // The picked version when it is a row of Compare versions; else the best one.
+  const inspectedResume = sourceResume && {
+    ...sourceResume,
+    versions: versionsForJob(sourceResume.versions, item.id),
+  }
   const selectedVersionId =
-    inspectedResume &&
-    inspectedResume.versions.length > 1 &&
-    inspectedResume.versions.some(({ id }) => id === pickedVersionId)
-      ? pickedVersionId
-      : inspected?.resumeVersionId
+    inspectedResume?.versions.find(({ id }) => id === pickedVersionId)?.id ??
+    inspectedResume?.versions.find(
+      ({ id }) => id === inspected?.resumeVersionId
+    )?.id ??
+    inspectedResume?.versions[0]?.id
   const { job, match } = useJobDetail(item.id, selectedVersionId)
   const selectedMatch =
     job.kind === "loaded"
@@ -218,14 +228,18 @@ export function EntryDetail({
           )}
         </div>
         {inspectedResume &&
-          inspectedResume.versions.length > 1 &&
           selectedVersionId !== undefined &&
           job.kind === "loaded" && (
             <VersionComparison
               resume={inspectedResume}
               versionMatches={job.detail.versionMatches}
               selectedVersionId={selectedVersionId}
-              onSelect={onPickedVersionChange}
+              onSelect={selectVersion}
+              canCreate={readyVersionId === selectedVersionId}
+              onNewVersion={() => {
+                setTab("resume")
+                setEditingVersionId(selectedVersionId)
+              }}
             />
           )}
         {detail ? (
@@ -256,6 +270,13 @@ export function EntryDetail({
   )
   const sidePanel = (
     <SidePanel
+      key={item.id}
+      jobId={item.id}
+      editing={editingVersionId === selectedVersionId}
+      onEditingChange={(editing) =>
+        setEditingVersionId(editing ? selectedVersionId : undefined)
+      }
+      onReady={setReadyVersionId}
       docked={docked}
       tab={tab}
       onTabChange={setTab}
@@ -276,18 +297,19 @@ export function EntryDetail({
           </p>
         )
       }
-      onVersionChange={onPickedVersionChange}
+      onVersionChange={selectVersion}
       resume={
-        selectedVersionId === undefined || inspectedResumeId === undefined
+        selectedVersion === undefined || inspectedResumeId === undefined
           ? undefined
           : {
               resumeId: inspectedResumeId,
-              resumeVersionId: selectedVersionId,
-              originalVersionId: inspectedResume?.versions.find(
+              resumeVersionId: selectedVersion.id,
+              originalVersionId: sourceResume?.versions.find(
                 ({ parentId }) => parentId === null
               )?.id,
+              matchingScope: selectedVersion.matchingScope,
               resumeTitle: inspectedResume?.title ?? "Resume",
-              versionTitle: selectedVersion?.title ?? "Version",
+              versionTitle: selectedVersion.title,
               citation: citation?.citation,
             }
       }

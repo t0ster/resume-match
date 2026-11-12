@@ -44,11 +44,19 @@ const resumeStatus = (
 
 /** A version as the API lists it, with its status from `analyses`. */
 const versionSummary = (
-  { resumeVersionId, parentId, title, createdAt, textStatus }: Profile.StoredResumeVersion,
+  {
+    resumeVersionId,
+    parentId,
+    matchingScope,
+    title,
+    createdAt,
+    textStatus,
+  }: Profile.StoredResumeVersion,
   analyses: ReadonlyMap<ResumeVersionId, ResumeAnalysis>,
 ) => ({
   id: resumeVersionId,
   parentId,
+  matchingScope,
   title,
   createdAt,
   status: resumeStatus(textStatus, analyses.get(resumeVersionId)),
@@ -97,6 +105,7 @@ const profileHandlers = HttpApiBuilder.group(
           }));
         }),
       createResumeVersion: ({ payload }) => profile.createResumeVersion(payload),
+      enableGlobalMatching: ({ payload }) => profile.enableGlobalMatching(payload),
       getResumeVersion: ({ payload: { userId, resumeVersionId } }) =>
         Effect.gen(function* () {
           const profileId = yield* profile.getProfileId(userId);

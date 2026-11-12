@@ -16,10 +16,12 @@ import {
   ResumeAlreadyExists,
   ResumeNotFound,
   ResumeVersionAlreadyExists,
+  ResumeVersionNotFound,
+  globalMatchingEnabledSchema,
   resumeVersionAddedSchema,
   resumeVersionIdSchema,
 } from "./schema";
-import { ResumeVersionAddedListener } from "./service";
+import { GlobalMatchingEnabledListener, ResumeVersionAddedListener } from "./service";
 
 const journalRetention = "0 seconds";
 
@@ -156,8 +158,26 @@ const resumeProcessingHandlers = ProfileRestate.ResumeProcessing.toLayer(
   },
 ).pipe(Layer.provide([ProfileStore.layer, ResumeExtraction.layer]));
 
-/** Profile's Restate handlers; the endpoint provides {@link ResumeVersionAddedListener}. */
+const resumeMatchingHandlers = ProfileRestate.ResumeMatching.toLayer({
+  enableGlobalMatching: (input) =>
+    Effect.gen(function* () {
+      const store = yield* ProfileStore.Service;
+      const event = yield* Restate.run(
+        "enable-global-matching",
+        store.enableGlobalMatching(input),
+        {
+          success: globalMatchingEnabledSchema,
+          error: ResumeVersionNotFound,
+        },
+      );
+      // Re-sending after a repeated promotion is safe: matching fills only missing results.
+      yield* (yield* GlobalMatchingEnabledListener).globalMatchingEnabled(event);
+    }),
+}).pipe(Layer.provide(ProfileStore.layer));
+
+/** Profile's Restate handlers; the endpoint provides its durable listeners. */
 export const ProfileRestateHandlers = Layer.mergeAll(
   resumeCreationHandlers,
   resumeProcessingHandlers,
+  resumeMatchingHandlers,
 );

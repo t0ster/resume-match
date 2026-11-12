@@ -46,6 +46,7 @@ import {
   type ResumeVersionId,
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
+import type { Profile } from "#packages/profile/service";
 import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
 import {
@@ -107,6 +108,9 @@ export interface StoredMatchSummary {
   classifiers: MatchClassifierResults;
 }
 
+/** A ready version with the matching scope that limits which of its matches are read. */
+type ScopedVersion = Pick<Profile.StoredResumeVersion, "resumeVersionId" | "matchingScope">;
+
 /**
  * Which job list page to read. `scope`: the versions whose jobs are listed (jobs with a match of
  * one); undefined lists every job. Best match scores by the scope's versions, else `readyVersions`.
@@ -115,7 +119,7 @@ export interface JobListPageQuery extends Pick<
   ListJobEntriesInput,
   "folder" | "sort" | "resumeId" | "query" | "cursor" | "limit" | "counts"
 > {
-  readyVersions: ReadonlyArray<{ resumeId: ResumeId; resumeVersionId: ResumeVersionId }>;
+  readyVersions: ReadonlyArray<ScopedVersion & { resumeId: ResumeId }>;
   scope: ReadonlyArray<ResumeVersionId> | undefined;
 }
 
@@ -184,7 +188,7 @@ export interface Interface {
   ) => Effect.Effect<StoredJobListPage, InvalidCursor>;
   /** The copied matches of `resumeVersionIds` against `jobIds`; empty when either is empty. */
   readonly findMatches: (
-    resumeVersionIds: ReadonlyArray<ResumeVersionId>,
+    versions: ReadonlyArray<ScopedVersion>,
     jobIds: ReadonlyArray<JobId>,
   ) => Effect.Effect<ReadonlyArray<StoredMatchSummary>>;
   /** Atomically edits one owned label on locked profile jobs; repeats retain membership timestamps. */
@@ -360,10 +364,10 @@ export const layer = Layer.effect(
     /** The versions' stored matches for the jobs, with their stored summaries. */
     const findMatchSummaries = Effect.fnUntraced(function* (
       reader: Reader,
-      resumeVersionIds: ReadonlyArray<ResumeVersionId>,
+      versions: ReadonlyArray<ScopedVersion>,
       jobIds: ReadonlyArray<JobId>,
     ) {
-      if (resumeVersionIds.length === 0 || jobIds.length === 0) return [];
+      if (versions.length === 0 || jobIds.length === 0) return [];
       const rows = yield* reader
         .select({
           jobId: matchListItems.jobId,
@@ -381,7 +385,7 @@ export const layer = Layer.effect(
         .from(matchListItems)
         .where(
           and(
-            inArray(matchListItems.resumeVersionId, [...resumeVersionIds]),
+            eligibleMatches(matchListItems, versions),
             inArray(matchListItems.jobId, [...jobIds]),
           ),
         );
@@ -518,8 +522,12 @@ export const layer = Layer.effect(
             ? undefined
             : yield* decodeCursor(page.cursor, page.sort, filter);
         const listed = and(eq(entries.profileId, profileId), isNull(entries.deletedAt));
-        const readyVersionIds = page.readyVersions.map(({ resumeVersionId }) => resumeVersionId);
-        const versions = page.scope ?? readyVersionIds;
+        const versions =
+          page.scope === undefined
+            ? page.readyVersions
+            : page.readyVersions.filter(({ resumeVersionId }) =>
+                page.scope?.includes(resumeVersionId),
+              );
         const inScope =
           page.scope === undefined
             ? undefined
@@ -530,7 +538,7 @@ export const layer = Layer.effect(
                   .where(
                     and(
                       eq(scopeMatches.jobId, entries.jobId),
-                      inArray(scopeMatches.resumeVersionId, [...page.scope]),
+                      eligibleMatches(scopeMatches, versions),
                     ),
                   ),
               );
@@ -550,7 +558,7 @@ export const layer = Layer.effect(
             ),
           })
           .from(scopeMatches)
-          .where(inArray(scopeMatches.resumeVersionId, [...versions]))
+          .where(eligibleMatches(scopeMatches, versions))
           .groupBy(scopeMatches.jobId)
           .as("scores");
         const score = sql`${scores.best}`;
@@ -640,7 +648,7 @@ export const layer = Layer.effect(
                 const jobIds = yield* Effect.forEach(pageRows, (row) => decodeJobId(row.jobId));
                 const labelIds = yield* findLabelIds(tx, profileId, jobIds);
                 const matches = Map.groupBy(
-                  yield* findMatchSummaries(tx, readyVersionIds, jobIds),
+                  yield* findMatchSummaries(tx, page.readyVersions, jobIds),
                   (match) => match.jobId,
                 );
                 const items = yield* Effect.forEach(pageRows, (row) =>
@@ -737,15 +745,7 @@ export const layer = Layer.effect(
                         .from(entries)
                         .innerJoin(jobs, listedJobCopy)
                         .innerJoin(matchListItems, eq(matchListItems.jobId, entries.jobId))
-                        .where(
-                          and(
-                            listed,
-                            inArray(
-                              matchListItems.resumeVersionId,
-                              resumeVersions.map(({ resumeVersionId }) => resumeVersionId),
-                            ),
-                          ),
-                        ),
+                        .where(and(listed, eligibleMatches(matchListItems, resumeVersions))),
                     ).pipe(Effect.map((total) => ({ resumeId, total }))),
                 );
                 const scopeMatchCount = (condition?: SQL) =>
@@ -755,13 +755,7 @@ export const layer = Layer.effect(
                       .from(entries)
                       .innerJoin(jobs, listedJobCopy)
                       .innerJoin(matchListItems, eq(matchListItems.jobId, entries.jobId))
-                      .where(
-                        and(
-                          listed,
-                          inArray(matchListItems.resumeVersionId, [...versions]),
-                          condition,
-                        ),
-                      ),
+                      .where(and(listed, eligibleMatches(matchListItems, versions), condition)),
                   );
                 // Not joined with job copies: emptyTrash deletes entries without one too.
                 const trashAll = yield* countOf(
@@ -774,6 +768,28 @@ export const layer = Layer.effect(
                   eq(matchListItems.assessmentStatus, "processing"),
                 );
                 const matched = yield* scopeMatchCount();
+                // Count eligible listed pairs, not every job × every version.
+                const eligiblePairs = yield* countOf(
+                  tx
+                    .select({
+                      n: sql<number>`coalesce(sum(${sql.join(
+                        [
+                          sql`${versions.filter(({ matchingScope }) => matchingScope.kind === "global").length}::int`,
+                          ...versions.flatMap(({ matchingScope }) =>
+                            matchingScope.kind === "job"
+                              ? [
+                                  sql`case when ${entries.jobId} = ${matchingScope.jobId} then 1 else 0 end`,
+                                ]
+                              : [],
+                          ),
+                        ],
+                        sql` + `,
+                      )}), 0)::int`,
+                    })
+                    .from(entries)
+                    .innerJoin(jobs, listedJobCopy)
+                    .where(listed),
+                );
                 // Assessments stored (counts are non-null exactly then), some classifier result absent.
                 const unclassified = yield* scopeMatchCount(
                   and(
@@ -805,7 +821,7 @@ export const layer = Layer.effect(
                     resumes,
                     trashAll,
                     processing,
-                    pending: all * versions.length - matched,
+                    pending: eligiblePairs - matched,
                     unclassified,
                   },
                 } satisfies StoredJobListPage;
@@ -815,7 +831,7 @@ export const layer = Layer.effect(
           .pipe(Effect.catchIf(isDatabaseError, Effect.die));
       }),
       findMatches: Effect.fn("findMatches")(
-        (resumeVersionIds, jobIds) => findMatchSummaries(db, resumeVersionIds, jobIds),
+        (versions, jobIds) => findMatchSummaries(db, versions, jobIds),
         Effect.orDie,
       ),
       saveJobLabel: Effect.fn("saveJobLabel")(function* (profileId, input) {
@@ -1091,6 +1107,25 @@ const listedJobCopy = and(eq(jobs.jobId, entries.jobId), isNotNull(jobs.postingR
 
 /** A second reference to the matches table, for subqueries correlated with a listed job. */
 const scopeMatches = alias(matchListItems, "scope_matches");
+
+/** Profile supplies scopes; SQL touches only job-list's own match copies. */
+const eligibleMatches = (
+  table: typeof matchListItems | typeof scopeMatches,
+  versions: ReadonlyArray<ScopedVersion>,
+) =>
+  or(
+    inArray(
+      table.resumeVersionId,
+      versions
+        .filter(({ matchingScope }) => matchingScope.kind === "global")
+        .map(({ resumeVersionId }) => resumeVersionId),
+    ),
+    ...versions.flatMap(({ resumeVersionId, matchingScope }) =>
+      matchingScope.kind === "job"
+        ? [and(eq(table.resumeVersionId, resumeVersionId), eq(table.jobId, matchingScope.jobId))]
+        : [],
+    ),
+  );
 
 const countInt = sql<number>`count(*)::int`;
 

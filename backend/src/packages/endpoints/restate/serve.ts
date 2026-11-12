@@ -23,7 +23,10 @@ import {
 } from "#packages/pipeline/service";
 import { PostingsRestateHandlers } from "#packages/postings/restate.handlers";
 import { ProfileRestateHandlers } from "#packages/profile/restate.handlers";
-import { ResumeVersionAddedListener } from "#packages/profile/service";
+import {
+  GlobalMatchingEnabledListener,
+  ResumeVersionAddedListener,
+} from "#packages/profile/service";
 import { ResumeExportRestateHandlers } from "#packages/resume-export/restate.handlers";
 
 // Restate streams both ways over HTTP/2 (experimental in Bun.serve); without disableLogger every
@@ -31,6 +34,17 @@ import { ResumeExportRestateHandlers } from "#packages/resume-export/restate.han
 // database pool closes.
 const resumeAnalysis = Restate.client(PipelineRestate.ResumeAnalysis);
 const jobListSync = Restate.client(JobListRestate.JobListSync);
+const matchingTriggers = Restate.client(PipelineRestate.MatchingTriggers);
+
+const globalMatchingEnabledListenerLayer = Layer.succeed(
+  GlobalMatchingEnabledListener,
+  GlobalMatchingEnabledListener.of({
+    globalMatchingEnabled: ({ resumeVersionId }) =>
+      matchingTriggers
+        .matchResumeVersion({ resumeVersionId, afterJobId: null }, { discard: true })
+        .pipe(Effect.asVoid, Effect.orDie),
+  }),
+);
 
 // Producers call these inside their invocations, so the sends are journaled there.
 const resumeVersionAddedListenerLayer = Layer.succeed(
@@ -71,7 +85,9 @@ const pipelineListenersLayer = Layer.mergeAll(
 );
 
 export const restateServerLayer = Layer.mergeAll(
-  ProfileRestateHandlers.pipe(Layer.provide(resumeVersionAddedListenerLayer)),
+  ProfileRestateHandlers.pipe(
+    Layer.provide([resumeVersionAddedListenerLayer, globalMatchingEnabledListenerLayer]),
+  ),
   PostingsRestateHandlers,
   PipelineRestateHandlers.pipe(Layer.provide(pipelineListenersLayer)),
   JobListRestateHandlers,

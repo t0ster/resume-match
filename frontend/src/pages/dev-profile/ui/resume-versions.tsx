@@ -8,7 +8,7 @@ import {
 import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
 import { DateTime } from "effect"
-import { FileText, LoaderCircle, Trash2 } from "lucide-react"
+import { FileText, Layers, Target, LoaderCircle, Trash2 } from "lucide-react"
 import {
   originalVersionId,
   type ResumeSummary,
@@ -29,6 +29,7 @@ import {
 } from "#components/ui/alert-dialog"
 import {
   deleteResumeVersion,
+  enableGlobalMatching,
   renameResumeVersion,
 } from "#pages/dev-profile/api/profile.functions.ts"
 import {
@@ -37,6 +38,7 @@ import {
 } from "#pages/dev-profile/api/profile.queries.ts"
 import { resumeStatusLabel } from "#pages/dev-profile/profile-options.ts"
 import {
+  appQueryKey,
   jobListQueryKey,
   resumesQueryOptions as appResumesQueryOptions,
 } from "#pages/app/api/app.queries.ts"
@@ -72,6 +74,7 @@ export function ResumeVersions({ resume }: { resume: ResumeSummary }) {
         id: resumeVersionIdSchema.make(add.resumeVersionId),
         parentId: originalVersionId(resume.id),
         title: add.title,
+        matchingScope: add.matchingScope,
         createdAt: add.submittedAt,
         status: "processing" as const,
       })),
@@ -120,6 +123,13 @@ export function ResumeVersions({ resume }: { resume: ResumeSummary }) {
                   onClick={() => setSelectedId(version.id)}
                   className="h-auto min-w-0 flex-1 flex-wrap items-center justify-start gap-x-3 gap-y-1 p-3 text-left font-normal tracking-normal whitespace-normal normal-case aria-pressed:border-foreground aria-pressed:bg-muted"
                 >
+                  {version.matchingScope.kind === "global" ? (
+                    <Layers aria-label="All jobs" />
+                  ) : (
+                    <Target
+                      aria-label={`This job only: ${version.matchingScope.jobId}`}
+                    />
+                  )}
                   <span className="text-sm font-medium break-words">
                     {version.title}
                   </span>
@@ -135,6 +145,9 @@ export function ResumeVersions({ resume }: { resume: ResumeSummary }) {
                   </span>
                 </Button>
               </InlineTitleEditor>
+              {listed && version.matchingScope.kind === "job" && (
+                <EnableGlobalMatching resumeVersionId={version.id} />
+              )}
               <CopyButton value={version.id} label="Copy version ID" />
               <CopyButton
                 label="Copy Markdown"
@@ -275,5 +288,43 @@ function VersionLoading({ label }: { label: string }) {
       <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
       {label}
     </p>
+  )
+}
+
+function EnableGlobalMatching({
+  resumeVersionId,
+}: {
+  resumeVersionId: string
+}) {
+  const client = useQueryClient()
+  const hydrated = useHydrated()
+  const promote = useServerFn(enableGlobalMatching)
+  const mutation = useMutation({
+    mutationFn: () => promote({ data: { resumeVersionId } }),
+    onSuccess: async () => {
+      await Promise.all(
+        [profileQueryKey, appQueryKey, jobEntriesQueryOptions().queryKey].map(
+          (queryKey) => client.invalidateQueries({ queryKey })
+        )
+      )
+    },
+  })
+  return (
+    <div>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={!hydrated || mutation.isPending}
+        onClick={() => mutation.mutate()}
+      >
+        <Layers aria-hidden="true" />
+        Use for all jobs
+      </Button>
+      {mutation.isError && (
+        <p role="alert" className="text-xs text-red-700">
+          Could not enable matching for all jobs. Please try again.
+        </p>
+      )}
+    </div>
   )
 }

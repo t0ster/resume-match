@@ -44,6 +44,10 @@ export interface Interface {
     ProfileSchema.CreateResumeVersionOutput,
     ProfileSchema.ResumeNotFound | ProfileSchema.ResumeVersionAlreadyExists
   >;
+  /** One-way promotion to global matching; repeats succeed, existing analysis and matches stay. */
+  readonly enableGlobalMatching: (
+    input: ProfileSchema.ResumeVersionRef,
+  ) => Effect.Effect<void, ProfileSchema.ResumeVersionNotFound>;
   /**
    * Soft-deletes one of the user's derived versions; repeats succeed, its matches are no longer
    * read and its ID stays reserved forever. An original version goes only with its resume.
@@ -102,6 +106,7 @@ export interface Interface {
     ReadonlyArray<{
       profileId: ProfileSchema.ProfileId;
       resumeVersionId: ProfileSchema.ResumeVersionId;
+      matchingScope: ProfileSchema.MatchingScope;
     }>
   >;
   /**
@@ -126,6 +131,9 @@ export const layer = Layer.effect(
     const resumeCreation = Restate.Client.orDie(
       yield* Restate.makeClient(ProfileRestate.ResumeCreation),
     );
+    const resumeMatching = Restate.Client.orDie(
+      yield* Restate.makeClient(ProfileRestate.ResumeMatching),
+    );
 
     return Service.of({
       getProfile: Effect.fn("Profile.getProfile")(({ userId }) => store.getProfile(userId)),
@@ -137,6 +145,9 @@ export const layer = Layer.effect(
       ),
       createResumeVersion: Effect.fn("Profile.createResumeVersion")(({ requestId, ...input }) =>
         resumeCreation.createResumeVersion(input, { idempotencyKey: requestId }),
+      ),
+      enableGlobalMatching: Effect.fn("Profile.enableGlobalMatching")((input) =>
+        resumeMatching.enableGlobalMatching(input),
       ),
       // shortcut: soft delete leaves the version's pipeline and job-list rows, unread since every
       // read starts from profile's versions; add a delete event if they must be reclaimed.
@@ -187,3 +198,13 @@ export class ResumeVersionAddedListener extends Context.Service<
   ResumeVersionAddedListener,
   ResumeVersionAddedListenerInterface
 >()("resume-match/profile/ResumeVersionAddedListener") {}
+
+/** Receives a durable promotion, independently of text extraction and analysis. */
+export class GlobalMatchingEnabledListener extends Context.Service<
+  GlobalMatchingEnabledListener,
+  {
+    readonly globalMatchingEnabled: (
+      event: ProfileSchema.GlobalMatchingEnabled,
+    ) => Effect.Effect<void, never, Restate.Transport>;
+  }
+>()("resume-match/profile/GlobalMatchingEnabledListener") {}

@@ -133,6 +133,10 @@ export class ProfileApi extends HttpApiGroup.make("profile")
       success: resumeVersionSchema,
       error: ResumeVersionNotFound,
     }),
+    HttpApiEndpoint.post("enableGlobalMatching", "/enableGlobalMatching", {
+      payload: resumeVersionRefSchema,
+      error: ResumeVersionNotFound,
+    }),
     HttpApiEndpoint.post("deleteResumeVersion", "/deleteResumeVersion", {
       payload: resumeVersionRefSchema,
       error: [ResumeVersionNotFound, OriginalVersionNotDeletable],

@@ -1,7 +1,8 @@
 /** Profile's tables, in the `profile` Postgres schema; private to profile. */
-import { isNull } from "drizzle-orm";
+import { isNull, sql } from "drizzle-orm";
 import {
   foreignKey,
+  check,
   jsonb,
   pgSchema,
   text,
@@ -93,6 +94,8 @@ export const resumeVersions = schema.table(
       .references(() => resumes.id, { onDelete: "cascade" }),
     /** Version this one was derived from, of the same resume; NULL for the original version. */
     parentId: text("parent_id"),
+    /** NULL means global; a job ID limits matching to that imported job, without a cross-module FK. */
+    targetJobId: text("target_job_id"),
     /** User-entered version title, trimmed and nonblank; "Original" for the original version. */
     title: text("title").notNull(),
     /** See {@link TextStatus}. */
@@ -106,6 +109,10 @@ export const resumeVersions = schema.table(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
+    check(
+      "resume_versions_original_global",
+      sql`${t.parentId} IS NOT NULL OR ${t.targetJobId} IS NULL`,
+    ),
     unique("resume_versions_resume_id_id_unique").on(t.resumeId, t.id),
     uniqueIndex("resume_versions_one_original_per_resume").on(t.resumeId).where(isNull(t.parentId)),
     foreignKey({

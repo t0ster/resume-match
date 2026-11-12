@@ -15,7 +15,7 @@ import { Classify } from "#packages/classify/service";
 import type { Assessment, CriterionAssessment } from "#packages/matching-core/schema";
 import { MatchingCore } from "#packages/matching-core/service";
 import { Postings } from "#packages/postings/service";
-import type { ResumeVersionId } from "#packages/profile/schema";
+import { matchesJob } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobCriterion, JobId, StructuredJob } from "#packages/structured-job/schema";
 
@@ -79,10 +79,18 @@ const summarizeJobMatch = Effect.fnUntraced(function* (
  * What matching reads of a resume version: its Markdown (profile) and structured resume (its
  * analysis); undefined unless its text and analysis are ready and its resume is not deleted.
  */
-const readyResume = Effect.fnUntraced(function* (resumeVersionId: ResumeVersionId) {
+const readyResume = Effect.fnUntraced(function* ({ resumeVersionId, profileId, jobId }: MatchPair) {
   const version = yield* (yield* Profile.Service).getResumeVersion(resumeVersionId);
-  if (version?.textStatus !== "ready" || version.markdown === null) return undefined;
-  const [analysis] = yield* (yield* PipelineStore.Service).findResumeAnalyses([resumeVersionId]);
+  if (
+    version?.profileId !== profileId ||
+    version.textStatus !== "ready" ||
+    version.markdown === null ||
+    !matchesJob(version.matchingScope, jobId)
+  )
+    return undefined;
+  const store = yield* PipelineStore.Service;
+  if (!(yield* store.hasImportedJob(profileId, jobId))) return undefined;
+  const [analysis] = yield* store.findResumeAnalyses([resumeVersionId]);
   if (analysis?.status !== "ready" || analysis.structured === null) return undefined;
   return { markdown: version.markdown, structured: analysis.structured };
 });
@@ -102,6 +110,8 @@ const requireStructuredJob = Effect.fnUntraced(function* (jobId: JobId) {
  */
 const startAssessment = Effect.fn("startAssessment")(function* (pair: MatchPair) {
   const store = yield* PipelineStore.Service;
+  const resume = yield* readyResume(pair);
+  if (!resume) return false;
   const structured = yield* requireStructuredJob(pair.jobId);
   const stored = yield* store.findStoredMatch(pair.resumeVersionId, pair.jobId);
   if (stored?.assessments) {
@@ -112,8 +122,6 @@ const startAssessment = Effect.fn("startAssessment")(function* (pair: MatchPair)
     );
     return false;
   }
-  const resume = yield* readyResume(pair.resumeVersionId);
-  if (!resume) return false;
   yield* store.startMatching(pair);
   return true;
 });
@@ -125,6 +133,8 @@ const startAssessment = Effect.fn("startAssessment")(function* (pair: MatchPair)
  */
 const assessCriterions = Effect.fn("assessCriterions")(function* (pair: MatchPair) {
   const store = yield* PipelineStore.Service;
+  const resume = yield* readyResume(pair);
+  if (!resume) return;
   const structured = yield* requireStructuredJob(pair.jobId);
   // Checked again in this step: a retry after its write committed must not call the model again.
   const stored = yield* store.findStoredMatch(pair.resumeVersionId, pair.jobId);
@@ -136,8 +146,6 @@ const assessCriterions = Effect.fn("assessCriterions")(function* (pair: MatchPai
     );
     return;
   }
-  const resume = yield* readyResume(pair.resumeVersionId);
-  if (!resume) return;
   const asOf = DateTime.formatIso(yield* DateTime.now).slice(0, 7);
   const criterionAssessments = yield* (yield* MatchingCore.Service).assessCriterions({
     resume: resume.structured,
@@ -160,7 +168,7 @@ const classifyMatch = Effect.fn("classifyMatch")(function* (
   const store = yield* PipelineStore.Service;
   const stored = yield* store.findStoredMatch(pair.resumeVersionId, pair.jobId);
   if (stored?.classifierResults[classifier]) return;
-  const resume = yield* readyResume(pair.resumeVersionId);
+  const resume = yield* readyResume(pair);
   if (!resume) return;
   const {
     posting: { markdown },
