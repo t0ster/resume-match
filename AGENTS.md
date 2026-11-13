@@ -58,7 +58,7 @@ Land with `but merge <branch>` (use `--no-ff` if there are more than one commit)
 
 ## Verification
 
-- Verify changes with type checking, linting, and real code execution.
+- Verify changes with type checking, linting, real code execution, and/or HTTP.
 - In any worktree, verify only with type checks, linting and smoke runs. For full e2e, first move the branch into the main checkout's GitButler workspace (`gitbutler/workspace`) and verify there.
 - Use an isolated browser session for verification. Attach to shared Chrome via CDP only when the user explicitly requests it.
 - Agent-written programmatic tests are throwaway unless explicitly requested otherwise.
