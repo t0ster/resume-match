@@ -1,5 +1,6 @@
-import { DateTime, Result } from "effect";
+import { DateTime, Option, Result } from "effect";
 
+import { parseOffsetDateTime } from "#lib/dates";
 import type { MarkdownWithMeta } from "#lib/markdown";
 import type { BuiltinJobMeta } from "#packages/job-scraper/builtin.schema";
 import type { Job, jobSchema } from "#packages/structured-job/schema";
@@ -62,8 +63,8 @@ export function documentToJob({
     const expired =
       posting.validThrough !== undefined &&
       DateTime.isLessThanOrEqualTo(
-        // Parsed like the schema validates it: Temporal accepts offsets such as "+00".
-        DateTime.makeUnsafe(Temporal.Instant.from(posting.validThrough).epochMilliseconds),
+        // Parsed like the schema validates it, offsets such as "+00" included.
+        Option.getOrThrow(parseOffsetDateTime(posting.validThrough)),
         metadata.lastFetchedAt,
       );
     return Result.succeed({

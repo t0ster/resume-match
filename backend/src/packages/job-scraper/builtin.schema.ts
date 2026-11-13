@@ -3,7 +3,9 @@
  * normalize it.
  * @packageDocumentation
  */
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
+
+import { parseOffsetDateTime, parsePlainDate } from "#lib/dates";
 
 import { employmentTypeSchema, locationTypeSchema, salaryPeriodSchema } from "./lib/schema-org";
 
@@ -43,13 +45,17 @@ export const jobPostingSchema = open({
   identifier: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
   /** Date only, e.g. "2026-11-02". */
   datePosted: Schema.String.check(
-    Schema.makeFilter((date) => isPlainDate(date) || `Expected a YYYY-MM-DD date, got "${date}"`),
+    Schema.makeFilter(
+      (date) => Option.isSome(parsePlainDate(date)) || `Expected a YYYY-MM-DD date, got "${date}"`,
+    ),
   ),
-  /** Timestamp with offset, e.g. "2026-12-04T11:41:39+00:00"; Temporal rejects impossible dates. */
+  /** Timestamp with offset, e.g. "2026-12-04T11:41:39+00:00"; impossible dates are rejected. */
   validThrough: Schema.optionalKey(
     Schema.String.check(
       Schema.makeFilter(
-        (text) => isInstant(text) || `Expected a timestamp with offset, got "${text}"`,
+        (text) =>
+          Option.isSome(parseOffsetDateTime(text)) ||
+          `Expected a timestamp with offset, got "${text}"`,
       ),
     ),
   ),
@@ -121,24 +127,3 @@ export const builtinJobMetaSchema = Schema.Struct({
 
 /** Built In job page metadata. */
 export type BuiltinJobMeta = typeof builtinJobMetaSchema.Type;
-
-/** Whether the text is a valid date-only `YYYY-MM-DD`. */
-function isPlainDate(text: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-  try {
-    Temporal.PlainDate.from(text, { overflow: "reject" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Whether the text is a valid timestamp with an offset. */
-function isInstant(text: string): boolean {
-  try {
-    Temporal.Instant.from(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
