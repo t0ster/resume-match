@@ -9,6 +9,12 @@ import { builtinJobMetaSchema } from "./builtin.schema";
 import { djinniJobMetaSchema } from "./djinni.schema";
 import { indeedJobMetaSchema } from "./indeed.schema";
 
+/** A job source: the site a job page or index page belongs to; prefixes its job IDs. */
+export const jobSourceSchema = Schema.Literals(["djinni", "builtin", "indeed"]);
+
+/** A job source: the site a job page or index page belongs to. */
+export type JobSource = typeof jobSourceSchema.Type;
+
 /** A crawled job page as Markdown, discriminated by `source`; metadata is in the source's own shape. */
 export const crawledJobSchema = Schema.Union([
   Schema.Struct({
@@ -31,8 +37,9 @@ export const crawledJobSchema = Schema.Union([
 /** A crawled job page as Markdown, discriminated by `source`. */
 export type CrawledJob = typeof crawledJobSchema.Type;
 
-/** A job source: the site a job page or index page belongs to. */
-export type JobSource = CrawledJob["source"];
+/** Every job source has exactly one crawled job shape. */
+type SameMembers<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+true satisfies SameMembers<CrawledJob["source"], JobSource>;
 
 /**
  * One read index page: the distinct links it yields, in page order: job pages (query removed),
