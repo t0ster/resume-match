@@ -48,8 +48,8 @@ export interface StoredResumeVersion {
 }
 
 /**
- * A stored resume without its text; its text status is its original version's. Its versions come
- * original first, then oldest first.
+ * A stored resume: a collection of versions, original first, then oldest first. Its text status
+ * is its original version's.
  */
 export interface StoredResume {
   readonly id: ResumeId;
@@ -114,12 +114,12 @@ export interface Interface {
     resumeVersionId: ResumeVersionId,
     markdown: string,
   ) => Effect.Effect<void>;
-  /** One of the user's resumes that is not deleted, with its original version's text. */
+  /** One of the user's resumes that is not deleted. */
   readonly findResume: (
     userId: UserId,
     resumeId: ResumeId,
-  ) => Effect.Effect<StoredResume & { markdown: string | null }, ResumeNotFound>;
-  /** The user's resumes that are not deleted, oldest first, without text. */
+  ) => Effect.Effect<StoredResume, ResumeNotFound>;
+  /** The user's resumes that are not deleted, oldest first. */
   readonly listResumes: (userId: UserId) => Effect.Effect<ReadonlyArray<StoredResume>>;
   /**
    * The versions of the profile's non-deleted resumes with their text status: oldest resume
@@ -180,8 +180,8 @@ export const layer = Layer.effect(
       return db.select({ id: profiles.id }).from(profiles).where(eq(profiles.userId, userId));
     }
 
-    /** Resume columns without text; the text status is its original version's. */
-    const resumeSummaryColumns = {
+    /** Resume columns; the text status is its original version's. */
+    const resumeColumns = {
       id: resumes.id,
       title: resumes.title,
       createdAt: resumes.createdAt,
@@ -465,7 +465,7 @@ export const layer = Layer.effect(
       }, Effect.orDie),
       findResume: Effect.fn("findResume")(function* (userId, resumeId) {
         const [row] = yield* db
-          .select({ ...resumeSummaryColumns, markdown: resumeVersions.markdown })
+          .select(resumeColumns)
           .from(resumes)
           .innerJoin(resumeVersions, originalVersion)
           .where(and(eq(resumes.id, resumeId), ownedBy(userId)))
@@ -483,7 +483,7 @@ export const layer = Layer.effect(
       }),
       listResumes: Effect.fn("listResumes")(function* (userId) {
         const rows = yield* db
-          .select(resumeSummaryColumns)
+          .select(resumeColumns)
           .from(resumes)
           .innerJoin(resumeVersions, originalVersion)
           .where(ownedBy(userId))

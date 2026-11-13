@@ -62,6 +62,18 @@ const versionSummary = (
   status: resumeStatus(textStatus, analyses.get(resumeVersionId)),
 });
 
+/** A resume as the API shows it, with its and its versions' statuses from `analyses`. */
+const apiResume = (
+  { id, title, createdAt, textStatus, versions }: Profile.StoredResume,
+  analyses: ReadonlyMap<ResumeVersionId, ResumeAnalysis>,
+) => ({
+  id,
+  title,
+  createdAt,
+  status: resumeStatus(textStatus, analyses.get(originalVersionId(id))),
+  versions: versions.map((version) => versionSummary(version, analyses)),
+});
+
 const profileHandlers = HttpApiBuilder.group(
   BackendApi,
   "profile",
@@ -80,29 +92,14 @@ const profileHandlers = HttpApiBuilder.group(
       createResume: ({ payload }) => profile.createResume(payload),
       getResume: ({ payload }) =>
         Effect.gen(function* () {
-          const { textStatus, markdown, versions, ...resume } = yield* profile.getResume(payload);
-          const analyses = yield* analysesOf(versions);
-          const analysis = analyses.get(originalVersionId(resume.id));
-          const status = resumeStatus(textStatus, analysis);
-          const withVersions = {
-            ...resume,
-            versions: versions.map((version) => versionSummary(version, analyses)),
-          };
-          if (status !== "ready") return { ...withVersions, status };
-          if (markdown === null || !analysis?.structured) {
-            return yield* Effect.die(new Error(`Ready resume ${resume.id} has no content`));
-          }
-          return { ...withVersions, status, markdown, structured: analysis.structured };
+          const resume = yield* profile.getResume(payload);
+          return apiResume(resume, yield* analysesOf(resume.versions));
         }),
       listResumes: ({ payload }) =>
         Effect.gen(function* () {
           const resumes = yield* profile.listResumes(payload);
           const analyses = yield* analysesOf(resumes.flatMap(({ versions }) => versions));
-          return resumes.map(({ textStatus, versions, ...resume }) => ({
-            ...resume,
-            status: resumeStatus(textStatus, analyses.get(originalVersionId(resume.id))),
-            versions: versions.map((version) => versionSummary(version, analyses)),
-          }));
+          return resumes.map((resume) => apiResume(resume, analyses));
         }),
       createResumeVersion: ({ payload }) => profile.createResumeVersion(payload),
       enableGlobalMatching: ({ payload }) => profile.enableGlobalMatching(payload),

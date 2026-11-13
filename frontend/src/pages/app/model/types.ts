@@ -10,7 +10,7 @@ import type {
   ResumeMatch,
   Stage,
 } from "@repo/backend/job-list/schema"
-import type { ResumeSummary } from "@repo/backend/profile/schema"
+import type { Resume } from "@repo/backend/profile/schema"
 
 /** Saved label shape used by the main app; no membership writes implied. */
 export type SavedLabel = Pick<Label, "id" | "name" | "color">
@@ -19,7 +19,7 @@ type JobListEntryJob = JobEntry["posting"]
 
 /** One resume in the resume list; processing resumes have no matches yet. */
 export type ResumePickerItem = Pick<
-  ResumeSummary,
+  Resume,
   "id" | "title" | "createdAt" | "status" | "versions"
 >
 

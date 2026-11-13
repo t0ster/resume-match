@@ -58,13 +58,13 @@ export interface Interface {
     void,
     ProfileSchema.ResumeVersionNotFound | ProfileSchema.OriginalVersionNotDeletable
   >;
-  /** One of the user's resumes that is not deleted, with its original version's text. */
+  /** One of the user's resumes that is not deleted, with its versions. */
   readonly getResume: (
     input: ProfileSchema.ResumeRef,
-  ) => Effect.Effect<StoredResume & { markdown: string | null }, ProfileSchema.ResumeNotFound>;
+  ) => Effect.Effect<StoredResume, ProfileSchema.ResumeNotFound>;
   /**
-   * The user's resumes that are not deleted with their versions, oldest first, without text;
-   * empty for unknown users.
+   * The user's resumes that are not deleted with their versions, oldest first; empty for unknown
+   * users.
    */
   readonly listResumes: (
     input: ProfileSchema.ListResumesInput,

@@ -4,7 +4,7 @@ import type {
   JobEntry,
   EntryMatch,
 } from "@repo/backend/job-list/schema"
-import type { ResumeSummary } from "@repo/backend/profile/schema"
+import type { Resume } from "@repo/backend/profile/schema"
 import { encodeFolder } from "#pages/app/model/folders.ts"
 import type { Folder } from "#pages/app/model/folders.ts"
 import type {
@@ -23,7 +23,7 @@ export function toResumePickerItem({
   createdAt,
   status,
   versions,
-}: ResumeSummary): ResumePickerItem {
+}: Resume): ResumePickerItem {
   return { id, title, createdAt, status, versions }
 }
 

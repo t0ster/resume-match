@@ -11,7 +11,7 @@ import { DateTime } from "effect"
 import { FileText, Layers, Target, LoaderCircle, Trash2 } from "lucide-react"
 import {
   originalVersionId,
-  type ResumeSummary,
+  type Resume,
   resumeVersionIdSchema,
 } from "@repo/backend/profile/schema"
 import { Badge } from "#components/ui/badge"
@@ -51,13 +51,13 @@ import {
 import { ResumeMarkdown } from "./resume-markdown"
 import { InlineTitleEditor } from "./resume-title-editor"
 
-type VersionSummary = ResumeSummary["versions"][number]
+type VersionSummary = Resume["versions"][number]
 
 /**
  * Versions of one resume: a selectable list (original first), the selected version's Markdown,
  * deletion of non-original versions and a form to add one. The original is selected by default.
  */
-export function ResumeVersions({ resume }: { resume: ResumeSummary }) {
+export function ResumeVersions({ resume }: { resume: Resume }) {
   const [selectedId, setSelectedId] = useState<string>(resume.id)
   // Pending adds show as processing until the server lists them; a failed add disappears.
   const pendingAdds = useMutationState({

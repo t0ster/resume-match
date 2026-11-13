@@ -35,7 +35,7 @@ export const resumesQueryOptions = queryOptions({
       : false,
 })
 
-/** One resume with its content once ready; null when absent. Polled while any version is processing. */
+/** One resume with its versions; null when absent. Polled while any version is processing. */
 export function resumeQueryOptions(resumeId: string) {
   return queryOptions({
     queryKey: [...profileQueryKey, "resume", resumeId],

@@ -270,10 +270,11 @@ export type ResumeVersion = typeof resumeVersionSchema.Type;
 export type ResumeVersionSummary = typeof resumeVersionSummarySchema.Type;
 
 /**
- * One resume as the HTTP API shows it, without its Markdown or structured resume. Composed by
- * endpoints from profile's text status and pipeline's resume analysis.
+ * One resume as the HTTP API shows it: a collection of versions; read a version's Markdown and
+ * structured resume with `getResumeVersion`. Composed by endpoints from profile's text status and
+ * pipeline's resume analysis.
  */
-const resumeSummarySchema = Schema.Struct({
+export const resumeSchema = Schema.Struct({
   id: resumeIdSchema,
   title: titleSchema,
   createdAt: Schema.DateTimeUtcFromString,
@@ -283,26 +284,11 @@ const resumeSummarySchema = Schema.Struct({
   versions: Schema.Array(resumeVersionSummarySchema),
 });
 
-/** One resume as the HTTP API shows it; Markdown and structured resume exist only when ready. */
-export const resumeSchema = Schema.Union([
-  Schema.Struct({ ...resumeSummarySchema.fields, status: Schema.Literal("processing") }),
-  Schema.Struct({ ...resumeSummarySchema.fields, status: Schema.Literal("failed") }),
-  Schema.Struct({
-    ...resumeSummarySchema.fields,
-    status: Schema.Literal("ready"),
-    markdown: Schema.String,
-    structured: structuredResumeSchema,
-  }),
-]);
-
-/** One resume, processing, ready or failed. */
+/** One resume and its versions; its status is its original version's. */
 export type Resume = typeof resumeSchema.Type;
 
-/** The user's visible resumes, oldest first, without content. */
-export const listResumesOutputSchema = Schema.Array(resumeSummarySchema);
-
-/** One listed resume, without Markdown or structured content. */
-export type ResumeSummary = typeof resumeSummarySchema.Type;
+/** The user's visible resumes, oldest first. */
+export const listResumesOutputSchema = Schema.Array(resumeSchema);
 
 /** The resume is absent, deleted or not the user's; these cases are indistinguishable. */
 export class ResumeNotFound extends Schema.TaggedError<ResumeNotFound>()(
