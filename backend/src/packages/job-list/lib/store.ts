@@ -13,10 +13,12 @@ import {
   eq,
   exists,
   gt,
+  gte,
   ilike,
   inArray,
   isNotNull,
   isNull,
+  like,
   lt,
   or,
   type SQL,
@@ -118,7 +120,7 @@ type ScopedVersion = Pick<Profile.StoredResumeVersion, "resumeVersionId" | "matc
  */
 export interface JobListPageQuery extends Pick<
   ListJobEntriesInput,
-  "folder" | "sort" | "resumeId" | "query" | "cursor" | "limit" | "counts"
+  "folder" | "sort" | "resumeId" | "query" | "posted" | "sources" | "cursor" | "limit" | "counts"
 > {
   readyVersions: ReadonlyArray<ScopedVersion & { resumeId: ResumeId }>;
   scope: ReadonlyArray<ResumeVersionId> | undefined;
@@ -560,6 +562,17 @@ export const layer = Layer.effect(
         const matchesQuery = needle
           ? or(ilike(jobs.title, likePattern(needle)), ilike(jobs.company, likePattern(needle)))
           : undefined;
+        // Job IDs are `<source>:<id>`; a posting date range excludes jobs without a date.
+        const fromSources = page.sources?.length
+          ? or(...page.sources.map((source) => like(jobs.jobId, `${source}:%`)))
+          : undefined;
+        const postedFrom = page.posted?.from;
+        const postedTo = page.posted?.to;
+        const inPostedRange = and(
+          postedFrom && gte(jobs.datePosted, DateTime.toDateUtc(postedFrom)),
+          postedTo && lt(jobs.datePosted, DateTime.toDateUtc(postedTo)),
+        );
+        const narrowed = and(matchesQuery, inPostedRange, fromSources);
         // Best match score per job among the versions' matches, one grouped scan: CV relevance
         // scaled by level fit, cv × (0.5 + 0.5 × level); null unless a match has both.
         const scores = db
@@ -634,7 +647,7 @@ export const layer = Layer.effect(
                     ? listedJobs.leftJoin(scores, eq(scores.jobId, entries.jobId))
                     : listedJobs
                 )
-                  .where(and(base, inFolder, matchesQuery, afterCursor))
+                  .where(and(base, inFolder, narrowed, afterCursor))
                   .orderBy(
                     ...(byScore
                       ? [reversed ? sql`${score} asc nulls last` : sql`${score} desc nulls last`]
@@ -683,7 +696,7 @@ export const layer = Layer.effect(
                           .select({ n: countInt })
                           .from(entries)
                           .innerJoin(jobs, listedJobCopy)
-                          .where(and(base, inFolder, matchesQuery)),
+                          .where(and(base, inFolder, narrowed)),
                       )
                     : null;
                 if (!page.counts) return { items, next, total, counts: null };
@@ -1260,14 +1273,25 @@ const decodeJobFacts = (
 /** The sort keys after which a cursor continues: date and job ID, best match with the score first. */
 type CursorKey = readonly [string, string] | readonly [string | null, string, string];
 
-/** Ties a cursor to the folder, scope and query it was read with. */
+/** Ties a cursor to the folder, scope, query, posted range and sources it was read with. */
 const filterHash = ({
   folder,
   resumeId,
   query,
-}: Pick<JobListPageQuery, "folder" | "resumeId" | "query">) =>
+  posted,
+  sources,
+}: Pick<JobListPageQuery, "folder" | "resumeId" | "query" | "posted" | "sources">) =>
   createHash("sha256")
-    .update(JSON.stringify([folder, resumeId ?? null, query?.trim() ?? ""]))
+    .update(
+      JSON.stringify([
+        folder,
+        resumeId ?? null,
+        query?.trim() ?? "",
+        posted?.from === undefined ? null : DateTime.formatIso(posted.from),
+        posted?.to === undefined ? null : DateTime.formatIso(posted.to),
+        [...new Set(sources)].sort(),
+      ]),
+    )
     .digest("base64url")
     .slice(0, 16);
 

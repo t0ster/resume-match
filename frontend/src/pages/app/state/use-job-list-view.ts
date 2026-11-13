@@ -10,6 +10,7 @@ import {
 } from "#pages/app/api/app.queries.ts"
 import { encodeFolder, inFolder } from "../model/folders"
 import type { Folder } from "../model/folders"
+import type { JobFilters } from "../model/job-filters"
 import { inScope, scopeResumeId, scopedMatches } from "../model/resume-scope"
 import type { ResumeScope } from "../model/resume-scope"
 import type { FolderCount, ResumePickerItem } from "../model/types"
@@ -23,13 +24,14 @@ const searchDebounceMs = 250
 
 /**
  * The job list of a folder in a resume scope, with search, checked jobs and the open job. Mount
- * once per scope so search and checks start clean; the open job is the caller's.
+ * once per scope so search and checks start clean; filters and the open job are the caller's.
  */
 export function useJobListView({
   scope,
   resumes,
   folder,
   sort,
+  filters,
   openJobId,
   setOpenJobId,
 }: {
@@ -37,6 +39,7 @@ export function useJobListView({
   resumes: ReadonlyArray<ResumePickerItem>
   folder: Folder
   sort: SortOrder
+  filters: JobFilters
   openJobId: string | undefined
   setOpenJobId: (jobId: string | undefined, push?: boolean) => void
 }) {
@@ -71,6 +74,7 @@ export function useJobListView({
     sort,
     resumeId: scopeResumeId(scope),
     query: settledQuery,
+    filters,
   })
   const ready = list.kind === "ready" ? list : undefined
   // Rows that optimistically left the folder leave at once.

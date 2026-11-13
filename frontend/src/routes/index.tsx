@@ -5,10 +5,15 @@ import {
   resumesQueryOptions,
 } from "#pages/app/api/app.queries.ts"
 import { AppPage } from "#pages/app/app-page"
+import {
+  decodeJobFilters,
+  encodeJobFilters,
+} from "#pages/app/model/job-filters.ts"
 
 /**
  * `?resume=<id>` selects the resume scope (absent: all resumes); `?job=<id>` is the open job;
  * `?version=<id>` is the open job's picked resume version (absent: the best one).
+ * `?posted=` and `?sources=` filter the job list (see `JobFiltersSearch`); invalid ones are dropped.
  * Blank values are ignored. The router parses search values as JSON, so a hand-typed numeric ID
  * such as `?resume=123` arrives as a number and is turned back into its string.
  */
@@ -16,11 +21,19 @@ function validateSearch(search: Record<string, unknown>): {
   resume?: string
   job?: string
   version?: string
+  posted?: string
+  sources?: string
 } {
   return {
     resume: searchId(search.resume),
     job: searchId(search.job),
     version: searchId(search.version),
+    ...encodeJobFilters(
+      decodeJobFilters({
+        posted: searchId(search.posted),
+        sources: searchId(search.sources),
+      })
+    ),
   }
 }
 
@@ -36,13 +49,20 @@ function searchId(value: unknown): string | undefined {
 
 export const Route = createFileRoute("/")({
   validateSearch,
-  loaderDeps: ({ search }) => ({ resume: search.resume }),
+  loaderDeps: ({ search }) => ({
+    resume: search.resume,
+    posted: search.posted,
+    sources: search.sources,
+  }),
   // Server-rendered HTML holds the resume listing and the first page of the Inbox. Failed reads
-  // are not cached, so the page reads them again and shows the failure itself.
+  // are not cached, so the page reads them again and shows the failure itself. Custom posted days
+  // are read in the browser: they turn into instants in the user's time zone.
   loader: async ({ context: { queryClient }, deps }) => {
+    const filters = decodeJobFilters(deps)
     await Promise.all([
       queryClient.query(resumesQueryOptions).catch(() => undefined),
       queryClient.isMutating({ mutationKey: jobActionMutationKey }) === 0 &&
+        filters.posted.kind !== "days" &&
         queryClient
           .fetchInfiniteQuery(
             jobListQueryOptions({
@@ -50,6 +70,7 @@ export const Route = createFileRoute("/")({
               sort: "newest",
               resumeId: deps.resume,
               query: "",
+              filters,
             })
           )
           .catch(() => undefined),

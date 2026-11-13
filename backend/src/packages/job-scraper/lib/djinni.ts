@@ -1,7 +1,8 @@
-import { DateTime, Effect, Result, Schema, type Types } from "effect";
+import { DateTime, Effect, Option, Result, Schema, type Types } from "effect";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import type { HTMLElement } from "node-html-parser";
 
+import { parseLocalDateTime } from "#lib/dates";
 import type { MarkdownWithMeta } from "#lib/markdown";
 
 import type {
@@ -416,18 +417,15 @@ function readJobPage(
 
 /** Whether the text is a valid local date-time without an offset, as Djinni publishes them. */
 function isKyivDateTime(text: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text)) return false;
-  try {
-    Temporal.PlainDateTime.from(text);
-    return true;
-  } catch {
-    return false;
-  }
+  return (
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text) &&
+    Option.isSome(parseLocalDateTime(text, kyiv))
+  );
 }
+
+const kyiv = "Europe/Kyiv";
 
 /** Djinni dates are Kyiv local time without an offset; DST-aware conversion to UTC. */
 function kyivToUtc(localDateTime: string): DateTime.Utc {
-  return DateTime.makeUnsafe(
-    Temporal.PlainDateTime.from(localDateTime).toZonedDateTime("Europe/Kyiv").epochMilliseconds,
-  );
+  return Option.getOrThrow(parseLocalDateTime(localDateTime, kyiv));
 }

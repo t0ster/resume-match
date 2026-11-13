@@ -19,6 +19,7 @@ import {
   resumesQueryOptions,
 } from "#pages/app/api/app.queries.ts"
 import type { JobListParams } from "#pages/app/api/app.queries.ts"
+import type { postedRange } from "#pages/app/model/job-filters.ts"
 import type { JobListCounts, JobListItem } from "../model/types"
 
 /** A failed read, with a way to read again. */
@@ -33,6 +34,8 @@ export type JobListPage = {
   next: string | null
   total: number | null
   counts: JobListCounts | null
+  /** The posted instants the page was read with; the next page reads the same ones. */
+  posted: ReturnType<typeof postedRange>
 }
 
 /** Pages read beyond this stop polling: every poll reads every loaded page again. */
@@ -56,7 +59,7 @@ export type JobListState =
   | {
       kind: "ready"
       rows: JobListItem[]
-      /** Jobs in the folder, scope and query, from the first page. */
+      /** Jobs in the folder, scope, query and filters, from the first page. */
       total: number
       counts: JobListCounts
       refreshFailure: ReadFailure | undefined
@@ -97,7 +100,7 @@ export function useJobList(params: JobListParams): JobListState {
     !data || data.pages.length > maxPolledPages ? false : poll(progressOf(data))
   const query = useInfiniteQuery({
     ...options,
-    // Typing a search keeps the previous rows until the new ones arrive.
+    // Typing a search or changing filters keeps the previous rows until the new ones arrive.
     placeholderData: (previous, previousQuery) => {
       const last = previousQuery?.queryKey.at(-1)
       const current = options.queryKey.at(-1)

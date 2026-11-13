@@ -3,7 +3,7 @@
  * shows them; shared by the service and HTTP clients.
  * @packageDocumentation
  */
-import { Schema, Struct } from "effect";
+import { DateTime, Schema, Struct } from "effect";
 
 import { userIdSchema } from "#lib/auth";
 import { yearMonthSchema } from "#lib/dates";
@@ -11,6 +11,7 @@ import {
   jobClassifierResultsSchema,
   matchClassifierResultsSchema,
 } from "#packages/classify/schema";
+import { jobSourceSchema } from "#packages/job-scraper/schema";
 import { criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { assessmentStatusSchema, matchSummarySchema } from "#packages/pipeline/schema";
 import { postingFactsSchema, postingSchema } from "#packages/postings/schema";
@@ -111,7 +112,28 @@ export const jobListSortSchema = Schema.Literals(["newest", "oldest", "best-matc
 /** Job list order. */
 export type JobListSort = typeof jobListSortSchema.Type;
 
-/** Opaque job list position from a page's `next`, tied to the sort, folder, scope and query. */
+/**
+ * Posting-date range of a job list page, half-open: `from` ≤ datePosted < `to`; either end open
+ * when absent. Clients turn calendar days into instants in the user's time zone. Jobs without a
+ * posting date fall outside every range.
+ */
+export const postedRangeSchema = Schema.Struct({
+  from: Schema.optional(Schema.DateTimeUtcFromString),
+  to: Schema.optional(Schema.DateTimeUtcFromString),
+}).check(
+  Schema.makeFilter(
+    ({ from, to }) => from === undefined || to === undefined || DateTime.isLessThan(from, to),
+    { expected: "`from` before `to`" },
+  ),
+);
+
+/** Posting-date range of a job list page. */
+export type PostedRange = typeof postedRangeSchema.Type;
+
+/**
+ * Opaque job list position from a page's `next`, tied to the sort, folder, scope, query, posted
+ * range and sources.
+ */
 export const jobListCursorSchema = Schema.NonEmptyString.pipe(Schema.brand("JobListCursor"));
 
 /** Opaque job list position. */
@@ -119,7 +141,8 @@ export type JobListCursor = typeof jobListCursorSchema.Type;
 
 /**
  * One page of the user's job list: jobs in the folder, in the resume's scope (jobs with its
- * match; all jobs when absent) whose title or company contains the query, case-insensitively.
+ * match; all jobs when absent) whose title or company contains the query, case-insensitively,
+ * posted within the posted range and from one of the sources.
  */
 export const listJobEntriesInputSchema = Schema.Struct({
   userId: userIdSchema,
@@ -129,6 +152,10 @@ export const listJobEntriesInputSchema = Schema.Struct({
   resumeId: Schema.optional(resumeIdSchema),
   /** Trimmed; blank matches every job. */
   query: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+  /** Absent: any posting date. */
+  posted: Schema.optional(postedRangeSchema),
+  /** Absent or empty: every source; otherwise jobs from any listed source. */
+  sources: Schema.optional(Schema.Array(jobSourceSchema)),
   /** Absent: the first page. */
   cursor: Schema.optional(jobListCursorSchema),
   limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
@@ -186,7 +213,8 @@ const countSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 /**
  * Job counts. `folders` (every folder, stage and label, except "any") are in the page's resume
- * scope; `all`, `resumes` and `trashAll` ignore it. Search never narrows counts.
+ * scope; `all`, `resumes` and `trashAll` ignore it. Search, posted range and sources never narrow
+ * counts.
  */
 export const jobListCountsSchema = Schema.Struct({
   folders: Schema.Array(
@@ -224,7 +252,10 @@ export const listJobEntriesOutputSchema = Schema.Struct({
   items: Schema.Array(jobEntrySchema),
   /** Reads the next page; null at the end. */
   next: Schema.NullOr(jobListCursorSchema),
-  /** Jobs in the folder, scope and query; null on later pages (input `cursor` set). */
+  /**
+   * Jobs in the folder, scope, query, posted range and sources; null on later pages (input
+   * `cursor` set).
+   */
   total: Schema.NullOr(countSchema),
   /** Null unless requested. */
   counts: Schema.NullOr(jobListCountsSchema),
@@ -441,7 +472,10 @@ export class JobNotInJobList extends Schema.TaggedError<JobNotInJobList>()(
   { httpApiStatus: 404 },
 ) {}
 
-/** The cursor is malformed or was read with another sort, folder, scope or query. */
+/**
+ * The cursor is malformed or was read with another sort, folder, scope, query, posted range or
+ * sources.
+ */
 export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
   "InvalidCursor",
   { cursor: Schema.String },
