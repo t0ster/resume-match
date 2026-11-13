@@ -54,7 +54,8 @@ const route = getRouteApi("/")
 /**
  * Gmail-like triage of the user's job list: resume scopes, folders by triage state, the job list
  * and a reading pane. `?resume=` selects the resume scope (absent: all resumes) and `?job=` is
- * the open job (a job-list click pushes a history entry; other changes replace it); `?posted=` and
+ * the open job (a job-list click pushes a history entry; other changes replace it); `?sort=` orders
+ * the job list; `?posted=` and
  * `?sources=` filter the job list. Folder, sort, filters and the open job (when in scope) survive
  * scope switches. Triage is shared by every resume.
  */
@@ -73,12 +74,12 @@ function AppContent() {
     resume: requestedId,
     job: openJobId,
     version: pickedVersionId,
+    sort = "newest",
   } = search
   const filters = decodeJobFilters(search)
   const navigate = route.useNavigate()
   const resumes = useQuery(resumesQueryOptions)
   const [folder, setFolder] = useState<Folder>({ kind: "inbox" })
-  const [sort, setSort] = useState<SortOrder>("newest")
   // Above the per-scope remount, so switching resumes keeps it.
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed()
 
@@ -132,7 +133,16 @@ function AppContent() {
       folder={folder}
       onFolderChange={setFolder}
       sort={sort}
-      onSortChange={setSort}
+      onSortChange={(next) =>
+        void navigate({
+          search: (prev) => ({
+            ...prev,
+            sort: next === "newest" ? undefined : next,
+          }),
+          replace: true,
+          resetScroll: false,
+        })
+      }
       filters={filters}
       onFiltersChange={(next) =>
         void navigate({

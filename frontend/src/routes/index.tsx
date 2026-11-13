@@ -4,6 +4,7 @@ import {
   jobActionMutationKey,
   resumesQueryOptions,
 } from "#pages/app/api/app.queries.ts"
+import type { JobListSort } from "@repo/backend/job-list/schema"
 import { AppPage } from "#pages/app/app-page"
 import {
   decodeJobFilters,
@@ -13,6 +14,7 @@ import {
 /**
  * `?resume=<id>` selects the resume scope (absent: all resumes); `?job=<id>` is the open job;
  * `?version=<id>` is the open job's picked resume version (absent: the best one).
+ * `?sort=` orders the job list (absent: newest first).
  * `?posted=` and `?sources=` filter the job list (see `JobFiltersSearch`); invalid ones are dropped.
  * Blank values are ignored. The router parses search values as JSON, so a hand-typed numeric ID
  * such as `?resume=123` arrives as a number and is turned back into its string.
@@ -21,6 +23,7 @@ function validateSearch(search: Record<string, unknown>): {
   resume?: string
   job?: string
   version?: string
+  sort?: JobListSort
   posted?: string
   sources?: string
 } {
@@ -28,6 +31,7 @@ function validateSearch(search: Record<string, unknown>): {
     resume: searchId(search.resume),
     job: searchId(search.job),
     version: searchId(search.version),
+    sort: searchSort(search.sort),
     ...encodeJobFilters(
       decodeJobFilters({
         posted: searchId(search.posted),
@@ -35,6 +39,17 @@ function validateSearch(search: Record<string, unknown>): {
       })
     ),
   }
+}
+
+const sorts: ReadonlyArray<JobListSort> = [
+  "oldest",
+  "best-match",
+  "worst-match",
+]
+
+/** Newest is the default, so it stays out of the URL. */
+function searchSort(value: unknown): JobListSort | undefined {
+  return sorts.find((sort) => sort === value)
 }
 
 function searchId(value: unknown): string | undefined {
@@ -51,6 +66,7 @@ export const Route = createFileRoute("/")({
   validateSearch,
   loaderDeps: ({ search }) => ({
     resume: search.resume,
+    sort: search.sort,
     posted: search.posted,
     sources: search.sources,
   }),
@@ -67,7 +83,7 @@ export const Route = createFileRoute("/")({
           .fetchInfiniteQuery(
             jobListQueryOptions({
               folder: { kind: "inbox" },
-              sort: "newest",
+              sort: deps.sort ?? "newest",
               resumeId: deps.resume,
               query: "",
               filters,
