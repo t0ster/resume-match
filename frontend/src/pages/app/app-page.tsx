@@ -21,6 +21,12 @@ import {
 } from "#pages/app/api/app.queries.ts"
 import { folderEmptyMessage, folderTitle, inFolder } from "./model/folders"
 import type { Folder } from "./model/folders"
+import {
+  activeFilterCount,
+  decodeJobFilters,
+  encodeJobFilters,
+} from "./model/job-filters"
+import type { JobFilters } from "./model/job-filters"
 import { resumeFailedMessage } from "./model/resume-status"
 import { bestResumeId, scopeResumeId, selectScope } from "./model/resume-scope"
 import type { ResumeScope } from "./model/resume-scope"
@@ -48,8 +54,9 @@ const route = getRouteApi("/")
 /**
  * Gmail-like triage of the user's job list: resume scopes, folders by triage state, the job list
  * and a reading pane. `?resume=` selects the resume scope (absent: all resumes) and `?job=` is
- * the open job (a job-list click pushes a history entry; other changes replace it); folder, sort
- * and the open job (when in scope) survive scope switches. Triage is shared by every resume.
+ * the open job (a job-list click pushes a history entry; other changes replace it); `?posted=` and
+ * `?sources=` filter the job list. Folder, sort, filters and the open job (when in scope) survive
+ * scope switches. Triage is shared by every resume.
  */
 export function AppPage(): React.JSX.Element {
   return (
@@ -61,11 +68,13 @@ export function AppPage(): React.JSX.Element {
 }
 
 function AppContent() {
+  const search = route.useSearch()
   const {
     resume: requestedId,
     job: openJobId,
     version: pickedVersionId,
-  } = route.useSearch()
+  } = search
+  const filters = decodeJobFilters(search)
   const navigate = route.useNavigate()
   const resumes = useQuery(resumesQueryOptions)
   const [folder, setFolder] = useState<Folder>({ kind: "inbox" })
@@ -124,6 +133,14 @@ function AppContent() {
       onFolderChange={setFolder}
       sort={sort}
       onSortChange={setSort}
+      filters={filters}
+      onFiltersChange={(next) =>
+        void navigate({
+          search: (prev) => ({ ...prev, ...encodeJobFilters(next) }),
+          replace: true,
+          resetScroll: false,
+        })
+      }
       openJobId={openJobId}
       onOpenJobIdChange={(jobId, push) =>
         void navigate({
@@ -159,6 +176,8 @@ function ScopedJobList({
   onFolderChange,
   sort,
   onSortChange,
+  filters,
+  onFiltersChange,
   openJobId,
   onOpenJobIdChange,
   pickedVersionId,
@@ -176,6 +195,8 @@ function ScopedJobList({
   onFolderChange: (folder: Folder) => void
   sort: SortOrder
   onSortChange: (sort: SortOrder) => void
+  filters: JobFilters
+  onFiltersChange: (filters: JobFilters) => void
   openJobId: string | undefined
   onOpenJobIdChange: (jobId: string | undefined, push?: boolean) => void
   /** The open job's version picked in Compare versions; undefined: the best one. */
@@ -192,6 +213,7 @@ function ScopedJobList({
     resumes,
     folder,
     sort,
+    filters,
     openJobId,
     setOpenJobId: onOpenJobIdChange,
   })
@@ -493,7 +515,18 @@ function ScopedJobList({
                     onCheckedChange={view.setChecked}
                     sort={sort}
                     onSortChange={onSortChange}
-                    emptyMessage={folderEmptyMessage(folder, view.query)}
+                    filters={{
+                      value: filters,
+                      onChange: (next) => {
+                        onFiltersChange(next)
+                        view.setChecked(new Set())
+                      },
+                    }}
+                    emptyMessage={folderEmptyMessage(
+                      folder,
+                      view.query,
+                      activeFilterCount(filters) > 0
+                    )}
                     showStage={
                       folder.kind !== "stage" && folder.kind !== "inbox"
                     }

@@ -7,6 +7,8 @@ import type { JobListCursor, JobListSort } from "@repo/backend/job-list/schema"
 import { toJobListCounts } from "#pages/app/api/app.mappers.ts"
 import { encodeFolder } from "#pages/app/model/folders.ts"
 import type { Folder } from "#pages/app/model/folders.ts"
+import { encodeJobFilters, postedRange } from "#pages/app/model/job-filters.ts"
+import type { JobFilters } from "#pages/app/model/job-filters.ts"
 import {
   getJobDetail,
   getJobMatch,
@@ -53,7 +55,7 @@ export const resumesQueryOptions = queryOptions({
 
 export const jobListPageSize = 50
 
-/** Root key of every job list read, in any folder, sort, scope and query. */
+/** Root key of every job list read, in any folder, sort, scope, query and filters. */
 export const jobListQueryKey = [...appQueryKey, "jobList"] as const
 
 /** Which job list to read; query is the settled search text. */
@@ -62,40 +64,63 @@ export interface JobListParams {
   sort: JobListSort
   resumeId: string | undefined
   query: string
+  filters: JobFilters
 }
 
 /**
  * Pages of one job list; the first page also reads its total and counts. `useJobList` polls it
- * while matches may appear.
+ * while matches may appear. The first page turns the posted filter into instants as it reads, so
+ * presets end at that moment; later pages reuse its instants, which their cursor is tied to.
  */
 export function jobListQueryOptions({
   folder,
   sort,
   resumeId,
   query,
+  filters,
 }: JobListParams) {
+  const search = encodeJobFilters(filters)
   return infiniteQueryOptions({
     queryKey: [
       ...jobListQueryKey,
-      { folder: encodeFolder(folder), sort, resumeId: resumeId ?? null, query },
+      {
+        folder: encodeFolder(folder),
+        sort,
+        resumeId: resumeId ?? null,
+        query,
+        posted: search.posted ?? null,
+        sources: search.sources ?? null,
+      },
     ],
-    queryFn: ({ pageParam }) =>
-      listJobItems({
+    queryFn: ({ pageParam }) => {
+      const posted = pageParam
+        ? pageParam.posted
+        : postedRange(filters.posted, new Date())
+      return listJobItems({
         data: {
           folder,
           sort,
           ...(resumeId !== undefined && { resumeId }),
           ...(query && { query }),
-          ...(pageParam !== undefined && { cursor: pageParam }),
+          ...(posted && { posted }),
+          ...(filters.sources.length > 0 && { sources: [...filters.sources] }),
+          ...(pageParam && { cursor: pageParam.cursor }),
           limit: jobListPageSize,
           counts: pageParam === undefined,
         },
       }).then((page) => ({
         ...page,
         counts: page.counts && toJobListCounts(page.counts),
-      })),
-    initialPageParam: undefined as JobListCursor | undefined,
-    getNextPageParam: (page) => page.next ?? undefined,
+        posted,
+      }))
+    },
+    initialPageParam: undefined as
+      | { cursor: JobListCursor; posted: ReturnType<typeof postedRange> }
+      | undefined,
+    getNextPageParam: (page) =>
+      page.next === null
+        ? undefined
+        : { cursor: page.next, posted: page.posted },
   })
 }
 

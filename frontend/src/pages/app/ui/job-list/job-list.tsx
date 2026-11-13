@@ -11,14 +11,16 @@ import {
 } from "#components/ui/empty"
 import type { ResumeScope } from "../../model/resume-scope"
 import type { JobListItem, ResumePickerItem } from "../../model/types"
+import type { JobFilters } from "../../model/job-filters"
 import type { SortOrder } from "../../state/use-job-list-view"
 import type { JobActions } from "../../state/use-job-actions"
 import type { ReadFailure } from "../../state/use-job-list"
 import { useNow } from "../../state/use-now"
+import { ActiveFilterChips } from "./job-filters"
 import { JobListToolbar } from "./job-list-toolbar"
 import { JobRow } from "./job-row"
 
-/** Toolbar and rows of the jobs in the current folder. */
+/** Toolbar, active filters and rows of the jobs in the current folder. */
 export function JobList({
   title,
   items,
@@ -39,6 +41,7 @@ export function JobList({
   onCheckedChange,
   sort,
   onSortChange,
+  filters,
   emptyMessage,
   showStage,
   trashCount,
@@ -47,7 +50,7 @@ export function JobList({
   title: string
   /** Loaded rows of the folder. */
   items: ReadonlyArray<JobListItem>
-  /** Jobs in the folder, scope and search, loaded or not. */
+  /** Jobs in the folder, scope, search and filters, loaded or not. */
   total: number
   hasNextPage: boolean
   loadingMore: boolean
@@ -67,6 +70,8 @@ export function JobList({
   onCheckedChange: (checked: Set<string>) => void
   sort: SortOrder
   onSortChange: (sort: SortOrder) => void
+  /** Absent: no filter controls. */
+  filters?: { value: JobFilters; onChange: (filters: JobFilters) => void }
   emptyMessage: { title: string; description: string }
   /** Show each job's stage; off in folders that imply it. */
   showStage: boolean
@@ -130,8 +135,15 @@ export function JobList({
         }
         sort={sort}
         onSortChange={onSortChange}
+        filters={filters}
         trashCount={trashCount}
       />
+      {filters && (
+        <ActiveFilterChips
+          filters={filters.value}
+          onChange={filters.onChange}
+        />
+      )}
       {items.length === 0 ? (
         <Empty className="m-auto p-8">
           <EmptyHeader>

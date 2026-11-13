@@ -15,8 +15,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip"
 import type { SortOrder } from "../../state/use-job-list-view"
 import type { JobActions } from "../../state/use-job-actions"
 import type { JobListItem } from "../../model/types"
+import type { JobFilters } from "../../model/job-filters"
 import { DeleteForeverDialog } from "../shared/delete-forever-dialog"
 import { JobActionButtons } from "../shared/job-action-buttons"
+import { JobFilterButton } from "./job-filters"
 
 /** The dropdown picks a sort family by its default order; the arrow button reverses it. */
 const sortItems: Array<{ value: SortOrder; label: string }> = [
@@ -39,8 +41,8 @@ const sortOrderLabels: Record<SortOrder, string> = {
 }
 
 /**
- * List header: check-all, the folder title, the job or checked count and sort order; in the
- * Trash folder, also Empty trash.
+ * List header: check-all, the folder title, the job or checked count, filters and sort order; in
+ * the Trash folder, also Empty trash.
  */
 export function JobListToolbar({
   title,
@@ -53,10 +55,11 @@ export function JobListToolbar({
   onCheckAll,
   sort,
   onSortChange,
+  filters,
   trashCount,
 }: {
   title: string
-  /** Jobs in the folder, scope and search, loaded or not. */
+  /** Jobs in the folder, scope, search and filters, loaded or not. */
   total: number
   /** Loaded rows; check-all checks these. */
   loaded: number
@@ -68,6 +71,8 @@ export function JobListToolbar({
   onCheckAll: (checked: boolean) => void
   sort: SortOrder
   onSortChange: (sort: SortOrder) => void
+  /** Absent: no Filter button. */
+  filters?: { value: JobFilters; onChange: (filters: JobFilters) => void }
   /** Jobs in the whole trash; set only in the Trash folder. */
   trashCount?: number
 }) {
@@ -161,6 +166,12 @@ export function JobListToolbar({
         </span>
         {!anyChecked && (
           <>
+            {filters && (
+              <JobFilterButton
+                filters={filters.value}
+                onChange={filters.onChange}
+              />
+            )}
             <Tooltip>
               <TooltipTrigger
                 render={

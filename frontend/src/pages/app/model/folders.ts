@@ -63,11 +63,20 @@ export function folderTitle(
   }
 }
 
-export function folderEmptyMessage(folder: Folder, query: string) {
+export function folderEmptyMessage(
+  folder: Folder,
+  query: string,
+  filtered = false
+) {
   if (query.trim())
     return {
       title: "No matching jobs",
-      description: `Nothing here matches “${query.trim()}”. Try a company or job title.`,
+      description: `Nothing here matches “${query.trim()}”${filtered ? " with these filters" : ""}. Try a company or job title.`,
+    }
+  if (filtered)
+    return {
+      title: "No jobs match these filters",
+      description: "Widen the posting date or pick more sources.",
     }
   switch (folder.kind) {
     case "label":
