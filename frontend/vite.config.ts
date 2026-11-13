@@ -6,6 +6,8 @@ import tailwindcss from "@tailwindcss/vite"
 
 const config = defineConfig({
   plugins: [devtools(), tailwindcss(), tanstackStart(), viteReact()],
+  // Bind IPv4 so 127.0.0.1 works; macOS resolves `localhost` to ::1 only, and clients fall back to 127.0.0.1.
+  server: { host: "127.0.0.1" },
 })
 
 export default config
