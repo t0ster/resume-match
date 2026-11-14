@@ -1,19 +1,20 @@
 import { addDays, format, isMatch, parse } from "date-fns"
-import { jobSourceSchema } from "@repo/backend/job-scraper/schema"
-import type { JobSource } from "@repo/backend/job-scraper/schema"
+import { jobListSourceSchema } from "@repo/backend/job-list/schema"
 import type {
   countryFilterSchema,
+  JobListSource,
   postedRangeSchema,
 } from "@repo/backend/job-list/schema"
 import { countryLabel } from "./format"
 
-/** Every job source, in the backend's order. */
-export const jobSources = jobSourceSchema.literals
+/** Every job list source, in the backend's order. */
+export const jobSources = jobListSourceSchema.literals
 
-export const jobSourceLabels: Record<JobSource, string> = {
+export const jobSourceLabels: Record<JobListSource, string> = {
   djinni: "Djinni",
   builtin: "Built In",
   indeed: "Indeed",
+  epam: "EPAM",
 }
 
 /**
@@ -66,7 +67,7 @@ export type PostedFilter =
 export interface JobFilters {
   posted: PostedFilter
   /** Empty: every source; otherwise in `jobSources` order. */
-  sources: ReadonlyArray<JobSource>
+  sources: ReadonlyArray<JobListSource>
   /** Places a job must be open to, any of them; empty: any. In `countryFilterOptions` order. */
   countries: ReadonlyArray<string>
   /** Places a job must not list; empty: none. In `countryFilterOptions` order. */
@@ -120,7 +121,7 @@ function decodePosted(value: string | undefined): PostedFilter {
     : { kind: "any" }
 }
 
-function decodeSources(value: string | undefined): Array<JobSource> {
+function decodeSources(value: string | undefined): Array<JobListSource> {
   const picked = new Set(value?.split(","))
   return jobSources.filter((source) => picked.has(source))
 }

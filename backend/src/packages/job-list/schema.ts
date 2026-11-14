@@ -163,6 +163,15 @@ export const jobListCursorSchema = Schema.NonEmptyString.pipe(Schema.brand("JobL
 export type JobListCursor = typeof jobListCursorSchema.Type;
 
 /**
+ * A job list source filter: a job source, or a site of submitted postings, e.g. "epam" for
+ * `submitted:epam:` job IDs.
+ */
+export const jobListSourceSchema = Schema.Literals([...jobSourceSchema.literals, "epam"]);
+
+/** A job list source filter. */
+export type JobListSource = typeof jobListSourceSchema.Type;
+
+/**
  * One page of the user's job list: jobs in the folder, in the resume's scope (jobs with its
  * match; all jobs when absent) whose title or company contains the query, case-insensitively,
  * posted within the posted range, from one of the sources and passing the country filter.
@@ -178,7 +187,7 @@ export const listJobEntriesInputSchema = Schema.Struct({
   /** Absent: any posting date. */
   posted: Schema.optional(postedRangeSchema),
   /** Absent or empty: every source; otherwise jobs from any listed source. */
-  sources: Schema.optional(Schema.Array(jobSourceSchema)),
+  sources: Schema.optional(Schema.Array(jobListSourceSchema)),
   /** Absent: any candidate countries. */
   countries: Schema.optional(countryFilterSchema),
   /** Absent: the first page. */

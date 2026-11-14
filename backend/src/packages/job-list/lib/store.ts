@@ -35,6 +35,7 @@ import {
   matchClassifierIdSchema,
 } from "#packages/classify/schema";
 import { Database, isDatabaseError } from "#packages/db/service";
+import { jobSourceSchema } from "#packages/job-scraper/schema";
 import type {
   AssessmentStatus,
   JobAnalysisChanged,
@@ -572,9 +573,17 @@ export const layer = Layer.effect(
         const matchesQuery = needle
           ? or(ilike(jobs.title, likePattern(needle)), ilike(jobs.company, likePattern(needle)))
           : undefined;
-        // Job IDs are `<source>:<id>`; a posting date range excludes jobs without a date.
+        // Job IDs are `<source>:<id>`, or `submitted:<site>:<id>` for submitted postings; a
+        // posting date range excludes jobs without a date.
         const fromSources = page.sources?.length
-          ? or(...page.sources.map((source) => like(jobs.jobId, `${source}:%`)))
+          ? or(
+              ...page.sources.map((source) =>
+                like(
+                  jobs.jobId,
+                  Schema.is(jobSourceSchema)(source) ? `${source}:%` : `submitted:${source}:%`,
+                ),
+              ),
+            )
           : undefined;
         const postedFrom = page.posted?.from;
         const postedTo = page.posted?.to;
