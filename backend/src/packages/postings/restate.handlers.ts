@@ -18,12 +18,20 @@ import {
 } from "#packages/job-scraper/schema";
 import { JobScraper } from "#packages/job-scraper/service";
 
-import { storeCrawledJob } from "./lib/job-fetching";
+import { storeCrawledJob, storeSubmittedPosting } from "./lib/job-fetching";
 import { identifyJob } from "./lib/sources/identify-job";
 import { JobSources } from "./lib/sources/service";
 import { PostingsStore } from "./lib/store";
-import { type FindJobError, findJobError, JobFetching, SiteFetch } from "./restate";
+import {
+  type FindJobError,
+  findJobError,
+  JobFetching,
+  SiteFetch,
+  type StoreJobError,
+  storeJobError,
+} from "./restate";
 import { storedPostingSchema } from "./schema";
+import { submittedJobId } from "./service";
 
 const siteFetch = Restate.Client.orDie(Restate.client(SiteFetch));
 
@@ -97,6 +105,20 @@ const jobFetchingHandlers = JobFetching.toLayer(
           success: storedPostingSchema,
           error: findJobError,
           retry: { while: (error: FindJobError) => retryableFindJobErrors[error._tag] },
+        });
+      }),
+    storeSubmittedPosting: (posting) =>
+      Effect.gen(function* () {
+        const jobId = submittedJobId(posting);
+        if (!jobId) {
+          return yield* Effect.die(
+            new Error(`Submitted posting on a supported job site: ${posting.metadata.url.href}`),
+          );
+        }
+        return yield* Restate.run("store-posting", storeSubmittedPosting(jobId, posting), {
+          success: storedPostingSchema,
+          error: storeJobError,
+          retry: { while: (error: StoreJobError) => retryableFindJobErrors[error._tag] },
         });
       }),
     readIndexPage: (url) => siteFetch.readIndexPage(url),

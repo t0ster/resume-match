@@ -12,7 +12,12 @@ import {
   matchClassifierResultsSchema,
 } from "#packages/classify/schema";
 import { assessmentSchema } from "#packages/matching-core/schema";
-import { importUrlSchema, pageKindSchema, postingFactsSchema } from "#packages/postings/schema";
+import {
+  importUrlSchema,
+  pageKindSchema,
+  postingFactsSchema,
+  submittedPostingSchema,
+} from "#packages/postings/schema";
 import { profileIdSchema, resumeVersionIdSchema } from "#packages/profile/schema";
 import {
   jobCriterionSchema,
@@ -154,8 +159,9 @@ const importPageFields = {
 };
 
 /**
- * One page an import visits: a seed or a link found on an index page. Queued until visited (also
- * while its visit runs); then done (a job page: its job, and whether this import recorded it in
+ * One page an import visits: a seed or a link found on an index page; or a submitted posting, a
+ * seed that is stored instead of visited. Queued until visited (also while its visit runs); then
+ * done (a job page or a submitted posting: its job, and whether this import recorded it in
  * the import log first; an index page: its links found, and how many of them were new to this
  * import) or failed with a safe error message.
  */
@@ -163,7 +169,7 @@ export const importPageSchema = Schema.Union([
   Schema.Struct({ ...importPageFields, kind: pageKindSchema, status: Schema.Literal("queued") }),
   Schema.Struct({
     ...importPageFields,
-    kind: Schema.Literal("job"),
+    kind: Schema.Literals(["job", "posting"]),
     status: Schema.Literal("done"),
     jobId: jobIdSchema,
     isNew: Schema.Boolean,
@@ -238,6 +244,26 @@ export const startImportInputSchema = Schema.Struct({
 /** A user's import submission. */
 export type StartImportInput = typeof startImportInputSchema.Type;
 
+/** The most submitted postings one import accepts. */
+export const maxSubmittedPostings = 50;
+
+/**
+ * Starts an import of submitted postings for a user supplied by the authenticated server: each is
+ * a job posting with its Job Markdown, from a site without a job scraper (see
+ * `submittedPostingSchema`). Each job is added to the user's job list, as a URL import's.
+ */
+export const importPostingsInputSchema = Schema.Struct({
+  userId: userIdSchema,
+  importId: importIdSchema,
+  postings: Schema.Array(submittedPostingSchema).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(maxSubmittedPostings),
+  ),
+});
+
+/** A user's submission of postings. */
+export type ImportPostingsInput = typeof importPostingsInputSchema.Type;
+
 /** One of the user's imports. */
 export const importRefSchema = Schema.Struct({ userId: userIdSchema, importId: importIdSchema });
 
@@ -287,6 +313,17 @@ export class UnsupportedImportUrls extends Schema.TaggedError<UnsupportedImportU
 ) {
   override get message() {
     return `Unsupported URLs: ${this.urls.join(", ")}`;
+  }
+}
+
+/** Some submitted postings are on a supported job site; import those by URL. Nothing was imported. */
+export class SupportedSiteImportUrls extends Schema.TaggedError<SupportedSiteImportUrls>()(
+  "SupportedSiteImportUrls",
+  { urls: Schema.Array(Schema.String) },
+  { httpApiStatus: 400 },
+) {
+  override get message() {
+    return `Import these by URL instead: ${this.urls.join(", ")}`;
   }
 }
 

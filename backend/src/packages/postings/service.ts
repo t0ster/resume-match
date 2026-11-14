@@ -6,6 +6,7 @@ import { Context, Effect, Layer, Schema } from "effect";
 import { JobScraper } from "#packages/job-scraper/service";
 import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
+import { submittedJobKey } from "./lib/sources/submitted";
 import { PostingsStore } from "./lib/store";
 import type * as PostingsSchema from "./schema";
 import { JobNotFound } from "./schema";
@@ -67,3 +68,13 @@ export const identifyPage = Effect.fn("Postings.identifyPage")(function* (
   // A site's page ID that is not a job ID is a scraper defect.
   return { kind: "job", key: yield* Schema.decodeEffect(jobIdSchema)(page.key).pipe(Effect.orDie) };
 });
+
+/**
+ * The job ID a submitted posting is stored under, from the posting alone (no network access): its
+ * site's own ID when it gives `externalId`, else from its normalized URL, so URL variants of one
+ * posting share it. Undefined when its URL is on a supported job site: import those by URL.
+ */
+export function submittedJobId(posting: PostingsSchema.SubmittedPosting): JobId | undefined {
+  if (JobScraper.jobSource(posting.metadata.url)) return undefined;
+  return Schema.decodeSync(jobIdSchema)(submittedJobKey(posting));
+}

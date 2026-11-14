@@ -72,11 +72,15 @@ A user's submission of seeds and every import page found from them. It is runnin
 _Avoid_: Upload, crawl, import batch
 
 **Seed**:
-One URL the user submitted in an import: a job page or an index page of a supported site. An import with any other URL is rejected whole.
+One URL the user submitted in an import: a job page or an index page of a supported site. An import with any other URL is rejected whole. Or one submitted posting.
 _Avoid_: Start URL
 
 **Import page**:
-One URL an import visits: a seed or a link found on an index page; a job page or an index page, visited once per import (the first to find it wins). It is queued until visited, then done (a job page with its job, new or already imported; an index page with its links found) or failed with a reason.
+One URL an import visits: a seed or a link found on an index page; a job page or an index page, visited once per import (the first to find it wins). It is queued until visited, then done (a job page with its job, new or already imported; an index page with its links found) or failed with a reason. A submitted posting's page is stored instead of visited; retrying its import never queues it again.
+
+**Submitted posting**:
+A job posting the user submits as Job Markdown with its facts (URL, title, company, optionally salary and the rest) instead of a URL, for sites without a job scraper. Its job ID is `submitted:<site>:<id>` from the site's own job ID when given, else from its normalized URL, so resubmitting it finds the stored job; the first submission's Job Markdown wins. A posting on a supported site is rejected: import it by URL.
+_Avoid_: Manual job, pasted job, generic source
 
 **Index page**:
 A page listing links to job pages and other index pages, including its own next page, e.g. a Djinni search results page.

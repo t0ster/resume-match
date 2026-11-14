@@ -56,12 +56,14 @@ import {
 } from "#packages/notes/schema";
 import {
   ImportNotFound,
+  importPostingsInputSchema,
   importRefSchema,
   listImportPagesInputSchema,
   listImportPagesOutputSchema,
   listImportsInputSchema,
   listImportsOutputSchema,
   startImportInputSchema,
+  SupportedSiteImportUrls,
   UnsupportedImportUrls,
 } from "#packages/pipeline/schema";
 import { listLatestJobsOutputSchema } from "#packages/postings/schema";
@@ -161,12 +163,16 @@ export class PostingsApi extends HttpApiGroup.make("postings")
   )
   .prefix("/postings") {}
 
-/** Imports of job pages and index pages: each job is added to the user's job list, analyzed and matched. */
+/** Imports of job pages, index pages and submitted postings: each job is added to the user's job list, analyzed and matched. */
 export class PipelineApi extends HttpApiGroup.make("pipeline")
   .add(
     HttpApiEndpoint.post("startImport", "/startImport", {
       payload: startImportInputSchema,
       error: UnsupportedImportUrls,
+    }),
+    HttpApiEndpoint.post("importPostings", "/importPostings", {
+      payload: importPostingsInputSchema,
+      error: SupportedSiteImportUrls,
     }),
     HttpApiEndpoint.post("listImports", "/listImports", {
       payload: listImportsInputSchema,

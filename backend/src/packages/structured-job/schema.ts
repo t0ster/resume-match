@@ -38,7 +38,10 @@ export const jobSalarySchema = Schema.Union([
 /** A job's salary: published ranges, or the source's relative level. */
 export type JobSalary = typeof jobSalarySchema.Type;
 
-/** Stable source-supplied job ID, e.g. "djinni:853571"; decoded from `jobPageId` by `identifyJob`. */
+/**
+ * Stable source-supplied job ID, e.g. "djinni:853571", decoded from `jobPageId` by `identifyJob`;
+ * a submitted posting's is "submitted:<site>:<id>" (see `Postings.submittedJobId`).
+ */
 export const jobIdSchema = Schema.NonEmptyString.pipe(Schema.brand("JobId"));
 
 /** Stable source-supplied job ID. */

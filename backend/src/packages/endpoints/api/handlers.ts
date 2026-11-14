@@ -147,6 +147,7 @@ const pipelineHandlers = HttpApiBuilder.group(
     const pipeline = yield* Pipeline.Service;
     return handlers.handleAll({
       startImport: ({ payload }) => pipeline.startImport(payload),
+      importPostings: ({ payload }) => pipeline.importPostings(payload),
       listImports: ({ payload }) => pipeline.listImports(payload),
       listImportPages: ({ payload }) => pipeline.listImportPages(payload),
       retryImport: ({ payload }) => pipeline.retryImport(payload),

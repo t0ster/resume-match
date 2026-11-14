@@ -34,7 +34,21 @@ import {
 } from "#packages/job-scraper/schema";
 
 import { JobConversionFailed, SalaryEvidenceNotFound } from "./lib/sources/schema";
-import { importUrlSchema, storedPostingSchema } from "./schema";
+import { importUrlSchema, storedPostingSchema, submittedPostingSchema } from "./schema";
+
+/** Failures of converting a job and storing it: its conversion, then its salary extraction. */
+export const storeJobError = Schema.Union([
+  JobConversionFailed,
+  ModelUnavailable,
+  ModelRateLimited,
+  ModelRequestRejected,
+  ModelOutputInvalid,
+  ModelRefused,
+  SalaryEvidenceNotFound,
+]);
+
+/** Failures of converting a job and storing it. */
+export type StoreJobError = typeof storeJobError.Type;
 
 /** Failures of finding or fetching a job by URL. */
 export const findJobError = Schema.Union([
@@ -44,13 +58,7 @@ export const findJobError = Schema.Union([
   JobPageUnavailable,
   JobPageRequestRejected,
   JobPageUnreadable,
-  JobConversionFailed,
-  ModelUnavailable,
-  ModelRateLimited,
-  ModelRequestRejected,
-  ModelOutputInvalid,
-  ModelRefused,
-  SalaryEvidenceNotFound,
+  ...storeJobError.members,
 ]);
 
 /** Failures of finding or fetching a job by URL. */
@@ -81,6 +89,16 @@ export const JobFetching = Restate.service(
       input: importUrlSchema,
       success: storedPostingSchema,
       error: findJobError,
+    }),
+    /**
+     * The stored posting of a submitted posting (see `Postings.submittedJobId`); converts and
+     * stores it only when no job with its ID is stored, so the first submission's Job Markdown
+     * wins. A posting on a supported job site is a defect.
+     */
+    storeSubmittedPosting: Restate.handler({
+      input: submittedPostingSchema,
+      success: storedPostingSchema,
+      error: storeJobError,
     }),
     /** One index page's links: job pages, other index pages and its next page. */
     readIndexPage: Restate.handler({

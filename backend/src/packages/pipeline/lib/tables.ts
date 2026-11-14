@@ -213,8 +213,8 @@ export const importLog = schema.table(
 
 // ---------- imports ----------
 
-/** An import page's kind: a job page, or an index page listing links. */
-type PageKind = "job" | "index";
+/** An import page's kind: a job page, an index page listing links, or a submitted posting. */
+type PageKind = "job" | "index" | "posting";
 
 /** An import page's status: queued until visited (also while visited), then done or failed. */
 type ImportPageStatus = "queued" | "done" | "failed";

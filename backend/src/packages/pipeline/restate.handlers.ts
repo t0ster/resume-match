@@ -13,7 +13,7 @@ import { jobClassifierIdSchema } from "#packages/classify/schema";
 import { Classify } from "#packages/classify/service";
 import { MatchingCore } from "#packages/matching-core/service";
 import { JobFetching } from "#packages/postings/restate";
-import type { StoredPosting } from "#packages/postings/schema";
+import type { StoredPosting, SubmittedPosting } from "#packages/postings/schema";
 import { Postings } from "#packages/postings/service";
 import {
   type ProfileId,
@@ -434,11 +434,15 @@ const remoteResult = <A, E, R>(call: Effect.Effect<A, E, R>) =>
     ),
   );
 
-/** Visits a queued page at its attempt: imports a job page's job, or reads an index page's links. */
+/**
+ * Visits a queued page at its attempt: imports a job page's job (a submitted posting's, stored from
+ * `posting`), or reads an index page's links.
+ */
 const visitPage = Effect.fn("visitPage")(function* (
   importId: ImportId,
   page: PageAttempt,
   store: PipelineStore.Interface,
+  posting?: SubmittedPosting,
 ) {
   const queued = yield* Restate.run(
     "read-page",
@@ -454,8 +458,17 @@ const visitPage = Effect.fn("visitPage")(function* (
       success: Schema.Void,
       error: Schema.Never,
     });
-  if (queued.kind === "job") {
-    const found = yield* remoteResult(Restate.result(jobFetching.findOrFetchJob(queued.url)));
+  if (queued.kind !== "index") {
+    if (queued.kind === "posting" && !posting) {
+      return yield* Effect.die(new Error(`Submitted posting ${page.pageKey} visited without it`));
+    }
+    const found = yield* remoteResult(
+      Restate.result(
+        posting
+          ? jobFetching.storeSubmittedPosting(posting)
+          : jobFetching.findOrFetchJob(queued.url),
+      ),
+    );
     if (found === undefined) return yield* fail(remoteFailureMessage);
     if (Result.isFailure(found)) return yield* fail(jobPageFailureMessages[found.failure._tag]);
     if (found.success.jobId !== page.pageKey) {
@@ -517,6 +530,55 @@ const importsHandlers = Imports.toLayer(
           failed.map(({ pageKey, attempt }) => ({ pageKey, attempt: attempt + 1 })),
         );
       }),
+    startPostings: ({ userId, importId, postings }) =>
+      Effect.gen(function* () {
+        const store = yield* PipelineStore.Service;
+        const profile = yield* Profile.Service;
+        const queued = yield* Restate.run(
+          "create-import",
+          Effect.gen(function* () {
+            const profileId = yield* profile.ensureProfileId(userId);
+            yield* store.createImport(
+              importId,
+              profileId,
+              postings.map(({ key, posting }) => ({
+                key,
+                url: posting.metadata.url,
+                kind: "posting" as const,
+              })),
+            );
+            // Read back after the write: a re-run sends the same imports. Another profile's
+            // import with this ID gets none.
+            if ((yield* store.findImportOwner(importId)) !== profileId) return [];
+            return yield* store.listQueuedPages(importId, null);
+          }),
+          { success: Schema.Array(pageAttemptSchema), error: Schema.Never },
+        );
+        const byKey = new Map(postings.map(({ key, posting }) => [key as string, posting]));
+        yield* Effect.forEach(
+          queued,
+          ({ pageKey, attempt }) => {
+            const posting = byKey.get(pageKey);
+            if (!posting) return Effect.die(new Error(`No submitted posting for ${pageKey}`));
+            return imports.importPosting(
+              { importId, pageKey, attempt, posting },
+              { discard: true, idempotencyKey: `${importId}:${pageKey}:${attempt}` },
+            );
+          },
+          { discard: true },
+        );
+      }),
+    importPosting: ({ importId, posting, ...page }) =>
+      Effect.flatMap(PipelineStore.Service, (store) =>
+        visitPage(importId, page, store, posting).pipe(
+          Restate.onError(() =>
+            Restate.run("stop-page", store.failPage(importId, page, importStoppedMessage), {
+              success: Schema.Void,
+              error: Schema.Never,
+            }).pipe(Effect.orDie),
+          ),
+        ),
+      ),
     visitPage: ({ importId, ...page }) =>
       Effect.flatMap(PipelineStore.Service, (store) =>
         visitPage(importId, page, store).pipe(

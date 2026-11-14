@@ -40,8 +40,42 @@ export const importUrlSchema = Schema.URLFromString.check(
   }),
 );
 
-/** The kinds of page an import visits: a job page, or an index page listing links. */
-export const pageKindSchema = Schema.Literals(["job", "index"]);
+/**
+ * A job posting submitted with its Job Markdown instead of crawled, e.g. from a site without a job
+ * scraper. Its job ID comes from `externalId` when given (the site's own ID), else from its
+ * normalized URL (see `Postings.submittedJobId`). Absent facts are not stated; an absent
+ * `datePosted` is the submission time; an absent salary is extracted from the Job Markdown.
+ */
+export const submittedPostingSchema = Schema.Struct({
+  markdown: Schema.NonEmptyString,
+  metadata: Schema.Struct({
+    url: importUrlSchema,
+    /** The job's ID on its site, e.g. `{ site: "epam", id: "blt00cfv5m05vf7ld7x" }`. */
+    externalId: Schema.optional(
+      Schema.Struct({
+        site: Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/)),
+        id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._~-]+$/)),
+      }),
+    ),
+    title: jobSchema.fields.title,
+    company: jobSchema.fields.company,
+    datePosted: Schema.optional(jobSchema.fields.datePosted),
+    offline: Schema.optional(jobSchema.fields.offline),
+    salary: Schema.optional(jobSchema.fields.salary),
+    employmentType: Schema.optional(jobSchema.fields.employmentType),
+    locationTypes: Schema.optional(jobSchema.fields.locationTypes),
+    candidateCountries: Schema.optional(jobSchema.fields.candidateCountries),
+  }),
+});
+
+/** A job posting submitted with its Job Markdown. */
+export type SubmittedPosting = typeof submittedPostingSchema.Type;
+
+/**
+ * The kinds of page an import has: a job page, an index page listing links, or a submitted
+ * posting (never visited: its job comes with the submission).
+ */
+export const pageKindSchema = Schema.Literals(["job", "index", "posting"]);
 
 /** A kind of import page. */
 export type PageKind = typeof pageKindSchema.Type;

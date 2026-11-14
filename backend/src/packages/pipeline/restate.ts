@@ -20,7 +20,7 @@ import { Schema, Struct } from "effect";
 import { userIdSchema } from "#lib/auth";
 import { modelErrorSchema } from "#lib/llm/errors";
 import { jobClassifierIdSchema, matchClassifierIdSchema } from "#packages/classify/schema";
-import { importUrlSchema, pageKindSchema } from "#packages/postings/schema";
+import { importUrlSchema, pageKindSchema, submittedPostingSchema } from "#packages/postings/schema";
 import {
   profileIdSchema,
   resumeVersionAddedSchema,
@@ -256,6 +256,30 @@ export const Imports = Restate.service("Imports", {
       seeds: Schema.Array(newImportPageSchema),
     }),
     success: Schema.Void,
+  }),
+  /**
+   * Creates the import of submitted postings, each a seed keyed by its job ID, for the user's
+   * profile unless it exists, then sends `importPosting` for each seed still queued. Called with
+   * the idempotency key `<userId>:<importId>`. An import of another profile is left alone.
+   */
+  startPostings: Restate.handler({
+    input: Schema.Struct({
+      userId: userIdSchema,
+      importId: importIdSchema,
+      postings: Schema.Array(Schema.Struct({ key: jobIdSchema, posting: submittedPostingSchema })),
+    }),
+    success: Schema.Void,
+  }),
+  /**
+   * Stores one submitted posting while its page is queued at the attempt, then imports its job as
+   * `visitPage` imports a job page's; settles the page done, or failed with a safe message.
+   * Retrying the import never queues it again. Cancelling it fails a still-queued page "Import
+   * stopped".
+   */
+  importPosting: Restate.handler({
+    input: Schema.Struct({ ...pageVisitSchema.fields, posting: submittedPostingSchema }),
+    success: Schema.Void,
+    options: { ingressPrivate: true },
   }),
   /** Queues the import's failed pages again at their next attempt and sends a visit for each. */
   retry: Restate.handler({ input: importIdSchema, success: Schema.Void }),

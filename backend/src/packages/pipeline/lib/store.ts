@@ -4,7 +4,7 @@
  */
 export * as PipelineStore from "./store";
 
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, type SQL, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 
 import type {
@@ -209,7 +209,7 @@ export interface Interface {
   ) => Effect.Effect<boolean | undefined>;
   /** Marks the page failed with a safe message while it is queued at the attempt. */
   readonly failPage: (importId: ImportId, page: PageAttempt, error: string) => Effect.Effect<void>;
-  /** The import's failed pages, in discovery order. */
+  /** The import's failed pages that a visit can retry (not submitted postings), in discovery order. */
   readonly listFailedPages: (importId: ImportId) => Effect.Effect<ReadonlyArray<PageAttempt>>;
   /** Queues each page again at its next attempt while it is still failed at the given one. */
   readonly requeuePages: (
@@ -642,7 +642,14 @@ export const layer = Layer.effect(
         return yield* db
           .select(pageAttemptColumns)
           .from(importPages)
-          .where(and(eq(importPages.importId, importId), eq(importPages.status, "failed")))
+          .where(
+            and(
+              eq(importPages.importId, importId),
+              eq(importPages.status, "failed"),
+              // A submitted posting is never visited: its content is not kept to retry with.
+              ne(importPages.kind, "posting"),
+            ),
+          )
           .orderBy(asc(importPages.seq));
       }, Effect.orDie),
       requeuePages: Effect.fn("requeuePages")(function* (importId, pages) {
@@ -917,7 +924,7 @@ function pageOf(row: PageRow, linksAdded: ReadonlyMap<string, number>) {
     case "failed":
       return { ...base, status: row.status, error: row.error };
     case "done":
-      return row.kind === "job"
+      return row.kind !== "index"
         ? { ...base, status: row.status, jobId: row.pageKey, isNew: row.isNew }
         : {
             ...base,

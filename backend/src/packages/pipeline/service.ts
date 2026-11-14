@@ -4,6 +4,8 @@ export * as Pipeline from "./service";
 import { Restate } from "@t0ster/restate-effect";
 import { Context, Effect, Layer } from "effect";
 
+import type { SubmittedPosting } from "#packages/postings/schema";
+import { Postings } from "#packages/postings/service";
 import type { ProfileId, ResumeVersionId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobId } from "#packages/structured-job/schema";
@@ -12,7 +14,7 @@ import { identifyPages } from "./lib/imports";
 import { type MatchDetail, PipelineStore } from "./lib/store";
 import { PipelineRestate } from "./restate";
 import type * as PipelineSchema from "./schema";
-import { ImportNotFound, UnsupportedImportUrls } from "./schema";
+import { ImportNotFound, SupportedSiteImportUrls, UnsupportedImportUrls } from "./schema";
 
 /** Imports, and reads of job analyses and matches for other modules. */
 export interface Interface {
@@ -25,6 +27,15 @@ export interface Interface {
   readonly startImport: (
     input: PipelineSchema.StartImportInput,
   ) => Effect.Effect<void, PipelineSchema.UnsupportedImportUrls>;
+  /**
+   * Starts an import of submitted postings for the user and returns without waiting, as
+   * {@link Interface.startImport}; postings sharing a job ID are one seed, the first one's.
+   * Fails `SupportedSiteImportUrls`, creating nothing, when any posting's URL is on a supported
+   * job site.
+   */
+  readonly importPostings: (
+    input: PipelineSchema.ImportPostingsInput,
+  ) => Effect.Effect<void, PipelineSchema.SupportedSiteImportUrls>;
   /** The user's `limit` newest imports, newest submission first; read from Postgres. */
   readonly listImports: (
     input: PipelineSchema.ListImportsInput,
@@ -109,6 +120,31 @@ export const layer = Layer.effect(
         // Namespaced by user, so another user's import ID never returns this user's result.
         yield* imports.start(
           { userId, importId, seeds: pages },
+          { idempotencyKey: `${userId}:${importId}` },
+        );
+      }),
+      importPostings: Effect.fn("Pipeline.importPostings")(function* ({
+        userId,
+        importId,
+        postings,
+      }) {
+        const keyed = new Map<JobId, SubmittedPosting>();
+        const supportedSite: Array<string> = [];
+        for (const posting of postings) {
+          const key = Postings.submittedJobId(posting);
+          if (!key) supportedSite.push(posting.metadata.url.href);
+          else if (!keyed.has(key)) keyed.set(key, posting);
+        }
+        if (supportedSite.length > 0) {
+          return yield* new SupportedSiteImportUrls({ urls: supportedSite });
+        }
+        // Namespaced by user, as `startImport`'s.
+        yield* imports.startPostings(
+          {
+            userId,
+            importId,
+            postings: [...keyed].map(([key, posting]) => ({ key, posting })),
+          },
           { idempotencyKey: `${userId}:${importId}` },
         );
       }),
