@@ -43,6 +43,12 @@ const alpha2ByAlpha3 = new Map(
 class Unconvertible extends Error {}
 
 /**
+ * Built In's non-ISO location codes: "EUR" is its code for the European Union (the page header
+ * shows "European Union"), not the euro.
+ */
+const regionByBuiltinCode = new Map([["EUR", "EU"]]);
+
+/**
  * Converts raw Built In metadata and Markdown to an encoded job with its offline state; the caller
  * decodes it with `jobSchema`. Fails with the reason a field does not convert.
  */
@@ -104,7 +110,7 @@ export function documentToJob({
 }
 
 function countryCode(alpha3: string): string {
-  const code = alpha2ByAlpha3.get(alpha3);
+  const code = regionByBuiltinCode.get(alpha3) ?? alpha2ByAlpha3.get(alpha3);
   if (!code) throw new Unconvertible(`jobPosting: unknown ISO 3166-1 alpha-3 country "${alpha3}"`);
   return code;
 }

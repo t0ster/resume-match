@@ -85,7 +85,8 @@ export const jobPostingSchema = open({
   }),
   /** One industry or a list, e.g. "Other" or ["Software", "Fintech"]. */
   industry: Schema.optionalKey(oneOrMany(Schema.String)),
-  jobBenefits: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** One benefit or a list, e.g. "Offers a remote work program". */
+  jobBenefits: Schema.optionalKey(oneOrMany(Schema.String)),
 });
 
 /** A published Built In JobPosting, without `description`. */
