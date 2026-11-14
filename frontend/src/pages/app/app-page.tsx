@@ -55,8 +55,8 @@ const route = getRouteApi("/")
  * Gmail-like triage of the user's job list: resume scopes, folders by triage state, the job list
  * and a reading pane. `?resume=` selects the resume scope (absent: all resumes) and `?job=` is
  * the open job (a job-list click pushes a history entry; other changes replace it); `?sort=` orders
- * the job list; `?posted=` and
- * `?sources=` filter the job list. Folder, sort, filters and the open job (when in scope) survive
+ * the job list; `?posted=`, `?sources=`, `?countries=` and `?excludedCountries=` filter the
+ * job list. Folder, sort, filters and the open job (when in scope) survive
  * scope switches. Triage is shared by every resume.
  */
 export function AppPage(): React.JSX.Element {

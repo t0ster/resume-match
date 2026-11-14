@@ -88,6 +88,33 @@ export class StructuredJobEvidenceNotFound extends Schema.TaggedError<Structured
 /** ISO 3166-1 alpha-2 country code, e.g. "UA"; shared with profiles. */
 export const countryCodeSchema = Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/));
 
+/** Regions a job may consider candidates from, besides single countries. */
+export const candidateRegionSchema = Schema.Literals(["EUROPE", "EU", "WORLDWIDE"]);
+
+/** EU member states. */
+const euCountries = new Set(
+  "AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK".split(" "),
+);
+
+/** European countries: the EU's and the rest of geographic Europe's. */
+const europeCountries = new Set([
+  ...euCountries,
+  ..."AD AL AX BA BY CH FO GB GG GI IM IS JE LI MC MD ME MK NO RS RU SJ SM UA VA XK".split(" "),
+]);
+
+/**
+ * The `candidateCountries` values that consider candidates living anywhere in `place`, a country
+ * or a candidate region: the place, "WORLDWIDE", and "EU" or "EUROPE" when it is in them.
+ */
+export function candidateCountriesFor(place: string) {
+  return [
+    place,
+    "WORLDWIDE",
+    ...(euCountries.has(place) ? ["EU"] : []),
+    ...(place === "EU" || europeCountries.has(place) ? ["EUROPE"] : []),
+  ];
+}
+
 /** schema.org JobPosting `employmentType`, snake_case; shared with profile preferences. */
 export const employmentTypeSchema = Schema.Literals([
   "full_time",
@@ -133,9 +160,7 @@ export const jobSchema = Schema.Struct({
   /** Empty when not stated. */
   locationTypes: Schema.Array(locationTypeSchema),
   /** Where candidates are considered: ISO 3166-1 alpha-2 codes, or "EUROPE", "EU", "WORLDWIDE"; empty when not stated. */
-  candidateCountries: Schema.Array(
-    Schema.Union([countryCodeSchema, Schema.Literals(["EUROPE", "EU", "WORLDWIDE"])]),
-  ),
+  candidateCountries: Schema.Array(Schema.Union([countryCodeSchema, candidateRegionSchema])),
 });
 
 /** A job: posting facts and Job Markdown, stored by postings. */

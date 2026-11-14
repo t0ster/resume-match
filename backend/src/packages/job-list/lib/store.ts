@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 
 import {
   and,
+  arrayOverlaps,
   asc,
   desc,
   eq,
@@ -50,7 +51,7 @@ import {
   resumeVersionIdSchema,
 } from "#packages/profile/schema";
 import type { Profile } from "#packages/profile/service";
-import { type JobId, jobIdSchema } from "#packages/structured-job/schema";
+import { candidateCountriesFor, type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
 import {
   type DeleteJobsInput,
@@ -120,7 +121,16 @@ type ScopedVersion = Pick<Profile.StoredResumeVersion, "resumeVersionId" | "matc
  */
 export interface JobListPageQuery extends Pick<
   ListJobEntriesInput,
-  "folder" | "sort" | "resumeId" | "query" | "posted" | "sources" | "cursor" | "limit" | "counts"
+  | "folder"
+  | "sort"
+  | "resumeId"
+  | "query"
+  | "posted"
+  | "sources"
+  | "countries"
+  | "cursor"
+  | "limit"
+  | "counts"
 > {
   readyVersions: ReadonlyArray<ScopedVersion & { resumeId: ResumeId }>;
   scope: ReadonlyArray<ResumeVersionId> | undefined;
@@ -572,7 +582,7 @@ export const layer = Layer.effect(
           postedFrom && gte(jobs.datePosted, DateTime.toDateUtc(postedFrom)),
           postedTo && lt(jobs.datePosted, DateTime.toDateUtc(postedTo)),
         );
-        const narrowed = and(matchesQuery, inPostedRange, fromSources);
+        const narrowed = and(matchesQuery, inPostedRange, fromSources, inCountries(page.countries));
         // Best match score per job among the versions' matches, one grouped scan: CV relevance
         // scaled by level fit, cv × (0.5 + 0.5 × level); null unless a match has both.
         const scores = db
@@ -1280,7 +1290,8 @@ const filterHash = ({
   query,
   posted,
   sources,
-}: Pick<JobListPageQuery, "folder" | "resumeId" | "query" | "posted" | "sources">) =>
+  countries,
+}: Pick<JobListPageQuery, "folder" | "resumeId" | "query" | "posted" | "sources" | "countries">) =>
   createHash("sha256")
     .update(
       JSON.stringify([
@@ -1290,10 +1301,31 @@ const filterHash = ({
         posted?.from === undefined ? null : DateTime.formatIso(posted.from),
         posted?.to === undefined ? null : DateTime.formatIso(posted.to),
         [...new Set(sources)].sort(),
+        [...new Set(countries?.include)].sort(),
+        [...new Set(countries?.exclude)].sort(),
       ]),
     )
     .digest("base64url")
     .slice(0, 16);
+
+/**
+ * Jobs open to candidates in any included country (by the country or a region holding it) and
+ * listing no excluded one; with any country given, only jobs that state candidate countries.
+ */
+const inCountries = (countries: JobListPageQuery["countries"]) => {
+  const include = countries?.include ?? [];
+  const exclude = countries?.exclude ?? [];
+  if (include.length === 0 && exclude.length === 0) return undefined;
+  return and(
+    sql`cardinality(${jobs.candidateCountries}) > 0`,
+    include.length > 0
+      ? arrayOverlaps(jobs.candidateCountries, [...new Set(include.flatMap(candidateCountriesFor))])
+      : undefined,
+    exclude.length > 0
+      ? sql`not (${arrayOverlaps(jobs.candidateCountries, [...exclude])})`
+      : undefined,
+  );
+};
 
 const encodeCursor = (sort: JobListSort, filter: string, key: CursorKey): JobListCursor =>
   Schema.decodeSync(jobListCursorSchema)(

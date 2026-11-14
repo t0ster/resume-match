@@ -15,7 +15,8 @@ import {
  * `?resume=<id>` selects the resume scope (absent: all resumes); `?job=<id>` is the open job;
  * `?version=<id>` is the open job's picked resume version (absent: the best one).
  * `?sort=` orders the job list (absent: newest first).
- * `?posted=` and `?sources=` filter the job list (see `JobFiltersSearch`); invalid ones are dropped.
+ * `?posted=`, `?sources=`, `?countries=` and `?excludedCountries=` filter the job list (see
+ * `JobFiltersSearch`); invalid ones are dropped.
  * Blank values are ignored. The router parses search values as JSON, so a hand-typed numeric ID
  * such as `?resume=123` arrives as a number and is turned back into its string.
  */
@@ -26,6 +27,8 @@ function validateSearch(search: Record<string, unknown>): {
   sort?: JobListSort
   posted?: string
   sources?: string
+  countries?: string
+  excludedCountries?: string
 } {
   return {
     resume: searchId(search.resume),
@@ -36,6 +39,8 @@ function validateSearch(search: Record<string, unknown>): {
       decodeJobFilters({
         posted: searchId(search.posted),
         sources: searchId(search.sources),
+        countries: searchId(search.countries),
+        excludedCountries: searchId(search.excludedCountries),
       })
     ),
   }
@@ -69,6 +74,8 @@ export const Route = createFileRoute("/")({
     sort: search.sort,
     posted: search.posted,
     sources: search.sources,
+    countries: search.countries,
+    excludedCountries: search.excludedCountries,
   }),
   // Server-rendered HTML holds the resume listing and the first page of the Inbox. Failed reads
   // are not cached, so the page reads them again and shows the failure itself. Custom posted days

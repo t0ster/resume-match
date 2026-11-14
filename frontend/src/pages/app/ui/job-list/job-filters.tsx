@@ -5,12 +5,26 @@ import { Badge } from "#components/ui/badge"
 import { Button } from "#components/ui/button"
 import { Calendar } from "#components/ui/calendar"
 import { Checkbox } from "#components/ui/checkbox"
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxValue,
+  useComboboxAnchor,
+} from "#components/ui/combobox"
 import { Label } from "#components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "#components/ui/popover"
 import { RadioGroup, RadioGroupItem } from "#components/ui/radio-group"
 import { Separator } from "#components/ui/separator"
 import {
   activeFilterCount,
+  countryFilterLabel,
+  countryFilterOptions,
   dayOf,
   dayStart,
   jobSourceLabels,
@@ -21,6 +35,7 @@ import {
   postedPresets,
 } from "../../model/job-filters"
 import type {
+  CountryFilterOption,
   DayRange,
   JobFilters,
   PostedFilter,
@@ -42,7 +57,10 @@ const postedChoiceLabel = (choice: PostedChoice) =>
       ? "Custom range…"
       : postedPresetLabels[choice]
 
-/** The Filter button beside sort: a popover with posting date and sources; badge counts active groups. */
+/**
+ * The Filter button beside sort: a popover with posting date, sources and candidate countries;
+ * badge counts active groups.
+ */
 export function JobFilterButton({
   filters,
   onChange,
@@ -145,8 +163,83 @@ export function JobFilterButton({
             </Label>
           ))}
         </fieldset>
+        <Separator />
+        <CountryPicker
+          label="Open to candidates in"
+          value={filters.countries}
+          onChange={(countries) => onChange({ ...filters, countries })}
+        />
+        <CountryPicker
+          label="Not listing"
+          value={filters.excludedCountries}
+          onChange={(excludedCountries) =>
+            onChange({ ...filters, excludedCountries })
+          }
+        />
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** A multi-select country search; `value` and changes are place codes in `countryFilterOptions` order. */
+function CountryPicker({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: ReadonlyArray<string>
+  onChange: (codes: ReadonlyArray<string>) => void
+}) {
+  const anchor = useComboboxAnchor()
+  const selected = countryFilterOptions.filter(({ code }) =>
+    value.includes(code)
+  )
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <Combobox
+        multiple
+        autoHighlight
+        items={countryFilterOptions}
+        value={selected}
+        onValueChange={(next: Array<CountryFilterOption>) =>
+          onChange(
+            countryFilterOptions
+              .filter((option) => next.includes(option))
+              .map(({ code }) => code)
+          )
+        }
+        itemToStringLabel={(item: CountryFilterOption) => item.name}
+        itemToStringValue={(item: CountryFilterOption) => item.code}
+      >
+        <ComboboxChips ref={anchor}>
+          <ComboboxValue>
+            {(values: Array<CountryFilterOption>) => (
+              <>
+                {values.map((item) => (
+                  <ComboboxChip key={item.code}>{item.name}</ComboboxChip>
+                ))}
+                <ComboboxChipsInput
+                  aria-label={label}
+                  placeholder={values.length > 0 ? "" : "Any country"}
+                />
+              </>
+            )}
+          </ComboboxValue>
+        </ComboboxChips>
+        <ComboboxContent anchor={anchor}>
+          <ComboboxEmpty>No countries found.</ComboboxEmpty>
+          <ComboboxList aria-label="Countries">
+            {(item: CountryFilterOption) => (
+              <ComboboxItem key={item.code} value={item}>
+                {item.name}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </div>
   )
 }
 
@@ -211,6 +304,32 @@ export function ActiveFilterChips({
             onChange({
               ...filters,
               sources: filters.sources.filter((other) => other !== source),
+            })
+          }
+        />
+      ))}
+      {filters.countries.map((code) => (
+        <FilterChip
+          key={`in-${code}`}
+          label={`Open to: ${countryFilterLabel(code)}`}
+          onRemove={() =>
+            onChange({
+              ...filters,
+              countries: filters.countries.filter((other) => other !== code),
+            })
+          }
+        />
+      ))}
+      {filters.excludedCountries.map((code) => (
+        <FilterChip
+          key={`out-${code}`}
+          label={`Not listing: ${countryFilterLabel(code)}`}
+          onRemove={() =>
+            onChange({
+              ...filters,
+              excludedCountries: filters.excludedCountries.filter(
+                (other) => other !== code
+              ),
             })
           }
         />

@@ -76,7 +76,7 @@ export function folderEmptyMessage(
   if (filtered)
     return {
       title: "No jobs match these filters",
-      description: "Widen the posting date or pick more sources.",
+      description: "Widen the posting date or pick more sources or countries.",
     }
   switch (folder.kind) {
     case "label":

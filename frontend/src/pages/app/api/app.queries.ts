@@ -7,7 +7,11 @@ import type { JobListCursor, JobListSort } from "@repo/backend/job-list/schema"
 import { toJobListCounts } from "#pages/app/api/app.mappers.ts"
 import { encodeFolder } from "#pages/app/model/folders.ts"
 import type { Folder } from "#pages/app/model/folders.ts"
-import { encodeJobFilters, postedRange } from "#pages/app/model/job-filters.ts"
+import {
+  countryFilter,
+  encodeJobFilters,
+  postedRange,
+} from "#pages/app/model/job-filters.ts"
 import type { JobFilters } from "#pages/app/model/job-filters.ts"
 import {
   getJobDetail,
@@ -90,12 +94,15 @@ export function jobListQueryOptions({
         query,
         posted: search.posted ?? null,
         sources: search.sources ?? null,
+        countries: search.countries ?? null,
+        excludedCountries: search.excludedCountries ?? null,
       },
     ],
     queryFn: ({ pageParam }) => {
       const posted = pageParam
         ? pageParam.posted
         : postedRange(filters.posted, new Date())
+      const countries = countryFilter(filters)
       return listJobItems({
         data: {
           folder,
@@ -104,6 +111,7 @@ export function jobListQueryOptions({
           ...(query && { query }),
           ...(posted && { posted }),
           ...(filters.sources.length > 0 && { sources: [...filters.sources] }),
+          ...(countries && { countries }),
           ...(pageParam && { cursor: pageParam.cursor }),
           limit: jobListPageSize,
           counts: pageParam === undefined,

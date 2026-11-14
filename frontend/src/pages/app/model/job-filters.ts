@@ -1,7 +1,11 @@
 import { addDays, format, isMatch, parse } from "date-fns"
 import { jobSourceSchema } from "@repo/backend/job-scraper/schema"
 import type { JobSource } from "@repo/backend/job-scraper/schema"
-import type { postedRangeSchema } from "@repo/backend/job-list/schema"
+import type {
+  countryFilterSchema,
+  postedRangeSchema,
+} from "@repo/backend/job-list/schema"
+import { countryLabel } from "./format"
 
 /** Every job source, in the backend's order. */
 export const jobSources = jobSourceSchema.literals
@@ -11,6 +15,22 @@ export const jobSourceLabels: Record<JobSource, string> = {
   builtin: "Built In",
   indeed: "Indeed",
 }
+
+/**
+ * Country filter places: "EU", "EUROPE" and "WORLDWIDE", then the countries jobs listed as
+ * candidate countries when this list was written, by name.
+ */
+export const countryFilterOptions = [
+  { code: "EU", name: "European Union" },
+  { code: "EUROPE", name: "Europe" },
+  { code: "WORLDWIDE", name: "Worldwide" },
+  ..."AL AM AR AT BE BG BO BR BY CA CH CL CO CY CZ DE DK DM DO EC EE EG ES FI FR GB GE GI GR GY HR HU ID IE IL IN IS IT LT LU LV MD ME MK MT MX MZ NL NO PE PK PL PT PY RO RS SE SI SK SR TR UA US UY UZ ZA"
+    .split(" ")
+    .map((code) => ({ code, name: countryLabel(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en")),
+]
+
+export type CountryFilterOption = (typeof countryFilterOptions)[number]
 
 /** Posting-date presets, each a rolling window ending now. */
 export const postedPresets = ["24h", "3d", "7d", "30d"] as const
@@ -47,11 +67,17 @@ export interface JobFilters {
   posted: PostedFilter
   /** Empty: every source; otherwise in `jobSources` order. */
   sources: ReadonlyArray<JobSource>
+  /** Places a job must be open to, any of them; empty: any. In `countryFilterOptions` order. */
+  countries: ReadonlyArray<string>
+  /** Places a job must not list; empty: none. In `countryFilterOptions` order. */
+  excludedCountries: ReadonlyArray<string>
 }
 
 export const noJobFilters: JobFilters = {
   posted: { kind: "any" },
   sources: [],
+  countries: [],
+  excludedCountries: [],
 }
 
 const dayFormat = "yyyy-MM-dd"
@@ -62,16 +88,23 @@ export const dayStart = (day: string) => parse(day, dayFormat, new Date())
 /** A date's local calendar day as `yyyy-MM-dd`. */
 export const dayOf = (date: Date) => format(date, dayFormat)
 
-/** URL form: `?posted=7d` or `?posted=2026-11-01~2026-11-10`; `?sources=djinni,indeed`. */
+/**
+ * URL form: `?posted=7d` or `?posted=2026-11-01~2026-11-10`; `?sources=djinni,indeed`;
+ * `?countries=EU,UA`; `?excludedCountries=US`.
+ */
 export interface JobFiltersSearch {
   posted?: string
   sources?: string
+  countries?: string
+  excludedCountries?: string
 }
 
 export function decodeJobFilters(search: JobFiltersSearch): JobFilters {
   return {
     posted: decodePosted(search.posted),
     sources: decodeSources(search.sources),
+    countries: decodeCountries(search.countries),
+    excludedCountries: decodeCountries(search.excludedCountries),
   }
 }
 
@@ -92,10 +125,19 @@ function decodeSources(value: string | undefined): Array<JobSource> {
   return jobSources.filter((source) => picked.has(source))
 }
 
+function decodeCountries(value: string | undefined): Array<string> {
+  const picked = new Set(value?.split(","))
+  return countryFilterOptions
+    .filter(({ code }) => picked.has(code))
+    .map(({ code }) => code)
+}
+
 /** Canonical URL form; absent keys for inactive filters. */
 export function encodeJobFilters({
   posted,
   sources,
+  countries,
+  excludedCountries,
 }: JobFilters): JobFiltersSearch {
   return {
     posted:
@@ -105,12 +147,40 @@ export function encodeJobFilters({
           ? posted.preset
           : `${posted.days.from}~${posted.days.to}`,
     sources: sources.length === 0 ? undefined : sources.join(","),
+    countries: countries.length === 0 ? undefined : countries.join(","),
+    excludedCountries:
+      excludedCountries.length === 0 ? undefined : excludedCountries.join(","),
   }
 }
 
-/** Active filter groups: posted counts once, sources once. */
-export function activeFilterCount({ posted, sources }: JobFilters): number {
-  return (posted.kind === "any" ? 0 : 1) + (sources.length > 0 ? 1 : 0)
+/** Active filter groups: posted, sources, countries and excluded countries count once each. */
+export function activeFilterCount({
+  posted,
+  sources,
+  countries,
+  excludedCountries,
+}: JobFilters): number {
+  return (
+    (posted.kind === "any" ? 0 : 1) +
+    (sources.length > 0 ? 1 : 0) +
+    (countries.length > 0 ? 1 : 0) +
+    (excludedCountries.length > 0 ? 1 : 0)
+  )
+}
+
+/** The `listJobEntries` country filter; undefined when no country is picked. */
+export function countryFilter({
+  countries,
+  excludedCountries,
+}: JobFilters): (typeof countryFilterSchema)["Encoded"] | undefined {
+  return countries.length === 0 && excludedCountries.length === 0
+    ? undefined
+    : {
+        ...(countries.length > 0 && { include: [...countries] }),
+        ...(excludedCountries.length > 0 && {
+          exclude: [...excludedCountries],
+        }),
+      }
 }
 
 export function postedLabel(posted: PostedFilter): string {
@@ -157,4 +227,11 @@ export function postedRange(
         to: addDays(dayStart(posted.days.to), 1).toISOString(),
       }
   }
+}
+
+/** A country filter place's name, e.g. "European Union" for "EU". */
+export function countryFilterLabel(code: string): string {
+  return (
+    countryFilterOptions.find((option) => option.code === code)?.name ?? code
+  )
 }

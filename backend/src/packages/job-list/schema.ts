@@ -17,6 +17,8 @@ import { assessmentStatusSchema, matchSummarySchema } from "#packages/pipeline/s
 import { postingFactsSchema, postingSchema } from "#packages/postings/schema";
 import { resumeIdSchema, resumeVersionIdSchema } from "#packages/profile/schema";
 import {
+  candidateRegionSchema,
+  countryCodeSchema,
   criterionIdSchema,
   jobCriterionSchema,
   jobIdSchema,
@@ -130,9 +132,30 @@ export const postedRangeSchema = Schema.Struct({
 /** Posting-date range of a job list page. */
 export type PostedRange = typeof postedRangeSchema.Type;
 
+/** A country, or "EU", "EUROPE" or "WORLDWIDE", in a job list country filter. */
+const filterPlaceSchema = Schema.Union([countryCodeSchema, candidateRegionSchema]);
+
+/**
+ * Candidate-country filter of a job list page. With any country listed, only jobs that state
+ * candidate countries match.
+ */
+export const countryFilterSchema = Schema.Struct({
+  /**
+   * Absent or empty: any country; otherwise jobs open to candidates anywhere in any listed place,
+   * by the place itself, "WORLDWIDE", or its "EU" or "EUROPE" region ("EU" is in "EUROPE"):
+   * "WORLDWIDE" matches only jobs that list it.
+   */
+  include: Schema.optional(Schema.Array(filterPlaceSchema)),
+  /** Absent or empty: none; otherwise jobs whose candidate countries list none of these. */
+  exclude: Schema.optional(Schema.Array(filterPlaceSchema)),
+});
+
+/** Candidate-country filter of a job list page. */
+export type CountryFilter = typeof countryFilterSchema.Type;
+
 /**
  * Opaque job list position from a page's `next`, tied to the sort, folder, scope, query, posted
- * range and sources.
+ * range, sources and countries.
  */
 export const jobListCursorSchema = Schema.NonEmptyString.pipe(Schema.brand("JobListCursor"));
 
@@ -142,7 +165,7 @@ export type JobListCursor = typeof jobListCursorSchema.Type;
 /**
  * One page of the user's job list: jobs in the folder, in the resume's scope (jobs with its
  * match; all jobs when absent) whose title or company contains the query, case-insensitively,
- * posted within the posted range and from one of the sources.
+ * posted within the posted range, from one of the sources and passing the country filter.
  */
 export const listJobEntriesInputSchema = Schema.Struct({
   userId: userIdSchema,
@@ -156,6 +179,8 @@ export const listJobEntriesInputSchema = Schema.Struct({
   posted: Schema.optional(postedRangeSchema),
   /** Absent or empty: every source; otherwise jobs from any listed source. */
   sources: Schema.optional(Schema.Array(jobSourceSchema)),
+  /** Absent: any candidate countries. */
+  countries: Schema.optional(countryFilterSchema),
   /** Absent: the first page. */
   cursor: Schema.optional(jobListCursorSchema),
   limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
@@ -213,8 +238,8 @@ const countSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 /**
  * Job counts. `folders` (every folder, stage and label, except "any") are in the page's resume
- * scope; `all`, `resumes` and `trashAll` ignore it. Search, posted range and sources never narrow
- * counts.
+ * scope; `all`, `resumes` and `trashAll` ignore it. Search, posted range, sources and countries
+ * never narrow counts.
  */
 export const jobListCountsSchema = Schema.Struct({
   folders: Schema.Array(
@@ -253,7 +278,7 @@ export const listJobEntriesOutputSchema = Schema.Struct({
   /** Reads the next page; null at the end. */
   next: Schema.NullOr(jobListCursorSchema),
   /**
-   * Jobs in the folder, scope, query, posted range and sources; null on later pages (input
+   * Jobs in the folder, scope, query, posted range, sources and countries; null on later pages (input
    * `cursor` set).
    */
   total: Schema.NullOr(countSchema),
@@ -473,8 +498,8 @@ export class JobNotInJobList extends Schema.TaggedError<JobNotInJobList>()(
 ) {}
 
 /**
- * The cursor is malformed or was read with another sort, folder, scope, query, posted range or
- * sources.
+ * The cursor is malformed or was read with another sort, folder, scope, query, posted range,
+ * sources or countries.
  */
 export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
   "InvalidCursor",
