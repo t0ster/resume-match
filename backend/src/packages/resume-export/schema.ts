@@ -25,7 +25,7 @@ const exactStruct = <F extends Schema.Struct.Fields>(fields: F) => {
 
 /**
  * The resume templates a version can be exported in: A (Technologies and Languages after the summary) or B
- * (Technologies and Languages at the very bottom, each role's first item italic).
+ * (Technologies and Languages at the very bottom).
  */
 export const resumeTemplateIdSchema = Schema.Literals(["a", "b"]);
 
@@ -55,8 +55,9 @@ const templateJobSchema = exactStruct({
   company: Schema.String,
   title: Schema.String,
   period: Schema.String,
-  /** One bullet per item. */
-  description: Schema.Array(Schema.String),
+  /** The role's intro line under its heading, before the bullets; shown in italics. */
+  roleSummary: Schema.optionalKey(Schema.String),
+  bullets: Schema.Array(Schema.String),
   technologies: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 

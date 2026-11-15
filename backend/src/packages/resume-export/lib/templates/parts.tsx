@@ -3,7 +3,7 @@
  * for template files only. Every file in this folder is a trusted source of the page's CSS (see
  * `../render`): keep every class name a literal here.
  */
-import type { FunctionComponent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { type Components, Streamdown } from "streamdown";
 
 import type { FilledTemplate } from "../../schema";
@@ -44,18 +44,17 @@ export function TechnologiesLine({ technologies }: { readonly technologies: stri
   );
 }
 
-/** Renders a role's description items. */
-export type DescriptionComponent = FunctionComponent<{
-  readonly description: ReadonlyArray<string>;
-}>;
+/** The role's intro line in italics, then its bullets. */
+function JobBody({ job }: { readonly job: TemplateJob }) {
+  return (
+    <>
+      {job.roleSummary && <p className="mt-1 italic">{job.roleSummary}</p>}
+      <JobBullets bullets={job.bullets} />
+    </>
+  );
+}
 
-function DetailedJob({
-  job,
-  Description,
-}: {
-  readonly job: TemplateJob;
-  readonly Description: DescriptionComponent;
-}) {
+function DetailedJob({ job }: { readonly job: TemplateJob }) {
   // Whole job items stay on one page; Chrome still breaks an item taller than a page.
   return (
     <article className="mb-3 resume-keep-together">
@@ -66,19 +65,13 @@ function DetailedJob({
         </div>
         <div className="text-base font-medium text-gray-700">{job.title}</div>
       </div>
-      <Description description={job.description} />
+      <JobBody job={job} />
       {job.technologies && <TechnologiesLine technologies={job.technologies.join(", ")} />}
     </article>
   );
 }
 
-function CompactJob({
-  job,
-  Description,
-}: {
-  readonly job: TemplateJob;
-  readonly Description: DescriptionComponent;
-}) {
+function CompactJob({ job }: { readonly job: TemplateJob }) {
   return (
     <article className="mb-2 resume-keep-together">
       <h3 className="text-base">
@@ -86,17 +79,17 @@ function CompactJob({
         <span className="text-gray-700"> — {job.title}</span>
         <span className="text-sm italic text-gray-700 whitespace-nowrap"> | {job.period}</span>
       </h3>
-      <Description description={job.description} />
+      <JobBody job={job} />
     </article>
   );
 }
 
-/** Every description item as a bullet; no list when there are none. */
-export function JobDescription({ description }: { readonly description: ReadonlyArray<string> }) {
-  if (description.length === 0) return null;
+/** No list when there are no bullets. */
+function JobBullets({ bullets }: { readonly bullets: ReadonlyArray<string> }) {
+  if (bullets.length === 0) return null;
   return (
     <ul className="mt-1 pl-5 list-disc">
-      {description.map((item, index) => (
+      {bullets.map((item, index) => (
         <li key={index} className="mb-1 resume-keep-together">
           {item}
         </li>
@@ -249,32 +242,19 @@ export function TechnologiesSection({ data, last = false }: SectionProps) {
   );
 }
 
-interface JobsSectionProps extends SectionProps {
-  /** How each role's description renders; bullets by default. */
-  readonly Description?: DescriptionComponent;
-}
-
-export function ExperienceSection({
-  data,
-  last = false,
-  Description = JobDescription,
-}: JobsSectionProps) {
+export function ExperienceSection({ data, last = false }: SectionProps) {
   return (
     <Section last={last}>
       <h2 className={sectionHeading}>Experience</h2>
       {data.employment.map((job, index) => (
-        <DetailedJob key={index} job={job} Description={Description} />
+        <DetailedJob key={index} job={job} />
       ))}
     </Section>
   );
 }
 
 /** Hidden when there is no earlier employment. */
-export function EarlierExperienceSection({
-  data,
-  last = false,
-  Description = JobDescription,
-}: JobsSectionProps) {
+export function EarlierExperienceSection({ data, last = false }: SectionProps) {
   if (data.earlierEmployment.length === 0) return null;
   const earlierTechnologies = [
     ...new Set(data.earlierEmployment.flatMap((job) => job.technologies ?? [])),
@@ -283,7 +263,7 @@ export function EarlierExperienceSection({
     <Section last={last}>
       <h2 className={sectionHeading}>Earlier Experience</h2>
       {data.earlierEmployment.map((job, index) => (
-        <CompactJob key={index} job={job} Description={Description} />
+        <CompactJob key={index} job={job} />
       ))}
       {earlierTechnologies && <TechnologiesLine technologies={earlierTechnologies} />}
     </Section>

@@ -33,10 +33,24 @@ const sampleTemplate: FilledTemplate = {
   summary: "Text **strong** *em* ~~del~~ `code` [link](https://example.com)",
   technologies: [{ category: "Category", items: "Items" }],
   employment: [
-    { company: "C", title: "T", period: "P", description: ["D"], technologies: ["Tech"] },
+    {
+      company: "C",
+      title: "T",
+      period: "P",
+      roleSummary: "S",
+      bullets: ["D"],
+      technologies: ["Tech"],
+    },
   ],
   earlierEmployment: [
-    { company: "C", title: "T", period: "P", description: ["D"], technologies: ["Tech"] },
+    {
+      company: "C",
+      title: "T",
+      period: "P",
+      roleSummary: "S",
+      bullets: ["D"],
+      technologies: ["Tech"],
+    },
   ],
   education: { degree: "D", institution: "I", period: "P" },
   languages: ["English"],

@@ -19,8 +19,11 @@ const jobOutputSchema = Schema.Struct({
   company: Schema.String,
   title: Schema.String,
   period: Schema.String,
-  description: Schema.Array(Schema.String).annotate({
-    description: "One item per bullet or sentence line of the role, verbatim.",
+  roleSummary: text(
+    "The role's intro sentence or paragraph between its heading and its bullets, verbatim; not a bullet. null if the role starts with bullets.",
+  ),
+  bullets: Schema.Array(Schema.String).annotate({
+    description: "One item per bullet or sentence line of the role after roleSummary, verbatim.",
   }),
   technologies: Schema.NullOr(Schema.Array(Schema.String)).annotate({
     description: "The role's technologies line split into items; null if it has none.",
@@ -73,7 +76,8 @@ Placement:
 - summary: a summary or profile section, or the untitled paragraph(s) before the first section.
 - technologies: the skills section under any heading (Skills, Technical Skills, Tech stack, …). Each "**Label:** items" line is one entry. A "Languages:" line there lists programming languages: it stays in technologies.
 - languages: only a section of spoken languages (often headed "Languages").
-- Roles: a heading like "Company — Title | Period" holds company, title and period; split it at its separators. A "Technologies:" line under a role fills its technologies, not description.
+- Roles: a heading like "Company — Title | Period" holds company, title and period; split it at its separators. A "Technologies:" line under a role fills its technologies, not bullets.
+- roleSummary: a plain (non-bullet) intro line or paragraph right under a role's heading, before its bullets; it is not repeated in bullets. Never move a bullet into roleSummary; null when the role starts with bullets.
 - earlierEmployment: the roles of the resume's own earlier/compact section (e.g. "Earlier Experience"); without one, choose older minor roles yourself or leave it empty.
 - education: degree, institution and period; the period may be in the heading after "|".
 - unplacedSections: list the "##" heading of every section whose content you put in no field (e.g. Projects, Certifications, Awards), not its sub-headings. List facts only; leave it empty when all content is placed.
@@ -82,8 +86,9 @@ Wording:
 - Copy all text verbatim: never rewrite, shorten, merge, reorder or translate. Drop only Markdown markup (heading marks, bold, bullets), except in summary, which keeps its inline formatting and links.
 - One exception: write name in normal capitalization ("JANE DOE" → "Jane Doe"), keeping its spelling; keep mixed-case names unchanged.`;
 
-const toJob = ({ technologies, ...job }: typeof jobOutputSchema.Type) => ({
+const toJob = ({ roleSummary, technologies, ...job }: typeof jobOutputSchema.Type) => ({
   ...job,
+  ...(roleSummary !== null && { roleSummary }),
   ...(technologies !== null && { technologies }),
 });
 
