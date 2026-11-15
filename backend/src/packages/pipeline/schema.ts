@@ -18,7 +18,7 @@ import {
   postingFactsSchema,
   submittedPostingSchema,
 } from "#packages/postings/schema";
-import { profileIdSchema, resumeVersionIdSchema } from "#packages/profile/schema";
+import { profileIdSchema, resumeIdSchema, resumeVersionIdSchema } from "#packages/profile/schema";
 import {
   jobCriterionSchema,
   jobIdSchema,
@@ -79,9 +79,9 @@ export type ResumeAnalysis = typeof resumeAnalysisSchema.Type;
 // ---------- matches ----------
 
 /**
- * A match's assessment status: processing from when matching starts, ready once its criterion
- * assessments are stored, failed when matching ended without them. A later import or job matching
- * retries a failed match.
+ * A requested assessment's status: processing from when the user requests it, ready once its
+ * criterion assessments are stored, failed when assessing ended without them. Requesting it again
+ * retries a failed one. A match whose assessment was never requested has none (null).
  */
 export const assessmentStatusSchema = Schema.Literals(["processing", "ready", "failed"]);
 
@@ -110,7 +110,8 @@ export const matchChangedSchema = Schema.Struct({
   resumeVersionId: resumeVersionIdSchema,
   jobId: jobIdSchema,
   revision: revisionSchema,
-  assessmentStatus: assessmentStatusSchema,
+  /** Null until an assessment is requested. */
+  assessmentStatus: Schema.NullOr(assessmentStatusSchema),
   /** Month of the assessments; null while they are absent. */
   asOf: Schema.NullOr(yearMonthSchema),
   /** Null while assessments are absent. */
@@ -233,7 +234,7 @@ export type ImportSummary = typeof importSummarySchema.Type;
 /**
  * Starts an import for a user supplied by the authenticated server: each URL is a job page or an
  * index page (e.g. a Djinni search) whose links are visited in turn. Each job is added to the
- * user's job list; matching against their ready resumes starts automatically afterwards.
+ * user's job list; classifying it against their ready resumes starts automatically afterwards.
  */
 export const startImportInputSchema = Schema.Struct({
   userId: userIdSchema,
@@ -326,6 +327,30 @@ export class SupportedSiteImportUrls extends Schema.TaggedError<SupportedSiteImp
     return `Import these by URL instead: ${this.urls.join(", ")}`;
   }
 }
+
+/**
+ * Requests criterion assessments of the user's resume against one of their jobs: one per version
+ * of the resume in scope for the job. Without waiting; each match shows its assessment status.
+ */
+export const assessJobMatchesInputSchema = Schema.Struct({
+  userId: userIdSchema,
+  resumeId: resumeIdSchema,
+  jobId: jobIdSchema,
+});
+
+/** Which resume and job to assess. */
+export type AssessJobMatchesInput = typeof assessJobMatchesInputSchema.Type;
+
+/**
+ * The job cannot be assessed against the resume: the resume is not the user's or has no analyzed
+ * version in scope for the job, the user has not imported the job, or the user's matching
+ * excludes it (deleted, trashed or archived). These cases are indistinguishable.
+ */
+export class JobNotAssessable extends Schema.TaggedError<JobNotAssessable>()(
+  "JobNotAssessable",
+  { resumeId: resumeIdSchema, jobId: jobIdSchema },
+  { httpApiStatus: 409 },
+) {}
 
 /** The import is absent or not the user's; these cases are indistinguishable. */
 export class ImportNotFound extends Schema.TaggedError<ImportNotFound>()(

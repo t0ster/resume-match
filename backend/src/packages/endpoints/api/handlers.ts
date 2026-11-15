@@ -14,7 +14,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import { settings } from "#lib/config";
 import { JobList } from "#packages/job-list/service";
 import { Notes } from "#packages/notes/service";
-import { type ResumeAnalysis } from "#packages/pipeline/schema";
+import { JobNotAssessable, type ResumeAnalysis } from "#packages/pipeline/schema";
 import { Pipeline } from "#packages/pipeline/service";
 import { Postings } from "#packages/postings/service";
 import {
@@ -153,7 +153,24 @@ const pipelineHandlers = HttpApiBuilder.group(
   "pipeline",
   Effect.fn(function* (handlers) {
     const pipeline = yield* Pipeline.Service;
+    const profile = yield* Profile.Service;
+    const jobList = yield* JobList.Service;
     return handlers.handleAll({
+      // Exclusion is job-list's: a job the user's matching excludes is not assessable.
+      assessJobMatches: ({ payload }) =>
+        Effect.gen(function* () {
+          const profileId = yield* profile.getProfileId(payload.userId);
+          const excluded =
+            profileId !== undefined &&
+            (yield* jobList.excludedJobIds(profileId, [payload.jobId])).length > 0;
+          if (excluded) {
+            return yield* new JobNotAssessable({
+              resumeId: payload.resumeId,
+              jobId: payload.jobId,
+            });
+          }
+          yield* pipeline.assessJobMatches(payload);
+        }),
       startImport: ({ payload }) => pipeline.startImport(payload),
       importPostings: ({ payload }) => pipeline.importPostings(payload),
       listImports: ({ payload }) => pipeline.listImports(payload),
@@ -162,7 +179,7 @@ const pipelineHandlers = HttpApiBuilder.group(
       stopImport: ({ payload }) => pipeline.stopImport(payload),
     });
   }),
-).pipe(Layer.provide(Pipeline.layer));
+).pipe(Layer.provide([Pipeline.layer, Profile.layer, JobList.layer]));
 
 const jobListHandlers = HttpApiBuilder.group(
   BackendApi,

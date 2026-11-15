@@ -5,10 +5,12 @@
  * {@link Imports} stores each import and its pages in Postgres and visits each page in its own
  * invocation: an index page through postings' `JobFetching.readIndexPage`, adding its links as new
  * pages; a job page through `JobFetching.findOrFetchJob`, recording the import, publishing
- * `JobImported` and starting {@link JobAnalysis}, which computes what is absent through {@link JobAnalysisSteps}, one
- * durable step per invocation, so one step's retry never interrupts another.
+ * `JobImported` and starting {@link JobAnalysis}, which computes absent job classifier results
+ * through {@link JobAnalysisSteps}, one durable step per invocation, so one step's retry never
+ * interrupts another; the structured job is extracted on the job's first requested assessment.
  * {@link JobMatching} computes each match's results the same way, serialized per pair by
- * {@link PairMatching}; {@link MatchingTriggers} starts pairs as their inputs become ready.
+ * {@link PairMatching}; {@link MatchingTriggers} starts classifying pairs as their inputs become
+ * ready.
  *
  * Database failures are defects, which Restate retries; declared failures are final.
  */
@@ -70,10 +72,15 @@ export const JobAnalysis = Restate.object(
   "JobAnalysis",
   {
     /**
-     * Computes the job's absent structured job and job classifier results, independently of each
-     * other; failures stay visible as missing results, and a later request computes them again.
+     * Computes the job's absent job classifier results, independently of each other; failures
+     * stay visible as missing results, and a later request computes them again.
      */
     analyze: Restate.handler({ input: Schema.Void, success: Schema.Void }),
+    /**
+     * Extracts the job's structured job unless stored; whether it is stored afterwards. A failure
+     * leaves it absent, and a later request extracts it again.
+     */
+    structure: Restate.handler({ input: Schema.Void, success: Schema.Boolean }),
   },
   { ingressPrivate: true },
 );
@@ -82,7 +89,7 @@ export const JobAnalysis = Restate.object(
 export const JobAnalysisBackfill = Restate.service("JobAnalysisBackfill", {
   /**
    * Sends `JobAnalysis.analyze` for at most `limit` stored postings with an incomplete analysis
-   * (no structured job or a missing job classifier result), in job ID order after `afterJobId`.
+   * (a missing job classifier result), in job ID order after `afterJobId`.
    * Each send may make paid model calls, and dispatch is asynchronous: `jobs` counts sends, not
    * finished analyses. `next` resumes the scan; null when no postings are left. With `dryRun`,
    * sends nothing and reports what would be sent.
@@ -95,8 +102,6 @@ export const JobAnalysisBackfill = Restate.service("JobAnalysisBackfill", {
     }),
     success: Schema.Struct({
       jobs: Schema.Number,
-      /** Of `jobs`: those without a structured job. */
-      missingStructured: Schema.Number,
       /** Of `jobs`: missing job classifier results, summed. */
       missingClassifierResults: Schema.Number,
       next: Schema.NullOr(jobIdSchema),
@@ -114,14 +119,14 @@ export const matchPairSchema = Schema.Struct({
 /** One resume version, one job and the version's owner. */
 export type MatchPair = typeof matchPairSchema.Type;
 
-/** Computes a resume version's absent results for a prepared job, each its own invocation. */
+/** Computes a resume version's absent results for a job, each its own invocation. */
 export const JobMatching = Restate.service(
   "JobMatching",
   {
     /**
-     * Matches a ready resume version against the job's structured job and stores the criterion
-     * assessments, unless stored. The match is processing meanwhile, and failed
-     * when matching ends without storing them.
+     * Assesses a ready resume version against the job's structured job, extracting it first when
+     * absent, and stores the criterion assessments, unless stored. The match is processing
+     * meanwhile, and failed when assessing ends without storing them.
      */
     assessCriterions: Restate.handler({
       input: matchPairSchema,
@@ -138,23 +143,32 @@ export const JobMatching = Restate.service(
   { ingressPrivate: true },
 );
 
+/** The {@link PairMatching} key of a pair. */
+export const pairKey = ({ resumeVersionId, jobId }: MatchPair) =>
+  JSON.stringify([resumeVersionId, jobId]);
+
 /**
- * Matches one resume version against one prepared job, keyed by the pair
- * (`JSON.stringify([resumeVersionId, jobId])`): one pair's invocations run one at a time, so
+ * Matches one resume version against one job, keyed by the pair ({@link pairKey}): one pair's invocations run one at a time, so
  * concurrent triggers never compute the same results at once, and one pair's failure never
  * affects another pair.
  */
-export const PairMatching = Restate.object(
-  "PairMatching",
-  {
-    /**
-     * Computes the pair's absent results: criterion assessments (also retrying failed ones) and
-     * each missing match classifier result. Failures stay visible on the stored match.
-     */
-    matchMissing: Restate.handler({ input: matchPairSchema, success: Schema.Void }),
-  },
-  { ingressPrivate: true },
-);
+export const PairMatching = Restate.object("PairMatching", {
+  /**
+   * Computes the pair's missing match classifier results. Failures stay visible as missing
+   * results.
+   */
+  classifyMissing: Restate.handler({
+    input: matchPairSchema,
+    success: Schema.Void,
+    options: { ingressPrivate: true },
+  }),
+  /**
+   * Computes the pair's criterion assessments unless stored, also retrying failed ones. Sent
+   * through ingress by `Pipeline.assessMatch`, after ownership checks. The failure stays visible
+   * on the stored match.
+   */
+  assessMissing: Restate.handler({ input: matchPairSchema, success: Schema.Void }),
+});
 
 /**
  * Structures resume versions, keyed by resume version ID: one version's requests run one at a
@@ -164,24 +178,24 @@ export const ResumeAnalysis = Restate.object("ResumeAnalysis", {
   /**
    * Checks that the version belongs to `profileId`, has ready text and is matchable, doing nothing otherwise;
    * then structures it unless its analysis is ready (also retrying a failed one), and, once ready,
-   * starts `MatchingTriggers.matchResumeVersion`, also when the analysis already existed.
+   * starts `MatchingTriggers.classifyResumeVersion`, also when the analysis already existed.
    */
   onResumeVersionAdded: Restate.handler({ input: resumeVersionAddedSchema, success: Schema.Void }),
 });
 
 /**
- * Starts matching when either side of a pair becomes ready: a resume version's analysis
- * (`matchResumeVersion`), an imported job's structured job (`matchJob`, sent right after the
- * structured job is stored) or a job back in a profile's matching (`matchJobs`). Every handler
- * skips jobs the profile's matching excludes (`JobExclusions`).
+ * Starts classifying pairs when a resume version's analysis is ready (`classifyResumeVersion`) or
+ * jobs come back into a profile's matching (`classifyJobs`); an import classifies its job itself.
+ * Every handler skips jobs the profile's matching excludes (`JobExclusions`). Assessments start
+ * only on request (`PairMatching.assessMissing`).
  */
 export const MatchingTriggers = Restate.service("MatchingTriggers", {
   /**
-   * Starts matching the analyzed resume version against one page of its profile's imported jobs
-   * that have their structured job (after `afterJobId`), then sends the next page to itself;
-   * `PairMatching.matchMissing` skips complete pairs and retries failed or incomplete ones.
+   * Starts classifying the analyzed resume version against one page of its profile's imported
+   * jobs (after `afterJobId`), then sends the next page to itself;
+   * `PairMatching.classifyMissing` skips complete pairs.
    */
-  matchResumeVersion: Restate.handler({
+  classifyResumeVersion: Restate.handler({
     input: Schema.Struct({
       resumeVersionId: resumeVersionIdSchema,
       afterJobId: Schema.NullOr(jobIdSchema),
@@ -190,22 +204,11 @@ export const MatchingTriggers = Restate.service("MatchingTriggers", {
     options: { ingressPrivate: true },
   }),
   /**
-   * Starts matching the job against the ready resumes, without a match yet, of one page of profiles
-   * that imported it (after `afterProfileId`), then sends the next page to itself. Matching
-   * computes only absent results, one pair at a time, so overlapping chains are harmless.
+   * Starts classifying the profile's analyzed resume versions against the jobs, skipping jobs its
+   * matching excludes. Sent through ingress by `Pipeline.classifyJobs` when jobs come back.
+   * `PairMatching.classifyMissing` skips complete pairs.
    */
-  matchJob: Restate.handler({
-    input: Schema.Struct({ jobId: jobIdSchema, afterProfileId: Schema.NullOr(profileIdSchema) }),
-    success: Schema.Void,
-    options: { ingressPrivate: true },
-  }),
-  /**
-   * Starts matching the profile's analyzed resume versions against the jobs, skipping jobs its
-   * matching excludes and jobs without a structured job (`matchJob` matches those once
-   * structured). Sent through ingress by `Pipeline.matchJobs` when jobs come back.
-   * `PairMatching.matchMissing` skips complete pairs and retries failed or incomplete ones.
-   */
-  matchJobs: Restate.handler({
+  classifyJobs: Restate.handler({
     input: Schema.Struct({ profileId: profileIdSchema, jobIds: Schema.Array(jobIdSchema) }),
     success: Schema.Void,
   }),

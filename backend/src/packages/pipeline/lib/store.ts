@@ -4,7 +4,7 @@
  */
 export * as PipelineStore from "./store";
 
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, type SQL, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 
 import type {
@@ -64,7 +64,7 @@ export interface StoredMatch {
 
 /** A stored match as its detail shows it. */
 export interface MatchDetail {
-  readonly assessmentStatus: AssessmentStatus;
+  readonly assessmentStatus: AssessmentStatus | null;
   readonly asOf: string | null;
   readonly criterionAssessments: readonly CriterionAssessment[] | null;
 }
@@ -131,14 +131,10 @@ export interface Interface {
     resumeVersionId: ResumeVersionId,
     jobId: JobId,
   ) => Effect.Effect<MatchChanged | undefined>;
-  /** Which of the versions have a stored match for the job. */
-  readonly findMatchedVersionIds: (
-    resumeVersionIds: ReadonlyArray<ResumeVersionId>,
-    jobId: JobId,
-  ) => Effect.Effect<ReadonlyArray<ResumeVersionId>>;
   /**
-   * Marks matching as started: stores the match as processing, or makes a failed match processing
-   * again. Stored criterion assessments keep the match ready; match classifier results are kept.
+   * Marks an assessment as started: stores the match as processing, or makes an unrequested or
+   * failed one processing. Stored criterion assessments keep the match ready; match classifier
+   * results are kept.
    */
   readonly startMatching: (owner: MatchOwner) => Effect.Effect<void>;
   /**
@@ -155,8 +151,8 @@ export interface Interface {
    */
   readonly markMatchingFailed: (owner: MatchOwner) => Effect.Effect<void>;
   /**
-   * Stores one match classifier result, storing the match as processing when absent; the
-   * assessment status is otherwise kept. A stored result wins.
+   * Stores one match classifier result, storing the match without an assessment status when
+   * absent; the assessment status is otherwise kept. A stored result wins.
    */
   readonly storeClassifierResult: <K extends MatchClassifierId>(
     owner: MatchOwner,
@@ -242,17 +238,11 @@ export interface Interface {
   readonly recordImport: (profileId: ProfileId, jobId: JobId) => Effect.Effect<void>;
   /** The import log is the boundary for matching, including direct step retries. */
   readonly hasImportedJob: (profileId: ProfileId, jobId: JobId) => Effect.Effect<boolean>;
-  /** Up to `limit` profiles that imported the job, by profile ID, after `afterProfileId` (keyset). */
-  readonly listImporters: (
-    jobId: JobId,
-    afterProfileId: ProfileId | null,
-    limit: number,
-  ) => Effect.Effect<ReadonlyArray<ProfileId>>;
   /**
-   * Up to `limit` of the profile's imported jobs that have their structured job, by job ID, after
-   * `afterJobId` when given (keyset).
+   * Up to `limit` of the profile's imported jobs, by job ID, after `afterJobId` when given
+   * (keyset); only `targetJobId` when given.
    */
-  readonly listImportedStructuredJobIds: (
+  readonly listImportedJobIds: (
     profileId: ProfileId,
     afterJobId: JobId | null,
     limit: number,
@@ -437,20 +427,6 @@ export const layer = Layer.effect(
           classifiers: row.classifierResults ?? {},
         });
       }, Effect.orDie),
-      findMatchedVersionIds: Effect.fn("findMatchedVersionIds")(function* (
-        resumeVersionIds,
-        jobId,
-      ) {
-        if (resumeVersionIds.length === 0) return [];
-        const rows = yield* db
-          .select({ resumeVersionId: matches.resumeVersionId })
-          .from(matches)
-          .where(
-            and(eq(matches.jobId, jobId), inArray(matches.resumeVersionId, [...resumeVersionIds])),
-          );
-        const matched = new Set<string>(rows.map((row) => row.resumeVersionId));
-        return resumeVersionIds.filter((id) => matched.has(id));
-      }, Effect.orDie),
       startMatching: Effect.fn("startMatching")(function* (owner) {
         yield* db
           .insert(matches)
@@ -458,7 +434,7 @@ export const layer = Layer.effect(
           .onConflictDoUpdate({
             target: matchTarget,
             set: { assessmentStatus: "processing", revision: nextMatchRevision },
-            setWhere: sql`${assessmentsAbsent} and ${matches.assessmentStatus} <> 'processing'`,
+            setWhere: sql`${assessmentsAbsent} and ${matches.assessmentStatus} is distinct from 'processing'`,
           });
       }, Effect.orDie),
       storeCriterionAssessments: Effect.fn("storeCriterionAssessments")(function* (
@@ -497,13 +473,7 @@ export const layer = Layer.effect(
         const computed = sql`excluded.classifier_results`;
         yield* db
           .insert(matches)
-          .values({
-            ...owner,
-            // Processing until the paired matching settles it: for a ready resume, assessCriterions
-            // always ends ready or failed.
-            assessmentStatus: "processing",
-            classifierResults: { [classifier]: result },
-          })
+          .values({ ...owner, classifierResults: { [classifier]: result } })
           .onConflictDoUpdate({
             target: matchTarget,
             // jsonb `||` keeps the right operand's keys: a stored result wins.
@@ -784,23 +754,7 @@ export const layer = Layer.effect(
           .where(and(eq(importLog.profileId, profileId), eq(importLog.jobId, jobId)));
         return rows.length > 0;
       }, Effect.orDie),
-      listImporters: Effect.fn("listImporters")(function* (jobId, afterProfileId, limit) {
-        const rows = yield* db
-          .select({ profileId: importLog.profileId })
-          .from(importLog)
-          .where(
-            and(
-              eq(importLog.jobId, jobId),
-              afterProfileId === null ? undefined : gt(importLog.profileId, afterProfileId),
-            ),
-          )
-          .orderBy(asc(importLog.profileId))
-          .limit(limit);
-        return yield* Effect.forEach(rows, (row) =>
-          Schema.decodeUnknownEffect(profileIdSchema)(row.profileId),
-        );
-      }, Effect.orDie),
-      listImportedStructuredJobIds: Effect.fn("listImportedStructuredJobIds")(function* (
+      listImportedJobIds: Effect.fn("listImportedJobIds")(function* (
         profileId,
         afterJobId,
         limit,
@@ -809,12 +763,10 @@ export const layer = Layer.effect(
         const rows = yield* db
           .select({ jobId: importLog.jobId })
           .from(importLog)
-          .innerJoin(jobAnalyses, eq(jobAnalyses.jobId, importLog.jobId))
           .where(
             and(
               eq(importLog.profileId, profileId),
               targetJobId === null ? undefined : eq(importLog.jobId, targetJobId),
-              isNotNull(jobAnalyses.structured),
               afterJobId === null ? undefined : gt(importLog.jobId, afterJobId),
             ),
           )

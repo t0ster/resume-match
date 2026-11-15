@@ -275,6 +275,15 @@ export function EntryDetail({
         detail={detail}
         jobId={item.id}
         inspected={shownMatch}
+        assess={
+          // Matching skips trashed and archived jobs; a non-matchable version is never matched.
+          inspectedResumeId === undefined ||
+          item.trashed ||
+          item.archived ||
+          selectedVersion?.nonMatchable
+            ? undefined
+            : { resumeId: inspectedResumeId, jobId: item.id }
+        }
         onCite={cite}
       />
     </div>
@@ -479,12 +488,14 @@ function DetailContent({
   detail: matchDetail,
   jobId,
   inspected,
+  assess,
   onCite,
 }: {
   state: JobDetailState
   /** Undefined while the match loads; criteria wait for it. */
   detail: JobDetail | undefined
   jobId: JobListItem["id"]
+  assess: { resumeId: string; jobId: string } | undefined
   inspected: ResumeMatchItem | undefined
   onCite: (citation: ResumeCitation) => void
 }) {
@@ -524,7 +535,11 @@ function DetailContent({
             <RefreshFailure what="job details" failure={state.refreshFailure} />
           )}
           {matchDetail && (
-            <CriteriaSection detail={matchDetail} onCite={onCite} />
+            <CriteriaSection
+              detail={matchDetail}
+              assess={assess}
+              onCite={onCite}
+            />
           )}
           <section
             aria-labelledby="job-description-heading"

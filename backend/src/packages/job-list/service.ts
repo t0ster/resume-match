@@ -37,7 +37,7 @@ export interface Interface {
   ) => Effect.Effect<JobListSchema.SetJobSeenOutput, JobListSchema.JobNotInJobList>;
   /**
    * Sets jobs' stage and unarchives them, atomically; transitions mark jobs seen and record their
-   * time. Then starts matching the jobs not trashed (`Pipeline.matchJobs`).
+   * time. Then starts matching the jobs not trashed (`Pipeline.classifyJobs`).
    */
   readonly setJobStage: (
     input: JobListSchema.SetJobStageInput,
@@ -48,14 +48,14 @@ export interface Interface {
   ) => Effect.Effect<JobListSchema.SetJobStarredOutput, JobListSchema.JobNotInJobList>;
   /**
    * Archives or unarchives jobs, atomically; both mark them seen. Unarchiving then starts matching
-   * the jobs not trashed (`Pipeline.matchJobs`).
+   * the jobs not trashed (`Pipeline.classifyJobs`).
    */
   readonly setJobArchived: (
     input: JobListSchema.SetJobArchivedInput,
   ) => Effect.Effect<JobListSchema.SetJobArchivedOutput, JobListSchema.JobNotInJobList>;
   /**
    * Moves jobs to trash or restores them, atomically; both mark them seen. Restoring then starts
-   * matching the jobs not archived (`Pipeline.matchJobs`).
+   * matching the jobs not archived (`Pipeline.classifyJobs`).
    */
   readonly setJobTrashed: (
     input: JobListSchema.SetJobTrashedInput,
@@ -142,7 +142,7 @@ export const layer = Layer.effect(
       const jobIds = rows.map(({ jobId }) => jobId);
       const excluded = new Set<string>(yield* store.findExcludedJobIds(profileId, jobIds));
       const included = jobIds.filter((jobId) => !excluded.has(jobId));
-      if (included.length > 0) yield* pipeline.matchJobs(profileId, included);
+      if (included.length > 0) yield* pipeline.classifyJobs(profileId, included);
     });
 
     return Service.of({

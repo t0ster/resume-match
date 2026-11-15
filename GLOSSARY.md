@@ -59,13 +59,13 @@ The source Markdown stored for a job, which extraction and classifiers read; fro
 _Avoid_: Job description, description Markdown
 
 **Job analysis**:
-A job's structured job and its job classifier results, computed from the job Markdown; the job classifiers complete independently of the structured job.
+A job's structured job and its job classifier results, computed from the job Markdown: the job classifiers on import, the structured job on the job's first requested assessment.
 
 **Structured job**:
-A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once and shared by every resume matched against the job.
+A job's criterions, each with its own description and the job Markdown quotes it rests on; extracted once, when an assessment of the job is first requested, and shared by every resume assessed against the job.
 
 **Job list**:
-The jobs a profile curates: one job list entry per imported job, added after the import, with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains. Matching skips the profile's deleted, trashed and archived jobs, even for a version scoped to that job, and starts no new work for them; work already started on an assessment finishes. Restoring, unarchiving or setting a stage brings a job back into matching, which then computes only missing or failed results.
+The jobs a profile curates: one job list entry per imported job, added after the import, with its triage and the matches of the user's resumes. A resume scope filters it to the jobs its resume has a match for; scopes never change triage. Deleting a job from the trash removes it from the job list for good, even if it is imported again; the job itself remains. Matching skips the profile's deleted, trashed and archived jobs, even for a version scoped to that job, and starts no new work for them; work already started on an assessment finishes. Restoring, unarchiving or setting a stage brings a job back into matching, which then computes only missing match classifier results; assessments are only ever requested.
 
 **Import**:
 A user's submission of seeds and every import page found from them. It is running while any import page is queued, finished otherwise; its status and counts are derived from its pages. Stopping it fails its queued pages; retrying it queues its failed pages again. A job page's job is new when this import recorded it in the import log first; the job list entry, job analysis and matching follow on their own.
@@ -95,11 +95,11 @@ One job in the job list: its triage and one match per resume that has one, its b
 ### Matching
 
 **Match**:
-One resume version's criterion assessments and match classifier results for one job, as of a month; computed once the job's structured job and the version's structured resume both exist. The criterion assessments are stored whole or absent; each match classifier result is stored on its own. Its assessment status is processing while the criterion assessments are computed, ready once they are stored, and failed when computing ended without them. Shown per resume.
+One resume version's match classifier results and criterion assessments for one job. Its match classifier results are computed automatically once the version's resume analysis is ready, each stored on its own. Its criterion assessments, as of a month, are computed only when the user requests an assessment of the job for the resume, extracting the job's structured job first when absent; they are stored whole or absent. Its assessment status is none until requested, processing while the criterion assessments are computed, ready once they are stored, and failed when computing them (or the structured job) ended without them; requesting again retries a failed one. Shown per resume.
 _Avoid_: Fit, screening result
 
 **Match list item**:
-What the job list shows of a match: its assessment status, as-of month, criterion counts and match classifier results.
+What the job list shows of a match: its assessment status (none until requested), as-of month, criterion counts and match classifier results.
 
 **Classifier**:
 A model judgment scored 0–1. A job classifier reads only the job Markdown and is part of the job analysis; a match classifier reads the resume and the job Markdown and is stored with the match.

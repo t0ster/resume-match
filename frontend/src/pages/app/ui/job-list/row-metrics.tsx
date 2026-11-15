@@ -113,7 +113,8 @@ function Scores({ match }: { match: ResumeMatchItem }) {
 
 /** The chip's experience match (CV relevance), or why it has none. */
 function ChipValue({ match }: { match: ResumeMatchItem }) {
-  if (match.match.kind === "matching")
+  const score = match.scores.cvRelevance
+  if (score === undefined && match.match.kind === "matching")
     return (
       <>
         <LoaderCircle
@@ -123,9 +124,8 @@ function ChipValue({ match }: { match: ResumeMatchItem }) {
         <span className="sr-only">Matching…</span>
       </>
     )
-  if (match.match.kind === "failed")
+  if (score === undefined && match.match.kind === "failed")
     return <span className="shrink-0 text-red-700">Failed</span>
-  const score = match.scores.cvRelevance
   return score === undefined ? (
     <span className="shrink-0 text-muted-foreground">
       <span aria-hidden="true">–</span>

@@ -94,8 +94,8 @@ export function toJobScores(
 }
 
 /**
- * A ready match always has criterion assessments, so a summary; processing and failed ones never
- * do. Any other combination is a backend defect.
+ * A ready match always has criterion assessments, so a summary; unassessed (null), processing and
+ * failed ones never do. Any other combination is a backend defect.
  */
 function toMatchState({
   assessmentStatus: status,
@@ -105,7 +105,14 @@ function toMatchState({
   if (status === "ready" && asOf !== null && summary !== null)
     return { kind: "matched", asOf, counts: matchCounts(summary) }
   if (status !== "ready" && asOf === null && summary === null)
-    return { kind: status === "processing" ? "matching" : "failed" }
+    return {
+      kind:
+        status === null
+          ? "unassessed"
+          : status === "processing"
+            ? "matching"
+            : "failed",
+    }
   throw new Error(`Job list entry has an inconsistent ${status} match`)
 }
 

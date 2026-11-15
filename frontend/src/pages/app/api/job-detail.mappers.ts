@@ -44,7 +44,7 @@ export function toMatchDetail(
     if (match.asOf !== null || match.criterionAssessments !== null)
       throw new Error("Job detail has assessments on an unfinished match")
     return {
-      matchStatus: match.assessmentStatus,
+      matchStatus: match.assessmentStatus ?? "unassessed",
       asOf: null,
       counts: null,
       criteria: null,

@@ -16,6 +16,7 @@ import {
   resumeExportInputSchema,
   type ResumeNotExportable,
 } from "@repo/backend/resume-export/schema"
+import { assessJobMatchesInputSchema } from "@repo/backend/pipeline/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
 import {
@@ -110,6 +111,27 @@ export const getJobMatch = createServerFn({ method: "GET" })
       jobList
         .getMatch({ payload: { ...data, userId: profileUserId } })
         .pipe(Effect.catchTag("MatchNotFound", () => Effect.succeed(null)))
+    )
+  )
+
+/**
+ * Requests criterion assessments of every version of the development user's resume in scope for
+ * the job; false when the job cannot be assessed (e.g. trashed or archived).
+ */
+export const assessJobMatches = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      assessJobMatchesInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(({ data }) =>
+    callBackend(({ pipeline }) =>
+      pipeline
+        .assessJobMatches({ payload: { ...data, userId: profileUserId } })
+        .pipe(
+          Effect.as(true),
+          Effect.catchTag("JobNotAssessable", () => Effect.succeed(false))
+        )
     )
   )
 

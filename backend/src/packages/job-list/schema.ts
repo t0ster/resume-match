@@ -204,7 +204,8 @@ export type ListJobEntriesInput = typeof listJobEntriesInputSchema.Type;
 export const entryMatchSchema = Schema.Struct({
   resumeId: resumeIdSchema,
   resumeVersionId: resumeVersionIdSchema,
-  assessmentStatus: assessmentStatusSchema,
+  /** Null until an assessment is requested. */
+  assessmentStatus: Schema.NullOr(assessmentStatusSchema),
   /** Month of the retained assessments; null while assessments are absent. */
   asOf: Schema.NullOr(yearMonthSchema),
   /** Criterion counts by importance and assessment; null while assessments are absent. */
@@ -265,15 +266,15 @@ export const jobListCountsSchema = Schema.Struct({
   /** Every trashed job: what emptyTrash deletes. */
   trashAll: countSchema,
   /**
-   * Processing matches of the scope's ready versions (job × version pairs). This and the next two
-   * count only jobs neither trashed nor archived: those are excluded from matching.
+   * Matches of the scope's ready versions (job × version pairs) with a processing assessment. This
+   * and the next two count only jobs neither trashed nor archived: those are excluded from matching.
    */
   processing: countSchema,
-  /** Pairs of a listed job and a scope's ready version without a match yet. */
+  /** Pairs of a listed job and a scope's ready version without a match (no classifier result) yet. */
   pending: countSchema,
   /**
-   * The scope's matches with criterion assessments but missing match classifier results; best-only
-   * rows can hide a version still being scored.
+   * The scope's matches missing match classifier results; best-only rows can hide a version still
+   * being scored.
    */
   unclassified: countSchema,
 });
@@ -478,7 +479,8 @@ export const resumeMatchSchema = Schema.Struct({
   resumeId: resumeIdSchema,
   resumeVersionId: resumeVersionIdSchema,
   jobId: jobIdSchema,
-  assessmentStatus: assessmentStatusSchema,
+  /** Null until an assessment is requested. */
+  assessmentStatus: Schema.NullOr(assessmentStatusSchema),
   /**
    * Month the criterion assessments are as of, "YYYY-MM"; null while assessments are absent. Durations of
    * current roles count up to it, so assessments from an earlier month may be outdated.

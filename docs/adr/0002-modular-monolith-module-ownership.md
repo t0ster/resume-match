@@ -39,7 +39,7 @@ is one deployable (a modular monolith) with Restate for durable background work.
     included, and again when a non-matchable version becomes matchable) →
     `ResumeAnalysis.onResumeVersionAdded`.
   - `GlobalMatchingEnabled` (profile, version identity) →
-    `MatchingTriggers.matchResumeVersion` from the first page, without re-analysis.
+    `MatchingTriggers.classifyResumeVersion` from the first page, without re-analysis.
   - `JobImported` (pipeline: profile, job, posting revision and posting facts) →
     `JobListSync.onJobImported`: copies the posting and adds the entry unless one exists, so a
     deleted entry stays deleted.
@@ -53,12 +53,21 @@ is one deployable (a modular monolith) with Restate for durable background work.
   match-list items with their revision, accepting only newer state. Other data is read through
   public services.
 - Pipeline drives itself from its own import log (`pipeline.import_log`): an import records it,
-  publishes `JobImported` and sends `JobAnalysis.analyze`. A pair is matched once the job has its
-  structured job and the resume version's text and resume analysis are ready. Matching starts on
-  an import (the user's analyzed resumes), after a job's structured job is stored
-  (`MatchingTriggers.matchJob`: the job's importers) and after a resume analysis
-  (`MatchingTriggers.matchResumeVersion`: the profile's imported jobs). `PairMatching.matchMissing`,
-  keyed by the pair, computes only absent results and retries failed ones.
+  publishes `JobImported` and sends `JobAnalysis.analyze`, which computes only job classifier
+  results. Matching is split by cost: classifying is automatic, assessing is on demand.
+  - Classifying: a pair's match classifiers run once the resume version's text and resume
+    analysis are ready; the job needs only its Job Markdown. They start on an import (the user's
+    analyzed resumes) and after a resume analysis (`MatchingTriggers.classifyResumeVersion`: the
+    profile's imported jobs). `PairMatching.classifyMissing`, keyed by the pair, computes only
+    absent results. The list shows and sorts by them.
+  - Assessing: criterion assessments run only when the user requests them for one resume and job
+    (`/pipeline/assessJobMatches` → `Pipeline.assessJobMatches`): every analyzed version of the
+    resume in scope for the job gets `PairMatching.assessMissing`, which marks the match
+    processing, has `JobAnalysis.structure` extract the structured job when absent (serialized
+    per job, so concurrent requests extract it once), then assesses. A failed extraction or
+    assessment marks the match failed; requesting again retries it. A match without a request has
+    no assessment status (null).
+  - The structured job is computed only on a job's first requested assessment, never on import.
 - Resume analysis skips non-matchable versions. Every matching path requires a
   ready resume analysis, so this one check keeps them out of matching, job-list scores and counts.
   A non-matchable version's Markdown is edited in place (`ResumeMatching.updateResumeVersion`);
@@ -67,16 +76,19 @@ is one deployable (a modular monolith) with Restate for durable background work.
   the version's Markdown no longer has that hash. Matchable versions' text stays immutable.
 - Matching skips a profile's jobs its job list excludes: deleted, trashed or archived entries; a
   job without an entry is included. Pipeline reads this live through its `JobExclusions` port,
-  which endpoints wires to job-list's reads, inside the fanout steps, `matchMissing`, before an
+  which endpoints wires to job-list's reads, inside the fanout steps, `classifyMissing`, before an
   assessment marks the match processing and before each classifier call; an assessment already
-  started finishes. Nothing is copied, so there is no drift or backfill. Restoring, unarchiving
-  or setting a stage sends `MatchingTriggers.matchJobs` (through `Pipeline.matchJobs`, after the
-  commit) for the touched jobs now included, on every such call, so a retried request re-sends;
-  a failed send fails the request. Exclusion wins over a version scoped to the job. Job-list's
-  matching counters (`pending`, `processing`, `unclassified`) count only included jobs.
+  started finishes. An assessment request for an excluded job is rejected (`JobNotAssessable`,
+  checked by endpoints through job-list). Nothing is copied, so there is no drift or backfill.
+  Restoring, unarchiving or setting a stage sends `MatchingTriggers.classifyJobs` (through
+  `Pipeline.classifyJobs`, after the commit) for the touched jobs now included, on every such
+  call, so a retried request re-sends; a failed send fails the request. It never starts
+  assessments. Exclusion wins over a version scoped to the job. Job-list's matching counters
+  (`pending`, `processing`, `unclassified`) count only included jobs; `processing` counts only
+  requested assessments.
 - Profile owns each version's matching scope: global or one job ID. Originals and existing versions
   are global; derived-version creation requires an explicit scope. A job ID need not be imported
-  at creation, but matching always requires the profile's import log. All three fanouts and each
+  at creation, but matching always requires the profile's import log. All fanouts, assessment requests and each
   model step enforce scope and ownership. Job-list reads, scoring and counts use scopes read
   through Profile, without cross-module SQL. Pending counts are eligible listed pairs minus
   eligible stored matches, not the job/version Cartesian product.
@@ -104,4 +116,7 @@ is one deployable (a modular monolith) with Restate for durable background work.
   for new versions until unarchived.
 - Changing step order or shapes, or removing a service, can break in-flight invocations: drain
   them before deploying, then re-register the deployment.
+- Imports cost only job and match classifier calls; extraction and criterion assessment are paid
+  per requested job. Until requested, a job shows no criterions and its matches no criterion
+  counts; a failed extraction shows as a failed assessment, not a silently unmatched job.
 - HTTP paths follow ownership (`/profile/*`, `/postings/*`, `/pipeline/*`, `/job-list/*`).

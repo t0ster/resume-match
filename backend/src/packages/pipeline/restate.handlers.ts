@@ -40,9 +40,10 @@ import {
 import { classifyJob, structureJob } from "./lib/job-analysis";
 import {
   assessCriterionsStep,
+  assessMissing,
   classifyMatchStep,
-  fillMatch,
-  requestFillMatches,
+  classifyMissing,
+  requestClassifyMatches,
 } from "./lib/match";
 import { importStoppedMessage, type PageAttempt, PipelineStore } from "./lib/store";
 import {
@@ -70,9 +71,9 @@ const matchingTriggers = Restate.client(MatchingTriggers);
 const jobAnalysisSteps = Restate.client(JobAnalysisSteps);
 const jobAnalysis = Restate.client(JobAnalysis);
 
-/** Whether a stored analysis has its structured job and every job classifier result. */
+/** Whether a stored analysis has every job classifier result. */
 const isComplete = (analysis: StoredJobAnalysis | undefined) =>
-  analysis?.structured != null &&
+  analysis !== undefined &&
   jobClassifierIdSchema.literals.every((classifier) => analysis.classifiers[classifier]);
 
 /** The `JobAnalysis` key: the job ID; a key that is not one is a defect. */
@@ -181,6 +182,21 @@ const notifyJobAnalysisChanged = (jobId: JobId) =>
     return structured !== null;
   });
 
+/** A child call's success; a failure or a defect (logged) is false. Replays see the same result. */
+const succeeded = <R>(
+  call: Restate.Durable<Result.Result<void, unknown>, never, R>,
+  jobId: JobId,
+) =>
+  call.pipe(
+    Restate.map(Result.isSuccess),
+    Effect.catchDefect((defect) =>
+      Effect.as(
+        Effect.logWarning("Job analysis step failed with a defect", { jobId, defect }),
+        false,
+      ),
+    ),
+  );
+
 const jobAnalysisStepsHandlers = JobAnalysisSteps.toLayer(
   {
     structureJob: (jobId) =>
@@ -199,8 +215,9 @@ const jobAnalysisStepsHandlers = JobAnalysisSteps.toLayer(
   },
   {
     ...analysisHandlerOptions,
-    // Holds a gateway permit: a defect fails it instead of pausing (`JobAnalysis` tolerates that;
-    // the structured job stays absent until the next analysis); three aborted attempts pause it.
+    // Holds a gateway permit: a defect fails it instead of pausing (`JobAnalysis.structure`
+    // tolerates that: the structured job stays absent and the assessment fails, until requested
+    // again); three aborted attempts pause it.
     handlers: { structureJob: isolatedHandlerOptions },
   },
 );
@@ -215,36 +232,30 @@ const jobAnalysisHandlers = JobAnalysis.toLayer(
           success: Schema.UndefinedOr(jobAnalysisSchema),
           error: Schema.Never,
         });
-        // Independent calls: structuring and each classifier never wait for or fail each other.
-        // `structureJob` fails with a remote defect after its step retries: its result stays
-        // absent, as after a declared failure. Replays see the same journaled failure.
-        const succeeded = (call: Restate.Fiber<Result.Result<void, unknown>, never>) =>
-          Restate.join(call).pipe(
-            Restate.map(Result.isSuccess),
-            Effect.catchDefect((defect) =>
-              Effect.as(
-                Effect.logWarning("Job analysis step failed with a defect", { jobId, defect }),
-                false,
-              ),
-            ),
-          );
-        const structuring = stored?.structured
-          ? undefined
-          : yield* Restate.fork(Restate.result(jobAnalysisSteps.structureJob(jobId)));
+        // Independent calls: classifiers never wait for or fail each other.
         const classifying = yield* Effect.forEach(
           jobClassifierIdSchema.literals.filter((classifier) => !stored?.classifiers[classifier]),
           (classifier) =>
             Restate.fork(Restate.result(jobAnalysisSteps.classifyJob({ jobId, classifier }))),
         );
-        // Right after the structured job is stored: notify, and match the job with its importers'
-        // resumes. Here rather than in `structureJob`, so a failure here retries rather than being
-        // tolerated as a failed step.
-        if (structuring && (yield* succeeded(structuring))) {
-          if (yield* notifyJobAnalysisChanged(jobId)) {
-            yield* matchingTriggers.matchJob({ jobId, afterProfileId: null }, { discard: true });
-          }
+        for (const fiber of classifying) yield* succeeded(Restate.join(fiber), jobId);
+      }),
+    structure: () =>
+      Effect.gen(function* () {
+        const jobId = yield* currentJobId;
+        const store = yield* PipelineStore.Service;
+        const stored = yield* Restate.run(
+          "read-structured-job",
+          Effect.map(store.getJobAnalysis(jobId), (analysis) => analysis?.structured != null),
+          { success: Schema.Boolean, error: Schema.Never },
+        );
+        if (stored) return true;
+        // `structureJob` fails with a remote defect after its step retries: its result stays
+        // absent, as after a declared failure.
+        if (!(yield* succeeded(Restate.result(jobAnalysisSteps.structureJob(jobId)), jobId))) {
+          return false;
         }
-        for (const fiber of classifying) yield* succeeded(fiber);
+        return yield* notifyJobAnalysisChanged(jobId);
       }),
   },
   /*
@@ -266,7 +277,7 @@ const jobAnalysisBackfillHandlers = JobAnalysisBackfill.toLayer(
         const postings = yield* Postings.Service;
         const store = yield* PipelineStore.Service;
         let after: JobId | null = afterJobId ?? null;
-        const missing: Array<{ jobId: JobId; structured: boolean; classifiers: number }> = [];
+        const missing: Array<{ jobId: JobId; classifiers: number }> = [];
         for (let batch = 0; missing.length < limit; batch++) {
           const jobIds: ReadonlyArray<JobId> = yield* Restate.run(
             `read-job-ids-${batch}`,
@@ -283,16 +294,12 @@ const jobAnalysisBackfillHandlers = JobAnalysisBackfill.toLayer(
                 const classifiers = jobClassifierIdSchema.literals.filter(
                   (classifier) => !analysis?.classifiers[classifier],
                 ).length;
-                return [{ jobId, structured: analysis?.structured == null, classifiers }];
+                return [{ jobId, classifiers }];
               });
             }),
             {
               success: Schema.Array(
-                Schema.Struct({
-                  jobId: jobIdSchema,
-                  structured: Schema.Boolean,
-                  classifiers: Schema.Number,
-                }),
+                Schema.Struct({ jobId: jobIdSchema, classifiers: Schema.Number }),
               ),
               error: Schema.Never,
             },
@@ -316,7 +323,6 @@ const jobAnalysisBackfillHandlers = JobAnalysisBackfill.toLayer(
         }
         return {
           jobs: missing.length,
-          missingStructured: missing.filter((job) => job.structured).length,
           missingClassifierResults: missing.reduce((sum, job) => sum + job.classifiers, 0),
           next: after,
         };
@@ -351,10 +357,9 @@ const analyzedVersions = Effect.fnUntraced(function* (
  * Records that the profile imported the posting and settles its job page done, in one step; when
  * the page is no longer queued at its attempt (stopped, or retried since), does nothing more.
  * Then publishes `JobImported`, starts the job's analysis (it computes only absent results, so a
- * known job's incomplete analysis is retried) and, once the job has its structured job, starts matching it
- * against the user's analyzed resumes, unless the user's matching excludes it (`JobExclusions`,
- * e.g. a re-import of a trashed job). A job analyzed later is matched by `MatchingTriggers.matchJob`;
- * a resume analyzed later by `MatchingTriggers.matchResumeVersion`.
+ * known job's incomplete analysis is retried) and starts classifying it against the user's
+ * analyzed resumes, unless the user's matching excludes it (`JobExclusions`, e.g. a re-import of a
+ * trashed job). A resume analyzed later is classified by `MatchingTriggers.classifyResumeVersion`.
  */
 const importJob = Effect.fn("importJob")(function* (
   importId: ImportId,
@@ -365,18 +370,11 @@ const importJob = Effect.fn("importJob")(function* (
   const store = yield* PipelineStore.Service;
   const profile = yield* Profile.Service;
   const { jobId } = stored;
-  const { settled, structured } = yield* Restate.run(
+  const settled = yield* Restate.run(
     "record-import",
-    Effect.gen(function* () {
-      // Read back after the write: a re-run sees the stored outcome, never its own insert's.
-      const isNew = yield* store.settleJobPage(importId, page, profileId);
-      const analysis = yield* store.getJobAnalysis(jobId);
-      return { settled: isNew !== undefined, structured: analysis?.structured != null };
-    }),
-    {
-      success: Schema.Struct({ settled: Schema.Boolean, structured: Schema.Boolean }),
-      error: Schema.Never,
-    },
+    // Read back after the write: a re-run sees the stored outcome, never its own insert's.
+    Effect.map(store.settleJobPage(importId, page, profileId), (isNew) => isNew !== undefined),
+    { success: Schema.Boolean, error: Schema.Never },
   );
   if (!settled) return;
   const { markdown: _, ...posting } = stored.posting;
@@ -387,7 +385,6 @@ const importJob = Effect.fn("importJob")(function* (
     posting,
   });
   yield* jobAnalysis.key(jobId).analyze(undefined, { discard: true });
-  if (!structured) return;
   const versions = yield* Restate.run(
     "list-analyzed-resumes",
     Effect.gen(function* () {
@@ -397,7 +394,7 @@ const importJob = Effect.fn("importJob")(function* (
     }),
     { success: Schema.Array(versionOwnerSchema), error: Schema.Never },
   );
-  yield* requestFillMatches(
+  yield* requestClassifyMatches(
     versions
       .filter((version) => matchesJob(version.matchingScope, jobId))
       .map(({ profileId, resumeVersionId }) => ({ profileId, resumeVersionId, jobId })),
@@ -602,16 +599,14 @@ const importsHandlers = Imports.toLayer(
 const pairMatchingHandlers = PairMatching.toLayer(
   {
     // A defect fails only this pair.
-    matchMissing: fillMatch,
+    classifyMissing,
+    assessMissing,
   },
   isolatedHandlerOptions,
 );
 
-/** Importers handled per `matchJob` invocation. */
-const matchJobBatchSize = 200;
-
-/** Imported jobs handled per `matchResumeVersion` invocation. */
-const matchResumeVersionBatchSize = 200;
+/** Imported jobs handled per `classifyResumeVersion` invocation. */
+const classifyResumeVersionBatchSize = 200;
 
 /** Retries without an attempt limit, backing off to one minute. */
 const unlimitedRetryPolicy = {
@@ -622,32 +617,32 @@ const unlimitedRetryPolicy = {
 
 const matchingTriggersHandlers = MatchingTriggers.toLayer(
   {
-    matchResumeVersion: ({ resumeVersionId, afterJobId }) =>
+    classifyResumeVersion: ({ resumeVersionId, afterJobId }) =>
       Effect.gen(function* () {
         const store = yield* PipelineStore.Service;
         const batch = yield* Restate.run(
-          "list-unmatched-jobs",
+          "list-imported-jobs",
           Effect.gen(function* () {
             const [analysis] = yield* store.findResumeAnalyses([resumeVersionId]);
             if (analysis?.status !== "ready") return { profileId: null, jobIds: [], next: null };
             const version = yield* (yield* Profile.Service).getResumeVersion(resumeVersionId);
             if (version?.textStatus !== "ready" || version.profileId !== analysis.profileId)
               return { profileId: null, jobIds: [], next: null };
-            const jobIds = yield* store.listImportedStructuredJobIds(
+            const jobIds = yield* store.listImportedJobIds(
               analysis.profileId,
               afterJobId,
-              matchResumeVersionBatchSize,
+              classifyResumeVersionBatchSize,
               version.matchingScope.kind === "job" ? version.matchingScope.jobId : null,
             );
             const excluded = new Set<string>(
               yield* (yield* JobExclusions).excludedJobIds(analysis.profileId, jobIds),
             );
-            // Every pair: matchMissing skips complete ones and retries failed or incomplete ones.
+            // Every pair: classifyMissing skips complete ones.
             return {
               profileId: analysis.profileId,
               jobIds: jobIds.filter((jobId) => !excluded.has(jobId)),
               // Pages by the unfiltered page, so excluded jobs never end the chain early.
-              next: jobIds.length < matchResumeVersionBatchSize ? null : (jobIds.at(-1) ?? null),
+              next: jobIds.length < classifyResumeVersionBatchSize ? null : (jobIds.at(-1) ?? null),
             };
           }),
           {
@@ -661,73 +656,20 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
         );
         const { profileId } = batch;
         if (profileId === null) return;
-        yield* requestFillMatches(
+        yield* requestClassifyMatches(
           batch.jobIds.map((jobId) => ({ resumeVersionId, jobId, profileId })),
         );
         if (batch.next !== null) {
-          yield* matchingTriggers.matchResumeVersion(
+          yield* matchingTriggers.classifyResumeVersion(
             { resumeVersionId, afterJobId: batch.next },
             { discard: true },
           );
         }
       }),
-    matchJob: ({ jobId, afterProfileId }) =>
+    classifyJobs: ({ profileId, jobIds }) =>
       Effect.gen(function* () {
-        const store = yield* PipelineStore.Service;
         const profile = yield* Profile.Service;
-        const batch = yield* Restate.run(
-          "list-unmatched-resumes",
-          Effect.gen(function* () {
-            // The page bounds importers per invocation, not pairs: one may have several ready versions.
-            const profileIds = yield* store.listImporters(jobId, afterProfileId, matchJobBatchSize);
-            const excluded = new Set<string>(
-              yield* (yield* JobExclusions).excludedProfileIds(jobId, profileIds),
-            );
-            const versions = (yield* analyzedVersions(
-              yield* profile.listProfilesReadyResumeVersionIds(
-                profileIds.filter((profileId) => !excluded.has(profileId)),
-              ),
-            )).filter((version) => matchesJob(version.matchingScope, jobId));
-            const matched = new Set<string>(
-              yield* store.findMatchedVersionIds(
-                versions.map(({ resumeVersionId }) => resumeVersionId),
-                jobId,
-              ),
-            );
-            return {
-              pairs: versions
-                .filter(({ resumeVersionId }) => !matched.has(resumeVersionId))
-                .map(({ profileId, resumeVersionId }) => ({ profileId, resumeVersionId })),
-              // Pages by the unfiltered page, so excluded importers never end the chain early.
-              next: profileIds.length < matchJobBatchSize ? null : (profileIds.at(-1) ?? null),
-            };
-          }),
-          {
-            success: Schema.Struct({
-              pairs: Schema.Array(
-                Schema.Struct({
-                  profileId: profileIdSchema,
-                  resumeVersionId: resumeVersionIdSchema,
-                }),
-              ),
-              next: Schema.NullOr(profileIdSchema),
-            }),
-            error: Schema.Never,
-          },
-        );
-        yield* requestFillMatches(batch.pairs.map((pair) => ({ ...pair, jobId })));
-        if (batch.next !== null) {
-          yield* matchingTriggers.matchJob(
-            { jobId, afterProfileId: batch.next },
-            { discard: true },
-          );
-        }
-      }),
-    matchJobs: ({ profileId, jobIds }) =>
-      Effect.gen(function* () {
-        const store = yield* PipelineStore.Service;
-        const profile = yield* Profile.Service;
-        // shortcut: unpaged, and complete pairs are not filtered here (matchMissing skips them);
+        // shortcut: unpaged, and complete pairs are not filtered here (classifyMissing skips them);
         // fine while profiles have few versions.
         const pairs = yield* Restate.run(
           "list-included-pairs",
@@ -736,15 +678,11 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
             const excluded = new Set<string>(
               yield* (yield* JobExclusions).excludedJobIds(profileId, requested),
             );
-            const structured = (yield* store.findJobAnalyses(
-              requested.filter((jobId) => !excluded.has(jobId)),
-            ))
-              .filter(({ structured }) => structured !== null)
-              .map(({ jobId }) => jobId);
+            const included = requested.filter((jobId) => !excluded.has(jobId));
             const versions = yield* analyzedVersions(
               yield* profile.listProfilesReadyResumeVersionIds([profileId]),
             );
-            return structured.flatMap((jobId) =>
+            return included.flatMap((jobId) =>
               versions
                 .filter((version) => matchesJob(version.matchingScope, jobId))
                 .map(({ resumeVersionId }) => ({ profileId, resumeVersionId, jobId })),
@@ -752,17 +690,16 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
           }),
           { success: Schema.Array(matchPairSchema), error: Schema.Never },
         );
-        yield* requestFillMatches(pairs);
+        yield* requestClassifyMatches(pairs);
       }),
   },
-  // Per handler, so no service-level `maxAttempts` reaches `matchJob`: a lost page leaves the job
-  // unmatched for those importers until they import it again, so its steps (no step `retry`) and
-  // invocation retry without a limit, backing off, then pause (default `onDefect`).
+  // Per handler, so no service-level `maxAttempts` reaches them: a lost page leaves its pairs
+  // unclassified until the next trigger, so their steps (no step `retry`) and invocations retry
+  // without a limit, backing off, then pause (default `onDefect`).
   {
     handlers: {
-      matchResumeVersion: { retryPolicy: unlimitedRetryPolicy },
-      matchJob: { retryPolicy: unlimitedRetryPolicy },
-      matchJobs: { retryPolicy: unlimitedRetryPolicy },
+      classifyResumeVersion: { retryPolicy: unlimitedRetryPolicy },
+      classifyJobs: { retryPolicy: unlimitedRetryPolicy },
     },
   },
 );
@@ -851,7 +788,7 @@ const resumeAnalysisHandlers = ResumeAnalysis.toLayer(
         if (version.nonMatchable) return;
         yield* analyzeResume(resumeVersionId, profileId, version.markdown);
         // Also when the analysis already existed: starts only missing matches.
-        yield* matchingTriggers.matchResumeVersion(
+        yield* matchingTriggers.classifyResumeVersion(
           { resumeVersionId, afterJobId: null },
           { discard: true },
         );

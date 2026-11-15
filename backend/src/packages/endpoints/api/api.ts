@@ -55,9 +55,11 @@ import {
   updateNoteInputSchema,
 } from "#packages/notes/schema";
 import {
+  assessJobMatchesInputSchema,
   ImportNotFound,
   importPostingsInputSchema,
   importRefSchema,
+  JobNotAssessable,
   listImportPagesInputSchema,
   listImportPagesOutputSchema,
   listImportsInputSchema,
@@ -169,7 +171,10 @@ export class PostingsApi extends HttpApiGroup.make("postings")
   )
   .prefix("/postings") {}
 
-/** Imports of job pages, index pages and submitted postings: each job is added to the user's job list, analyzed and matched. */
+/**
+ * Imports of job pages, index pages and submitted postings: each job is added to the user's job
+ * list, analyzed and classified; and requested criterion assessments.
+ */
 export class PipelineApi extends HttpApiGroup.make("pipeline")
   .add(
     HttpApiEndpoint.post("startImport", "/startImport", {
@@ -196,6 +201,10 @@ export class PipelineApi extends HttpApiGroup.make("pipeline")
     HttpApiEndpoint.post("stopImport", "/stopImport", {
       payload: importRefSchema,
       error: ImportNotFound,
+    }),
+    HttpApiEndpoint.post("assessJobMatches", "/assessJobMatches", {
+      payload: assessJobMatchesInputSchema,
+      error: JobNotAssessable,
     }),
   )
   .prefix("/pipeline") {}

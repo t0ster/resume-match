@@ -107,7 +107,7 @@ export interface StoredJobEntry {
 export interface StoredMatchSummary {
   jobId: JobId;
   resumeVersionId: ResumeVersionId;
-  assessmentStatus: AssessmentStatus;
+  assessmentStatus: AssessmentStatus | null;
   asOf: string | null;
   summary: EntryMatch["summary"];
   classifiers: MatchClassifierResults;
@@ -839,15 +839,12 @@ export const layer = Layer.effect(
                     .innerJoin(jobs, listedJobCopy)
                     .where(included),
                 );
-                // Assessments stored (counts are non-null exactly then), some classifier result absent.
+                // Some classifier result absent.
                 const unclassified = yield* scopeMatchCount(
-                  and(
-                    isNotNull(matchListItems.requiredMet),
-                    sql`not (${matchListItems.classifierResults} ?& array[${sql.join(
-                      matchClassifierIdSchema.literals.map((id) => sql`${id}`),
-                      sql`, `,
-                    )}]::text[])`,
-                  ),
+                  sql`not (${matchListItems.classifierResults} ?& array[${sql.join(
+                    matchClassifierIdSchema.literals.map((id) => sql`${id}`),
+                    sql`, `,
+                  )}]::text[])`,
                 );
                 return {
                   items,

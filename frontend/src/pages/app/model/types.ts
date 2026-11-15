@@ -72,19 +72,21 @@ export interface JobListCounts {
   resumes: ReadonlyMap<string, number>
   /** Every trashed job: what Empty trash deletes. */
   trashAll: number
-  /** Processing matches in the scope. */
+  /** In-scope matches with a processing assessment. */
   processing: number
   /** Job and in-scope ready version pairs without a match yet. */
   pending: number
-  /** In-scope matches with assessments but missing match classifier results. */
+  /** In-scope matches missing match classifier results. */
   unclassified: number
 }
 
 /**
  * What the page can say about a match's criterion assessments. A ready match always has them;
- * processing and failed ones never do.
+ * unassessed, processing and failed ones never do.
  */
 export type MatchState =
+  /** No criterion assessments; none was requested. */
+  | { kind: "unassessed" }
   /** No criterion assessments; matching is running. */
   | { kind: "matching" }
   /** No criterion assessments; matching ended without them. */
@@ -165,7 +167,7 @@ export type JobDetailFacts = Pick<
  */
 export type MatchDetail =
   | {
-      matchStatus: "processing" | "failed" | "none"
+      matchStatus: "unassessed" | "processing" | "failed" | "none"
       asOf: null
       counts: null
       criteria: null

@@ -26,8 +26,8 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 /** Analysis status: processing until the structured resume is stored, then ready; failed when analysis ended without it. */
 type AnalysisStatus = "processing" | "ready" | "failed";
 
-/** Assessment status: processing from when matching starts, ready once the criterion assessments
- * are stored, or failed when matching ended without them; a retry starts processing
+/** Assessment status: processing from when an assessment is requested, ready once the criterion
+ * assessments are stored, or failed when assessing ended without them; a retry starts processing
  * again. */
 type AssessmentStatus = "processing" | "ready" | "failed";
 
@@ -149,9 +149,9 @@ export const resumeAnalyses = schema.table(
 // ---------- matches ----------
 
 /**
- * One match per row: a resume version's criterion assessments and classifier results for a job.
- * Inserted (processing) when matching starts, once the job has its structured job and the resume
- * version is ready.
+ * One match per row: a resume version's classifier results and criterion assessments for a job.
+ * Inserted with the first match classifier result or when an assessment is requested, once the
+ * resume version is analyzed.
  */
 export const matches = schema.table(
   "matches",
@@ -160,8 +160,8 @@ export const matches = schema.table(
     jobId: text("job_id").notNull(),
     /** The resume version's owner; carried in `MatchChanged`. */
     profileId: uuid("profile_id").notNull(),
-    /** See {@link AssessmentStatus}. */
-    assessmentStatus: text("assessment_status").$type<AssessmentStatus>().notNull(),
+    /** See {@link AssessmentStatus}; NULL until an assessment is requested. */
+    assessmentStatus: text("assessment_status").$type<AssessmentStatus>(),
     /** resume-match `CriterionAssessment[]`: one entry per job criterion, in job order; no overall score; NULL while not stored. */
     criterionAssessments: jsonb("criterion_assessments").$type<readonly CriterionAssessment[]>(),
     /** Month the criterion assessments are as of, "YYYY-MM": current roles' durations count up to it. NULL while assessments are not stored. */
@@ -192,8 +192,8 @@ export const matches = schema.table(
 // ---------- import log ----------
 
 /**
- * That a profile imported a job: the pipeline's matching scope. Matching starts on import, when the
- * job's structured job is stored, or when a resume becomes ready, once both inputs exist. Kept when
+ * That a profile imported a job: the pipeline's matching scope. Classifying starts on import or
+ * when a resume becomes ready; assessing when the user requests it. Kept when
  * the job list excludes the job (`JobExclusions`); matching then skips it.
  */
 export const importLog = schema.table(
@@ -206,7 +206,7 @@ export const importLog = schema.table(
   (t) => [
     // A profile's imported jobs (resume version analyzed).
     primaryKey({ columns: [t.profileId, t.jobId] }),
-    // A job's importers, keyset by profile (job structured).
+    // A job's importers.
     index("import_log_job_id_profile_id_idx").on(t.jobId, t.profileId),
   ],
 );

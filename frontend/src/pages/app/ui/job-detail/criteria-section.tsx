@@ -1,4 +1,6 @@
 import { Fragment, useId, useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useServerFn } from "@tanstack/react-start"
 import {
   ChevronRight,
   CircleCheck,
@@ -12,6 +14,12 @@ import { ToggleGroup, ToggleGroupItem } from "#components/ui/toggle-group"
 import type { CriterionResult, JobDetail } from "../../model/types"
 import { MarkdownContent } from "#components/ui/markdown-content"
 import type { ResumeCitation } from "./side-panel"
+import { assessJobMatches } from "#pages/app/api/app.functions.ts"
+import {
+  jobListQueryKey,
+  jobMatchQueryKey,
+  jobQueryKey,
+} from "#pages/app/api/app.queries.ts"
 
 type Assessment = CriterionResult["assessment"]
 type Importance = CriterionResult["importance"]
@@ -80,12 +88,18 @@ export function selectCriteriaRows(
     })
 }
 
-/** Criterion assessments with filters, status sorting and expandable evidence; never starts matching. */
+/**
+ * Criterion assessments with filters, status sorting and expandable evidence. Assessing starts
+ * only from its Assess button, for every version of the inspected resume.
+ */
 export function CriteriaSection({
   detail,
+  assess,
   onCite,
 }: {
   detail: JobDetail
+  /** The resume and job an Assess click assesses; undefined when the job cannot be assessed. */
+  assess: { resumeId: string; jobId: string } | undefined
   /** Opens the resume preview at a cited line. */
   onCite: (citation: ResumeCitation) => void
 }) {
@@ -95,13 +109,18 @@ export function CriteriaSection({
         Criteria
       </h3>
       {detail.matchStatus !== "ready" ? (
-        <p className="text-sm text-muted-foreground">
-          {detail.matchStatus === "processing"
-            ? "Criterion results appear here once matching finishes."
-            : detail.matchStatus === "failed"
-              ? "Matching ended without criterion results."
-              : "Criterion results appear here once a resume is matched."}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm text-muted-foreground">
+            {detail.matchStatus === "processing"
+              ? "Criterion results appear here once the assessment finishes."
+              : detail.matchStatus === "failed"
+                ? "The assessment ended without criterion results."
+                : "Criteria are assessed on request."}
+          </p>
+          {assess && detail.matchStatus !== "processing" && (
+            <AssessButton {...assess} retry={detail.matchStatus === "failed"} />
+          )}
+        </div>
       ) : detail.criteria.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           This job has no extracted criteria.
@@ -110,6 +129,52 @@ export function CriteriaSection({
         <CriteriaTable criteria={detail.criteria} onCite={onCite} />
       )}
     </section>
+  )
+}
+
+/** How long after a request its match is read again; the assessment starts asynchronously. */
+const assessStartMs = 1_000
+
+/** Requests the resume's assessments against the job, then reads the job and its matches again. */
+function AssessButton({
+  resumeId,
+  jobId,
+  retry,
+}: {
+  resumeId: string
+  jobId: string
+  retry: boolean
+}) {
+  const client = useQueryClient()
+  const assessFn = useServerFn(assessJobMatches)
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const accepted = await assessFn({ data: { resumeId, jobId } })
+      if (!accepted) throw new Error("This job cannot be assessed.")
+      await new Promise((resolve) => setTimeout(resolve, assessStartMs))
+      await Promise.all([
+        client.invalidateQueries({ queryKey: [...jobMatchQueryKey, jobId] }),
+        client.invalidateQueries({ queryKey: [...jobQueryKey, jobId] }),
+        client.invalidateQueries({ queryKey: jobListQueryKey }),
+      ])
+    },
+  })
+  return (
+    <>
+      <Button
+        size="sm"
+        variant={retry ? "outline" : "default"}
+        disabled={mutation.isPending}
+        onClick={() => mutation.mutate()}
+      >
+        {mutation.isPending ? "Starting…" : retry ? "Assess again" : "Assess"}
+      </Button>
+      {mutation.isError && (
+        <p role="alert" className="text-sm text-red-700">
+          {mutation.error.message}
+        </p>
+      )}
+    </>
   )
 }
 

@@ -44,7 +44,7 @@ const globalMatchingEnabledListenerLayer = Layer.succeed(
   GlobalMatchingEnabledListener.of({
     globalMatchingEnabled: ({ resumeVersionId }) =>
       matchingTriggers
-        .matchResumeVersion({ resumeVersionId, afterJobId: null }, { discard: true })
+        .classifyResumeVersion({ resumeVersionId, afterJobId: null }, { discard: true })
         .pipe(Effect.asVoid, Effect.orDie),
   }),
 );

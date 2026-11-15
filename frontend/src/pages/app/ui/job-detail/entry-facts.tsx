@@ -40,7 +40,12 @@ export function MatchFacts({
           {
             ...criteriaMetLabels.all,
             match: {
-              kind: detail.matchStatus === "processing" ? "matching" : "failed",
+              kind:
+                detail.matchStatus === "processing"
+                  ? "matching"
+                  : detail.matchStatus === "failed"
+                    ? "failed"
+                    : "unassessed",
             },
           },
         ]

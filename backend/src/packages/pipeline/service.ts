@@ -6,15 +6,20 @@ import { Context, Effect, Layer } from "effect";
 
 import type { SubmittedPosting } from "#packages/postings/schema";
 import { Postings } from "#packages/postings/service";
-import type { ProfileId, ResumeVersionId } from "#packages/profile/schema";
+import { matchesJob, type ProfileId, type ResumeVersionId } from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobId } from "#packages/structured-job/schema";
 
 import { identifyPages } from "./lib/imports";
 import { type MatchDetail, PipelineStore } from "./lib/store";
-import { PipelineRestate } from "./restate";
+import { pairKey, PipelineRestate } from "./restate";
 import type * as PipelineSchema from "./schema";
-import { ImportNotFound, SupportedSiteImportUrls, UnsupportedImportUrls } from "./schema";
+import {
+  ImportNotFound,
+  JobNotAssessable,
+  SupportedSiteImportUrls,
+  UnsupportedImportUrls,
+} from "./schema";
 
 /** Imports, and reads of job analyses and matches for other modules. */
 export interface Interface {
@@ -73,11 +78,24 @@ export interface Interface {
     jobId: JobId,
   ) => Effect.Effect<MatchDetail | undefined>;
   /**
-   * Starts matching the profile's analyzed resume versions against the jobs, without waiting;
+   * Starts classifying the profile's analyzed resume versions against the jobs, without waiting;
    * for jobs that came back into its matching (see {@link JobExclusions}). Computes only missing
-   * or failed results; jobs still excluded or without a structured job are skipped.
+   * match classifier results; jobs still excluded are skipped.
    */
-  readonly matchJobs: (profileId: ProfileId, jobIds: ReadonlyArray<JobId>) => Effect.Effect<void>;
+  readonly classifyJobs: (
+    profileId: ProfileId,
+    jobIds: ReadonlyArray<JobId>,
+  ) => Effect.Effect<void>;
+  /**
+   * Starts assessing each analyzed version of the user's resume in scope for the job, without
+   * waiting; each computes its criterion assessments unless stored, retrying failed ones, and
+   * extracts the job's structured job first when absent. Fails `JobNotAssessable` when the resume
+   * has no such version or the user has not imported the job. Exclusion is the caller's to check:
+   * a job the user's matching excludes starts nothing.
+   */
+  readonly assessJobMatches: (
+    input: PipelineSchema.AssessJobMatchesInput,
+  ) => Effect.Effect<void, PipelineSchema.JobNotAssessable>;
 }
 
 /**
@@ -100,6 +118,9 @@ export const layer = Layer.effect(
     const imports = Restate.Client.orDie(yield* Restate.makeClient(PipelineRestate.Imports));
     const matchingTriggers = Restate.Client.orDie(
       yield* Restate.makeClient(PipelineRestate.MatchingTriggers),
+    );
+    const pairMatching = Restate.Client.orDie(
+      yield* Restate.makeClient(PipelineRestate.PairMatching),
     );
 
     /** The user's import; fails `ImportNotFound` when absent or another user's. */
@@ -178,8 +199,39 @@ export const layer = Layer.effect(
       getMatch: Effect.fn("Pipeline.getMatch")((profileId, resumeVersionId, jobId) =>
         store.findMatch(profileId, resumeVersionId, jobId),
       ),
-      matchJobs: Effect.fn("Pipeline.matchJobs")(function* (profileId, jobIds) {
-        yield* matchingTriggers.matchJobs({ profileId, jobIds }, { discard: true });
+      classifyJobs: Effect.fn("Pipeline.classifyJobs")(function* (profileId, jobIds) {
+        yield* matchingTriggers.classifyJobs({ profileId, jobIds }, { discard: true });
+      }),
+      assessJobMatches: Effect.fn("Pipeline.assessJobMatches")(function* ({
+        userId,
+        resumeId,
+        jobId,
+      }) {
+        const notAssessable = new JobNotAssessable({ resumeId, jobId });
+        const profileId = yield* profile.getProfileId(userId);
+        if (profileId === undefined || !(yield* store.hasImportedJob(profileId, jobId))) {
+          return yield* notAssessable;
+        }
+        const versions = (yield* profile.listResumeVersions(profileId)).filter(
+          (version) =>
+            version.resumeId === resumeId &&
+            version.textStatus === "ready" &&
+            matchesJob(version.matchingScope, jobId),
+        );
+        const analyzed = new Set<string>(
+          (yield* store.findResumeAnalyses(versions.map(({ resumeVersionId }) => resumeVersionId)))
+            .filter(({ status }) => status === "ready")
+            .map(({ resumeVersionId }) => resumeVersionId),
+        );
+        const pairs = versions
+          .filter(({ resumeVersionId }) => analyzed.has(resumeVersionId))
+          .map(({ resumeVersionId }) => ({ profileId, resumeVersionId, jobId }));
+        if (pairs.length === 0) return yield* notAssessable;
+        yield* Effect.forEach(
+          pairs,
+          (pair) => pairMatching.key(pairKey(pair)).assessMissing(pair, { discard: true }),
+          { discard: true },
+        );
       }),
     });
   }),
@@ -223,7 +275,7 @@ export interface MatchChangedListenerInterface {
 /**
  * Which jobs a profile's matching skips; matching starts no new work for them. Read inside the
  * steps that start or continue matching, so it is always current. Provided by the Restate
- * endpoint that serves pipeline; `Pipeline.matchJobs` starts matching jobs that came back.
+ * endpoint that serves pipeline; `Pipeline.classifyJobs` starts classifying jobs that came back.
  */
 export interface JobExclusionsInterface {
   /** Of `jobIds`, those the profile's matching skips. */

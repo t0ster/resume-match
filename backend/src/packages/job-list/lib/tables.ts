@@ -181,7 +181,8 @@ export const matchListItems = schema.table(
     profileId: uuid("profile_id").notNull(),
     /** The match's revision these facts are as of. */
     revision: bigint("revision", { mode: "number" }).notNull(),
-    assessmentStatus: text("assessment_status").$type<AssessmentStatus>().notNull(),
+    /** NULL until an assessment is requested. */
+    assessmentStatus: text("assessment_status").$type<AssessmentStatus>(),
     /** Criterion counts by importance and assessment; NULL exactly when assessments are not stored. */
     requiredMet: integer("required_met"),
     requiredNotMet: integer("required_not_met"),

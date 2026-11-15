@@ -255,7 +255,10 @@ function MatchPanel({ resumeId, job }: { resumeId: string; job: SelectedJob }) {
   )
 }
 
-const matchStatusLabels: Record<ResumeMatch["assessmentStatus"], string> = {
+const matchStatusLabels: Record<
+  NonNullable<ResumeMatch["assessmentStatus"]>,
+  string
+> = {
   processing: "Processing",
   ready: "Ready",
   failed: "Failed",
@@ -277,7 +280,7 @@ function MatchStatus({ status }: { status: ResumeMatch["assessmentStatus"] }) {
       {status === "processing" && (
         <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />
       )}
-      {matchStatusLabels[status]}
+      {status === null ? "Not assessed" : matchStatusLabels[status]}
     </span>
   )
 }

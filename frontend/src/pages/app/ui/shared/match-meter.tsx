@@ -14,6 +14,12 @@ export function MatchMeter({
   className?: string
 }) {
   switch (match.kind) {
+    case "unassessed":
+      return (
+        <span className={cn("text-xs text-muted-foreground", className)}>
+          Not assessed
+        </span>
+      )
     case "matching":
       return (
         <span
@@ -23,13 +29,13 @@ export function MatchMeter({
           )}
         >
           <LoaderCircle aria-hidden="true" className="size-3 animate-spin" />
-          Matching…
+          Assessing…
         </span>
       )
     case "failed":
       return (
         <span className={cn("text-xs text-red-700", className)}>
-          Matching failed
+          Assessment failed
         </span>
       )
     case "matched": {

@@ -7,7 +7,7 @@ const matchClassifierIds = Struct.keys(
   entryMatchSchema.fields.classifiers.fields
 )
 
-/** Match classifier results a ready match still lacks: they compute after assessments. */
+/** Match classifier results a match still lacks. */
 export const missingMatchClassifiers = (
   classifiers: EntryMatch["classifiers"]
 ) => matchClassifierIds.filter((id) => classifiers[id] === undefined).length
