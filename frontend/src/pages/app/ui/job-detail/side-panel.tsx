@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip"
 import { resumeVersionQueryOptions } from "#pages/app/api/app.queries.ts"
 import { IconAction } from "../shared/icon-action"
 import { ResumeExportActions } from "./resume-export-actions"
+import { NonMatchableEditor } from "./non-matchable-editor"
 import { VersionEditor } from "./version-editor"
 import { VersionMenu } from "./version-menu"
 import { VersionTitleEditor } from "./version-title-editor"
@@ -35,6 +36,8 @@ export type SideTab = "note" | "resume"
 /** The selected version to preview; citation is undefined when opened without one. */
 export interface ResumePreview {
   matchingScope: MatchingScope
+  /** A non-matchable version: never matched, edited in place, shown without line numbers. */
+  nonMatchable: boolean
   resumeId: string
   resumeVersionId: string
   /** The resume's original version; undefined until the resume is listed. */
@@ -119,7 +122,11 @@ export function SidePanel({
   )
 }
 
-/** One version's numbered lines, as criteria cite them; a citation scrolls to and focuses its line. */
+/**
+ * One version's numbered lines, as criteria cite them; a citation scrolls to and focuses its line.
+ * A non-matchable version has no lines (it is never analyzed): its Markdown is shown and edited in
+ * place.
+ */
 function ResumeLines({
   resumeId,
   resumeVersionId,
@@ -129,6 +136,7 @@ function ResumeLines({
   citation,
   onVersionChange,
   matchingScope,
+  nonMatchable,
   jobId,
   editing,
   onEditingChange,
@@ -142,7 +150,7 @@ function ResumeLines({
   const cited = useRef<HTMLLIElement>(null)
   const ready = version.data?.status === "ready" ? version.data : undefined
   const markdown = ready?.markdown
-  const lines = ready?.structured.lines
+  const lines = ready?.structured?.lines
   useEffect(() => {
     onReady(markdown !== undefined ? resumeVersionId : undefined)
     return () => onReady(undefined)
@@ -177,7 +185,7 @@ function ResumeLines({
           </div>
         ) : (
           <h3 className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-semibold">
-            <VersionScope scope={matchingScope} />
+            <VersionScope scope={matchingScope} nonMatchable={nonMatchable} />
             <span
               className="truncate"
               title={`${resumeTitle} · ${versionTitle}`}
@@ -189,13 +197,13 @@ function ResumeLines({
         <div className="flex shrink-0 items-center gap-1">
           {markdown !== undefined && !editing && (
             <IconAction
-              label="Edit as new version"
+              label={nonMatchable ? "Edit version" : "Edit as new version"}
               onClick={() => onEditingChange(true)}
             >
               <FilePenLine aria-hidden="true" />
             </IconAction>
           )}
-          {markdown && (
+          {ready && (
             <>
               <ResumeExportActions
                 resumeVersionId={resumeVersionId}
@@ -203,7 +211,7 @@ function ResumeLines({
               />
               <Tooltip>
                 <TooltipTrigger render={<span className="inline-flex" />}>
-                  <CopyButton value={markdown} label="Copy Markdown" />
+                  <CopyButton value={ready.markdown} label="Copy Markdown" />
                 </TooltipTrigger>
                 <TooltipContent>Copy Markdown</TooltipContent>
               </Tooltip>
@@ -221,7 +229,14 @@ function ResumeLines({
           )}
         </div>
       </div>
-      {markdown !== undefined && editing ? (
+      {ready && editing && nonMatchable ? (
+        <NonMatchableEditor
+          resumeVersionId={resumeVersionId}
+          markdown={ready.markdown}
+          jobId={jobId}
+          onDone={() => onEditingChange(false)}
+        />
+      ) : markdown !== undefined && editing ? (
         <VersionEditor
           resumeId={resumeId}
           versionTitle={versionTitle}
@@ -235,7 +250,13 @@ function ResumeLines({
           ref={scroller}
           className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain py-3"
         >
-          {lines ? (
+          {ready && !ready.structured ? (
+            <MarkdownContent
+              markdown={ready.markdown}
+              // Same compact look as a version's numbered lines.
+              className="markdown-compact px-4 text-xs leading-5"
+            />
+          ) : lines ? (
             <ol aria-label="Resume lines" className="text-xs leading-5">
               {lines.map((line) => (
                 <li

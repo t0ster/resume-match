@@ -30,15 +30,17 @@ import { BackendApi } from "./api";
 
 /**
  * A resume version's status as the API shows it, from profile's text status and pipeline's
- * analysis: processing while either runs, failed when either failed, else ready.
+ * analysis: processing while either runs, failed when either failed, else ready. A non-matchable
+ * version (`nonMatchable`) is never analyzed: its status is its text status alone.
  */
 const resumeStatus = (
   textStatus: TextStatus,
   analysis: ResumeAnalysis | undefined,
+  nonMatchable = false,
 ): "processing" | "ready" | "failed" =>
-  textStatus === "failed" || analysis?.status === "failed"
+  textStatus === "failed" || (!nonMatchable && analysis?.status === "failed")
     ? "failed"
-    : textStatus === "ready" && analysis?.status === "ready"
+    : textStatus === "ready" && (nonMatchable || analysis?.status === "ready")
       ? "ready"
       : "processing";
 
@@ -48,6 +50,7 @@ const versionSummary = (
     resumeVersionId,
     parentId,
     matchingScope,
+    nonMatchable,
     title,
     createdAt,
     textStatus,
@@ -57,9 +60,10 @@ const versionSummary = (
   id: resumeVersionId,
   parentId,
   matchingScope,
+  nonMatchable,
   title,
   createdAt,
-  status: resumeStatus(textStatus, analyses.get(resumeVersionId)),
+  status: resumeStatus(textStatus, analyses.get(resumeVersionId), nonMatchable),
 });
 
 /** A resume as the API shows it, with its and its versions' statuses from `analyses`. */
@@ -103,6 +107,7 @@ const profileHandlers = HttpApiBuilder.group(
         }),
       createResumeVersion: ({ payload }) => profile.createResumeVersion(payload),
       enableGlobalMatching: ({ payload }) => profile.enableGlobalMatching(payload),
+      updateResumeVersion: ({ payload }) => profile.updateResumeVersion(payload),
       getResumeVersion: ({ payload: { userId, resumeVersionId } }) =>
         Effect.gen(function* () {
           const profileId = yield* profile.getProfileId(userId);
@@ -113,8 +118,11 @@ const profileHandlers = HttpApiBuilder.group(
           const analyses = yield* analysesOf([stored]);
           const version = versionSummary(stored, analyses);
           if (version.status !== "ready") return { ...version, status: version.status };
-          const structured = analyses.get(resumeVersionId)?.structured;
-          if (stored.markdown === null || !structured) {
+          // A non-matchable version is never analyzed: it has no structured resume.
+          const structured = stored.nonMatchable
+            ? null
+            : (analyses.get(resumeVersionId)?.structured ?? undefined);
+          if (stored.markdown === null || structured === undefined) {
             return yield* Effect.die(
               new Error(`Ready resume version ${resumeVersionId} has no content`),
             );

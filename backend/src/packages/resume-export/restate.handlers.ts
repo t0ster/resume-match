@@ -2,6 +2,8 @@
  * Implements resume export's Restate contract; {@link ResumeExportRestateHandlers} registers it
  * with the Restate endpoint. Steps hold resumes, so Restate keeps no journal after completion.
  */
+import { createHash } from "node:crypto";
+
 import { Restate } from "@t0ster/restate-effect";
 import { Effect, Layer, Schema } from "effect";
 
@@ -27,12 +29,6 @@ const templateFillingHandlers = TemplateFilling.toLayer(
         const resumeVersionId = yield* currentResumeVersionId;
         const store = yield* ResumeExportStore.Service;
         const profile = yield* Profile.Service;
-        const stored = yield* Restate.run(
-          "read-filled-template",
-          store.findFilledTemplate(resumeVersionId),
-          { success: Schema.UndefinedOr(filledTemplateSchema), error: Schema.Never },
-        );
-        if (stored) return stored;
         const markdown = yield* Restate.run(
           "read-resume-version",
           // Deleted since the caller's check, or (never expected) without ready text.
@@ -43,6 +39,14 @@ const templateFillingHandlers = TemplateFilling.toLayer(
           ),
           { success: Schema.String, error: ResumeVersionNotFound },
         );
+        // A non-matchable version's Markdown changes: a template filled from older Markdown is refilled.
+        const markdownSha256 = createHash("sha256").update(markdown).digest("hex");
+        const stored = yield* Restate.run(
+          "read-filled-template",
+          store.findFilledTemplate(resumeVersionId, markdownSha256),
+          { success: Schema.UndefinedOr(filledTemplateSchema), error: Schema.Never },
+        );
+        if (stored) return stored;
         const template = yield* Restate.run("fill-template", fillTemplate(markdown), {
           success: filledTemplateSchema,
           error: Schema.Union([ResumeNotExportable, ...modelErrorSchema.members]),
@@ -60,7 +64,7 @@ const templateFillingHandlers = TemplateFilling.toLayer(
         );
         yield* Restate.run(
           "store-filled-template",
-          store.saveFilledTemplate(resumeVersionId, template),
+          store.saveFilledTemplate(resumeVersionId, markdownSha256, template),
           { success: Schema.Void, error: Schema.Never },
         );
         return template;

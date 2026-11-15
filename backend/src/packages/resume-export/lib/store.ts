@@ -1,6 +1,6 @@
 export * as ResumeExportStore from "./store";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 
 import { Database } from "#packages/db/service";
@@ -10,13 +10,18 @@ import { type FilledTemplate, filledTemplateSchema } from "../schema";
 import { filledTemplates } from "./tables";
 
 export interface Interface {
-  /** The version's stored filled template; undefined before it is filled. */
+  /**
+   * The version's stored filled template, if it was filled from Markdown with this SHA-256;
+   * undefined before it is filled or after a non-matchable version's Markdown changed.
+   */
   readonly findFilledTemplate: (
     resumeVersionId: ResumeVersionId,
+    markdownSha256: string,
   ) => Effect.Effect<FilledTemplate | undefined>;
-  /** Stores the version's filled template; a stored one is kept. */
+  /** Stores the version's filled template and the hash of its Markdown, replacing a stored one. */
   readonly saveFilledTemplate: (
     resumeVersionId: ResumeVersionId,
+    markdownSha256: string,
     template: FilledTemplate,
   ) => Effect.Effect<void>;
 }
@@ -34,18 +39,34 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const db = yield* Database.Service;
     return Service.of({
-      findFilledTemplate: Effect.fn("findFilledTemplate")(function* (resumeVersionId) {
+      findFilledTemplate: Effect.fn("findFilledTemplate")(function* (
+        resumeVersionId,
+        markdownSha256,
+      ) {
         const [row] = yield* db
           .select({ template: filledTemplates.template })
           .from(filledTemplates)
-          .where(eq(filledTemplates.resumeVersionId, resumeVersionId));
+          .where(
+            and(
+              eq(filledTemplates.resumeVersionId, resumeVersionId),
+              eq(filledTemplates.markdownSha256, markdownSha256),
+            ),
+          );
         return row && (yield* decodeTemplate(row.template));
       }, Effect.orDie),
-      saveFilledTemplate: Effect.fn("saveFilledTemplate")(function* (resumeVersionId, template) {
+      saveFilledTemplate: Effect.fn("saveFilledTemplate")(function* (
+        resumeVersionId,
+        markdownSha256,
+        template,
+      ) {
+        const encoded = yield* encodeTemplate(template);
         yield* db
           .insert(filledTemplates)
-          .values({ resumeVersionId, template: yield* encodeTemplate(template) })
-          .onConflictDoNothing();
+          .values({ resumeVersionId, markdownSha256, template: encoded })
+          .onConflictDoUpdate({
+            target: filledTemplates.resumeVersionId,
+            set: { markdownSha256, template: encoded },
+          });
       }, Effect.orDie),
     });
   }),

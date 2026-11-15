@@ -2744,6 +2744,19 @@
     {
       "schema": "profile",
       "table": "resume_versions",
+      "name": "non_matchable",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "profile",
+      "table": "resume_versions",
       "name": "creation_invocation_id",
       "type": "text",
       "typeSchema": null,
@@ -2862,6 +2875,19 @@
       "schema": "resume_export",
       "table": "filled_templates",
       "name": "resume_version_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "resume_export",
+      "table": "filled_templates",
+      "name": "markdown_sha256",
       "type": "text",
       "typeSchema": null,
       "notNull": true,
@@ -3639,6 +3665,20 @@
       "table": "resume_versions",
       "name": "resume_versions_original_global",
       "value": "\"parent_id\" IS NOT NULL OR \"target_job_id\" IS NULL",
+      "entityType": "checks"
+    },
+    {
+      "schema": "profile",
+      "table": "resume_versions",
+      "name": "resume_versions_non_matchable_unscoped",
+      "value": "NOT \"non_matchable\" OR \"target_job_id\" IS NULL",
+      "entityType": "checks"
+    },
+    {
+      "schema": "profile",
+      "table": "resume_versions",
+      "name": "resume_versions_non_matchable_derived",
+      "value": "NOT \"non_matchable\" OR \"parent_id\" IS NOT NULL",
       "entityType": "checks"
     }
   ]

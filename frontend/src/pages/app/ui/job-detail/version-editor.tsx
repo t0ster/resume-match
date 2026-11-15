@@ -6,21 +6,18 @@ import { Schema } from "effect"
 import { Button } from "#components/ui/button"
 import { Input } from "#components/ui/input"
 import { Textarea } from "#components/ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "#components/ui/select"
 import { createResumeVersion } from "#pages/app/api/app.functions.ts"
 import {
   jobListQueryKey,
   jobQueryKey,
   resumesQueryOptions,
 } from "#pages/app/api/app.queries.ts"
-import type { MatchingScope } from "@repo/backend/profile/schema"
+import {
+  UseForSelect,
+  type VersionUse,
+  versionUseFields,
+  versionUseHint,
+} from "./use-for-select"
 import type { JobListItem } from "../../model/types"
 
 const createErrors = {
@@ -30,8 +27,9 @@ const createErrors = {
 } as const
 
 /**
- * Edits a version's Markdown and saves the result as a new version of its resume; the shown
- * version stays as it is. Mount with the version ID as key to isolate drafts.
+ * Edits a version's Markdown and saves the result as a new version of its resume, matched or
+ * non-matchable; the shown version stays as it is. Mount with the version ID as key to isolate
+ * drafts.
  */
 export function VersionEditor({
   resumeId,
@@ -53,7 +51,7 @@ export function VersionEditor({
   const create = useServerFn(createResumeVersion)
   const [draft, setDraft] = useState(markdown)
   const [title, setTitle] = useState(`${versionTitle} Copy`)
-  const [scope, setScope] = useState<MatchingScope["kind"]>("job")
+  const [use, setUse] = useState<VersionUse>("job")
   const [validationError, setValidationError] = useState("")
   // Reused by retries of one unchanged save, so a lost response cannot create a second version.
   const pending = useRef<{ requestId: string; resumeVersionId: string }>(
@@ -72,8 +70,7 @@ export function VersionEditor({
           resumeId,
           title: input.title,
           source: { markdown: input.markdown },
-          matchingScope:
-            scope === "job" ? { kind: "job", jobId } : { kind: "global" },
+          ...versionUseFields(use, jobId),
         },
       })
       if (!result.ok) return result
@@ -151,33 +148,14 @@ export function VersionEditor({
             }}
           />
         </label>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">Use for</span>
-          <Select
-            items={[
-              { value: "job", label: "This job only" },
-              { value: "global", label: "All jobs" },
-            ]}
-            disabled={busy}
-            value={scope}
-            onValueChange={(value) => {
-              if (value === "job" || value === "global") {
-                setScope(value)
-                changed()
-              }
-            }}
-          >
-            <SelectTrigger size="sm" aria-label="Use for">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="job">This job only</SelectItem>
-                <SelectItem value="global">All jobs</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
+        <UseForSelect
+          value={use}
+          disabled={busy}
+          onChange={(next) => {
+            setUse(next)
+            changed()
+          }}
+        />
         {error && (
           <p
             id={errorId}
@@ -189,9 +167,7 @@ export function VersionEditor({
         )}
         <div className="flex items-center justify-end gap-2">
           <span className="mr-auto text-xs text-muted-foreground">
-            {scope === "job"
-              ? "Saving re-runs analysis and 1 match."
-              : "Saving re-runs analysis and matching for all jobs."}
+            {versionUseHint(use)}
           </span>
           <Button
             type="button"

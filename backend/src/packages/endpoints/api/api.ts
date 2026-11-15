@@ -85,10 +85,12 @@ import {
   resumeRefSchema,
   resumeSchema,
   ResumeVersionAlreadyExists,
+  ResumeVersionNotEditable,
   ResumeVersionNotFound,
   resumeVersionRefSchema,
   resumeVersionSchema,
   updateProfileInputSchema,
+  updateResumeVersionInputSchema,
 } from "#packages/profile/schema";
 import {
   markdownExportInputSchema,
@@ -142,6 +144,10 @@ export class ProfileApi extends HttpApiGroup.make("profile")
     HttpApiEndpoint.post("enableGlobalMatching", "/enableGlobalMatching", {
       payload: resumeVersionRefSchema,
       error: ResumeVersionNotFound,
+    }),
+    HttpApiEndpoint.post("updateResumeVersion", "/updateResumeVersion", {
+      payload: updateResumeVersionInputSchema,
+      error: [ResumeVersionNotFound, ResumeVersionNotEditable],
     }),
     HttpApiEndpoint.post("deleteResumeVersion", "/deleteResumeVersion", {
       payload: resumeVersionRefSchema,

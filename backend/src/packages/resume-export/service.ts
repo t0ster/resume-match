@@ -1,7 +1,8 @@
 /**
  * Resume export: a resume version in one of the fixed resume templates, as an HTML preview or a
- * PDF. The templates share one data shape: a version is filled into it once, by one model call, and
- * the filled template is stored; switching templates never calls the model. Arbitrary resume
+ * PDF. The templates share one data shape: a version is filled into it once per Markdown, by one
+ * model call, and the filled template is stored; switching templates never calls the model, and
+ * only a non-matchable version's edit makes the next export fill again. Arbitrary resume
  * Markdown can also be rendered as a PDF statelessly (`markdownPdf`): filled on every call, never stored. Infrastructure and model failures are defects; callers see only the domain errors in
  * `./schema` and profile's `ResumeVersionNotFound`.
  */

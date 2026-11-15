@@ -75,6 +75,7 @@ export function ResumeVersions({ resume }: { resume: Resume }) {
         parentId: originalVersionId(resume.id),
         title: add.title,
         matchingScope: add.matchingScope,
+        nonMatchable: false,
         createdAt: add.submittedAt,
         status: "processing" as const,
       })),

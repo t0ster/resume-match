@@ -168,7 +168,8 @@ const versionProcessingPollMs = 3_000
 
 /**
  * One resume version with its lines once ready; null when absent. A ready version's text is
- * immutable, so it is never read again; processing versions are polled until settled.
+ * immutable, so it is never read again; a non-matchable version's editor refreshes it after a save.
+ * Processing versions are polled until settled.
  */
 export function resumeVersionQueryOptions(resumeVersionId: string) {
   return queryOptions({
@@ -190,6 +191,13 @@ export type ResumeExportRefusal = Pick<
   "_tag" | "missingFields" | "unsupportedSections"
 >
 
+/** Root key of one version's previews; a non-matchable version's edit invalidates it. */
+export const resumePreviewQueryKey = (resumeVersionId: string) => [
+  ...appQueryKey,
+  "resumePreview",
+  resumeVersionId,
+]
+
 /**
  * A version's HTML preview in a template; cached for the session once rendered, failures thrown,
  * not cached.
@@ -199,7 +207,7 @@ export function resumePreviewQueryOptions(
   template: ResumeTemplateId
 ) {
   return queryOptions({
-    queryKey: [...appQueryKey, "resumePreview", resumeVersionId, template],
+    queryKey: [...resumePreviewQueryKey(resumeVersionId), template],
     queryFn: async () => {
       const result = await previewResumeVersion({
         data: { resumeVersionId, template },

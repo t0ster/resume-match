@@ -23,6 +23,9 @@ import {
   type RenameResumeInput,
   type RenameResumeVersionInput,
   ResumeAlreadyExists,
+  type ResumeVersionAdded,
+  ResumeVersionNotEditable,
+  type UpdateResumeVersionInput,
   type ResumeId,
   resumeIdSchema,
   ResumeNotFound,
@@ -42,6 +45,8 @@ export interface StoredResumeVersion {
   /** Null for the original version. */
   readonly parentId: ResumeVersionId | null;
   readonly matchingScope: MatchingScope;
+  /** A non-matchable version: never analyzed or matched; its Markdown is editable. */
+  readonly nonMatchable: boolean;
   readonly title: string;
   readonly createdAt: DateTime.Utc;
   readonly textStatus: TextStatus;
@@ -92,7 +97,7 @@ export interface Interface {
     userId: UserId,
     version: Pick<
       CreateResumeVersionInput,
-      "resumeId" | "resumeVersionId" | "title" | "matchingScope"
+      "resumeId" | "resumeVersionId" | "title" | "matchingScope" | "nonMatchable"
     >,
     creationInvocationId: string,
   ) => Effect.Effect<
@@ -107,6 +112,14 @@ export interface Interface {
     userId: UserId,
     resumeVersionId: ResumeVersionId,
   ) => Effect.Effect<void, ResumeVersionNotFound | OriginalVersionNotDeletable>;
+  /**
+   * Replaces the Markdown of one of the user's non-matchable versions with ready text and, unless
+   * it stays non-matchable, makes it matchable with the given scope; returns its identity, also on
+   * a replay after the write.
+   */
+  readonly updateResumeVersion: (
+    input: UpdateResumeVersionInput,
+  ) => Effect.Effect<ResumeVersionAdded, ResumeVersionNotFound | ResumeVersionNotEditable>;
   /** Marks an extracting resume version failed: extraction ended without its Markdown. */
   readonly failResumeVersion: (resumeVersionId: ResumeVersionId) => Effect.Effect<void>;
   /** Stores an extracting resume version's Markdown; marks its text ready. */
@@ -144,7 +157,10 @@ export interface Interface {
   readonly renameResumeVersion: (
     input: RenameResumeVersionInput,
   ) => Effect.Effect<void, ResumeVersionNotFound>;
-  /** Promotes an owned nondeleted version; returns its identity also on a replay after the write. */
+  /**
+   * Promotes an owned nondeleted matchable version; returns its identity also on a replay after
+   * the write. A non-matchable version is not found.
+   */
   readonly enableGlobalMatching: (
     input: ResumeVersionRef,
   ) => Effect.Effect<GlobalMatchingEnabled, ResumeVersionNotFound>;
@@ -193,6 +209,7 @@ export const layer = Layer.effect(
       profileId: resumes.profileId,
       parentId: resumeVersions.parentId,
       targetJobId: resumeVersions.targetJobId,
+      nonMatchable: resumeVersions.nonMatchable,
       title: resumeVersions.title,
       createdAt: resumeVersions.createdAt,
       textStatus: resumeVersions.textStatus,
@@ -203,6 +220,7 @@ export const layer = Layer.effect(
       profileId: string;
       parentId: string | null;
       targetJobId: string | null;
+      nonMatchable: boolean;
       title: string;
       createdAt: Date;
       textStatus: TextStatus;
@@ -214,6 +232,7 @@ export const layer = Layer.effect(
         parentId:
           row.parentId === null ? Effect.succeed(null) : decodeResumeVersionId(row.parentId),
         matchingScope: decodeMatchingScope(row.targetJobId),
+        nonMatchable: Effect.succeed(row.nonMatchable),
         title: Effect.succeed(row.title),
         createdAt: Effect.succeed(DateTime.fromDateUnsafe(row.createdAt)),
         textStatus: Effect.succeed(row.textStatus),
@@ -358,7 +377,7 @@ export const layer = Layer.effect(
       }),
       beginResumeVersionCreation: Effect.fn("beginResumeVersionCreation")(function* (
         userId,
-        { resumeId, resumeVersionId, title, matchingScope },
+        { resumeId, resumeVersionId, title, matchingScope, nonMatchable = false },
         creationInvocationId,
       ) {
         const parentId = originalVersionId(resumeId);
@@ -374,6 +393,7 @@ export const layer = Layer.effect(
                 targetJobId: sql<
                   string | null
                 >`${matchingScope.kind === "job" ? matchingScope.jobId : null}`.as("target_job_id"),
+                nonMatchable: sql<boolean>`${nonMatchable}`.as("non_matchable"),
                 title: sql<string>`${title}`.as("title"),
                 textStatus: sql<TextStatus>`'extracting'`.as("text_status"),
                 creationInvocationId: sql<string>`${creationInvocationId}`.as(
@@ -435,6 +455,66 @@ export const layer = Layer.effect(
           .pipe(Effect.orDie);
         if (original) return yield* new OriginalVersionNotDeletable({ resumeVersionId });
         return yield* new ResumeVersionNotFound({ resumeVersionId });
+      }),
+      updateResumeVersion: Effect.fn("updateResumeVersion")(function* ({
+        userId,
+        resumeVersionId,
+        source: { markdown },
+        matchingScope,
+        nonMatchable,
+      }) {
+        const targetJobId = matchingScope.kind === "job" ? matchingScope.jobId : null;
+        const owned = and(
+          eq(resumeVersions.id, resumeVersionId),
+          isNull(resumeVersions.deletedAt),
+          inArray(
+            resumeVersions.resumeId,
+            db.select({ id: resumes.id }).from(resumes).where(ownedBy(userId)),
+          ),
+        );
+        const identity = (row: { resumeId: string }) =>
+          Effect.gen(function* () {
+            const [owner] = yield* profileIdsOf(userId);
+            if (!owner) return yield* Effect.die(new Error("Updated version has no profile"));
+            return {
+              profileId: yield* decodeProfileId(owner.id),
+              resumeId: yield* decodeResumeId(row.resumeId),
+              resumeVersionId,
+            };
+          });
+        const [updated] = yield* db
+          .update(resumeVersions)
+          .set({ markdown, nonMatchable, targetJobId })
+          .where(
+            and(
+              owned,
+              eq(resumeVersions.nonMatchable, true),
+              eq(resumeVersions.textStatus, "ready"),
+            ),
+          )
+          .returning({ resumeId: resumeVersions.resumeId })
+          .pipe(Effect.orDie);
+        if (updated) return yield* identity(updated).pipe(Effect.orDie);
+        const [current] = yield* db
+          .select({
+            resumeId: resumeVersions.resumeId,
+            nonMatchable: resumeVersions.nonMatchable,
+            markdown: resumeVersions.markdown,
+            targetJobId: resumeVersions.targetJobId,
+          })
+          .from(resumeVersions)
+          .where(owned)
+          .pipe(Effect.orDie);
+        if (!current) return yield* new ResumeVersionNotFound({ resumeVersionId });
+        // A replay of the step that made it matchable finds the same write.
+        if (
+          !nonMatchable &&
+          !current.nonMatchable &&
+          current.markdown === markdown &&
+          current.targetJobId === targetJobId
+        )
+          return yield* identity(current).pipe(Effect.orDie);
+        return yield* new ResumeVersionNotEditable({ resumeVersionId });
       }),
       failResumeVersion: Effect.fn("failResumeVersion")(function* (resumeVersionId) {
         yield* db
@@ -589,6 +669,7 @@ export const layer = Layer.effect(
             and(
               eq(resumeVersions.id, resumeVersionId),
               isNull(resumeVersions.deletedAt),
+              eq(resumeVersions.nonMatchable, false),
               inArray(
                 resumeVersions.resumeId,
                 db.select({ id: resumes.id }).from(resumes).where(ownedBy(userId)),

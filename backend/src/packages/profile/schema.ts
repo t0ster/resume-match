@@ -63,8 +63,9 @@ export const textStatusSchema = Schema.Literals(["extracting", "ready", "failed"
 export type TextStatus = typeof textStatusSchema.Type;
 
 /**
- * Event: a resume version's Markdown was extracted and stored. Published once per version; IDs
- * only: read the version with `getResumeVersion`. Versions' text is immutable, so there is no revision.
+ * Event: a resume version's Markdown was extracted and stored. Published once per version,
+ * non-matchable versions included, and again when a non-matchable version becomes
+ * matchable; IDs only: read the version with `getResumeVersion`.
  */
 export const resumeVersionAddedSchema = Schema.Struct({
   profileId: profileIdSchema,
@@ -190,6 +191,13 @@ export const listResumesInputSchema = getProfileInputSchema;
 /** Whose resumes to list. */
 export type ListResumesInput = typeof listResumesInputSchema.Type;
 
+/** A non-matchable version's matching scope is global and unused. */
+const nonMatchableGlobal = Schema.makeFilter(
+  ({ matchingScope, nonMatchable }: { matchingScope: MatchingScope; nonMatchable?: boolean }) =>
+    !nonMatchable || matchingScope.kind === "global",
+  { expected: "a global matching scope for a non-matchable version" },
+);
+
 /** A new version of the user's resume, derived from its original version. */
 export const createResumeVersionInputSchema = Schema.Struct({
   /** Reused by every retry of one creation request; repeats receive the first result. */
@@ -201,8 +209,11 @@ export const createResumeVersionInputSchema = Schema.Struct({
   resumeVersionId: resumeVersionIdSchema,
   title: titleSchema,
   source: createResumeInputSchema.fields.source,
+  /** Global for a non-matchable version, which is never matched. */
   matchingScope: matchingScopeSchema,
-});
+  /** Creates a non-matchable version: never analyzed or matched, editable. */
+  nonMatchable: Schema.optionalKey(Schema.Boolean),
+}).check(nonMatchableGlobal);
 
 /** A new derived version and its source. */
 export type CreateResumeVersionInput = typeof createResumeVersionInputSchema.Type;
@@ -234,9 +245,24 @@ export const renameResumeVersionInputSchema = Schema.Struct({
 export type RenameResumeVersionInput = typeof renameResumeVersionInputSchema.Type;
 
 /**
+ * Replaces a non-matchable version's Markdown, shaped like creation. With `nonMatchable: false` it
+ * also becomes matchable with `matchingScope`, one-way: it is analyzed and matched, and its text
+ * is then fixed.
+ */
+export const updateResumeVersionInputSchema = Schema.Struct({
+  ...resumeVersionRefSchema.fields,
+  source: Schema.Struct({ markdown: Schema.String.check(Schema.isPattern(/\S/)) }),
+  matchingScope: matchingScopeSchema,
+  nonMatchable: Schema.Boolean,
+}).check(nonMatchableGlobal);
+
+/** A non-matchable version's new Markdown, and whether it stays non-matchable. */
+export type UpdateResumeVersionInput = typeof updateResumeVersionInputSchema.Type;
+
+/**
  * A resume version's status as the HTTP API shows it: processing until its Markdown and
  * structured resume are stored, then ready; failed when extraction or analysis ended without
- * them, e.g. a PDF without text.
+ * them, e.g. a PDF without text. A non-matchable version's is its text status alone.
  */
 const apiStatusSchema = Schema.Literals(["processing", "ready", "failed"]);
 
@@ -246,12 +272,17 @@ const resumeVersionSummarySchema = Schema.Struct({
   /** Null for the original version. */
   parentId: Schema.NullOr(resumeVersionIdSchema),
   matchingScope: matchingScopeSchema,
+  /** A non-matchable version: never analyzed or matched; its Markdown is editable. */
+  nonMatchable: Schema.Boolean,
   title: titleSchema,
   createdAt: Schema.DateTimeUtcFromString,
   status: apiStatusSchema,
 });
 
-/** One version as the HTTP API shows it; Markdown and structured resume exist only when ready. */
+/**
+ * One version as the HTTP API shows it; Markdown and structured resume exist only when ready. An
+ * non-matchable version has no structured resume.
+ */
 export const resumeVersionSchema = Schema.Union([
   Schema.Struct({ ...resumeVersionSummarySchema.fields, status: Schema.Literal("processing") }),
   Schema.Struct({ ...resumeVersionSummarySchema.fields, status: Schema.Literal("failed") }),
@@ -259,7 +290,8 @@ export const resumeVersionSchema = Schema.Union([
     ...resumeVersionSummarySchema.fields,
     status: Schema.Literal("ready"),
     markdown: Schema.String,
-    structured: structuredResumeSchema,
+    /** Null only for a non-matchable version, which is never analyzed. */
+    structured: Schema.NullOr(structuredResumeSchema),
   }),
 ]);
 
@@ -321,6 +353,13 @@ export class ResumeVersionAlreadyExists extends Schema.TaggedError<ResumeVersion
 /** An original version goes only with its resume: delete the resume instead. */
 export class OriginalVersionNotDeletable extends Schema.TaggedError<OriginalVersionNotDeletable>()(
   "OriginalVersionNotDeletable",
+  { resumeVersionId: resumeVersionIdSchema },
+  { httpApiStatus: 409 },
+) {}
+
+/** Only a non-matchable version's Markdown can be edited; matchable versions' text is fixed. */
+export class ResumeVersionNotEditable extends Schema.TaggedError<ResumeVersionNotEditable>()(
+  "ResumeVersionNotEditable",
   { resumeVersionId: resumeVersionIdSchema },
   { httpApiStatus: 409 },
 ) {}

@@ -17,6 +17,7 @@ import {
   ResumeAlreadyExists,
   ResumeNotFound,
   ResumeVersionAlreadyExists,
+  ResumeVersionNotEditable,
   ResumeVersionNotFound,
   globalMatchingEnabledSchema,
   resumeVersionAddedSchema,
@@ -177,6 +178,16 @@ const resumeMatchingHandlers = ProfileRestate.ResumeMatching.toLayer({
       );
       // Re-sending after a repeated promotion is safe: matching fills only missing results.
       yield* (yield* GlobalMatchingEnabledListener).globalMatchingEnabled(event);
+    }),
+  updateResumeVersion: (input) =>
+    Effect.gen(function* () {
+      const store = yield* ProfileStore.Service;
+      const event = yield* Restate.run("update-resume-version", store.updateResumeVersion(input), {
+        success: resumeVersionAddedSchema,
+        error: Schema.Union([ResumeVersionNotFound, ResumeVersionNotEditable]),
+      });
+      // Now matchable: analyzed and matched like a new version; a non-matchable edit starts nothing.
+      if (!input.nonMatchable) yield* (yield* ResumeVersionAddedListener).resumeVersionAdded(event);
     }),
 }).pipe(Layer.provide(ProfileStore.layer));
 

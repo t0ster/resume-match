@@ -162,7 +162,7 @@ export const PairMatching = Restate.object(
  */
 export const ResumeAnalysis = Restate.object("ResumeAnalysis", {
   /**
-   * Checks that the version belongs to `profileId` and has ready text, doing nothing otherwise;
+   * Checks that the version belongs to `profileId`, has ready text and is matchable, doing nothing otherwise;
    * then structures it unless its analysis is ready (also retrying a failed one), and, once ready,
    * starts `MatchingTriggers.matchResumeVersion`, also when the analysis already existed.
    */

@@ -35,7 +35,8 @@ is one deployable (a modular monolith) with Restate for durable background work.
   `postings`, `pipeline`, `job_list`, `resume_export`). No foreign keys cross modules and runtime
   code never reads another module's tables; modules keep each other's IDs and call public services.
 - Events, as durable one-way Restate sends:
-  - `ResumeVersionAdded` (profile, IDs only; versions' text is immutable) →
+  - `ResumeVersionAdded` (profile, IDs only; published for every version, non-matchable versions
+    included, and again when a non-matchable version becomes matchable) →
     `ResumeAnalysis.onResumeVersionAdded`.
   - `GlobalMatchingEnabled` (profile, version identity) →
     `MatchingTriggers.matchResumeVersion` from the first page, without re-analysis.
@@ -58,6 +59,12 @@ is one deployable (a modular monolith) with Restate for durable background work.
   (`MatchingTriggers.matchJob`: the job's importers) and after a resume analysis
   (`MatchingTriggers.matchResumeVersion`: the profile's imported jobs). `PairMatching.matchMissing`,
   keyed by the pair, computes only absent results and retries failed ones.
+- Resume analysis skips non-matchable versions. Every matching path requires a
+  ready resume analysis, so this one check keeps them out of matching, job-list scores and counts.
+  A non-matchable version's Markdown is edited in place (`ResumeMatching.updateResumeVersion`);
+  making it matchable is one-way and publishes `ResumeVersionAdded` again. Resume-export stores
+  each filled template with the SHA-256 of the Markdown it was filled from and fills again when
+  the version's Markdown no longer has that hash. Matchable versions' text stays immutable.
 - Matching skips a profile's jobs its job list excludes: deleted, trashed or archived entries; a
   job without an entry is included. Pipeline reads this live through its `JobExclusions` port,
   which endpoints wires to job-list's reads, inside the fanout steps, `matchMissing`, before an

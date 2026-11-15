@@ -1,6 +1,7 @@
 /** Profile's tables, in the `profile` Postgres schema; private to profile. */
 import { isNull, sql } from "drizzle-orm";
 import {
+  boolean,
   foreignKey,
   check,
   jsonb,
@@ -102,6 +103,11 @@ export const resumeVersions = schema.table(
     textStatus: text("text_status").$type<TextStatus>().notNull(),
     /** Resume body, Markdown (no frontmatter); null until ready. */
     markdown: text("markdown"),
+    /**
+     * A non-matchable version: never analyzed or matched; its Markdown can be edited until it
+     * becomes matchable (one-way). Never an original.
+     */
+    nonMatchable: boolean("non_matchable").notNull().default(false),
     /** Restate invocation that inserted this derived version; identifies retries of that creation. */
     creationInvocationId: text("creation_invocation_id"),
     createdAt: createdAt(),
@@ -112,6 +118,14 @@ export const resumeVersions = schema.table(
     check(
       "resume_versions_original_global",
       sql`${t.parentId} IS NOT NULL OR ${t.targetJobId} IS NULL`,
+    ),
+    check(
+      "resume_versions_non_matchable_unscoped",
+      sql`NOT ${t.nonMatchable} OR ${t.targetJobId} IS NULL`,
+    ),
+    check(
+      "resume_versions_non_matchable_derived",
+      sql`NOT ${t.nonMatchable} OR ${t.parentId} IS NOT NULL`,
     ),
     unique("resume_versions_resume_id_id_unique").on(t.resumeId, t.id),
     uniqueIndex("resume_versions_one_original_per_resume").on(t.resumeId).where(isNull(t.parentId)),

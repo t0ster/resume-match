@@ -44,10 +44,24 @@ export interface Interface {
     ProfileSchema.CreateResumeVersionOutput,
     ProfileSchema.ResumeNotFound | ProfileSchema.ResumeVersionAlreadyExists
   >;
-  /** One-way promotion to global matching; repeats succeed, existing analysis and matches stay. */
+  /**
+   * One-way promotion to global matching; repeats succeed, existing analysis and matches stay. An
+   * non-matchable version is not found: `updateResumeVersion` makes it matchable.
+   */
   readonly enableGlobalMatching: (
     input: ProfileSchema.ResumeVersionRef,
   ) => Effect.Effect<void, ProfileSchema.ResumeVersionNotFound>;
+  /**
+   * Replaces the Markdown of one of the user's non-matchable versions with ready text. With
+   * `nonMatchable: false` it also becomes matchable with `matchingScope` (one-way): it is then
+   * analyzed and matched, and its text is fixed. Matchable versions are not editable.
+   */
+  readonly updateResumeVersion: (
+    input: ProfileSchema.UpdateResumeVersionInput,
+  ) => Effect.Effect<
+    void,
+    ProfileSchema.ResumeVersionNotFound | ProfileSchema.ResumeVersionNotEditable
+  >;
   /**
    * Soft-deletes one of the user's derived versions; repeats succeed, its matches are no longer
    * read and its ID stays reserved forever. An original version goes only with its resume.
@@ -148,6 +162,9 @@ export const layer = Layer.effect(
       ),
       enableGlobalMatching: Effect.fn("Profile.enableGlobalMatching")((input) =>
         resumeMatching.enableGlobalMatching(input),
+      ),
+      updateResumeVersion: Effect.fn("Profile.updateResumeVersion")((input) =>
+        resumeMatching.updateResumeVersion(input),
       ),
       // shortcut: soft delete leaves the version's pipeline and job-list rows, unread since every
       // read starts from profile's versions; add a delete event if they must be reclaimed.

@@ -17,7 +17,8 @@ import { VersionScope } from "./version-scope"
 
 /**
  * The inspected resume's versions against this job, one row each; picking a row shows only that
- * version's match below. Never changes list scores, sorting or triage.
+ * version's match below. Non-matchable versions are listed too, without scores: never matched.
+ * Never changes list scores, sorting or triage.
  */
 export function VersionComparison({
   resume,
@@ -98,14 +99,25 @@ export function VersionComparison({
                         onSelect(version.id)
                       }}
                     >
-                      <VersionScope scope={version.matchingScope} inButton />
+                      <VersionScope
+                        scope={version.matchingScope}
+                        nonMatchable={version.nonMatchable}
+                        inButton
+                      />
                       <span>{version.title}</span>
                       {isSelected && (
                         <Check aria-hidden="true" className="text-sky-700" />
                       )}
                     </Button>
                   </TableCell>
-                  {match ? (
+                  {version.nonMatchable ? (
+                    <TableCell
+                      colSpan={3}
+                      className="text-xs text-muted-foreground"
+                    >
+                      Not matched · export only
+                    </TableCell>
+                  ) : match ? (
                     <>
                       <TableCell>
                         <MatchMeter match={match.match} className="flex-wrap" />
@@ -142,7 +154,10 @@ export function VersionComparison({
       {selected && (
         <div className="border-b pb-3">
           <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
-            <VersionScope scope={selected.matchingScope} />
+            <VersionScope
+              scope={selected.matchingScope}
+              nonMatchable={selected.nonMatchable}
+            />
             <span
               className="truncate"
               title={`${resume.title} · ${selected.title}`}

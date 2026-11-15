@@ -235,7 +235,11 @@ export function EntryDetail({
               versionMatches={job.detail.versionMatches}
               selectedVersionId={selectedVersionId}
               onSelect={selectVersion}
-              canCreate={readyVersionId === selectedVersionId}
+              // A non-matchable version is edited in place, never copied into a new version.
+              canCreate={
+                readyVersionId === selectedVersionId &&
+                !selectedVersion?.nonMatchable
+              }
               onNewVersion={() => {
                 setTab("resume")
                 setEditingVersionId(selectedVersionId)
@@ -248,13 +252,15 @@ export function EntryDetail({
             scores={{ ...shownMatch?.scores }}
             noMatch={
               // Matching skips trashed and archived jobs until they come back.
-              item.trashed
-                ? "Not matched while in Trash."
-                : item.archived
-                  ? "Not matched while archived."
-                  : item.matches.length > 0
-                    ? "No match for this version yet."
-                    : "No resume has a match for this job."
+              selectedVersion?.nonMatchable
+                ? "This version is not matched."
+                : item.trashed
+                  ? "Not matched while in Trash."
+                  : item.archived
+                    ? "Not matched while archived."
+                    : item.matches.length > 0
+                      ? "No match for this version yet."
+                      : "No resume has a match for this job."
             }
           />
         ) : (
@@ -313,6 +319,7 @@ export function EntryDetail({
                 ({ parentId }) => parentId === null
               )?.id,
               matchingScope: selectedVersion.matchingScope,
+              nonMatchable: selectedVersion.nonMatchable,
               resumeTitle: inspectedResume?.title ?? "Resume",
               versionTitle: selectedVersion.title,
               citation: citation?.citation,

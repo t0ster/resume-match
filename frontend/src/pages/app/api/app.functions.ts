@@ -10,6 +10,7 @@ import {
   createResumeVersionInputSchema,
   renameResumeVersionInputSchema,
   resumeVersionRefSchema,
+  updateResumeVersionInputSchema,
 } from "@repo/backend/profile/schema"
 import {
   resumeExportInputSchema,
@@ -224,6 +225,33 @@ export const createResumeVersion = createServerFn({ method: "POST" })
             ResumeNotFound: ({ _tag }) =>
               Effect.succeed({ ok: false as const, error: _tag }),
             ResumeVersionAlreadyExists: ({ _tag }) =>
+              Effect.succeed({ ok: false as const, error: _tag }),
+          })
+        )
+    )
+  )
+
+/**
+ * Saves a non-matchable version of one of the development user's resumes in place; with
+ * `nonMatchable: false` it also becomes matchable (one-way). Expected rejections come back as
+ * their tag so the editor can explain them.
+ */
+export const updateResumeVersion = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      updateResumeVersionInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(({ data }) =>
+    callBackend(({ profile }) =>
+      profile
+        .updateResumeVersion({ payload: { ...data, userId: profileUserId } })
+        .pipe(
+          Effect.as({ ok: true as const }),
+          Effect.catchTags({
+            ResumeVersionNotFound: ({ _tag }) =>
+              Effect.succeed({ ok: false as const, error: _tag }),
+            ResumeVersionNotEditable: ({ _tag }) =>
               Effect.succeed({ ok: false as const, error: _tag }),
           })
         )

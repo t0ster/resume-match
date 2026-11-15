@@ -18,8 +18,9 @@ import { filledTemplateSchema, ResumeNotExportable } from "./schema";
  */
 export const TemplateFilling = Restate.object("TemplateFilling", {
   /**
-   * The version's stored filled template; otherwise fills it from the version's Markdown and
-   * stores it. A version that does not fit is reported, not stored, so a later request asks
+   * The version's stored filled template, if filled from its current Markdown; otherwise fills
+   * it from the version's Markdown and stores it, replacing one filled from a non-matchable version's
+   * older Markdown. A version that does not fit is reported, not stored, so a later request asks
    * the model again. A version deleted since the caller's check is not found.
    */
   getFilledTemplate: Restate.handler({

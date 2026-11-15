@@ -16,7 +16,9 @@ import {
   ResumeNotFound,
   ResumeVersionAlreadyExists,
   resumeVersionRefSchema,
+  ResumeVersionNotEditable,
   ResumeVersionNotFound,
+  updateResumeVersionInputSchema,
 } from "./schema";
 
 /**
@@ -53,11 +55,24 @@ export const ResumeCreation = Restate.service("ResumeCreation", {
   }),
 });
 
-/** Changes matching scope durably before notifying the matching listener; never re-analyzes text. */
+/**
+ * Changes what a version is matched against durably before notifying a listener: promotion to
+ * global matching never re-analyzes text; a non-matchable version made matchable is announced as
+ * added, so it is analyzed and matched.
+ */
 export const ResumeMatching = Restate.service("ResumeMatching", {
   enableGlobalMatching: Restate.handler({
     input: resumeVersionRefSchema,
     success: Schema.Void,
     error: ResumeVersionNotFound,
+  }),
+  /**
+   * Replaces a non-matchable version's Markdown; unless it stays non-matchable, also makes it
+   * matchable and publishes `ResumeVersionAdded`.
+   */
+  updateResumeVersion: Restate.handler({
+    input: updateResumeVersionInputSchema,
+    success: Schema.Void,
+    error: Schema.Union([ResumeVersionNotFound, ResumeVersionNotEditable]),
   }),
 });

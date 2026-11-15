@@ -823,22 +823,33 @@ const resumeAnalysisHandlers = ResumeAnalysis.toLayer(
         }
         // The event may come from an operator through ingress: act only on the profile's own
         // version with ready text.
-        const markdown = yield* Restate.run(
+        const version = yield* Restate.run(
           "read-resume-version",
           Effect.map(profile.getResumeVersion(resumeVersionId), (version) =>
             version?.profileId === profileId && version.textStatus === "ready"
-              ? version.markdown
+              ? { markdown: version.markdown, nonMatchable: version.nonMatchable }
               : null,
           ),
-          { success: Schema.NullOr(Schema.String), error: Schema.Never },
+          {
+            success: Schema.NullOr(
+              Schema.Struct({
+                markdown: Schema.NullOr(Schema.String),
+                nonMatchable: Schema.Boolean,
+              }),
+            ),
+            error: Schema.Never,
+          },
         );
-        if (markdown === null) {
+        if (!version || version.markdown === null) {
           return yield* Effect.logWarning(
             "ResumeVersionAdded ignored: not a version of the profile with ready text",
             { profileId, resumeVersionId },
           );
         }
-        yield* analyzeResume(resumeVersionId, profileId, markdown);
+        // A non-matchable version is never analyzed; every matching path requires a ready analysis, so
+        // this one check also keeps it out of matching.
+        if (version.nonMatchable) return;
+        yield* analyzeResume(resumeVersionId, profileId, version.markdown);
         // Also when the analysis already existed: starts only missing matches.
         yield* matchingTriggers.matchResumeVersion(
           { resumeVersionId, afterJobId: null },

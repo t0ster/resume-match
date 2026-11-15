@@ -195,11 +195,14 @@ CREATE TABLE "profile"."resume_versions" (
 	"title" text NOT NULL,
 	"text_status" text NOT NULL,
 	"markdown" text,
+	"non_matchable" boolean DEFAULT false NOT NULL,
 	"creation_invocation_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone,
 	CONSTRAINT "resume_versions_resume_id_id_unique" UNIQUE("resume_id","id"),
-	CONSTRAINT "resume_versions_original_global" CHECK ("parent_id" IS NOT NULL OR "target_job_id" IS NULL)
+	CONSTRAINT "resume_versions_original_global" CHECK ("parent_id" IS NOT NULL OR "target_job_id" IS NULL),
+	CONSTRAINT "resume_versions_non_matchable_unscoped" CHECK (NOT "non_matchable" OR "target_job_id" IS NULL),
+	CONSTRAINT "resume_versions_non_matchable_derived" CHECK (NOT "non_matchable" OR "parent_id" IS NOT NULL)
 );
 --> statement-breakpoint
 CREATE TABLE "profile"."resumes" (
@@ -213,6 +216,7 @@ CREATE TABLE "profile"."resumes" (
 --> statement-breakpoint
 CREATE TABLE "resume_export"."filled_templates" (
 	"resume_version_id" text PRIMARY KEY,
+	"markdown_sha256" text NOT NULL,
 	"template" jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
