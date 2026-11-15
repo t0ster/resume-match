@@ -46,6 +46,7 @@ function toastExportFailure(error: unknown) {
 const templates: ReadonlyArray<{ id: ResumeTemplateId; name: string }> = [
   { id: "a", name: "A" },
   { id: "b", name: "B" },
+  { id: "c", name: "C" },
 ]
 
 const templateStorageKey = "resume-match:resume-template"

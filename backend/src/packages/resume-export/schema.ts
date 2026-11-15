@@ -24,10 +24,10 @@ const exactStruct = <F extends Schema.Struct.Fields>(fields: F) => {
 };
 
 /**
- * The resume templates a version can be exported in: A (Technologies and Languages after the summary) or B
- * (Technologies and Languages at the very bottom).
+ * The resume templates a version can be exported in: A (Technologies and Languages after the summary), B
+ * (Technologies and Languages at the very bottom) or C (no Technologies and Languages).
  */
-export const resumeTemplateIdSchema = Schema.Literals(["a", "b"]);
+export const resumeTemplateIdSchema = Schema.Literals(["a", "b", "c"]);
 
 /** One of the resume templates. */
 export type ResumeTemplateId = typeof resumeTemplateIdSchema.Type;

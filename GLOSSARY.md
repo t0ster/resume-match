@@ -33,7 +33,7 @@ A resume prepared for matching: its numbered lines and its roles as stated; inde
 _Avoid_: Structured variant, structured candidate, prepared resume
 
 **Resume template**:
-One of the fixed layouts a resume version can be exported in, the same for all users; the user picks one per export. All templates show the same fields, so a version fits every template or none: it must state every field they require and have no section they lack.
+One of the fixed layouts a resume version can be exported in, the same for all users; the user picks one per export. All templates require the same fields, so a version fits every template or none: it must state every field they require and have no section they lack. A template may leave a required field out, e.g. C omits Technologies and Languages.
 _Avoid_: User's template, theme
 
 **Stated role**:
