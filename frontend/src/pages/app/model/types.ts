@@ -46,6 +46,10 @@ export type JobListItem = {
     matches: ResumeMatchItem[]
     /** Null is untriaged (inbox). */
     stage: Stage | null
+    /** Ever moved to Applied; kept when the stage moves on. */
+    applied: boolean
+    /** The resume version applied with; null when not recorded. It may since have been deleted. */
+    appliedResumeVersionId: JobEntry["appliedResumeVersionId"]
     seen: boolean
     starred: boolean
     /** Out of the inbox, kept everywhere else; cleared by setting a stage. */

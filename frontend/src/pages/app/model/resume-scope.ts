@@ -83,3 +83,26 @@ export function bestResumeId(
 ): string | undefined {
   return (bestScored(item, scope) ?? scopedMatches(item, scope).at(0))?.resumeId
 }
+
+/** The versions a job can be recorded as applied with: its eligible ones, grouped by resume. */
+export function appliedVersionChoices(
+  resumes: ReadonlyArray<ResumePickerItem>,
+  jobId: JobListItem["id"]
+) {
+  return resumes.flatMap((resume) => {
+    const versions = versionsForJob(resume.versions, jobId)
+    return versions.length > 0 ? [{ resume, versions }] : []
+  })
+}
+
+/** A live version with its resume; undefined when deleted or unknown. */
+export function findVersion(
+  resumes: ReadonlyArray<ResumePickerItem>,
+  versionId: string
+) {
+  for (const resume of resumes) {
+    const version = resume.versions.find(({ id }) => id === versionId)
+    if (version) return { resume, version }
+  }
+  return undefined
+}

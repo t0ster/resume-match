@@ -1,6 +1,7 @@
 import {
   Archive,
   ArchiveRestore,
+  Check,
   ChevronDown,
   Ellipsis,
   FolderInput,
@@ -22,11 +23,16 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "#components/ui/dropdown-menu"
 import { stageLabels, stages } from "../../model/display"
+import type { appliedVersionChoices } from "../../model/resume-scope"
 import type { JobListItem } from "../../model/types"
 import type { JobActions } from "../../state/use-job-actions"
+import { AppliedVersionItems } from "./applied-version-items"
 import { DeleteForeverDialog } from "./delete-forever-dialog"
 import { IconAction } from "./icon-action"
 import { LabelMenu } from "./label-menu"
@@ -38,7 +44,16 @@ export function JobActionButtons(
     disabled: boolean
     inTrash: boolean
   } & (
-    | { kind: "open-job"; item: JobListItem; onMarkUnseen: () => void }
+    | {
+        kind: "open-job"
+        item: JobListItem
+        onMarkUnseen: () => void
+        /** Moving the open job to Applied first asks which of these versions it was applied with. */
+        appliedWith: {
+          choices: ReturnType<typeof appliedVersionChoices>
+          shownVersionId: string | undefined
+        }
+      }
     | { kind: "checked-jobs"; items: ReadonlyArray<JobListItem> }
   )
 ): React.JSX.Element {
@@ -127,11 +142,45 @@ export function JobActionButtons(
             >
               <DropdownMenuRadioItem value="inbox">Inbox</DropdownMenuRadioItem>
               <DropdownMenuSeparator />
-              {stages.map((stage) => (
-                <DropdownMenuRadioItem key={stage} value={stage}>
-                  {stageLabels[stage]}
-                </DropdownMenuRadioItem>
-              ))}
+              {stages.map((stage) =>
+                stage === "applied" &&
+                props.kind === "open-job" &&
+                props.appliedWith.choices.length > 0 ? (
+                  <DropdownMenuSub key={stage}>
+                    <DropdownMenuSubTrigger disabled={blocked}>
+                      <span className="flex-1">{stageLabels[stage]}</span>
+                      {commonStage === stage && (
+                        <Check aria-label="Current stage" />
+                      )}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="w-60">
+                      <DropdownMenuGroup>
+                        <DropdownMenuLabel>Applied with</DropdownMenuLabel>
+                      </DropdownMenuGroup>
+                      <AppliedVersionItems
+                        choices={props.appliedWith.choices}
+                        shownVersionId={props.appliedWith.shownVersionId}
+                        currentVersionId={props.item.appliedResumeVersionId}
+                        onSelect={(versionId) =>
+                          actions.setStage(ids, stage, versionId)
+                        }
+                      />
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onClick={() => actions.setStage(ids, stage)}
+                      >
+                        {props.item.appliedResumeVersionId === null
+                          ? "Without version"
+                          : "Keep recorded version"}
+                      </DropdownMenuItem>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                ) : (
+                  <DropdownMenuRadioItem key={stage} value={stage}>
+                    {stageLabels[stage]}
+                  </DropdownMenuRadioItem>
+                )
+              )}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
         </DropdownMenuContent>

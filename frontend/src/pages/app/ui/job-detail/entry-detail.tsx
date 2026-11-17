@@ -25,7 +25,7 @@ import type {
   ResumePickerItem,
 } from "../../model/types"
 import { longDate, monthLabel } from "../../model/format"
-import { versionsForJob } from "../../model/resume-scope"
+import { appliedVersionChoices, versionsForJob } from "../../model/resume-scope"
 import { useJobDetail } from "../../state/use-job-detail"
 import type {
   JobDetailState,
@@ -42,6 +42,7 @@ import { IconAction } from "../shared/icon-action"
 import { MatchFacts } from "./entry-facts"
 import { DebugMetadata } from "./debug-metadata"
 import { CriteriaSection } from "./criteria-section"
+import { AppliedVersion } from "./applied-version"
 import { JobHeader } from "./job-header"
 import { JobNoteEditor } from "./job-note-editor"
 import { VersionComparison } from "./version-comparison"
@@ -184,6 +185,20 @@ export function EntryDetail({
         detail={job.kind === "loaded" ? job.detail : undefined}
         titleId={titleId}
       />
+      {item.applied && (
+        <AppliedVersion
+          item={item}
+          resumes={resumes}
+          shownVersionId={selectedVersionId}
+          disabled={writing}
+          setAppliedResumeVersion={actions.setAppliedResumeVersion}
+          onShow={(resumeId, resumeVersionId) => {
+            if (resumeId !== inspectedResumeId)
+              onInspectedResumeChange(resumeId)
+            onPickedVersionChange(resumeVersionId)
+          }}
+        />
+      )}
       <section aria-labelledby="match-heading" className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <div>
@@ -362,6 +377,10 @@ export function EntryDetail({
           disabled={writing}
           inTrash={inTrash}
           onMarkUnseen={onMarkUnseen}
+          appliedWith={{
+            choices: appliedVersionChoices(resumes, item.id),
+            shownVersionId: selectedVersionId,
+          }}
         />
         <div className="ml-auto flex items-center gap-0.5">
           {position && (
