@@ -151,6 +151,8 @@ export const entries = schema.table(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     starredAt: timestamp("starred_at", { withTimezone: true }),
     appliedAt: timestamp("applied_at", { withTimezone: true }),
+    /** The resume version the user applied with (profile-owned ID, no FK); NULL when not recorded. */
+    appliedResumeVersionId: text("applied_resume_version_id"),
     note: text("note"),
     createdAt: createdAt(),
   },

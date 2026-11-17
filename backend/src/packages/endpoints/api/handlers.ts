@@ -192,6 +192,7 @@ const jobListHandlers = HttpApiBuilder.group(
       setJobLabel: ({ payload }) => jobList.setJobLabel(payload),
       setJobSeen: ({ payload }) => jobList.setJobSeen(payload),
       setJobStage: ({ payload }) => jobList.setJobStage(payload),
+      setAppliedResumeVersion: ({ payload }) => jobList.setAppliedResumeVersion(payload),
       setJobStarred: ({ payload }) => jobList.setJobStarred(payload),
       setJobArchived: ({ payload }) => jobList.setJobArchived(payload),
       setJobTrashed: ({ payload }) => jobList.setJobTrashed(payload),

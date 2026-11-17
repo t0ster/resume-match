@@ -65,12 +65,15 @@ import {
   type JobListFolder,
   type JobListSort,
   type ListJobEntriesInput,
+  JobNotApplied,
   JobNotInJobList,
   type EntryMatch,
   type Label,
   LabelAlreadyExists,
   LabelNotFound,
   labelSchema,
+  type SetAppliedResumeVersionInput,
+  type SetAppliedResumeVersionOutput,
   type SetJobLabelInput,
   type SetJobLabelOutput,
   type SetJobNoteInput,
@@ -100,6 +103,7 @@ export interface StoredJobEntry {
   trashedAt: DateTime.Utc | null;
   starredAt: DateTime.Utc | null;
   appliedAt: DateTime.Utc | null;
+  appliedResumeVersionId: ResumeVersionId | null;
   note: string | null;
 }
 
@@ -215,7 +219,10 @@ export interface Interface {
     profileId: ProfileId,
     input: SetJobSeenInput,
   ) => Effect.Effect<SetJobSeenOutput, JobNotInJobList>;
-  /** Every call unarchives; a stage transition also changes its time and seen state. */
+  /**
+   * Every call unarchives; a stage transition also changes its time and seen state. Applied with a
+   * version records it on every job.
+   */
   readonly saveJobStage: (
     profileId: ProfileId,
     input: SetJobStageInput,
@@ -256,6 +263,11 @@ export interface Interface {
     jobId: JobId,
     profileIds: ReadonlyArray<ProfileId>,
   ) => Effect.Effect<ReadonlyArray<ProfileId>>;
+  /** Records one applied job's resume version, or clears it, changing nothing else. */
+  readonly saveAppliedResumeVersion: (
+    profileId: ProfileId,
+    input: SetAppliedResumeVersionInput,
+  ) => Effect.Effect<SetAppliedResumeVersionOutput, JobNotInJobList | JobNotApplied>;
   /** Stores one private note without modifying any timestamps or other fields. */
   readonly saveJobNote: (
     profileId: ProfileId,
@@ -331,6 +343,7 @@ export const layer = Layer.effect(
       trashedAt: entries.trashedAt,
       starredAt: entries.starredAt,
       appliedAt: entries.appliedAt,
+      appliedResumeVersionId: entries.appliedResumeVersionId,
       note: entries.note,
     };
     const decodeEntry = Effect.fnUntraced(function* (row: {
@@ -342,6 +355,7 @@ export const layer = Layer.effect(
       trashedAt: Date | null;
       starredAt: Date | null;
       appliedAt: Date | null;
+      appliedResumeVersionId: string | null;
       note: string | null;
     }) {
       return {
@@ -353,6 +367,7 @@ export const layer = Layer.effect(
         trashedAt: nullableDateTime(row.trashedAt),
         starredAt: nullableDateTime(row.starredAt),
         appliedAt: nullableDateTime(row.appliedAt),
+        appliedResumeVersionId: yield* decodeNullableResumeVersionId(row.appliedResumeVersionId),
       };
     });
 
@@ -966,6 +981,10 @@ export const layer = Layer.effect(
                   input.stage === "applied"
                     ? sql`case when ${changed} then now() else ${entries.appliedAt} end`
                     : entries.appliedAt,
+                ...(input.stage === "applied" &&
+                  input.appliedResumeVersionId !== undefined && {
+                    appliedResumeVersionId: input.appliedResumeVersionId,
+                  }),
                 seenAt: sql`case when ${changed} then coalesce(${entries.seenAt}, now()) else ${entries.seenAt} end`,
               })
               .where(selected)
@@ -975,17 +994,23 @@ export const layer = Layer.effect(
                 stageChangedAt: entries.stageChangedAt,
                 archivedAt: entries.archivedAt,
                 appliedAt: entries.appliedAt,
+                appliedResumeVersionId: entries.appliedResumeVersionId,
                 seenAt: entries.seenAt,
               });
             return yield* Effect.forEach(rows, (row) =>
-              Effect.map(decodeJobId(row.jobId), (jobId) => ({
-                ...row,
-                jobId,
-                stageChangedAt: nullableDateTime(row.stageChangedAt),
-                archivedAt: nullableDateTime(row.archivedAt),
-                appliedAt: nullableDateTime(row.appliedAt),
-                seenAt: nullableDateTime(row.seenAt),
-              })),
+              Effect.gen(function* () {
+                return {
+                  ...row,
+                  jobId: yield* decodeJobId(row.jobId),
+                  stageChangedAt: nullableDateTime(row.stageChangedAt),
+                  archivedAt: nullableDateTime(row.archivedAt),
+                  appliedAt: nullableDateTime(row.appliedAt),
+                  appliedResumeVersionId: yield* decodeNullableResumeVersionId(
+                    row.appliedResumeVersionId,
+                  ),
+                  seenAt: nullableDateTime(row.seenAt),
+                };
+              }),
             );
           }),
         );
@@ -1106,6 +1131,27 @@ export const layer = Layer.effect(
           );
         return yield* Effect.forEach(rows, (row) => decodeProfileId(row.profileId));
       }, Effect.orDie),
+      saveAppliedResumeVersion: Effect.fn("saveAppliedResumeVersion")(function* (profileId, input) {
+        return yield* withJobEntries(profileId, { jobIds: [input.jobId] }, (tx, selected) =>
+          Effect.gen(function* () {
+            const [row] = yield* tx
+              .update(entries)
+              .set({ appliedResumeVersionId: input.appliedResumeVersionId })
+              .where(and(selected, isNotNull(entries.appliedAt)))
+              .returning({
+                jobId: entries.jobId,
+                appliedResumeVersionId: entries.appliedResumeVersionId,
+              });
+            if (!row) return yield* new JobNotApplied({ jobId: input.jobId });
+            return {
+              jobId: yield* decodeJobId(row.jobId),
+              appliedResumeVersionId: yield* decodeNullableResumeVersionId(
+                row.appliedResumeVersionId,
+              ),
+            };
+          }),
+        );
+      }),
       saveJobNote: Effect.fn("saveJobNote")(function* (profileId, input) {
         return yield* withJobEntries(profileId, { jobIds: [input.jobId] }, (tx, selected) =>
           Effect.gen(function* () {
@@ -1154,6 +1200,9 @@ const decodeProfileId = (id: string) =>
 const decodeJobId = (id: string) => Schema.decodeUnknownEffect(jobIdSchema)(id).pipe(Effect.orDie);
 const decodeResumeVersionId = (id: string) =>
   Schema.decodeUnknownEffect(resumeVersionIdSchema)(id).pipe(Effect.orDie);
+
+const decodeNullableResumeVersionId = (id: string | null) =>
+  id === null ? Effect.succeed(null) : decodeResumeVersionId(id);
 const decodeLabelId = (id: string) =>
   Schema.decodeUnknownEffect(labelSchema.fields.id)(id).pipe(Effect.orDie);
 

@@ -1136,6 +1136,19 @@
     {
       "schema": "job_list",
       "table": "entries",
+      "name": "applied_resume_version_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "job_list",
+      "table": "entries",
       "name": "note",
       "type": "text",
       "typeSchema": null,

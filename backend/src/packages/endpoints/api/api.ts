@@ -14,6 +14,7 @@ import {
   jobEntryDetailSchema,
   getMatchInputSchema,
   InvalidCursor as JobListInvalidCursor,
+  JobNotApplied,
   JobNotInJobList,
   labelSchema,
   LabelAlreadyExists,
@@ -37,6 +38,8 @@ import {
   setJobNoteOutputSchema,
   setJobSeenInputSchema,
   setJobSeenOutputSchema,
+  setAppliedResumeVersionInputSchema,
+  setAppliedResumeVersionOutputSchema,
   setJobStageInputSchema,
   setJobStageOutputSchema,
   setJobStarredInputSchema,
@@ -234,7 +237,12 @@ export class JobListApi extends HttpApiGroup.make("jobList")
     HttpApiEndpoint.post("setJobStage", "/setJobStage", {
       payload: setJobStageInputSchema,
       success: setJobStageOutputSchema,
-      error: JobNotInJobList,
+      error: [JobNotInJobList, ResumeVersionNotFound],
+    }),
+    HttpApiEndpoint.post("setAppliedResumeVersion", "/setAppliedResumeVersion", {
+      payload: setAppliedResumeVersionInputSchema,
+      success: setAppliedResumeVersionOutputSchema,
+      error: [JobNotInJobList, JobNotApplied, ResumeVersionNotFound],
     }),
     HttpApiEndpoint.post("setJobStarred", "/setJobStarred", {
       payload: setJobStarredInputSchema,

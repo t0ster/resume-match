@@ -19,6 +19,7 @@ CREATE TABLE "job_list"."entries" (
 	"deleted_at" timestamp with time zone,
 	"starred_at" timestamp with time zone,
 	"applied_at" timestamp with time zone,
+	"applied_resume_version_id" text,
 	"note" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "entries_pkey" PRIMARY KEY("profile_id","job_id")
