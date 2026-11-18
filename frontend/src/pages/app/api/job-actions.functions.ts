@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start"
-import { Schema, Struct } from "effect"
+import { Schema, Struct, Tuple } from "effect"
 import {
+  setAppliedResumeVersionInputSchema,
   setJobLabelInputSchema,
   setJobSeenInputSchema,
   setJobStageInputSchema,
@@ -12,6 +13,22 @@ import {
 } from "@repo/backend/job-list/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
+
+/** Drops `userId` from a struct schema; server functions supply the development identity. */
+interface OmitUserId extends Struct.Lambda {
+  <TFields extends Schema.Struct.Fields>(
+    struct: Schema.Struct<TFields>
+  ): Schema.Struct<Struct.Simplify<Omit<TFields, "userId">>>
+  readonly "~lambda.out": this["~lambda.in"] extends Schema.Struct<
+    infer TFields extends Schema.Struct.Fields
+  >
+    ? Schema.Struct<Struct.Simplify<Omit<TFields, "userId">>>
+    : never
+}
+
+const omitUserId = Struct.lambda<OmitUserId>((struct) =>
+  struct.mapFields(Struct.omit(["userId"]))
+)
 
 /** Sets shared label membership using the server-owned development identity. */
 export const setJobLabel = createServerFn({ method: "POST" })
@@ -43,12 +60,27 @@ export const setJobSeen = createServerFn({ method: "POST" })
 export const setJobStage = createServerFn({ method: "POST" })
   .validator(
     Schema.toStandardSchemaV1(
-      setJobStageInputSchema.mapFields(Struct.omit(["userId"]))
+      setJobStageInputSchema.mapMembers(Tuple.map(omitUserId))
     )
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
       api.jobList.setJobStage({ payload: { ...data, userId: profileUserId } })
+    )
+  )
+
+/** Records or clears the resume version one applied job of the development user was applied with. */
+export const setAppliedResumeVersion = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      setAppliedResumeVersionInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(async ({ data }) =>
+    callBackend((api) =>
+      api.jobList.setAppliedResumeVersion({
+        payload: { ...data, userId: profileUserId },
+      })
     )
   )
 

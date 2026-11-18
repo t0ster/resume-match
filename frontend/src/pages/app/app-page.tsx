@@ -348,16 +348,21 @@ function ScopedJobList({
         () => actions.setSeen(ids, seen),
         (item) => ({ ...item, seen })
       ),
-    setStage: (ids, stage) =>
+    setStage: (ids, stage, appliedResumeVersionId) =>
       act(
         ids,
-        () => actions.setStage(ids, stage),
+        () => actions.setStage(ids, stage, appliedResumeVersionId),
         (item) => ({
           ...item,
           stage,
           archived: false,
         })
       ),
+    // Changes no folder membership, so the open job and checks stay.
+    setAppliedResumeVersion: (id, appliedResumeVersionId) => {
+      if (!writing())
+        actions.setAppliedResumeVersion(id, appliedResumeVersionId)
+    },
     setStarred: (ids, starred) =>
       act(
         ids,

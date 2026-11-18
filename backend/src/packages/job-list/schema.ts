@@ -71,15 +71,17 @@ export const profileUserInputSchema = Schema.Struct({ userId: userIdSchema });
 /** Whose job list to write. */
 export type ProfileUserInput = typeof profileUserInputSchema.Type;
 
-/** Pipeline stage; null on an entry means untriaged (inbox). */
-export const stageSchema = Schema.Literals([
-  "applied",
+/** The stages after Applied; only Applied records the resume version applied with. */
+const laterStageSchema = Schema.Literals([
   "interviewing",
   "offer",
   "accepted",
   "rejected",
   "withdrawn",
 ]);
+
+/** Pipeline stage; null on an entry means untriaged (inbox). */
+export const stageSchema = Schema.Literals(["applied", ...laterStageSchema.literals]);
 
 /** Pipeline stage of a job for the user. */
 export type Stage = typeof stageSchema.Type;
@@ -231,6 +233,11 @@ export const jobEntrySchema = Schema.Struct({
   trashedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   starredAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   appliedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  /**
+   * The resume version the user applied with; null when not recorded. The version may since have
+   * been deleted.
+   */
+  appliedResumeVersionId: Schema.NullOr(resumeVersionIdSchema),
   note: Schema.NullOr(Schema.String),
   labelIds: Schema.Array(labelSchema.fields.id),
   /**
@@ -363,22 +370,60 @@ export const setJobLabelOutputSchema = Schema.Array(jobTriageSchema(["labelIds"]
 /** Membership setter output includes unchanged jobs. */
 export type SetJobLabelOutput = typeof setJobLabelOutputSchema.Type;
 
-/** Set the stage of 1–500 jobs of the user's job list and unarchive them; null returns jobs to Inbox. */
-export const setJobStageInputSchema = Schema.Struct({
-  ...jobIdsInputFields,
-  stage: Schema.NullOr(stageSchema),
-});
+/**
+ * Set the stage of 1–500 jobs of the user's job list and unarchive them; null returns jobs to
+ * Inbox. Applied can also record the resume version applied with, one of the user's live versions;
+ * absent keeps each job's recorded version. Other stages keep it.
+ */
+export const setJobStageInputSchema = Schema.Union([
+  Schema.Struct({
+    ...jobIdsInputFields,
+    stage: Schema.Literal("applied"),
+    appliedResumeVersionId: Schema.optionalKey(resumeVersionIdSchema),
+  }),
+  Schema.Struct({
+    ...jobIdsInputFields,
+    stage: Schema.NullOr(laterStageSchema),
+    /** Rejected: only Applied records the version. */
+    appliedResumeVersionId: Schema.optionalKey(Schema.Never),
+  }),
+]);
 
 /** Jobs of the user's job list to move to a stage; timestamps and seen side effects belong to the backend. */
 export type SetJobStageInput = typeof setJobStageInputSchema.Type;
 
 /** Persisted stage and its timestamp/seen side effects for every unique requested job. */
 export const setJobStageOutputSchema = Schema.Array(
-  jobTriageSchema(["stage", "stageChangedAt", "archivedAt", "appliedAt", "seenAt"]),
+  jobTriageSchema([
+    "stage",
+    "stageChangedAt",
+    "archivedAt",
+    "appliedAt",
+    "appliedResumeVersionId",
+    "seenAt",
+  ]),
 );
 
 /** Each requested job's stage and its side effects, including unchanged jobs. */
 export type SetJobStageOutput = typeof setJobStageOutputSchema.Type;
+
+/**
+ * Set or clear (null) the resume version one applied job was applied with: one of the user's live
+ * versions. Changes nothing else.
+ */
+export const setAppliedResumeVersionInputSchema = Schema.Struct({
+  ...getJobInputSchema.fields,
+  appliedResumeVersionId: jobEntrySchema.fields.appliedResumeVersionId,
+});
+
+/** One applied job's resume version to record. */
+export type SetAppliedResumeVersionInput = typeof setAppliedResumeVersionInputSchema.Type;
+
+/** The job's stored applied resume version, a single object rather than a bulk response. */
+export const setAppliedResumeVersionOutputSchema = jobTriageSchema(["appliedResumeVersionId"]);
+
+/** The job's stored applied resume version. */
+export type SetAppliedResumeVersionOutput = typeof setAppliedResumeVersionOutputSchema.Type;
 
 /** Star or unstar 1–500 jobs of the user's job list. */
 export const setJobStarredInputSchema = Schema.Struct({
@@ -506,6 +551,13 @@ export class JobNotInJobList extends Schema.TaggedError<JobNotInJobList>()(
   "JobNotInJobList",
   {},
   { httpApiStatus: 404 },
+) {}
+
+/** The job was never moved to Applied, so it has no applied resume version to record. */
+export class JobNotApplied extends Schema.TaggedError<JobNotApplied>()(
+  "JobNotApplied",
+  { jobId: jobIdSchema },
+  { httpApiStatus: 409 },
 ) {}
 
 /**

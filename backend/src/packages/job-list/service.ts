@@ -5,7 +5,11 @@ import { Context, Effect, Layer } from "effect";
 
 import { Pipeline } from "#packages/pipeline/service";
 import { Postings } from "#packages/postings/service";
-import type { ProfileId } from "#packages/profile/schema";
+import {
+  type ProfileId,
+  type ResumeVersionId,
+  ResumeVersionNotFound,
+} from "#packages/profile/schema";
 import { Profile } from "#packages/profile/service";
 import type { JobId } from "#packages/structured-job/schema";
 
@@ -37,11 +41,22 @@ export interface Interface {
   ) => Effect.Effect<JobListSchema.SetJobSeenOutput, JobListSchema.JobNotInJobList>;
   /**
    * Sets jobs' stage and unarchives them, atomically; transitions mark jobs seen and record their
-   * time. Then starts matching the jobs not trashed (`Pipeline.classifyJobs`).
+   * time. Applied with a version records it on every job. Then starts matching the jobs not
+   * trashed (`Pipeline.classifyJobs`).
    */
   readonly setJobStage: (
     input: JobListSchema.SetJobStageInput,
-  ) => Effect.Effect<JobListSchema.SetJobStageOutput, JobListSchema.JobNotInJobList>;
+  ) => Effect.Effect<
+    JobListSchema.SetJobStageOutput,
+    JobListSchema.JobNotInJobList | ResumeVersionNotFound
+  >;
+  /** Records or clears the resume version one applied job was applied with; changes nothing else. */
+  readonly setAppliedResumeVersion: (
+    input: JobListSchema.SetAppliedResumeVersionInput,
+  ) => Effect.Effect<
+    JobListSchema.SetAppliedResumeVersionOutput,
+    JobListSchema.JobNotInJobList | JobListSchema.JobNotApplied | ResumeVersionNotFound
+  >;
   /** Stars or unstars jobs, atomically, without marking them seen. */
   readonly setJobStarred: (
     input: JobListSchema.SetJobStarredInput,
@@ -131,6 +146,15 @@ export const layer = Layer.effect(
       Effect.flatMap(profile.getProfileId(userId), (profileId) =>
         profileId ? Effect.succeed(profileId) : Effect.fail(new JobNotInJobList()),
       );
+    /** Fails unless the version is one of the profile's live (non-deleted) versions. */
+    const requireLiveVersion = Effect.fnUntraced(function* (
+      profileId: ProfileId,
+      resumeVersionId: ResumeVersionId,
+    ) {
+      const versions = yield* profile.listResumeVersions(profileId);
+      if (!versions.some((version) => version.resumeVersionId === resumeVersionId))
+        return yield* new ResumeVersionNotFound({ resumeVersionId });
+    });
     /**
      * After a write that may bring jobs back into matching: starts matching those now included.
      * Every call sends, not only transitions, so a request retried after a failed send re-sends.
@@ -165,9 +189,17 @@ export const layer = Layer.effect(
       }),
       setJobStage: Effect.fn("JobList.setJobStage")(function* (input) {
         const profileId = yield* requireProfileId(input.userId);
+        if (input.stage === "applied" && input.appliedResumeVersionId !== undefined)
+          yield* requireLiveVersion(profileId, input.appliedResumeVersionId);
         const rows = yield* store.saveJobStage(profileId, input);
         yield* matchIncluded(profileId, rows);
         return rows;
+      }),
+      setAppliedResumeVersion: Effect.fn("JobList.setAppliedResumeVersion")(function* (input) {
+        const profileId = yield* requireProfileId(input.userId);
+        if (input.appliedResumeVersionId !== null)
+          yield* requireLiveVersion(profileId, input.appliedResumeVersionId);
+        return yield* store.saveAppliedResumeVersion(profileId, input);
       }),
       setJobStarred: Effect.fn("JobList.setJobStarred")(function* (input) {
         return yield* store.saveJobStarred(yield* requireProfileId(input.userId), input);

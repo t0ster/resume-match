@@ -110,7 +110,7 @@ One job criterion judged against a resume: met, not met or unknown, with the res
 _Avoid_: Criterion match
 
 **Triage**:
-The user's handling of one job, shared by all their resumes: whether it was seen, its stage, star, whether it is archived, whether it is in the trash, note and labels.
+The user's handling of one job, shared by all their resumes: whether it was seen, its stage and applied version, star, whether it is archived, whether it is in the trash, note and labels.
 _Avoid_: Fit
 
 **Trash**:
@@ -123,3 +123,7 @@ Where the user puts jobs that need no more attention in the inbox but are worth 
 **Stage**:
 Where a job stands in the user's application pipeline: applied, interviewing, offer, accepted (the user took the offer), rejected (the employer turned the user down) or withdrawn (the user pulled out, including declining an offer). An untriaged job has no stage.
 _Avoid_: Status
+
+**Applied version**:
+The resume version the user applied to a job with, part of its triage: recorded when moving the job to applied or any time after, changed or cleared on its own, and kept whatever the stage becomes. Only one of the user's live versions can be recorded; a version deleted afterwards stays recorded as deleted.
+_Avoid_: Applied with, submitted resume

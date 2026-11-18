@@ -59,6 +59,8 @@ export function toJobListItem(entry: JobEntry): JobListItem {
     offline: job.offline,
     matches: entry.matches.map(toResumeMatchItem),
     stage: entry.stage,
+    applied: entry.appliedAt !== null,
+    appliedResumeVersionId: entry.appliedResumeVersionId,
     seen: entry.seenAt !== null,
     starred: entry.starredAt !== null,
     archived: entry.archivedAt !== null,

@@ -4,7 +4,11 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
-import type { Label, SetJobLabelInput } from "@repo/backend/job-list/schema"
+import type {
+  Label,
+  SetJobLabelInput,
+  SetJobStageInput,
+} from "@repo/backend/job-list/schema"
 import {
   deleteJobs,
   emptyTrash,
@@ -14,6 +18,7 @@ import {
   setJobSeen,
   setJobStage,
   setJobStarred,
+  setAppliedResumeVersion,
 } from "#pages/app/api/job-actions.functions.ts"
 import type { getJobDetail } from "#pages/app/api/app.functions.ts"
 import type { InfiniteData } from "@tanstack/react-query"
@@ -27,9 +32,19 @@ import type { JobListPage } from "./use-job-list"
 
 type ActionFields = Pick<
   JobListItem,
-  "stage" | "seen" | "starred" | "archived" | "trashed" | "labelIds"
+  | "stage"
+  | "applied"
+  | "appliedResumeVersionId"
+  | "seen"
+  | "starred"
+  | "archived"
+  | "trashed"
+  | "labelIds"
 >
 type JobActionInput = { readonly jobIds: readonly string[] }
+/** A backend input without the user, kept per union member. */
+type WithoutUser<T> = T extends unknown ? Omit<T, "userId"> : never
+type StageInput = WithoutUser<SetJobStageInput>
 type QueryClient = ReturnType<typeof useQueryClient>
 type JobRead = Awaited<ReturnType<typeof getJobDetail>>
 
@@ -111,6 +126,10 @@ function useJobListMutation<TInput extends JobActionInput, TOutput>(
         const patch = optimistic(item, input)
         previous.set(item.id, {
           ...("stage" in patch && { stage: item.stage }),
+          ...("applied" in patch && { applied: item.applied }),
+          ...("appliedResumeVersionId" in patch && {
+            appliedResumeVersionId: item.appliedResumeVersionId,
+          }),
           ...("seen" in patch && { seen: item.seen }),
           ...("starred" in patch && { starred: item.starred }),
           ...("archived" in patch && { archived: item.archived }),
@@ -232,7 +251,17 @@ export interface JobActions {
     labelId: Label["id"],
     present: boolean
   ) => Promise<void>
-  setStage: (jobIds: JobListItem["id"][], stage: JobListItem["stage"]) => void
+  /** Applied can record the resume version applied with; absent keeps each job's recorded one. */
+  setStage: (
+    jobIds: JobListItem["id"][],
+    stage: JobListItem["stage"],
+    appliedResumeVersionId?: NonNullable<JobListItem["appliedResumeVersionId"]>
+  ) => void
+  /** Records or clears the resume version one applied job was applied with. */
+  setAppliedResumeVersion: (
+    jobId: JobListItem["id"],
+    appliedResumeVersionId: JobListItem["appliedResumeVersionId"]
+  ) => void
   setSeen: (jobIds: JobListItem["id"][], seen: boolean) => void
   setStarred: (jobIds: JobListItem["id"][], starred: boolean) => void
   setArchived: (jobIds: JobListItem["id"][], archived: boolean) => void
@@ -261,19 +290,44 @@ export function useJobActions(): JobActions {
       output.map((item) => ({ id: item.jobId, seen: item.seenAt !== null }))
   )
   const stage = useJobListMutation(
-    (data: Parameters<typeof setJobStage>[0]["data"]) => setJobStage({ data }),
+    (data: StageInput) => setJobStage({ data }),
     (item, input) => ({
       stage: input.stage,
       seen: item.stage === input.stage ? item.seen : true,
       archived: false,
+      ...(input.stage === "applied" && {
+        applied: true,
+        appliedResumeVersionId:
+          input.appliedResumeVersionId ?? item.appliedResumeVersionId,
+      }),
     }),
     (output) =>
       output.map((item) => ({
         id: item.jobId,
         stage: item.stage,
+        applied: item.appliedAt !== null,
+        appliedResumeVersionId: item.appliedResumeVersionId,
         archived: item.archivedAt !== null,
         seen: item.seenAt !== null,
       }))
+  )
+  const appliedVersion = useJobListMutation(
+    ({
+      jobIds: [jobId],
+      appliedResumeVersionId,
+    }: {
+      jobIds: readonly [JobListItem["id"]]
+      appliedResumeVersionId: JobListItem["appliedResumeVersionId"]
+    }) => setAppliedResumeVersion({ data: { jobId, appliedResumeVersionId } }),
+    (_item, input) => ({
+      appliedResumeVersionId: input.appliedResumeVersionId,
+    }),
+    (output) => [
+      {
+        id: output.jobId,
+        appliedResumeVersionId: output.appliedResumeVersionId,
+      },
+    ]
   )
   const starred = useJobListMutation(
     (data: Parameters<typeof setJobStarred>[0]["data"]) =>
@@ -322,7 +376,18 @@ export function useJobActions(): JobActions {
       await label.mutateAsync({ jobIds, labelId, present })
     },
     setSeen: (jobIds, value) => seen.mutate({ jobIds, seen: value }),
-    setStage: (jobIds, value) => stage.mutate({ jobIds, stage: value }),
+    setStage: (jobIds, value, appliedResumeVersionId) =>
+      stage.mutate(
+        value === "applied"
+          ? {
+              jobIds,
+              stage: value,
+              ...(appliedResumeVersionId && { appliedResumeVersionId }),
+            }
+          : { jobIds, stage: value }
+      ),
+    setAppliedResumeVersion: (jobId, appliedResumeVersionId) =>
+      appliedVersion.mutate({ jobIds: [jobId], appliedResumeVersionId }),
     setStarred: (jobIds, value) => starred.mutate({ jobIds, starred: value }),
     setArchived: (jobIds, value) =>
       archived.mutate({ jobIds, archived: value }),
