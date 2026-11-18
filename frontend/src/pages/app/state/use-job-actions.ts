@@ -305,7 +305,7 @@ export function useJobActions(): JobActions {
       output.map((item) => ({
         id: item.jobId,
         stage: item.stage,
-        applied: item.appliedAt !== null,
+        applied: item.stageAt.applied !== null,
         appliedResumeVersionId: item.appliedResumeVersionId,
         archived: item.archivedAt !== null,
         seen: item.seenAt !== null,

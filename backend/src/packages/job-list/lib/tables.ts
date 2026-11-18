@@ -134,6 +134,7 @@ export const jobs = schema.table(
  * One job in a user's job list: the user's triage, shared by all their resumes. Added when the
  * job is imported (pipeline's `JobImported`); deleting a resume keeps it.
  * stage NULL     => untriaged (inbox).
+ * <stage>_at     => when the job last moved to that stage; kept when the stage moves on.
  * archived_at set => archived; out of the inbox, kept everywhere else. Setting any stage, or none, clears it.
  * trashed_at set => in the trash; never hard-delete, or the job resurfaces.
  * deleted_at set => deleted from the trash; hidden everywhere, kept so imports do not re-add it.
@@ -151,6 +152,11 @@ export const entries = schema.table(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     starredAt: timestamp("starred_at", { withTimezone: true }),
     appliedAt: timestamp("applied_at", { withTimezone: true }),
+    interviewingAt: timestamp("interviewing_at", { withTimezone: true }),
+    offerAt: timestamp("offer_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
     /** The resume version the user applied with (profile-owned ID, no FK); NULL when not recorded. */
     appliedResumeVersionId: text("applied_resume_version_id"),
     note: text("note"),

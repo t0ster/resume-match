@@ -89,6 +89,7 @@ import {
   type SetJobTrashedInput,
   type SetJobTrashedOutput,
   type Stage,
+  type StageAt,
   stageSchema,
 } from "../schema";
 import { entries, entryLabels, jobs, labels, matchListItems } from "./tables";
@@ -102,7 +103,7 @@ export interface StoredJobEntry {
   archivedAt: DateTime.Utc | null;
   trashedAt: DateTime.Utc | null;
   starredAt: DateTime.Utc | null;
-  appliedAt: DateTime.Utc | null;
+  stageAt: StageAt;
   appliedResumeVersionId: ResumeVersionId | null;
   note: string | null;
 }
@@ -334,6 +335,33 @@ export const layer = Layer.effect(
       );
     }
 
+    /** Each stage's last-set time column, keyed by its `entries` field. */
+    const stageAtColumns = {
+      appliedAt: entries.appliedAt,
+      interviewingAt: entries.interviewingAt,
+      offerAt: entries.offerAt,
+      acceptedAt: entries.acceptedAt,
+      rejectedAt: entries.rejectedAt,
+      withdrawnAt: entries.withdrawnAt,
+    } satisfies { [S in Stage as `${S}At`]: unknown };
+    type StageAtRow = { [K in keyof typeof stageAtColumns]: Date | null };
+    function decodeStageAt(row: StageAtRow): StageAt {
+      return {
+        applied: nullableDateTime(row.appliedAt),
+        interviewing: nullableDateTime(row.interviewingAt),
+        offer: nullableDateTime(row.offerAt),
+        accepted: nullableDateTime(row.acceptedAt),
+        rejected: nullableDateTime(row.rejectedAt),
+        withdrawn: nullableDateTime(row.withdrawnAt),
+      };
+    }
+    /** `set` values moving to `stage`: its time becomes now when the stage changes. */
+    function stageAtUpdate(stage: Stage | null, changed: SQL) {
+      if (stage === null) return {};
+      const column = stageAtColumns[`${stage}At`];
+      return { [`${stage}At`]: sql`case when ${changed} then now() else ${column} end` };
+    }
+
     const entryColumns = {
       jobId: entries.jobId,
       seenAt: entries.seenAt,
@@ -342,32 +370,34 @@ export const layer = Layer.effect(
       archivedAt: entries.archivedAt,
       trashedAt: entries.trashedAt,
       starredAt: entries.starredAt,
-      appliedAt: entries.appliedAt,
+      ...stageAtColumns,
       appliedResumeVersionId: entries.appliedResumeVersionId,
       note: entries.note,
     };
-    const decodeEntry = Effect.fnUntraced(function* (row: {
-      jobId: string;
-      seenAt: Date | null;
-      stage: Stage | null;
-      stageChangedAt: Date | null;
-      archivedAt: Date | null;
-      trashedAt: Date | null;
-      starredAt: Date | null;
-      appliedAt: Date | null;
-      appliedResumeVersionId: string | null;
-      note: string | null;
-    }) {
+    const decodeEntry = Effect.fnUntraced(function* (
+      row: StageAtRow & {
+        jobId: string;
+        seenAt: Date | null;
+        stage: Stage | null;
+        stageChangedAt: Date | null;
+        archivedAt: Date | null;
+        trashedAt: Date | null;
+        starredAt: Date | null;
+        appliedResumeVersionId: string | null;
+        note: string | null;
+      },
+    ) {
       return {
-        ...row,
         jobId: yield* decodeJobId(row.jobId),
         seenAt: nullableDateTime(row.seenAt),
+        stage: row.stage,
         stageChangedAt: nullableDateTime(row.stageChangedAt),
         archivedAt: nullableDateTime(row.archivedAt),
         trashedAt: nullableDateTime(row.trashedAt),
         starredAt: nullableDateTime(row.starredAt),
-        appliedAt: nullableDateTime(row.appliedAt),
+        stageAt: decodeStageAt(row),
         appliedResumeVersionId: yield* decodeNullableResumeVersionId(row.appliedResumeVersionId),
+        note: row.note,
       };
     });
 
@@ -977,10 +1007,7 @@ export const layer = Layer.effect(
                 stageChangedAt: sql`case when ${changed} then now() else ${entries.stageChangedAt} end`,
                 // Setting any stage, including the Inbox (null), takes a job out of the archive.
                 archivedAt: null,
-                appliedAt:
-                  input.stage === "applied"
-                    ? sql`case when ${changed} then now() else ${entries.appliedAt} end`
-                    : entries.appliedAt,
+                ...stageAtUpdate(input.stage, changed),
                 ...(input.stage === "applied" &&
                   input.appliedResumeVersionId !== undefined && {
                     appliedResumeVersionId: input.appliedResumeVersionId,
@@ -993,18 +1020,18 @@ export const layer = Layer.effect(
                 stage: entries.stage,
                 stageChangedAt: entries.stageChangedAt,
                 archivedAt: entries.archivedAt,
-                appliedAt: entries.appliedAt,
+                ...stageAtColumns,
                 appliedResumeVersionId: entries.appliedResumeVersionId,
                 seenAt: entries.seenAt,
               });
             return yield* Effect.forEach(rows, (row) =>
               Effect.gen(function* () {
                 return {
-                  ...row,
                   jobId: yield* decodeJobId(row.jobId),
+                  stage: row.stage,
                   stageChangedAt: nullableDateTime(row.stageChangedAt),
                   archivedAt: nullableDateTime(row.archivedAt),
-                  appliedAt: nullableDateTime(row.appliedAt),
+                  stageAt: decodeStageAt(row),
                   appliedResumeVersionId: yield* decodeNullableResumeVersionId(
                     row.appliedResumeVersionId,
                   ),

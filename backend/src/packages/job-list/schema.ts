@@ -86,6 +86,12 @@ export const stageSchema = Schema.Literals(["applied", ...laterStageSchema.liter
 /** Pipeline stage of a job for the user. */
 export type Stage = typeof stageSchema.Type;
 
+/** When the job last moved to each stage; null if never. Kept when the stage moves on. */
+export const stageAtSchema = Schema.Record(stageSchema, Schema.NullOr(Schema.DateTimeUtcFromString));
+
+/** Last time each stage was set. */
+export type StageAt = typeof stageAtSchema.Type;
+
 /**
  * Which jobs a job list page holds. Every folder except trash excludes trashed jobs; inbox is
  * untriaged and unarchived. "any" lists every job, trashed ones included (developer listings).
@@ -232,7 +238,7 @@ export const jobEntrySchema = Schema.Struct({
   archivedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   trashedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   starredAt: Schema.NullOr(Schema.DateTimeUtcFromString),
-  appliedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  stageAt: stageAtSchema,
   /**
    * The resume version the user applied with; null when not recorded. The version may since have
    * been deleted.
@@ -398,7 +404,7 @@ export const setJobStageOutputSchema = Schema.Array(
     "stage",
     "stageChangedAt",
     "archivedAt",
-    "appliedAt",
+    "stageAt",
     "appliedResumeVersionId",
     "seenAt",
   ]),
