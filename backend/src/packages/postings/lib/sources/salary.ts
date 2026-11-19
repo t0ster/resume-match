@@ -50,8 +50,19 @@ const currencyBySymbol = new Map([
 ]);
 
 /**
+ * Text as compared for evidence: backslashes before punctuation (Markdown escapes) removed and
+ * whitespace collapsed, since models drop or halve escapes such as "\." or "\\." when quoting.
+ */
+const evidenceText = (text: string) =>
+  text
+    .replace(/\\+(?=[!-/:-@[-`{-~])/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
  * Extracts a job's base pay ranges from its Job Markdown by one model call; null when it states
- * none. Every quote is an exact substring of the Markdown and contains its currency marker.
+ * none. Every quote is a substring of the Markdown, ignoring Markdown escapes and whitespace, and
+ * contains its currency marker.
  * Currencies become ISO 4217 codes: "$" or no marker is USD unless every candidate country is
  * outside the US; unknown markers have none. No retries: callers own retrying.
  */
@@ -71,11 +82,13 @@ export const extractSalary = Effect.fn("Postings.extractSalary")(function* (
     }).pipe(Effect.map((response) => response.value)),
   );
 
+  const markdown = evidenceText(job.markdown);
   for (const range of output.ranges) {
-    if (!range.quote.trim() || !job.markdown.includes(range.quote)) {
+    const quote = evidenceText(range.quote);
+    if (!quote || !markdown.includes(quote)) {
       return yield* new SalaryEvidenceNotFound({ quote: range.quote });
     }
-    if (range.currency !== null && !range.quote.includes(range.currency)) {
+    if (range.currency !== null && !quote.includes(range.currency)) {
       return yield* new SalaryEvidenceNotFound({ quote: range.quote, currency: range.currency });
     }
   }
