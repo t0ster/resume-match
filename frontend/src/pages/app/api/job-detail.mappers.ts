@@ -16,6 +16,7 @@ export function toJobDetailFacts(job: JobEntryDetail): JobDetailFacts {
     employmentType: job.posting.employmentType,
     candidateCountries: job.posting.candidateCountries,
     note: job.note,
+    appliedResumeVersion: job.appliedResumeVersion,
     jobMarkdown: job.posting.markdown,
     scores: toJobScores(job.jobClassifiers),
     jobClassifierResults: job.jobClassifiers,

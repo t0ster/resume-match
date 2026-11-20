@@ -154,6 +154,8 @@ export type JobDetailFacts = Pick<
   "url" | "lastFetchedAt" | "employmentType" | "candidateCountries"
 > &
   Pick<JobEntryDetail, "note"> & {
+    /** Titles of the version applied with and its resume, also once deleted; null when not recorded. */
+    appliedResumeVersion: JobEntryDetail["appliedResumeVersion"]
     jobMarkdown: JobEntryDetail["posting"]["markdown"]
     /** Job classifier scores; match classifier scores come from the inspected resume's list match. */
     scores: Pick<RowScores, "jobProfessionalism">

@@ -130,6 +130,14 @@ export interface Interface {
   readonly getResumeVersion: (
     resumeVersionId: ProfileSchema.ResumeVersionId,
   ) => Effect.Effect<(StoredResumeVersion & { markdown: string | null }) | undefined>;
+  /**
+   * One of the profile's versions' and its resume's titles, also after either was deleted;
+   * job-list names the version a job was applied with. Undefined otherwise.
+   */
+  readonly getResumeVersionTitles: (
+    profileId: ProfileSchema.ProfileId,
+    resumeVersionId: ProfileSchema.ResumeVersionId,
+  ) => Effect.Effect<{ resumeTitle: string; title: string } | undefined>;
 }
 
 /** Profiles and their resumes. */
@@ -194,6 +202,9 @@ export const layer = Layer.effect(
       ),
       getResumeVersion: Effect.fn("Profile.getResumeVersion")((resumeVersionId) =>
         store.getResumeVersion(resumeVersionId),
+      ),
+      getResumeVersionTitles: Effect.fn("Profile.getResumeVersionTitles")(
+        (profileId, resumeVersionId) => store.findResumeVersionTitles(profileId, resumeVersionId),
       ),
     });
   }),

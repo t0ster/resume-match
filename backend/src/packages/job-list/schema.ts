@@ -15,7 +15,12 @@ import { jobSourceSchema } from "#packages/job-scraper/schema";
 import { criterionAssessmentSchema } from "#packages/matching-core/schema";
 import { assessmentStatusSchema, matchSummarySchema } from "#packages/pipeline/schema";
 import { postingFactsSchema, postingSchema } from "#packages/postings/schema";
-import { resumeIdSchema, resumeVersionIdSchema } from "#packages/profile/schema";
+import {
+  renameResumeVersionInputSchema,
+  resumeIdSchema,
+  resumeSchema,
+  resumeVersionIdSchema,
+} from "#packages/profile/schema";
 import {
   candidateRegionSchema,
   countryCodeSchema,
@@ -520,6 +525,16 @@ export const jobEntryDetailSchema = Schema.Struct({
   structured: Schema.NullOr(structuredJobSchema),
   /** One per resume version with a match, oldest resume first, original first, then oldest version. */
   versionMatches: Schema.Array(entryMatchSchema),
+  /**
+   * Titles of the version the user applied with and its resume, also after either was deleted;
+   * null when not recorded.
+   */
+  appliedResumeVersion: Schema.NullOr(
+    Schema.Struct({
+      resumeTitle: resumeSchema.fields.title,
+      title: renameResumeVersionInputSchema.fields.title,
+    }),
+  ),
 });
 
 /** A job in the user's job list with its Job Markdown and structured job. */

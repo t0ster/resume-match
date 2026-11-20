@@ -10,7 +10,11 @@ import {
   DropdownMenuTrigger,
 } from "#components/ui/dropdown-menu"
 import { appliedVersionChoices, findVersion } from "../../model/resume-scope"
-import type { JobListItem, ResumePickerItem } from "../../model/types"
+import type {
+  JobDetailFacts,
+  JobListItem,
+  ResumePickerItem,
+} from "../../model/types"
 import type { JobActions } from "../../state/use-job-actions"
 import { AppliedVersionItems } from "../shared/applied-version-items"
 
@@ -21,6 +25,7 @@ import { AppliedVersionItems } from "../shared/applied-version-items"
 export function AppliedVersion({
   item,
   resumes,
+  recordedTitles,
   shownVersionId,
   disabled,
   setAppliedResumeVersion,
@@ -28,6 +33,8 @@ export function AppliedVersion({
 }: {
   item: JobListItem
   resumes: ReadonlyArray<ResumePickerItem>
+  /** The recorded version's titles, also once deleted; null while loading or when not recorded. */
+  recordedTitles: JobDetailFacts["appliedResumeVersion"]
   /** The version shown in the detail; marked as the likely one. */
   shownVersionId: string | undefined
   disabled: boolean
@@ -52,7 +59,11 @@ export function AppliedVersion({
         </button>
       ) : (
         <span className="text-muted-foreground italic">
-          {recorded === null ? "Not recorded" : "Deleted version"}
+          {recorded === null
+            ? "Not recorded"
+            : recordedTitles
+              ? `${recordedTitles.resumeTitle} · ${recordedTitles.title} (deleted)`
+              : "Deleted version"}
         </span>
       )}
       <DropdownMenu>

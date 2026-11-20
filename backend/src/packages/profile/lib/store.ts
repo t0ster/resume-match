@@ -151,6 +151,11 @@ export interface Interface {
   readonly getResumeVersion: (
     resumeVersionId: ResumeVersionId,
   ) => Effect.Effect<(StoredResumeVersion & { markdown: string | null }) | undefined>;
+  /** One of the profile's versions' and its resume's titles, also after either was deleted; undefined otherwise. */
+  readonly findResumeVersionTitles: (
+    profileId: ProfileId,
+    resumeVersionId: ResumeVersionId,
+  ) => Effect.Effect<{ resumeTitle: string; title: string } | undefined>;
   /** Updates only the title; absent, deleted and other-owner resumes are indistinguishable. */
   readonly renameResume: (input: RenameResumeInput) => Effect.Effect<void, ResumeNotFound>;
 
@@ -626,6 +631,17 @@ export const layer = Layer.effect(
           );
         if (!row) return undefined;
         return { ...(yield* decodeVersion(row)), markdown: row.markdown };
+      }, Effect.orDie),
+      findResumeVersionTitles: Effect.fn("findResumeVersionTitles")(function* (
+        profileId,
+        resumeVersionId,
+      ) {
+        const [row] = yield* db
+          .select({ resumeTitle: resumes.title, title: resumeVersions.title })
+          .from(resumeVersions)
+          .innerJoin(resumes, eq(resumes.id, resumeVersions.resumeId))
+          .where(and(eq(resumeVersions.id, resumeVersionId), eq(resumes.profileId, profileId)));
+        return row;
       }, Effect.orDie),
       renameResume: Effect.fn("renameResume")(function* ({ userId, resumeId, title }) {
         const renamed = yield* db

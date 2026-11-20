@@ -149,6 +149,10 @@ export const findJob = Effect.fn("findJob")(function* (userId: UserId, jobId: Jo
   const { posting } = yield* (yield* Postings.Service).getJob(jobId).pipe(Effect.orDie);
   const [analysis] = yield* (yield* Pipeline.Service).listJobAnalyses([jobId]);
   const jobClassifiers = yield* store.findJobClassifiers(jobId);
+  const appliedResumeVersion =
+    entry.appliedResumeVersionId === null
+      ? undefined
+      : yield* profile.getResumeVersionTitles(profileId, entry.appliedResumeVersionId);
   return {
     ...entry,
     posting,
@@ -156,6 +160,7 @@ export const findJob = Effect.fn("findJob")(function* (userId: UserId, jobId: Jo
     jobClassifiers,
     matches: bestMatches(versionMatches),
     versionMatches,
+    appliedResumeVersion: appliedResumeVersion ?? null,
   };
 });
 

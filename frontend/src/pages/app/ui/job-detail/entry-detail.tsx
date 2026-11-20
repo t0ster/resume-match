@@ -189,6 +189,9 @@ export function EntryDetail({
         <AppliedVersion
           item={item}
           resumes={resumes}
+          recordedTitles={
+            job.kind === "loaded" ? job.detail.appliedResumeVersion : null
+          }
           shownVersionId={selectedVersionId}
           disabled={writing}
           setAppliedResumeVersion={actions.setAppliedResumeVersion}
