@@ -96,6 +96,7 @@ export function jobListQueryOptions({
         sources: search.sources ?? null,
         countries: search.countries ?? null,
         excludedCountries: search.excludedCountries ?? null,
+        workTypes: search.workTypes ?? null,
       },
     ],
     queryFn: ({ pageParam }) => {
@@ -112,6 +113,9 @@ export function jobListQueryOptions({
           ...(posted && { posted }),
           ...(filters.sources.length > 0 && { sources: [...filters.sources] }),
           ...(countries && { countries }),
+          ...(filters.workTypes.length > 0 && {
+            locationTypes: [...filters.workTypes],
+          }),
           ...(pageParam && { cursor: pageParam.cursor }),
           limit: jobListPageSize,
           counts: pageParam === undefined,

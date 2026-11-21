@@ -6,6 +6,7 @@ import type {
   postedRangeSchema,
 } from "@repo/backend/job-list/schema"
 import { countryLabel } from "./format"
+import type { LocationType } from "./types"
 
 /** Every job list source, in the backend's order. */
 export const jobSources = jobListSourceSchema.literals
@@ -16,6 +17,20 @@ export const jobSourceLabels: Record<JobListSource, string> = {
   indeed: "Indeed",
   epam: "EPAM",
 }
+
+/** Work arrangements' URL names. */
+const workTypeKeys: Record<LocationType, string> = {
+  telecommute: "remote",
+  onsite: "office",
+  hybrid: "hybrid",
+}
+
+/** Work arrangements in filter order: Remote, Hybrid, Office. */
+export const workTypeOptions: ReadonlyArray<LocationType> = [
+  "telecommute",
+  "hybrid",
+  "onsite",
+]
 
 /**
  * Country filter places: "EU", "EUROPE" and "WORLDWIDE", then the countries jobs listed as
@@ -72,6 +87,8 @@ export interface JobFilters {
   countries: ReadonlyArray<string>
   /** Places a job must not list; empty: none. In `countryFilterOptions` order. */
   excludedCountries: ReadonlyArray<string>
+  /** Work arrangements a job must offer, any of them; empty: any. In `workTypeOptions` order. */
+  workTypes: ReadonlyArray<LocationType>
 }
 
 export const noJobFilters: JobFilters = {
@@ -79,6 +96,7 @@ export const noJobFilters: JobFilters = {
   sources: [],
   countries: [],
   excludedCountries: [],
+  workTypes: [],
 }
 
 const dayFormat = "yyyy-MM-dd"
@@ -91,13 +109,14 @@ export const dayOf = (date: Date) => format(date, dayFormat)
 
 /**
  * URL form: `?posted=7d` or `?posted=2026-11-01~2026-11-10`; `?sources=djinni,indeed`;
- * `?countries=EU,UA`; `?excludedCountries=US`.
+ * `?countries=EU,UA`; `?excludedCountries=US`; `?workTypes=remote,hybrid`.
  */
 export interface JobFiltersSearch {
   posted?: string
   sources?: string
   countries?: string
   excludedCountries?: string
+  workTypes?: string
 }
 
 export function decodeJobFilters(search: JobFiltersSearch): JobFilters {
@@ -106,6 +125,7 @@ export function decodeJobFilters(search: JobFiltersSearch): JobFilters {
     sources: decodeSources(search.sources),
     countries: decodeCountries(search.countries),
     excludedCountries: decodeCountries(search.excludedCountries),
+    workTypes: decodeWorkTypes(search.workTypes),
   }
 }
 
@@ -133,12 +153,18 @@ function decodeCountries(value: string | undefined): Array<string> {
     .map(({ code }) => code)
 }
 
+function decodeWorkTypes(value: string | undefined): Array<LocationType> {
+  const picked = new Set(value?.split(","))
+  return workTypeOptions.filter((type) => picked.has(workTypeKeys[type]))
+}
+
 /** Canonical URL form; absent keys for inactive filters. */
 export function encodeJobFilters({
   posted,
   sources,
   countries,
   excludedCountries,
+  workTypes,
 }: JobFilters): JobFiltersSearch {
   return {
     posted:
@@ -151,21 +177,27 @@ export function encodeJobFilters({
     countries: countries.length === 0 ? undefined : countries.join(","),
     excludedCountries:
       excludedCountries.length === 0 ? undefined : excludedCountries.join(","),
+    workTypes:
+      workTypes.length === 0
+        ? undefined
+        : workTypes.map((type) => workTypeKeys[type]).join(","),
   }
 }
 
-/** Active filter groups: posted, sources, countries and excluded countries count once each. */
+/** Active filter groups: posted, sources, countries, excluded countries and work types count once each. */
 export function activeFilterCount({
   posted,
   sources,
   countries,
   excludedCountries,
+  workTypes,
 }: JobFilters): number {
   return (
     (posted.kind === "any" ? 0 : 1) +
     (sources.length > 0 ? 1 : 0) +
     (countries.length > 0 ? 1 : 0) +
-    (excludedCountries.length > 0 ? 1 : 0)
+    (excludedCountries.length > 0 ? 1 : 0) +
+    (workTypes.length > 0 ? 1 : 0)
   )
 }
 

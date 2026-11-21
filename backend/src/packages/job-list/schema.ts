@@ -27,6 +27,7 @@ import {
   criterionIdSchema,
   jobCriterionSchema,
   jobIdSchema,
+  locationTypeSchema,
   structuredJobSchema,
 } from "#packages/structured-job/schema";
 import { resumeLineIdSchema } from "#packages/structured-resume/schema";
@@ -171,7 +172,7 @@ export type CountryFilter = typeof countryFilterSchema.Type;
 
 /**
  * Opaque job list position from a page's `next`, tied to the sort, folder, scope, query, posted
- * range, sources and countries.
+ * range, sources, countries and location types.
  */
 export const jobListCursorSchema = Schema.NonEmptyString.pipe(Schema.brand("JobListCursor"));
 
@@ -189,8 +190,8 @@ export type JobListSource = typeof jobListSourceSchema.Type;
 
 /**
  * One page of the user's job list: jobs in the folder whose title or company contains the query,
- * case-insensitively, posted within the posted range, from one of the sources and passing the
- * country filter. The resume only scores and sorts it.
+ * case-insensitively, posted within the posted range, from one of the sources, passing the
+ * country filter and offering one of the location types. The resume only scores and sorts it.
  */
 export const listJobEntriesInputSchema = Schema.Struct({
   userId: userIdSchema,
@@ -206,6 +207,11 @@ export const listJobEntriesInputSchema = Schema.Struct({
   sources: Schema.optional(Schema.Array(jobListSourceSchema)),
   /** Absent: any candidate countries. */
   countries: Schema.optional(countryFilterSchema),
+  /**
+   * Absent or empty: any work arrangement; otherwise jobs offering any listed one. Jobs stating
+   * none are left out.
+   */
+  locationTypes: Schema.optional(Schema.Array(locationTypeSchema)),
   /** Absent: the first page. */
   cursor: Schema.optional(jobListCursorSchema),
   limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
@@ -269,7 +275,8 @@ const countSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 /**
  * Job counts. `folders` covers every folder, stage and label, except "any". Search, posted range,
- * sources and countries never narrow counts; the resume scope narrows only the matching counters.
+ * sources, countries and location types never narrow counts; the resume scope narrows only the
+ * matching counters.
  */
 export const jobListCountsSchema = Schema.Struct({
   folders: Schema.Array(
@@ -308,8 +315,8 @@ export const listJobEntriesOutputSchema = Schema.Struct({
   /** Reads the next page; null at the end. */
   next: Schema.NullOr(jobListCursorSchema),
   /**
-   * Jobs in the folder, scope, query, posted range, sources and countries; null on later pages (input
-   * `cursor` set).
+   * Jobs in the folder, scope, query, posted range, sources, countries and location types; null on
+   * later pages (input `cursor` set).
    */
   total: Schema.NullOr(countSchema),
   /** Null unless requested. */
@@ -585,7 +592,7 @@ export class JobNotApplied extends Schema.TaggedError<JobNotApplied>()(
 
 /**
  * The cursor is malformed or was read with another sort, folder, scope, query, posted range,
- * sources or countries.
+ * sources, countries or location types.
  */
 export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
   "InvalidCursor",

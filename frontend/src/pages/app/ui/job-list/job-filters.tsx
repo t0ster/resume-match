@@ -21,6 +21,7 @@ import { Label } from "#components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "#components/ui/popover"
 import { RadioGroup, RadioGroupItem } from "#components/ui/radio-group"
 import { Separator } from "#components/ui/separator"
+import { locationTypeLabels } from "../../model/display"
 import {
   activeFilterCount,
   countryFilterLabel,
@@ -33,6 +34,7 @@ import {
   postedLabel,
   postedPresetLabels,
   postedPresets,
+  workTypeOptions,
 } from "../../model/job-filters"
 import type {
   CountryFilterOption,
@@ -58,7 +60,7 @@ const postedChoiceLabel = (choice: PostedChoice) =>
       : postedPresetLabels[choice]
 
 /**
- * The Filter button beside sort: a popover with posting date, sources and candidate countries;
+ * The Filter button beside sort: a popover with posting date, work type, sources and candidate countries;
  * badge counts active groups.
  */
 export function JobFilterButton({
@@ -140,6 +142,28 @@ export function JobFilterButton({
               onChange={(days) => setPosted({ kind: "days", days })}
             />
           )}
+        </fieldset>
+        <Separator />
+        <fieldset className="flex flex-col gap-2.5">
+          <legend className="mb-2 text-xs font-medium text-muted-foreground">
+            Work type
+          </legend>
+          {workTypeOptions.map((type) => (
+            <Label key={type} className="font-normal">
+              <Checkbox
+                checked={filters.workTypes.includes(type)}
+                onCheckedChange={(on) =>
+                  onChange({
+                    ...filters,
+                    workTypes: workTypeOptions.filter((other) =>
+                      other === type ? on : filters.workTypes.includes(other)
+                    ),
+                  })
+                }
+              />
+              {locationTypeLabels[type]}
+            </Label>
+          ))}
         </fieldset>
         <Separator />
         <fieldset className="flex flex-col gap-2.5">
@@ -296,6 +320,18 @@ export function ActiveFilterChips({
           onRemove={() => onChange({ ...filters, posted: { kind: "any" } })}
         />
       )}
+      {filters.workTypes.map((type) => (
+        <FilterChip
+          key={type}
+          label={`Work type: ${locationTypeLabels[type]}`}
+          onRemove={() =>
+            onChange({
+              ...filters,
+              workTypes: filters.workTypes.filter((other) => other !== type),
+            })
+          }
+        />
+      ))}
       {filters.sources.map((source) => (
         <FilterChip
           key={source}

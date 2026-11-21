@@ -134,6 +134,7 @@ export interface JobListPageQuery extends Pick<
   | "posted"
   | "sources"
   | "countries"
+  | "locationTypes"
   | "cursor"
   | "limit"
   | "counts"
@@ -621,7 +622,16 @@ export const layer = Layer.effect(
           postedFrom && gte(jobs.datePosted, DateTime.toDateUtc(postedFrom)),
           postedTo && lt(jobs.datePosted, DateTime.toDateUtc(postedTo)),
         );
-        const narrowed = and(matchesQuery, inPostedRange, fromSources, inCountries(page.countries));
+        const ofLocationTypes = page.locationTypes?.length
+          ? arrayOverlaps(jobs.locationTypes, [...page.locationTypes])
+          : undefined;
+        const narrowed = and(
+          matchesQuery,
+          inPostedRange,
+          fromSources,
+          inCountries(page.countries),
+          ofLocationTypes,
+        );
         // Best match score per job among the versions' matches, one grouped scan: CV relevance
         // scaled by level fit, cv × (0.5 + 0.5 × level); null unless a match has both.
         const scores = db
@@ -1351,7 +1361,7 @@ const decodeJobFacts = (
 /** The sort keys after which a cursor continues: date and job ID, best match with the score first. */
 type CursorKey = readonly [string, string] | readonly [string | null, string, string];
 
-/** Ties a cursor to the folder, scope, query, posted range and sources it was read with. */
+/** Ties a cursor to the folder, scope, query and filters it was read with. */
 const filterHash = ({
   folder,
   resumeId,
@@ -1359,7 +1369,11 @@ const filterHash = ({
   posted,
   sources,
   countries,
-}: Pick<JobListPageQuery, "folder" | "resumeId" | "query" | "posted" | "sources" | "countries">) =>
+  locationTypes,
+}: Pick<
+  JobListPageQuery,
+  "folder" | "resumeId" | "query" | "posted" | "sources" | "countries" | "locationTypes"
+>) =>
   createHash("sha256")
     .update(
       JSON.stringify([
@@ -1371,6 +1385,7 @@ const filterHash = ({
         [...new Set(sources)].sort(),
         [...new Set(countries?.include)].sort(),
         [...new Set(countries?.exclude)].sort(),
+        [...new Set(locationTypes)].sort(),
       ]),
     )
     .digest("base64url")
