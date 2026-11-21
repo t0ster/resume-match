@@ -66,7 +66,10 @@ const versionSummary = (
   status: resumeStatus(textStatus, analyses.get(resumeVersionId), nonMatchable),
 });
 
-/** A resume as the API shows it, with its and its versions' statuses from `analyses`. */
+/**
+ * A resume as the API shows it, with its and its versions' statuses from `analyses`; its status is
+ * its original version's.
+ */
 const apiResume = (
   { id, title, createdAt, textStatus, versions }: Profile.StoredResume,
   analyses: ReadonlyMap<ResumeVersionId, ResumeAnalysis>,
@@ -74,7 +77,11 @@ const apiResume = (
   id,
   title,
   createdAt,
-  status: resumeStatus(textStatus, analyses.get(originalVersionId(id))),
+  status: resumeStatus(
+    textStatus,
+    analyses.get(originalVersionId(id)),
+    versions.find(({ resumeVersionId }) => resumeVersionId === originalVersionId(id))?.nonMatchable,
+  ),
   versions: versions.map((version) => versionSummary(version, analyses)),
 });
 
