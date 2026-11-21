@@ -26,10 +26,11 @@ import {
 import { JobListStore, type StoredMatchSummary } from "./store";
 
 /**
- * The profile's resume versions with ready text and a ready analysis, oldest resume first,
- * original first, then oldest version: the versions the job list shows matches of.
+ * The versions whose matches the job list shows: matched ones (ready analysis) and ones whose
+ * matching stopped, which keep their stored matches. Oldest resume first, original first, then
+ * oldest version.
  */
-const listAnalyzedResumeVersions = Effect.fnUntraced(function* (profileId: ProfileId) {
+const listScoringResumeVersions = Effect.fnUntraced(function* (profileId: ProfileId) {
   const versions = (yield* (yield* Profile.Service).listResumeVersions(profileId)).filter(
     ({ textStatus }) => textStatus === "ready",
   );
@@ -41,13 +42,13 @@ const listAnalyzedResumeVersions = Effect.fnUntraced(function* (profileId: Profi
       .filter(({ status }) => status === "ready")
       .map(({ resumeVersionId }) => resumeVersionId),
   );
-  return versions.filter(({ resumeVersionId }) => ready.has(resumeVersionId));
+  return versions.flatMap((version) => {
+    const matching = !version.nonMatchable && ready.has(version.resumeVersionId);
+    return matching || version.nonMatchable ? [{ ...version, matching }] : [];
+  });
 });
 
-/**
- * One page of the user's job list; empty for unknown users. Each entry holds the
- * best match of each of the user's ready resumes, oldest resume first.
- */
+/** One page of the user's job list; empty for unknown users. */
 export const findJobEntries = Effect.fn("findJobEntries")(function* ({
   userId,
   resumeId,
@@ -72,13 +73,11 @@ export const findJobEntries = Effect.fn("findJobEntries")(function* ({
           }
         : null,
     };
-  // Matches after the resume reads, only for resumes seen analyzed: a match exists only once its
-  // resume is analyzed, so one for a resume seen as processing is omitted until the next read.
-  const versions = yield* listAnalyzedResumeVersions(profileId);
+  const versions = yield* listScoringResumeVersions(profileId);
   const result = yield* (yield* JobListStore.Service).findJobListPage(profileId, {
     ...page,
     resumeId,
-    readyVersions: versions,
+    versions,
     scope:
       resumeId === undefined
         ? undefined
@@ -97,7 +96,7 @@ export const findJobEntries = Effect.fn("findJobEntries")(function* ({
   };
 });
 
-/** The job's matches as the job list shows them: one per ready version with one, in `versions` order. */
+/** In `versions` order. */
 function toEntryMatches(
   versions: ReadonlyArray<{
     resumeId: ResumeId;
@@ -133,7 +132,7 @@ function bestMatches(matches: ReadonlyArray<EntryMatch>): Array<EntryMatch> {
   return [...best.values()];
 }
 
-/** One job of the user's job list with the user's triage, labels and ready resumes' matches. */
+/** One job of the user's job list with its triage, labels and matches. */
 export const findJob = Effect.fn("findJob")(function* (userId: UserId, jobId: JobId) {
   const profile = yield* Profile.Service;
   const profileId = yield* profile.getProfileId(userId);
@@ -141,7 +140,7 @@ export const findJob = Effect.fn("findJob")(function* (userId: UserId, jobId: Jo
   const store = yield* JobListStore.Service;
   const entry = yield* store.findJobEntry(profileId, jobId);
   if (!entry) return yield* new JobNotInJobList();
-  const versions = (yield* listAnalyzedResumeVersions(profileId)).filter(({ matchingScope }) =>
+  const versions = (yield* listScoringResumeVersions(profileId)).filter(({ matchingScope }) =>
     matchesJob(matchingScope, jobId),
   );
   const matches = yield* store.findMatches(versions, [jobId]);

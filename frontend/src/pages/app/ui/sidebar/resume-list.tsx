@@ -11,8 +11,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "#components/ui/tooltip"
 import type { ResumePickerItem } from "../../model/types"
 
 /**
- * Resume scopes: All resumes first, then each resume by title, oldest first, each with its job
- * count. Choosing a scope filters and scores the job list; it never changes triage.
+ * Resume scopes: All resumes first, then each resume by title, oldest first, each with the jobs
+ * it scores. Choosing a scope scores the job list; it never changes triage.
  * Collapsed, one icon button opens the same scopes as a menu.
  */
 export function ResumeList({

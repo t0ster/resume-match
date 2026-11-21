@@ -35,8 +35,8 @@ const stageIcons: Record<Stage, LucideIcon> = {
 }
 
 /**
- * Resume scopes, folders and pipeline stages; folder counts follow the scope. Collapsed, it is
- * an icon rail: headings become rules and names move to tooltips.
+ * Resume scopes, folders and pipeline stages. Collapsed, it is an icon rail: headings become
+ * rules and names move to tooltips.
  */
 export function AppSidebar({
   resumes,

@@ -92,7 +92,10 @@ export const stageSchema = Schema.Literals(["applied", ...laterStageSchema.liter
 export type Stage = typeof stageSchema.Type;
 
 /** When the job last moved to each stage; null if never. Kept when the stage moves on. */
-export const stageAtSchema = Schema.Record(stageSchema, Schema.NullOr(Schema.DateTimeUtcFromString));
+export const stageAtSchema = Schema.Record(
+  stageSchema,
+  Schema.NullOr(Schema.DateTimeUtcFromString),
+);
 
 /** Last time each stage was set. */
 export type StageAt = typeof stageAtSchema.Type;
@@ -185,15 +188,15 @@ export const jobListSourceSchema = Schema.Literals([...jobSourceSchema.literals,
 export type JobListSource = typeof jobListSourceSchema.Type;
 
 /**
- * One page of the user's job list: jobs in the folder, in the resume's scope (jobs with its
- * match; all jobs when absent) whose title or company contains the query, case-insensitively,
- * posted within the posted range, from one of the sources and passing the country filter.
+ * One page of the user's job list: jobs in the folder whose title or company contains the query,
+ * case-insensitively, posted within the posted range, from one of the sources and passing the
+ * country filter. The resume only scores and sorts it.
  */
 export const listJobEntriesInputSchema = Schema.Struct({
   userId: userIdSchema,
   folder: jobListFolderSchema,
   sort: jobListSortSchema,
-  /** Absent: all resumes. A resume that is not ready, or not the user's, scopes to no jobs. */
+  /** Absent: all resumes. A resume that is not the user's scores no jobs. */
   resumeId: Schema.optional(resumeIdSchema),
   /** Trimmed; blank matches every job. */
   query: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
@@ -265,9 +268,8 @@ export type JobEntry = typeof jobEntrySchema.Type;
 const countSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 /**
- * Job counts. `folders` (every folder, stage and label, except "any") are in the page's resume
- * scope; `all`, `resumes` and `trashAll` ignore it. Search, posted range, sources and countries
- * never narrow counts.
+ * Job counts. `folders` covers every folder, stage and label, except "any". Search, posted range,
+ * sources and countries never narrow counts; the resume scope narrows only the matching counters.
  */
 export const jobListCountsSchema = Schema.Struct({
   folders: Schema.Array(
@@ -279,16 +281,16 @@ export const jobListCountsSchema = Schema.Struct({
   ),
   /** Every listed job, in any folder. */
   all: countSchema,
-  /** Jobs with a match of any of each resume's ready versions, each job once, in any folder; oldest resume first. */
+  /** Jobs each resume scores, in any folder; oldest resume first. */
   resumes: Schema.Array(Schema.Struct({ resumeId: resumeIdSchema, total: countSchema })),
   /** Every trashed job: what emptyTrash deletes. */
   trashAll: countSchema,
   /**
-   * Matches of the scope's ready versions (job × version pairs) with a processing assessment. This
+   * Matches of the scope's matched versions (job × version pairs) with a processing assessment. This
    * and the next two count only jobs neither trashed nor archived: those are excluded from matching.
    */
   processing: countSchema,
-  /** Pairs of a listed job and a scope's ready version without a match (no classifier result) yet. */
+  /** Pairs of a listed job and a scope's matched version without a match (no classifier result) yet. */
   pending: countSchema,
   /**
    * The scope's matches missing match classifier results; best-only rows can hide a version still
