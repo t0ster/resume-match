@@ -3,7 +3,14 @@ import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useHydrated } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { Ellipsis, Layers, PenLine, Trash2 } from "lucide-react"
+import {
+  CirclePause,
+  CirclePlay,
+  Ellipsis,
+  Layers,
+  PenLine,
+  Trash2,
+} from "lucide-react"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -24,6 +31,7 @@ import {
 import {
   deleteResumeVersion,
   enableGlobalMatching,
+  setMatchingStopped,
 } from "#pages/app/api/app.functions.ts"
 import {
   appQueryKey,
@@ -38,7 +46,7 @@ const deleteErrors = {
     "The original version can't be deleted; delete the resume instead.",
 } as const
 
-/** The shown version's actions menu: rename, and delete after a confirmation unless original. */
+/** The shown version's actions menu; delete asks for confirmation and spares the original. */
 export function VersionMenu({
   resumeVersionId,
   title,
@@ -46,6 +54,8 @@ export function VersionMenu({
   onRename,
   onDeleted,
   matchingScope,
+  nonMatchable,
+  matchingStopped,
 }: {
   resumeVersionId: string
   title: string
@@ -55,6 +65,8 @@ export function VersionMenu({
   /** Called once the version is deleted, before lists refresh. */
   onDeleted: () => void
   matchingScope: MatchingScope
+  nonMatchable: boolean
+  matchingStopped: boolean
 }) {
   const client = useQueryClient()
   const hydrated = useHydrated()
@@ -63,6 +75,12 @@ export function VersionMenu({
   const promotion = useMutation({
     mutationFn: () => promote({ data: { resumeVersionId } }),
     // Its scope changes and matching starts: refresh versions, Compare versions and list scores.
+    onSuccess: () => client.invalidateQueries({ queryKey: appQueryKey }),
+  })
+  const setStopped = useServerFn(setMatchingStopped)
+  const stopping = useMutation({
+    mutationFn: (stopped: boolean) =>
+      setStopped({ data: { resumeVersionId, stopped } }),
     onSuccess: () => client.invalidateQueries({ queryKey: appQueryKey }),
   })
   const [confirming, setConfirming] = useState(false)
@@ -112,6 +130,20 @@ export function VersionMenu({
               Use for all jobs
             </DropdownMenuItem>
           )}
+          {(!nonMatchable || matchingStopped) && (
+            <DropdownMenuItem
+              disabled={stopping.isPending}
+              onClick={() => stopping.mutate(!matchingStopped)}
+              className="whitespace-nowrap"
+            >
+              {matchingStopped ? (
+                <CirclePlay aria-hidden="true" />
+              ) : (
+                <CirclePause aria-hidden="true" />
+              )}
+              {matchingStopped ? "Resume matching" : "Stop matching"}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={onRename}>
             <PenLine aria-hidden="true" />
             Rename…
@@ -130,6 +162,11 @@ export function VersionMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {stopping.isError && (
+        <p role="alert" className="text-xs text-red-700">
+          Could not change matching. Please try again.
+        </p>
+      )}
       {promotion.isError && (
         <p role="alert" className="text-xs text-red-700">
           Could not enable matching for all jobs. Please try again.

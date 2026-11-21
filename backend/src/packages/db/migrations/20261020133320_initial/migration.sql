@@ -202,6 +202,7 @@ CREATE TABLE "profile"."resume_versions" (
 	"text_status" text NOT NULL,
 	"markdown" text,
 	"non_matchable" boolean DEFAULT false NOT NULL,
+	"matching_stopped_at" timestamp with time zone,
 	"creation_invocation_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone,

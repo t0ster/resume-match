@@ -64,8 +64,8 @@ export type TextStatus = typeof textStatusSchema.Type;
 
 /**
  * Event: a resume version's Markdown was extracted and stored. Published once per version,
- * non-matchable versions included, and again when a non-matchable version becomes
- * matchable; IDs only: read the version with `getResumeVersion`.
+ * non-matchable versions included, and again when a non-matchable version becomes matchable or
+ * its matching resumes; IDs only: read the version with `getResumeVersion`.
  */
 export const resumeVersionAddedSchema = Schema.Struct({
   profileId: profileIdSchema,
@@ -259,6 +259,15 @@ export const updateResumeVersionInputSchema = Schema.Struct({
 /** A non-matchable version's new Markdown, and whether it stays non-matchable. */
 export type UpdateResumeVersionInput = typeof updateResumeVersionInputSchema.Type;
 
+/** Stops a version's matching, keeping its matches and fixing its text, or resumes it. */
+export const setMatchingStoppedInputSchema = Schema.Struct({
+  ...resumeVersionRefSchema.fields,
+  stopped: Schema.Boolean,
+});
+
+/** Whether a version's matching stops or resumes. */
+export type SetMatchingStoppedInput = typeof setMatchingStoppedInputSchema.Type;
+
 /**
  * A resume version's status as the HTTP API shows it: processing until its Markdown and
  * structured resume are stored, then ready; failed when extraction or analysis ended without
@@ -272,8 +281,10 @@ const resumeVersionSummarySchema = Schema.Struct({
   /** Null for the original version. */
   parentId: Schema.NullOr(resumeVersionIdSchema),
   matchingScope: matchingScopeSchema,
-  /** A non-matchable version: never analyzed or matched; its Markdown is editable. */
+  /** Not matched: export-only, with editable Markdown, or `matchingStopped`. */
   nonMatchable: Schema.Boolean,
+  /** Matched before; its matches still score the job list and its text is fixed. */
+  matchingStopped: Schema.Boolean,
   title: titleSchema,
   createdAt: Schema.DateTimeUtcFromString,
   status: apiStatusSchema,
@@ -357,7 +368,7 @@ export class OriginalVersionNotDeletable extends Schema.TaggedError<OriginalVers
   { httpApiStatus: 409 },
 ) {}
 
-/** Only a non-matchable version's Markdown can be edited; matchable versions' text is fixed. */
+/** Only an export-only version's Markdown can be edited; once matched, a version's text is fixed. */
 export class ResumeVersionNotEditable extends Schema.TaggedError<ResumeVersionNotEditable>()(
   "ResumeVersionNotEditable",
   { resumeVersionId: resumeVersionIdSchema },

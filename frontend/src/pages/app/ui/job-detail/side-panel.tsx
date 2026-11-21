@@ -36,8 +36,9 @@ export type SideTab = "note" | "resume"
 /** The selected version to preview; citation is undefined when opened without one. */
 export interface ResumePreview {
   matchingScope: MatchingScope
-  /** A non-matchable version: never matched, edited in place, shown without line numbers. */
+  /** Shown as Markdown, without line numbers; edited in place unless `matchingStopped`. */
   nonMatchable: boolean
+  matchingStopped: boolean
   resumeId: string
   resumeVersionId: string
   /** The resume's original version; undefined until the resume is listed. */
@@ -122,11 +123,7 @@ export function SidePanel({
   )
 }
 
-/**
- * One version's numbered lines, as criteria cite them; a citation scrolls to and focuses its line.
- * A non-matchable version has no lines (it is never analyzed): its Markdown is shown and edited in
- * place.
- */
+/** One version's numbered lines, as criteria cite them; a citation scrolls to and focuses its line. */
 function ResumeLines({
   resumeId,
   resumeVersionId,
@@ -137,6 +134,7 @@ function ResumeLines({
   onVersionChange,
   matchingScope,
   nonMatchable,
+  matchingStopped,
   jobId,
   editing,
   onEditingChange,
@@ -151,6 +149,7 @@ function ResumeLines({
   const ready = version.data?.status === "ready" ? version.data : undefined
   const markdown = ready?.markdown
   const lines = ready?.structured?.lines
+  const editableInPlace = nonMatchable && !matchingStopped
   useEffect(() => {
     onReady(markdown !== undefined ? resumeVersionId : undefined)
     return () => onReady(undefined)
@@ -185,7 +184,11 @@ function ResumeLines({
           </div>
         ) : (
           <h3 className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-semibold">
-            <VersionScope scope={matchingScope} nonMatchable={nonMatchable} />
+            <VersionScope
+              scope={matchingScope}
+              nonMatchable={nonMatchable}
+              matchingStopped={matchingStopped}
+            />
             <span
               className="truncate"
               title={`${resumeTitle} · ${versionTitle}`}
@@ -197,7 +200,7 @@ function ResumeLines({
         <div className="flex shrink-0 items-center gap-1">
           {markdown !== undefined && !editing && (
             <IconAction
-              label={nonMatchable ? "Edit version" : "Edit as new version"}
+              label={editableInPlace ? "Edit version" : "Edit as new version"}
               onClick={() => onEditingChange(true)}
             >
               <FilePenLine aria-hidden="true" />
@@ -225,11 +228,13 @@ function ResumeLines({
               onRename={() => setRenaming(true)}
               onDeleted={() => onVersionChange(originalVersionId)}
               matchingScope={matchingScope}
+              nonMatchable={nonMatchable}
+              matchingStopped={matchingStopped}
             />
           )}
         </div>
       </div>
-      {ready && editing && nonMatchable ? (
+      {ready && editing && editableInPlace ? (
         <NonMatchableEditor
           resumeVersionId={resumeVersionId}
           markdown={ready.markdown}

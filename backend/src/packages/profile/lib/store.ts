@@ -1,6 +1,6 @@
 export * as ProfileStore from "./store";
 
-import { and, asc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { Context, DateTime, Effect, Layer, Schema } from "effect";
 
 import type { UserId } from "#lib/auth";
@@ -12,6 +12,7 @@ import {
   type CreateResumeVersionInput,
   type MatchingScope,
   type ResumeVersionRef,
+  type SetMatchingStoppedInput,
   type GlobalMatchingEnabled,
   OriginalVersionNotDeletable,
   originalVersionId,
@@ -45,8 +46,10 @@ export interface StoredResumeVersion {
   /** Null for the original version. */
   readonly parentId: ResumeVersionId | null;
   readonly matchingScope: MatchingScope;
-  /** A non-matchable version: never analyzed or matched; its Markdown is editable. */
+  /** Not matched: created export-only, editable, or `matchingStopped`. */
   readonly nonMatchable: boolean;
+  /** Matched before; its text stays fixed. */
+  readonly matchingStopped: boolean;
   readonly title: string;
   readonly createdAt: DateTime.Utc;
   readonly textStatus: TextStatus;
@@ -170,6 +173,13 @@ export interface Interface {
     input: ResumeVersionRef,
   ) => Effect.Effect<GlobalMatchingEnabled, ResumeVersionNotFound>;
   /**
+   * Stops or resumes an owned nondeleted version's matching; repeats succeed. An export-only
+   * version is not found.
+   */
+  readonly setMatchingStopped: (
+    input: SetMatchingStoppedInput,
+  ) => Effect.Effect<ResumeVersionAdded, ResumeVersionNotFound>;
+  /**
    * Soft-deletes one of the user's resumes; repeated deletion succeeds without changing its
    * timestamp. Its matches stop being read; the user's job list and triage are kept.
    */
@@ -215,6 +225,7 @@ export const layer = Layer.effect(
       parentId: resumeVersions.parentId,
       targetJobId: resumeVersions.targetJobId,
       nonMatchable: resumeVersions.nonMatchable,
+      matchingStoppedAt: resumeVersions.matchingStoppedAt,
       title: resumeVersions.title,
       createdAt: resumeVersions.createdAt,
       textStatus: resumeVersions.textStatus,
@@ -226,6 +237,7 @@ export const layer = Layer.effect(
       parentId: string | null;
       targetJobId: string | null;
       nonMatchable: boolean;
+      matchingStoppedAt: Date | null;
       title: string;
       createdAt: Date;
       textStatus: TextStatus;
@@ -238,6 +250,7 @@ export const layer = Layer.effect(
           row.parentId === null ? Effect.succeed(null) : decodeResumeVersionId(row.parentId),
         matchingScope: decodeMatchingScope(row.targetJobId),
         nonMatchable: Effect.succeed(row.nonMatchable),
+        matchingStopped: Effect.succeed(row.matchingStoppedAt !== null),
         title: Effect.succeed(row.title),
         createdAt: Effect.succeed(DateTime.fromDateUnsafe(row.createdAt)),
         textStatus: Effect.succeed(row.textStatus),
@@ -494,6 +507,7 @@ export const layer = Layer.effect(
             and(
               owned,
               eq(resumeVersions.nonMatchable, true),
+              isNull(resumeVersions.matchingStoppedAt),
               eq(resumeVersions.textStatus, "ready"),
             ),
           )
@@ -699,6 +713,44 @@ export const layer = Layer.effect(
         if (!version) return yield* new ResumeVersionNotFound({ resumeVersionId });
         const [owner] = yield* profileIdsOf(userId).pipe(Effect.orDie);
         if (!owner) return yield* Effect.die(new Error("Promoted version has no profile"));
+        return {
+          profileId: yield* decodeProfileId(owner.id),
+          resumeId: yield* decodeResumeId(version.resumeId),
+          resumeVersionId,
+        };
+      }),
+      setMatchingStopped: Effect.fn("setMatchingStopped")(function* ({
+        userId,
+        resumeVersionId,
+        stopped,
+      }) {
+        const [version] = yield* db
+          .update(resumeVersions)
+          .set({
+            nonMatchable: stopped,
+            matchingStoppedAt: stopped
+              ? sql`coalesce(${resumeVersions.matchingStoppedAt}, now())`
+              : null,
+          })
+          .where(
+            and(
+              eq(resumeVersions.id, resumeVersionId),
+              isNull(resumeVersions.deletedAt),
+              or(
+                eq(resumeVersions.nonMatchable, false),
+                isNotNull(resumeVersions.matchingStoppedAt),
+              ),
+              inArray(
+                resumeVersions.resumeId,
+                db.select({ id: resumes.id }).from(resumes).where(ownedBy(userId)),
+              ),
+            ),
+          )
+          .returning({ resumeId: resumeVersions.resumeId })
+          .pipe(Effect.orDie);
+        if (!version) return yield* new ResumeVersionNotFound({ resumeVersionId });
+        const [owner] = yield* profileIdsOf(userId).pipe(Effect.orDie);
+        if (!owner) return yield* Effect.die(new Error("Version has no profile"));
         return {
           profileId: yield* decodeProfileId(owner.id),
           resumeId: yield* decodeResumeId(version.resumeId),

@@ -52,9 +52,9 @@ export interface Interface {
     input: ProfileSchema.ResumeVersionRef,
   ) => Effect.Effect<void, ProfileSchema.ResumeVersionNotFound>;
   /**
-   * Replaces the Markdown of one of the user's non-matchable versions with ready text. With
+   * Replaces the Markdown of one of the user's export-only versions with ready text. With
    * `nonMatchable: false` it also becomes matchable with `matchingScope` (one-way): it is then
-   * analyzed and matched, and its text is fixed. Matchable versions are not editable.
+   * analyzed and matched, and its text is fixed.
    */
   readonly updateResumeVersion: (
     input: ProfileSchema.UpdateResumeVersionInput,
@@ -62,6 +62,13 @@ export interface Interface {
     void,
     ProfileSchema.ResumeVersionNotFound | ProfileSchema.ResumeVersionNotEditable
   >;
+  /**
+   * Stops a version's matching (its stored matches stay and still score the job list) or resumes
+   * it, computing only what is missing; repeats succeed. An export-only version is not found.
+   */
+  readonly setMatchingStopped: (
+    input: ProfileSchema.SetMatchingStoppedInput,
+  ) => Effect.Effect<void, ProfileSchema.ResumeVersionNotFound>;
   /**
    * Soft-deletes one of the user's derived versions; repeats succeed, its matches are no longer
    * read and its ID stays reserved forever. An original version goes only with its resume.
@@ -173,6 +180,9 @@ export const layer = Layer.effect(
       ),
       updateResumeVersion: Effect.fn("Profile.updateResumeVersion")((input) =>
         resumeMatching.updateResumeVersion(input),
+      ),
+      setMatchingStopped: Effect.fn("Profile.setMatchingStopped")((input) =>
+        resumeMatching.setMatchingStopped(input),
       ),
       // shortcut: soft delete leaves the version's pipeline and job-list rows, unread since every
       // read starts from profile's versions; add a delete event if they must be reclaimed.

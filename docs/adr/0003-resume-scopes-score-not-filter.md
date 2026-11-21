@@ -14,8 +14,10 @@ matching is the main saving, but it also emptied that resume's job list.
 
 - A resume scope lists every job in the folder, scored and sorted by that resume's matches;
   unscored jobs sort last by match.
-- Matching of any version, the original included, can be stopped. The version becomes
-  non-matchable; its stored matches are kept and still score the job list, but grow no further.
+- Matching of any version, the original included, can be stopped and resumed. The version
+  becomes non-matchable; its stored matches are kept and still score the job list, but grow no
+  further. Its text stays fixed: editing it would leave the matches describing other text, so
+  changes go into a new version. Only versions created export-only are edited in place.
 - A resume's count is the jobs it scores.
 
 ## Consequences
