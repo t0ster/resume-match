@@ -76,6 +76,7 @@ export function ResumeVersions({ resume }: { resume: Resume }) {
         title: add.title,
         matchingScope: add.matchingScope,
         nonMatchable: false,
+        matchingStopped: false,
         createdAt: add.submittedAt,
         status: "processing" as const,
       })),

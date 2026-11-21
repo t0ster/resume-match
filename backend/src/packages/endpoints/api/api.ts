@@ -95,6 +95,7 @@ import {
   resumeVersionRefSchema,
   resumeVersionSchema,
   updateProfileInputSchema,
+  setMatchingStoppedInputSchema,
   updateResumeVersionInputSchema,
 } from "#packages/profile/schema";
 import {
@@ -153,6 +154,10 @@ export class ProfileApi extends HttpApiGroup.make("profile")
     HttpApiEndpoint.post("updateResumeVersion", "/updateResumeVersion", {
       payload: updateResumeVersionInputSchema,
       error: [ResumeVersionNotFound, ResumeVersionNotEditable],
+    }),
+    HttpApiEndpoint.post("setMatchingStopped", "/setMatchingStopped", {
+      payload: setMatchingStoppedInputSchema,
+      error: ResumeVersionNotFound,
     }),
     HttpApiEndpoint.post("deleteResumeVersion", "/deleteResumeVersion", {
       payload: resumeVersionRefSchema,

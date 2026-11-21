@@ -64,15 +64,12 @@ export interface FolderCount {
   unseen: number
 }
 
-/**
- * A job list's counts: `folders` (keyed by `encodeFolder`) in the list's resume scope; `all`,
- * `resumes` and `trashAll` in every scope.
- */
+/** A job list's counts; `folders` keyed by `encodeFolder`. */
 export interface JobListCounts {
   folders: ReadonlyMap<string, FolderCount>
   /** Every listed job, in any folder. */
   all: number
-  /** Jobs with a match of any of each resume's ready versions, by resume ID. */
+  /** Jobs each resume scores, by resume ID. */
   resumes: ReadonlyMap<string, number>
   /** Every trashed job: what Empty trash deletes. */
   trashAll: number

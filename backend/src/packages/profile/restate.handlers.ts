@@ -189,6 +189,15 @@ const resumeMatchingHandlers = ProfileRestate.ResumeMatching.toLayer({
       // Now matchable: analyzed and matched like a new version; a non-matchable edit starts nothing.
       if (!input.nonMatchable) yield* (yield* ResumeVersionAddedListener).resumeVersionAdded(event);
     }),
+  setMatchingStopped: (input) =>
+    Effect.gen(function* () {
+      const store = yield* ProfileStore.Service;
+      const event = yield* Restate.run("set-matching-stopped", store.setMatchingStopped(input), {
+        success: resumeVersionAddedSchema,
+        error: ResumeVersionNotFound,
+      });
+      if (!input.stopped) yield* (yield* ResumeVersionAddedListener).resumeVersionAdded(event);
+    }),
 }).pipe(Layer.provide(ProfileStore.layer));
 
 /** Profile's Restate handlers; the endpoint provides its durable listeners. */

@@ -3,8 +3,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, getRouteApi } from "@tanstack/react-router"
 import {
   CircleAlert,
-  FileClock,
-  FileX,
   FileQuestion,
   FileUser,
   Inbox,
@@ -27,7 +25,6 @@ import {
   encodeJobFilters,
 } from "./model/job-filters"
 import type { JobFilters } from "./model/job-filters"
-import { resumeFailedMessage } from "./model/resume-status"
 import { bestResumeId, scopeResumeId, selectScope } from "./model/resume-scope"
 import type { ResumeScope } from "./model/resume-scope"
 import type { JobListItem, ResumePickerItem } from "./model/types"
@@ -487,7 +484,9 @@ function ScopedJobList({
             />
 
             <main className="flex min-w-0 flex-1 overflow-hidden bg-background lg:mr-3 lg:mb-3 lg:rounded-xl lg:shadow-[0_0_0_1px_var(--border)]">
-              {!ready || view.countOfResume(resumeId) === 0 ? (
+              {!ready ||
+              scope.kind === "unavailable" ||
+              view.countOfResume(undefined) === 0 ? (
                 <JobListStatus
                   state={
                     jobList.kind === "ready"
@@ -644,26 +643,6 @@ function JobListStatus({
             icon={<FileQuestion aria-hidden="true" />}
             title="Resume unavailable"
             description="This resume does not exist or was removed. Choose another resume."
-          />
-        )
-      if (scope.kind === "resume")
-        return scope.resume.status === "processing" ? (
-          <StatusMessage
-            icon={<FileClock aria-hidden="true" />}
-            title="Resume is still processing"
-            description="Its matches appear once the resume is ready."
-          />
-        ) : scope.resume.status === "failed" ? (
-          <StatusMessage
-            icon={<FileX aria-hidden="true" />}
-            title="Resume could not be processed"
-            description={resumeFailedMessage}
-          />
-        ) : (
-          <StatusMessage
-            icon={<Inbox aria-hidden="true" />}
-            title="No matches for this resume yet"
-            description="Jobs in your job list appear here once they are matched against this resume."
           />
         )
       return state.resumes.length === 0 ? (

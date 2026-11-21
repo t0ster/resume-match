@@ -102,6 +102,7 @@ export function VersionComparison({
                       <VersionScope
                         scope={version.matchingScope}
                         nonMatchable={version.nonMatchable}
+                        matchingStopped={version.matchingStopped}
                         inButton
                       />
                       <span>{version.title}</span>
@@ -110,12 +111,14 @@ export function VersionComparison({
                       )}
                     </Button>
                   </TableCell>
-                  {version.nonMatchable ? (
+                  {!match && version.nonMatchable ? (
                     <TableCell
                       colSpan={3}
                       className="text-xs text-muted-foreground"
                     >
-                      Not matched · export only
+                      {version.matchingStopped
+                        ? "Matching stopped"
+                        : "Not matched · export only"}
                     </TableCell>
                   ) : match ? (
                     <>
@@ -157,6 +160,7 @@ export function VersionComparison({
             <VersionScope
               scope={selected.matchingScope}
               nonMatchable={selected.nonMatchable}
+              matchingStopped={selected.matchingStopped}
             />
             <span
               className="truncate"

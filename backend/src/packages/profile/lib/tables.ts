@@ -103,11 +103,10 @@ export const resumeVersions = schema.table(
     textStatus: text("text_status").$type<TextStatus>().notNull(),
     /** Resume body, Markdown (no frontmatter); null until ready. */
     markdown: text("markdown"),
-    /**
-     * A non-matchable version: never analyzed or matched; its Markdown can be edited until it
-     * becomes matchable (one-way). Never an original.
-     */
+    /** Not matched. Created so (export-only) or since `matchingStoppedAt`. */
     nonMatchable: boolean("non_matchable").notNull().default(false),
+    /** Set while a once-matched version's matching is stopped; its text stays fixed. */
+    matchingStoppedAt: timestamp("matching_stopped_at", { withTimezone: true }),
     /** Restate invocation that inserted this derived version; identifies retries of that creation. */
     creationInvocationId: text("creation_invocation_id"),
     createdAt: createdAt(),

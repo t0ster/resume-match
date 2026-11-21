@@ -11,7 +11,7 @@ import {
 import { encodeFolder, inFolder } from "../model/folders"
 import type { Folder } from "../model/folders"
 import type { JobFilters } from "../model/job-filters"
-import { inScope, scopeResumeId, scopedMatches } from "../model/resume-scope"
+import { scopeResumeId, scopedMatches } from "../model/resume-scope"
 import type { ResumeScope } from "../model/resume-scope"
 import type { FolderCount, ResumePickerItem } from "../model/types"
 import { useJobList } from "./use-job-list"
@@ -132,11 +132,7 @@ export function useJobListView({
   const openItem =
     openJobId === undefined
       ? undefined
-      : job.data
-        ? inScope(job.data, scope)
-          ? job.data
-          : undefined
-        : ready?.rows.find((item) => item.id === openJobId)
+      : (job.data ?? ready?.rows.find((item) => item.id === openJobId))
   const openIndex = loadedOpen ? visible.indexOf(loadedOpen) : -1
 
   return {

@@ -2835,6 +2835,19 @@
     {
       "schema": "profile",
       "table": "resume_versions",
+      "name": "matching_stopped_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "profile",
+      "table": "resume_versions",
       "name": "creation_invocation_id",
       "type": "text",
       "typeSchema": null,

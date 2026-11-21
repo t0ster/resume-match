@@ -12,7 +12,6 @@ import {
   asc,
   desc,
   eq,
-  exists,
   gt,
   gte,
   ilike,
@@ -118,12 +117,13 @@ export interface StoredMatchSummary {
   classifiers: MatchClassifierResults;
 }
 
-/** A ready version with the matching scope that limits which of its matches are read. */
+/** A version whose matches are read, limited by its matching scope. */
 type ScopedVersion = Pick<Profile.StoredResumeVersion, "resumeVersionId" | "matchingScope">;
 
 /**
- * Which job list page to read. `scope`: the versions whose jobs are listed (jobs with a match of
- * one); undefined lists every job. Best match scores by the scope's versions, else `readyVersions`.
+ * Which job list page to read. Every job is listed; `scope` (undefined: all `versions`) selects
+ * the versions that score and sort it. `matching`: still matched, so counted by the matching
+ * counters; the others' matches are kept but no longer grow.
  */
 export interface JobListPageQuery extends Pick<
   ListJobEntriesInput,
@@ -138,11 +138,11 @@ export interface JobListPageQuery extends Pick<
   | "limit"
   | "counts"
 > {
-  readyVersions: ReadonlyArray<ScopedVersion & { resumeId: ResumeId }>;
+  versions: ReadonlyArray<ScopedVersion & { resumeId: ResumeId; matching: boolean }>;
   scope: ReadonlyArray<ResumeVersionId> | undefined;
 }
 
-/** One listed job: triage, list facts, labels and the ready versions' matches. */
+/** One listed job: triage, list facts, labels and the versions' matches. */
 export interface StoredListedJob extends StoredJobEntry {
   posting: PostingFacts;
   jobClassifiers: JobClassifierResults;
@@ -596,24 +596,9 @@ export const layer = Layer.effect(
         const listed = and(eq(entries.profileId, profileId), isNull(entries.deletedAt));
         const versions =
           page.scope === undefined
-            ? page.readyVersions
-            : page.readyVersions.filter(({ resumeVersionId }) =>
-                page.scope?.includes(resumeVersionId),
-              );
-        const inScope =
-          page.scope === undefined
-            ? undefined
-            : exists(
-                db
-                  .select({ one: sql`1` })
-                  .from(scopeMatches)
-                  .where(
-                    and(
-                      eq(scopeMatches.jobId, entries.jobId),
-                      eligibleMatches(scopeMatches, versions),
-                    ),
-                  ),
-              );
+            ? page.versions
+            : page.versions.filter(({ resumeVersionId }) => page.scope?.includes(resumeVersionId));
+        const matchingVersions = versions.filter(({ matching }) => matching);
         const needle = page.query?.trim();
         const matchesQuery = needle
           ? or(ilike(jobs.title, likePattern(needle)), ilike(jobs.company, likePattern(needle)))
@@ -688,7 +673,6 @@ export const layer = Layer.effect(
                     sql`${score} is null`,
                   );
         const inFolder = folderWhere(page.folder);
-        const base = and(listed, inScope);
 
         return yield* db
           .transaction(
@@ -711,7 +695,7 @@ export const layer = Layer.effect(
                     ? listedJobs.leftJoin(scores, eq(scores.jobId, entries.jobId))
                     : listedJobs
                 )
-                  .where(and(base, inFolder, narrowed, afterCursor))
+                  .where(and(listed, inFolder, narrowed, afterCursor))
                   .orderBy(
                     ...(byScore
                       ? [reversed ? sql`${score} asc nulls last` : sql`${score} desc nulls last`]
@@ -739,7 +723,7 @@ export const layer = Layer.effect(
                 const jobIds = yield* Effect.forEach(pageRows, (row) => decodeJobId(row.jobId));
                 const labelIds = yield* findLabelIds(tx, profileId, jobIds);
                 const matches = Map.groupBy(
-                  yield* findMatchSummaries(tx, page.readyVersions, jobIds),
+                  yield* findMatchSummaries(tx, page.versions, jobIds),
                   (match) => match.jobId,
                 );
                 const items = yield* Effect.forEach(pageRows, (row) =>
@@ -760,7 +744,7 @@ export const layer = Layer.effect(
                           .select({ n: countInt })
                           .from(entries)
                           .innerJoin(jobs, listedJobCopy)
-                          .where(and(base, inFolder, narrowed)),
+                          .where(and(listed, inFolder, narrowed)),
                       )
                     : null;
                 if (!page.counts) return { items, next, total, counts: null };
@@ -799,7 +783,7 @@ export const layer = Layer.effect(
                   )
                   .from(entries)
                   .innerJoin(jobs, listedJobCopy)
-                  .where(base);
+                  .where(listed);
                 // Grouped by label: one join, not a membership lookup per job and label.
                 const labelCountRows = yield* tx
                   .select({
@@ -816,7 +800,7 @@ export const layer = Layer.effect(
                       eq(entryLabels.jobId, entries.jobId),
                     ),
                   )
-                  .where(and(base, isNull(entries.trashedAt)))
+                  .where(and(listed, isNull(entries.trashedAt)))
                   .groupBy(entryLabels.labelId);
                 const labelCounts = new Map(labelCountRows.map((row) => [row.labelId, row]));
                 const all = yield* countOf(
@@ -826,9 +810,9 @@ export const layer = Layer.effect(
                     .innerJoin(jobs, listedJobCopy)
                     .where(listed),
                 );
-                // Each job once per resume, however many of its versions match it.
+                // Jobs each resume scores, each once.
                 const resumes = yield* Effect.forEach(
-                  [...Map.groupBy(page.readyVersions, ({ resumeId }) => resumeId)],
+                  [...Map.groupBy(page.versions, ({ resumeId }) => resumeId)],
                   ([resumeId, resumeVersions]) =>
                     countOf(
                       tx
@@ -849,7 +833,9 @@ export const layer = Layer.effect(
                       .from(entries)
                       .innerJoin(jobs, listedJobCopy)
                       .innerJoin(matchListItems, eq(matchListItems.jobId, entries.jobId))
-                      .where(and(included, eligibleMatches(matchListItems, versions), condition)),
+                      .where(
+                        and(included, eligibleMatches(matchListItems, matchingVersions), condition),
+                      ),
                   );
                 // Not joined with job copies: emptyTrash deletes entries without one too.
                 const trashAll = yield* countOf(
@@ -868,8 +854,8 @@ export const layer = Layer.effect(
                     .select({
                       n: sql<number>`coalesce(sum(${sql.join(
                         [
-                          sql`${versions.filter(({ matchingScope }) => matchingScope.kind === "global").length}::int`,
-                          ...versions.flatMap(({ matchingScope }) =>
+                          sql`${matchingVersions.filter(({ matchingScope }) => matchingScope.kind === "global").length}::int`,
+                          ...matchingVersions.flatMap(({ matchingScope }) =>
                             matchingScope.kind === "job"
                               ? [
                                   sql`case when ${entries.jobId} = ${matchingScope.jobId} then 1 else 0 end`,

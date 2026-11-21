@@ -10,6 +10,7 @@ import {
   createResumeVersionInputSchema,
   renameResumeVersionInputSchema,
   resumeVersionRefSchema,
+  setMatchingStoppedInputSchema,
   updateResumeVersionInputSchema,
 } from "@repo/backend/profile/schema"
 import {
@@ -254,7 +255,7 @@ export const createResumeVersion = createServerFn({ method: "POST" })
   )
 
 /**
- * Saves a non-matchable version of one of the development user's resumes in place; with
+ * Saves an export-only version of one of the development user's resumes in place; with
  * `nonMatchable: false` it also becomes matchable (one-way). Expected rejections come back as
  * their tag so the editor can explain them.
  */
@@ -303,6 +304,21 @@ export const deleteResumeVersion = createServerFn({ method: "POST" })
               Effect.succeed({ ok: false as const, error: _tag }),
           })
         )
+    )
+  )
+
+/** Stops a version's matching, keeping its matches, or resumes it. */
+export const setMatchingStopped = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      setMatchingStoppedInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(({ data }) =>
+    callBackend(({ profile }) =>
+      profile.setMatchingStopped({
+        payload: { ...data, userId: profileUserId },
+      })
     )
   )
 

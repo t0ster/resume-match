@@ -253,10 +253,11 @@ export function EntryDetail({
               versionMatches={job.detail.versionMatches}
               selectedVersionId={selectedVersionId}
               onSelect={selectVersion}
-              // A non-matchable version is edited in place, never copied into a new version.
+              // An export-only version is edited in place, never copied into a new version.
               canCreate={
                 readyVersionId === selectedVersionId &&
-                !selectedVersion?.nonMatchable
+                (!selectedVersion?.nonMatchable ||
+                  selectedVersion.matchingStopped)
               }
               onNewVersion={() => {
                 setTab("resume")
@@ -270,15 +271,17 @@ export function EntryDetail({
             scores={{ ...shownMatch?.scores }}
             noMatch={
               // Matching skips trashed and archived jobs until they come back.
-              selectedVersion?.nonMatchable
-                ? "This version is not matched."
-                : item.trashed
-                  ? "Not matched while in Trash."
-                  : item.archived
-                    ? "Not matched while archived."
-                    : item.matches.length > 0
-                      ? "No match for this version yet."
-                      : "No resume has a match for this job."
+              selectedVersion?.matchingStopped
+                ? "Matching of this version stopped before this job."
+                : selectedVersion?.nonMatchable
+                  ? "This version is not matched."
+                  : item.trashed
+                    ? "Not matched while in Trash."
+                    : item.archived
+                      ? "Not matched while archived."
+                      : item.matches.length > 0
+                        ? "No match for this version yet."
+                        : "No resume has a match for this job."
             }
           />
         ) : (
@@ -347,6 +350,7 @@ export function EntryDetail({
               )?.id,
               matchingScope: selectedVersion.matchingScope,
               nonMatchable: selectedVersion.nonMatchable,
+              matchingStopped: selectedVersion.matchingStopped,
               resumeTitle: inspectedResume?.title ?? "Resume",
               versionTitle: selectedVersion.title,
               citation: citation?.citation,

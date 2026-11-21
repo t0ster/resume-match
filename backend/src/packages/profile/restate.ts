@@ -16,6 +16,7 @@ import {
   ResumeNotFound,
   ResumeVersionAlreadyExists,
   resumeVersionRefSchema,
+  setMatchingStoppedInputSchema,
   ResumeVersionNotEditable,
   ResumeVersionNotFound,
   updateResumeVersionInputSchema,
@@ -74,5 +75,11 @@ export const ResumeMatching = Restate.service("ResumeMatching", {
     input: updateResumeVersionInputSchema,
     success: Schema.Void,
     error: Schema.Union([ResumeVersionNotFound, ResumeVersionNotEditable]),
+  }),
+  /** Resuming publishes `ResumeVersionAdded`, so missing analysis and matches are computed. */
+  setMatchingStopped: Restate.handler({
+    input: setMatchingStoppedInputSchema,
+    success: Schema.Void,
+    error: ResumeVersionNotFound,
   }),
 });

@@ -97,8 +97,8 @@ export interface Interface {
   ) => Effect.Effect<JobListSchema.ResumeMatch, JobListSchema.MatchNotFound>;
   /**
    * One page of the user's job list (offline and unmatched jobs included, deleted entries never)
-   * with the page's total and, when requested, its counts; empty for unknown users. Each entry
-   * holds the matches of the user's ready resumes. Does not start matching.
+   * with the page's total and, when requested, its counts; empty for unknown users. Does not start
+   * matching.
    */
   readonly listJobEntries: (
     input: JobListSchema.ListJobEntriesInput,
