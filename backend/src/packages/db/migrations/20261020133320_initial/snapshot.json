@@ -3744,20 +3744,6 @@
       "name": "resume_versions_original_global",
       "value": "\"parent_id\" IS NOT NULL OR \"target_job_id\" IS NULL",
       "entityType": "checks"
-    },
-    {
-      "schema": "profile",
-      "table": "resume_versions",
-      "name": "resume_versions_non_matchable_unscoped",
-      "value": "NOT \"non_matchable\" OR \"target_job_id\" IS NULL",
-      "entityType": "checks"
-    },
-    {
-      "schema": "profile",
-      "table": "resume_versions",
-      "name": "resume_versions_non_matchable_derived",
-      "value": "NOT \"non_matchable\" OR \"parent_id\" IS NOT NULL",
-      "entityType": "checks"
     }
   ]
 }

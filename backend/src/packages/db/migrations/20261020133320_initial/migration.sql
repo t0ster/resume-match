@@ -206,9 +206,7 @@ CREATE TABLE "profile"."resume_versions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone,
 	CONSTRAINT "resume_versions_resume_id_id_unique" UNIQUE("resume_id","id"),
-	CONSTRAINT "resume_versions_original_global" CHECK ("parent_id" IS NOT NULL OR "target_job_id" IS NULL),
-	CONSTRAINT "resume_versions_non_matchable_unscoped" CHECK (NOT "non_matchable" OR "target_job_id" IS NULL),
-	CONSTRAINT "resume_versions_non_matchable_derived" CHECK (NOT "non_matchable" OR "parent_id" IS NOT NULL)
+	CONSTRAINT "resume_versions_original_global" CHECK ("parent_id" IS NOT NULL OR "target_job_id" IS NULL)
 );
 --> statement-breakpoint
 CREATE TABLE "profile"."resumes" (

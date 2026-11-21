@@ -119,14 +119,6 @@ export const resumeVersions = schema.table(
       "resume_versions_original_global",
       sql`${t.parentId} IS NOT NULL OR ${t.targetJobId} IS NULL`,
     ),
-    check(
-      "resume_versions_non_matchable_unscoped",
-      sql`NOT ${t.nonMatchable} OR ${t.targetJobId} IS NULL`,
-    ),
-    check(
-      "resume_versions_non_matchable_derived",
-      sql`NOT ${t.nonMatchable} OR ${t.parentId} IS NOT NULL`,
-    ),
     unique("resume_versions_resume_id_id_unique").on(t.resumeId, t.id),
     uniqueIndex("resume_versions_one_original_per_resume").on(t.resumeId).where(isNull(t.parentId)),
     foreignKey({
