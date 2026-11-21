@@ -81,12 +81,14 @@ const summarizeJobMatch = Effect.fnUntraced(function* (
 
 /**
  * What matching reads of a resume version: its Markdown (profile) and structured resume (its
- * analysis); undefined unless its text and analysis are ready and its resume is not deleted.
+ * analysis); undefined unless it is matchable, its text and analysis are ready and its resume is
+ * not deleted.
  */
 const readyResume = Effect.fnUntraced(function* ({ resumeVersionId, profileId, jobId }: MatchPair) {
   const version = yield* (yield* Profile.Service).getResumeVersion(resumeVersionId);
   if (
     version?.profileId !== profileId ||
+    version.nonMatchable ||
     version.textStatus !== "ready" ||
     version.markdown === null ||
     !matchesJob(version.matchingScope, jobId)

@@ -141,8 +141,8 @@ export interface Interface {
   readonly listResumeVersions: (
     profileId: ProfileId,
   ) => Effect.Effect<ReadonlyArray<StoredResumeVersion>>;
-  /** The versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
-  readonly listProfilesReadyResumeVersionIds: (
+  /** The matchable versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
+  readonly listProfilesMatchableResumeVersionIds: (
     profileIds: ReadonlyArray<ProfileId>,
   ) => Effect.Effect<
     ReadonlyArray<Pick<StoredResumeVersion, "profileId" | "resumeVersionId" | "matchingScope">>
@@ -588,35 +588,37 @@ export const layer = Layer.effect(
       listResumeVersions: Effect.fn("listResumeVersions")(function* (profileId) {
         return yield* listVersions(eq(resumes.profileId, profileId));
       }, Effect.orDie),
-      listProfilesReadyResumeVersionIds: Effect.fn("listProfilesReadyResumeVersionIds")(function* (
-        profileIds,
-      ) {
-        if (profileIds.length === 0) return [];
-        const rows = yield* db
-          .select({
-            profileId: resumes.profileId,
-            resumeVersionId: resumeVersions.id,
-            targetJobId: resumeVersions.targetJobId,
-          })
-          .from(resumes)
-          .innerJoin(resumeVersions, eq(resumeVersions.resumeId, resumes.id))
-          .where(
-            and(
-              inArray(resumes.profileId, [...profileIds]),
-              eq(resumeVersions.textStatus, "ready"),
-              isNull(resumes.deletedAt),
-              isNull(resumeVersions.deletedAt),
-            ),
-          )
-          .orderBy(...versionOrder);
-        return yield* Effect.forEach(rows, (row) =>
-          Effect.all({
-            profileId: decodeProfileId(row.profileId),
-            resumeVersionId: decodeResumeVersionId(row.resumeVersionId),
-            matchingScope: decodeMatchingScope(row.targetJobId),
-          }),
-        );
-      }, Effect.orDie),
+      listProfilesMatchableResumeVersionIds: Effect.fn("listProfilesMatchableResumeVersionIds")(
+        function* (profileIds) {
+          if (profileIds.length === 0) return [];
+          const rows = yield* db
+            .select({
+              profileId: resumes.profileId,
+              resumeVersionId: resumeVersions.id,
+              targetJobId: resumeVersions.targetJobId,
+            })
+            .from(resumes)
+            .innerJoin(resumeVersions, eq(resumeVersions.resumeId, resumes.id))
+            .where(
+              and(
+                inArray(resumes.profileId, [...profileIds]),
+                eq(resumeVersions.textStatus, "ready"),
+                isNull(resumes.deletedAt),
+                isNull(resumeVersions.deletedAt),
+                eq(resumeVersions.nonMatchable, false),
+              ),
+            )
+            .orderBy(...versionOrder);
+          return yield* Effect.forEach(rows, (row) =>
+            Effect.all({
+              profileId: decodeProfileId(row.profileId),
+              resumeVersionId: decodeResumeVersionId(row.resumeVersionId),
+              matchingScope: decodeMatchingScope(row.targetJobId),
+            }),
+          );
+        },
+        Effect.orDie,
+      ),
       getResumeVersion: Effect.fn("getResumeVersion")(function* (resumeVersionId) {
         const [row] = yield* db
           .select({ ...versionColumns, markdown: resumeVersions.markdown })

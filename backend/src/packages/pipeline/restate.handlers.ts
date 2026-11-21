@@ -390,7 +390,9 @@ const importJob = Effect.fn("importJob")(function* (
     Effect.gen(function* () {
       const excluded = yield* (yield* JobExclusions).excludedJobIds(profileId, [jobId]);
       if (excluded.length > 0) return [];
-      return yield* analyzedVersions(yield* profile.listProfilesReadyResumeVersionIds([profileId]));
+      return yield* analyzedVersions(
+        yield* profile.listProfilesMatchableResumeVersionIds([profileId]),
+      );
     }),
     { success: Schema.Array(versionOwnerSchema), error: Schema.Never },
   );
@@ -626,7 +628,11 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
             const [analysis] = yield* store.findResumeAnalyses([resumeVersionId]);
             if (analysis?.status !== "ready") return { profileId: null, jobIds: [], next: null };
             const version = yield* (yield* Profile.Service).getResumeVersion(resumeVersionId);
-            if (version?.textStatus !== "ready" || version.profileId !== analysis.profileId)
+            if (
+              version?.textStatus !== "ready" ||
+              version.nonMatchable ||
+              version.profileId !== analysis.profileId
+            )
               return { profileId: null, jobIds: [], next: null };
             const jobIds = yield* store.listImportedJobIds(
               analysis.profileId,
@@ -680,7 +686,7 @@ const matchingTriggersHandlers = MatchingTriggers.toLayer(
             );
             const included = requested.filter((jobId) => !excluded.has(jobId));
             const versions = yield* analyzedVersions(
-              yield* profile.listProfilesReadyResumeVersionIds([profileId]),
+              yield* profile.listProfilesMatchableResumeVersionIds([profileId]),
             );
             return included.flatMap((jobId) =>
               versions
@@ -783,8 +789,6 @@ const resumeAnalysisHandlers = ResumeAnalysis.toLayer(
             { profileId, resumeVersionId },
           );
         }
-        // A non-matchable version is never analyzed; every matching path requires a ready analysis, so
-        // this one check also keeps it out of matching.
         if (version.nonMatchable) return;
         yield* analyzeResume(resumeVersionId, profileId, version.markdown);
         // Also when the analysis already existed: starts only missing matches.

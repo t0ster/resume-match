@@ -113,8 +113,8 @@ export interface Interface {
   readonly listResumeVersions: (
     profileId: ProfileSchema.ProfileId,
   ) => Effect.Effect<ReadonlyArray<StoredResumeVersion>>;
-  /** The versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
-  readonly listProfilesReadyResumeVersionIds: (
+  /** The matchable versions with ready text of any of the profiles' non-deleted resumes, with their owner. */
+  readonly listProfilesMatchableResumeVersionIds: (
     profileIds: ReadonlyArray<ProfileSchema.ProfileId>,
   ) => Effect.Effect<
     ReadonlyArray<{
@@ -197,9 +197,9 @@ export const layer = Layer.effect(
       listResumeVersions: Effect.fn("Profile.listResumeVersions")((profileId) =>
         store.listResumeVersions(profileId),
       ),
-      listProfilesReadyResumeVersionIds: Effect.fn("Profile.listProfilesReadyResumeVersionIds")(
-        (profileIds) => store.listProfilesReadyResumeVersionIds(profileIds),
-      ),
+      listProfilesMatchableResumeVersionIds: Effect.fn(
+        "Profile.listProfilesMatchableResumeVersionIds",
+      )((profileIds) => store.listProfilesMatchableResumeVersionIds(profileIds)),
       getResumeVersion: Effect.fn("Profile.getResumeVersion")((resumeVersionId) =>
         store.getResumeVersion(resumeVersionId),
       ),
