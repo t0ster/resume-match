@@ -23,8 +23,8 @@ is one deployable (a modular monolith) with Restate for durable background work.
     it reads which jobs its matching skips through its `JobExclusions` port.
   - `resume-export`: resume template filling (`TemplateFilling`, keyed by resume version ID), the
     stored filled templates and their rendering as HTML and PDF; reads versions through Profile.
-  - `job-list`: what the user sees and curates: entries, triage, notes, labels, and the paged list
-    over its own copies of postings, job classifiers and match list items.
+  - `job-list`: what the user sees and curates: entries, triage, artifacts, labels, and the paged
+    list over its own copies of postings, job classifiers and match list items.
   - `endpoints`: the HTTP API and the Restate endpoint; composes reads across modules (e.g. a
     resume's status from its text status and its resume analysis) and wires events to consumers.
 - Layers (`backend/.dependency-cruiser.cjs`): endpoints → job-list → pipeline, resume-export →

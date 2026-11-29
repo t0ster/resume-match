@@ -90,7 +90,7 @@ _Avoid_: Search page, listing
 The jobs each profile has imported: the outer boundary of matching, narrowed by each version's matching scope and by the jobs its job list excludes (deleted, trashed or archived).
 
 **Job list entry**:
-One job in the job list: its triage and one match per resume that has one, its best version's (highest CV relevance), none when the job's resumes were deleted, each with its assessment status; its detail also shows every version's match.
+One job in the job list: its triage, its artifacts and one match per resume that has one, its best version's (highest CV relevance), none when the job's resumes were deleted, each with its assessment status; its detail also shows every version's match.
 
 ### Matching
 
@@ -110,8 +110,12 @@ One job criterion judged against a resume: met, not met or unknown, with the res
 _Avoid_: Criterion match
 
 **Triage**:
-The user's handling of one job, shared by all their resumes: whether it was seen, its stage and applied version, star, whether it is archived, whether it is in the trash, note and labels.
+The user's handling of one job, shared by all their resumes: whether it was seen, its stage and applied version, star, whether it is archived, whether it is in the trash and labels.
 _Avoid_: Fit
+
+**Artifact**:
+A record the user attaches to one job list entry; part of the entry, not its triage. A note (private, never communicated), a message (one message, sent or received: a cover letter, outreach, a recruiter's reply, a rejection, feedback) or a transcript (a recorded live conversation, both sides: an interview, a call). It has a Markdown body, an optional title and an optional date, the day it happened rather than the day it was entered; an entry has any number, newest first by date, else by when they were added. A job's conversation is its messages in that order. Everything, kind and direction included, is editable; deletion is final. Artifacts never mark a job seen or change its triage, and stay readable and editable in the trash and the archive; a job deleted from the trash keeps them, like its triage, but they are never read or changed again.
+_Avoid_: Attachment, document, note
 
 **Trash**:
 Where the user puts jobs they no longer want to see; they leave every other folder and stay until restored or deleted. Deleting from the trash is final.
