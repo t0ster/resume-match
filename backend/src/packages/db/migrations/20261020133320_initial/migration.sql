@@ -8,6 +8,20 @@ CREATE SCHEMA "profile";
 --> statement-breakpoint
 CREATE SCHEMA "resume_export";
 --> statement-breakpoint
+CREATE TABLE "job_list"."artifacts" (
+	"profile_id" uuid,
+	"id" uuid,
+	"job_id" text NOT NULL,
+	"kind" text NOT NULL,
+	"direction" text,
+	"title" text,
+	"body" text NOT NULL,
+	"date" date,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "artifacts_pkey" PRIMARY KEY("profile_id","id")
+);
+--> statement-breakpoint
 CREATE TABLE "job_list"."entries" (
 	"profile_id" uuid,
 	"job_id" text,
@@ -25,7 +39,6 @@ CREATE TABLE "job_list"."entries" (
 	"rejected_at" timestamp with time zone,
 	"withdrawn_at" timestamp with time zone,
 	"applied_resume_version_id" text,
-	"note" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "entries_pkey" PRIMARY KEY("profile_id","job_id")
 );
@@ -226,6 +239,7 @@ CREATE TABLE "resume_export"."filled_templates" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE INDEX "artifacts_entry_idx" ON "job_list"."artifacts" ("profile_id","job_id");--> statement-breakpoint
 CREATE INDEX "entries_listed_idx" ON "job_list"."entries" ("profile_id") WHERE "deleted_at" is null;--> statement-breakpoint
 CREATE INDEX "entry_labels_label_idx" ON "job_list"."entry_labels" ("profile_id","label_id","job_id");--> statement-breakpoint
 CREATE INDEX "jobs_date_posted_job_id_idx" ON "job_list"."jobs" ("date_posted" DESC,"job_id") WHERE "posting_revision" is not null;--> statement-breakpoint
@@ -240,6 +254,7 @@ CREATE INDEX "imports_profile_id_created_at_idx" ON "pipeline"."imports" ("profi
 CREATE INDEX "matches_job_id_idx" ON "pipeline"."matches" ("job_id","resume_version_id");--> statement-breakpoint
 CREATE INDEX "resume_analyses_profile_id_idx" ON "pipeline"."resume_analyses" ("profile_id","resume_version_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "resume_versions_one_original_per_resume" ON "profile"."resume_versions" ("resume_id") WHERE ("parent_id" is null);--> statement-breakpoint
+ALTER TABLE "job_list"."artifacts" ADD CONSTRAINT "artifacts_entry_fk" FOREIGN KEY ("profile_id","job_id") REFERENCES "job_list"."entries"("profile_id","job_id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "job_list"."entry_labels" ADD CONSTRAINT "entry_labels_label_id_labels_id_fkey" FOREIGN KEY ("label_id") REFERENCES "job_list"."labels"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "job_list"."entry_labels" ADD CONSTRAINT "entry_labels_entry_fk" FOREIGN KEY ("profile_id","job_id") REFERENCES "job_list"."entries"("profile_id","job_id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "note_tags" ADD CONSTRAINT "note_tags_note_fk" FOREIGN KEY ("user_id","note_id") REFERENCES "notes"("user_id","id") ON DELETE CASCADE;--> statement-breakpoint

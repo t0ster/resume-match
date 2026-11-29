@@ -1,6 +1,6 @@
 /**
  * Persistence of job-list's tables: jobs (posting facts and job classifiers), entries,
- * match_list_items, labels and entry_labels.
+ * match_list_items, labels, entry_labels and artifacts.
  */
 export * as JobListStore from "./store";
 
@@ -54,6 +54,15 @@ import type { Profile } from "#packages/profile/service";
 import { candidateCountriesFor, type JobId, jobIdSchema } from "#packages/structured-job/schema";
 
 import {
+  type Artifact,
+  ArtifactAlreadyExists,
+  type ArtifactContent,
+  type ArtifactId,
+  ArtifactNotFound,
+  artifactSchema,
+  compareArtifacts,
+  type CreateArtifactInput,
+  type UpdateArtifactInput,
   type DeleteJobsInput,
   type DeleteJobsOutput,
   type EmptyTrashInput,
@@ -75,8 +84,6 @@ import {
   type SetAppliedResumeVersionOutput,
   type SetJobLabelInput,
   type SetJobLabelOutput,
-  type SetJobNoteInput,
-  type SetJobNoteOutput,
   type SetJobSeenInput,
   type SetJobSeenOutput,
   type SetJobStageInput,
@@ -91,7 +98,7 @@ import {
   type StageAt,
   stageSchema,
 } from "../schema";
-import { entries, entryLabels, jobs, labels, matchListItems } from "./tables";
+import { artifacts, entries, entryLabels, jobs, labels, matchListItems } from "./tables";
 
 /** A profile's job list entry: its triage fields, without job facts. */
 export interface StoredJobEntry {
@@ -104,7 +111,6 @@ export interface StoredJobEntry {
   starredAt: DateTime.Utc | null;
   stageAt: StageAt;
   appliedResumeVersionId: ResumeVersionId | null;
-  note: string | null;
 }
 
 /** A stored match as the job list shows it: assessment status, summary and classifier results. */
@@ -143,11 +149,12 @@ export interface JobListPageQuery extends Pick<
   scope: ReadonlyArray<ResumeVersionId> | undefined;
 }
 
-/** One listed job: triage, list facts, labels and the versions' matches. */
+/** One listed job: triage, list facts, labels, artifact count and the versions' matches. */
 export interface StoredListedJob extends StoredJobEntry {
   posting: PostingFacts;
   jobClassifiers: JobClassifierResults;
   labelIds: ReadonlyArray<Label["id"]>;
+  artifactCount: number;
   matches: ReadonlyArray<StoredMatchSummary>;
 }
 
@@ -270,11 +277,32 @@ export interface Interface {
     profileId: ProfileId,
     input: SetAppliedResumeVersionInput,
   ) => Effect.Effect<SetAppliedResumeVersionOutput, JobNotInJobList | JobNotApplied>;
-  /** Stores one private note without modifying any timestamps or other fields. */
-  readonly saveJobNote: (
+  /** The profile's artifacts on the job, in `compareArtifacts` order; empty without any. */
+  readonly findArtifacts: (
     profileId: ProfileId,
-    input: SetJobNoteInput,
-  ) => Effect.Effect<SetJobNoteOutput, JobNotInJobList>;
+    jobId: JobId,
+  ) => Effect.Effect<ReadonlyArray<Artifact>>;
+  /**
+   * Adds an artifact to the profile's non-deleted entry, which stays locked meanwhile; a repeat
+   * with the same job and content returns the stored artifact.
+   */
+  readonly createArtifact: (
+    profileId: ProfileId,
+    input: CreateArtifactInput,
+  ) => Effect.Effect<Artifact, JobNotInJobList | ArtifactAlreadyExists>;
+  /**
+   * Replaces the content of the profile's artifact on a non-deleted entry; changes `updated_at`
+   * only when content changed.
+   */
+  readonly updateArtifact: (
+    profileId: ProfileId,
+    input: UpdateArtifactInput,
+  ) => Effect.Effect<Artifact, ArtifactNotFound>;
+  /**
+   * Deletes the profile's artifact on a non-deleted entry for good; absent ones, and those of
+   * deleted entries, are ignored.
+   */
+  readonly deleteArtifact: (profileId: ProfileId, id: ArtifactId) => Effect.Effect<void>;
 }
 
 /** Job-list persistence; transactions and SQL representations stay in this file. */
@@ -373,7 +401,6 @@ export const layer = Layer.effect(
       starredAt: entries.starredAt,
       ...stageAtColumns,
       appliedResumeVersionId: entries.appliedResumeVersionId,
-      note: entries.note,
     };
     const decodeEntry = Effect.fnUntraced(function* (
       row: StageAtRow & {
@@ -385,7 +412,6 @@ export const layer = Layer.effect(
         trashedAt: Date | null;
         starredAt: Date | null;
         appliedResumeVersionId: string | null;
-        note: string | null;
       },
     ) {
       return {
@@ -398,7 +424,6 @@ export const layer = Layer.effect(
         starredAt: nullableDateTime(row.starredAt),
         stageAt: decodeStageAt(row),
         appliedResumeVersionId: yield* decodeNullableResumeVersionId(row.appliedResumeVersionId),
-        note: row.note,
       };
     });
 
@@ -432,6 +457,21 @@ export const layer = Layer.effect(
         byJob.set(jobId, [...(byJob.get(jobId) ?? []), yield* decodeLabelId(row.labelId)]);
       }
       return byJob;
+    });
+
+    /** Each job's artifact count in the profile; jobs without artifacts are absent. */
+    const findArtifactCounts = Effect.fnUntraced(function* (
+      reader: Reader,
+      profileId: ProfileId,
+      jobIds: ReadonlyArray<JobId>,
+    ) {
+      if (jobIds.length === 0) return new Map<string, number>();
+      const rows = yield* reader
+        .select({ jobId: artifacts.jobId, n: countInt })
+        .from(artifacts)
+        .where(and(eq(artifacts.profileId, profileId), inArray(artifacts.jobId, [...jobIds])))
+        .groupBy(artifacts.jobId);
+      return new Map(rows.map((row) => [row.jobId, row.n]));
     });
 
     /** The versions' stored matches for the jobs, with their stored summaries. */
@@ -732,6 +772,7 @@ export const layer = Layer.effect(
                     : null;
                 const jobIds = yield* Effect.forEach(pageRows, (row) => decodeJobId(row.jobId));
                 const labelIds = yield* findLabelIds(tx, profileId, jobIds);
+                const artifactCounts = yield* findArtifactCounts(tx, profileId, jobIds);
                 const matches = Map.groupBy(
                   yield* findMatchSummaries(tx, page.versions, jobIds),
                   (match) => match.jobId,
@@ -743,6 +784,7 @@ export const layer = Layer.effect(
                       ...entry,
                       ...(yield* decodeJobFacts(row)),
                       labelIds: labelIds.get(entry.jobId) ?? [],
+                      artifactCount: artifactCounts.get(entry.jobId) ?? 0,
                       matches: matches.get(entry.jobId) ?? [],
                     } satisfies StoredListedJob;
                   }),
@@ -1175,25 +1217,126 @@ export const layer = Layer.effect(
           }),
         );
       }),
-      saveJobNote: Effect.fn("saveJobNote")(function* (profileId, input) {
-        return yield* withJobEntries(profileId, { jobIds: [input.jobId] }, (tx, selected) =>
-          Effect.gen(function* () {
-            const [row] = yield* tx
-              .update(entries)
-              .set({ note: input.note.trim() ? input.note : null })
-              .where(selected)
-              .returning({
-                jobId: entries.jobId,
-                note: entries.note,
-              });
-            if (!row) return yield* Effect.die(new Error("Job note update returned no row"));
-            return { ...row, jobId: yield* decodeJobId(row.jobId) };
-          }),
-        );
+      findArtifacts: Effect.fn("findArtifacts")(function* (profileId, jobId) {
+        const rows = yield* db
+          .select(artifactColumns)
+          .from(artifacts)
+          .where(and(eq(artifacts.profileId, profileId), eq(artifacts.jobId, jobId)));
+        return (yield* Effect.forEach(rows, decodeArtifact)).toSorted(compareArtifacts);
+      }, Effect.orDie),
+      createArtifact: Effect.fn("createArtifact")(function* (profileId, input) {
+        return yield* db
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              // Shared lock: deleting the entry from the trash waits, or this sees it deleted.
+              const [entry] = yield* tx
+                .select({ jobId: entries.jobId })
+                .from(entries)
+                .where(entriesOf(profileId, [input.jobId]))
+                .for("share");
+              if (!entry) return yield* new JobNotInJobList();
+              const [inserted] = yield* tx
+                .insert(artifacts)
+                .values({
+                  profileId,
+                  id: input.id,
+                  jobId: input.jobId,
+                  kind: input.kind,
+                  direction: input.direction,
+                  title: input.title,
+                  body: input.body,
+                  date: input.date,
+                })
+                .onConflictDoNothing({ target: [artifacts.profileId, artifacts.id] })
+                .returning(artifactColumns);
+              if (inserted) return yield* decodeArtifact(inserted);
+              // A replay of this creation finds its own artifact on the same job, unchanged.
+              const [existing] = yield* tx
+                .select({ ...artifactColumns, jobId: artifacts.jobId })
+                .from(artifacts)
+                .where(and(eq(artifacts.profileId, profileId), eq(artifacts.id, input.id)))
+                .for("update");
+              if (!existing || existing.jobId !== input.jobId || !sameContent(existing, input))
+                return yield* new ArtifactAlreadyExists({ id: input.id });
+              return yield* decodeArtifact(existing);
+            }),
+          )
+          .pipe(Effect.catchIf(isDatabaseError, Effect.die));
       }),
+      updateArtifact: Effect.fn("updateArtifact")(function* (profileId, input) {
+        return yield* db
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              const owned = and(eq(artifacts.profileId, profileId), eq(artifacts.id, input.id));
+              // A deleted entry's artifacts are kept but unreachable.
+              const [current] = yield* tx
+                .select(artifactColumns)
+                .from(artifacts)
+                .where(and(owned, onListedEntry))
+                .for("update");
+              if (!current) return yield* new ArtifactNotFound({ id: input.id });
+              if (sameContent(current, input)) return yield* decodeArtifact(current);
+              const [row] = yield* tx
+                .update(artifacts)
+                .set({
+                  kind: input.kind,
+                  direction: input.direction,
+                  title: input.title,
+                  body: input.body,
+                  date: input.date,
+                  updatedAt: sql`now()`,
+                })
+                .where(owned)
+                .returning(artifactColumns);
+              if (!row) return yield* Effect.die(new Error("The locked artifact was not updated"));
+              return yield* decodeArtifact(row);
+            }),
+          )
+          .pipe(Effect.catchIf(isDatabaseError, Effect.die));
+      }),
+      deleteArtifact: Effect.fn("deleteArtifact")(function* (profileId, id) {
+        yield* db
+          .delete(artifacts)
+          .where(and(eq(artifacts.profileId, profileId), eq(artifacts.id, id), onListedEntry));
+      }, Effect.orDie),
     });
   }),
 );
+
+/** An artifact whose entry is not deleted; a deleted entry's artifacts are kept but unreachable. */
+const onListedEntry = sql`exists (select 1 from ${entries} where ${entries.profileId} = ${artifacts.profileId} and ${entries.jobId} = ${artifacts.jobId} and ${entries.deletedAt} is null)`;
+
+/** The columns an artifact read returns. */
+const artifactColumns = {
+  id: artifacts.id,
+  kind: artifacts.kind,
+  direction: artifacts.direction,
+  title: artifacts.title,
+  body: artifacts.body,
+  date: artifacts.date,
+  createdAt: artifacts.createdAt,
+  updatedAt: artifacts.updatedAt,
+};
+
+type ArtifactRow = {
+  [K in keyof typeof artifactColumns]: (typeof artifacts.$inferSelect)[K];
+};
+
+/** Whether a stored artifact already has this kind, direction, title, body and date. */
+const sameContent = (row: ArtifactRow, content: ArtifactContent) =>
+  row.kind === content.kind &&
+  row.direction === content.direction &&
+  row.title === content.title &&
+  row.body === content.body &&
+  row.date === content.date;
+
+/** A stored artifact, decoded with the owner's schema; bad stored data is a defect. */
+const decodeArtifact = (row: ArtifactRow) =>
+  Schema.decodeUnknownEffect(artifactSchema)({
+    ...row,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }).pipe(Effect.orDie);
 
 /** The summary columns of a match's list facts; all NULL while assessments are absent. */
 const summaryColumns = (summary: MatchSummary | null) => ({

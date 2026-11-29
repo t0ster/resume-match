@@ -1,7 +1,8 @@
 /**
- * Reads of the user's job list composed from their owners: entries, triage, labels and copies of
- * postings, job classifiers and matches from job-list's store, resume versions from Profile, job
- * postings with their Markdown from Postings, structured jobs and match details from Pipeline.
+ * Reads of the user's job list composed from their owners: entries, triage, labels, artifacts and
+ * copies of postings, job classifiers and matches from job-list's store, resume versions from
+ * Profile, job postings with their Markdown from Postings, structured jobs and match details from
+ * Pipeline.
  */
 import { Effect } from "effect";
 
@@ -132,7 +133,7 @@ function bestMatches(matches: ReadonlyArray<EntryMatch>): Array<EntryMatch> {
   return [...best.values()];
 }
 
-/** One job of the user's job list with its triage, labels and matches. */
+/** One job of the user's job list with its triage, labels, artifacts and matches. */
 export const findJob = Effect.fn("findJob")(function* (userId: UserId, jobId: JobId) {
   const profile = yield* Profile.Service;
   const profileId = yield* profile.getProfileId(userId);
@@ -148,6 +149,7 @@ export const findJob = Effect.fn("findJob")(function* (userId: UserId, jobId: Jo
   const { posting } = yield* (yield* Postings.Service).getJob(jobId).pipe(Effect.orDie);
   const [analysis] = yield* (yield* Pipeline.Service).listJobAnalyses([jobId]);
   const jobClassifiers = yield* store.findJobClassifiers(jobId);
+  const artifacts = yield* store.findArtifacts(profileId, jobId);
   const appliedResumeVersion =
     entry.appliedResumeVersionId === null
       ? undefined
@@ -157,6 +159,8 @@ export const findJob = Effect.fn("findJob")(function* (userId: UserId, jobId: Jo
     posting,
     structured: analysis?.structured ?? null,
     jobClassifiers,
+    artifacts,
+    artifactCount: artifacts.length,
     matches: bestMatches(versionMatches),
     versionMatches,
     appliedResumeVersion: appliedResumeVersion ?? null,

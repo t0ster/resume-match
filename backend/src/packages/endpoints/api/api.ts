@@ -9,7 +9,13 @@ import { Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
 import {
+  ArtifactAlreadyExists,
+  ArtifactNotFound,
+  artifactSchema,
+  createArtifactInputSchema,
   createLabelInputSchema,
+  deleteArtifactInputSchema,
+  updateArtifactInputSchema,
   getJobInputSchema,
   jobEntryDetailSchema,
   getMatchInputSchema,
@@ -34,8 +40,6 @@ import {
   setJobTrashedOutputSchema,
   setJobLabelInputSchema,
   setJobLabelOutputSchema,
-  setJobNoteInputSchema,
-  setJobNoteOutputSchema,
   setJobSeenInputSchema,
   setJobSeenOutputSchema,
   setAppliedResumeVersionInputSchema,
@@ -217,7 +221,7 @@ export class PipelineApi extends HttpApiGroup.make("pipeline")
   )
   .prefix("/pipeline") {}
 
-/** The user's job list (reads, triage and labels) and matches. */
+/** The user's job list (reads, triage, labels and artifacts) and matches. */
 export class JobListApi extends HttpApiGroup.make("jobList")
   .add(
     HttpApiEndpoint.post("listLabels", "/listLabels", {
@@ -272,10 +276,18 @@ export class JobListApi extends HttpApiGroup.make("jobList")
       payload: emptyTrashInputSchema,
       success: deleteJobsOutputSchema,
     }),
-    HttpApiEndpoint.post("setJobNote", "/setJobNote", {
-      payload: setJobNoteInputSchema,
-      success: setJobNoteOutputSchema,
-      error: JobNotInJobList,
+    HttpApiEndpoint.post("createArtifact", "/createArtifact", {
+      payload: createArtifactInputSchema,
+      success: artifactSchema,
+      error: [JobNotInJobList, ArtifactAlreadyExists],
+    }),
+    HttpApiEndpoint.post("updateArtifact", "/updateArtifact", {
+      payload: updateArtifactInputSchema,
+      success: artifactSchema,
+      error: ArtifactNotFound,
+    }),
+    HttpApiEndpoint.post("deleteArtifact", "/deleteArtifact", {
+      payload: deleteArtifactInputSchema,
     }),
     HttpApiEndpoint.post("getJobEntry", "/getJobEntry", {
       payload: getJobInputSchema,

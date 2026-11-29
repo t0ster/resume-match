@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  date,
   foreignKey,
   index,
   integer,
@@ -39,6 +40,12 @@ type EmploymentType =
 
 /** Work arrangement; "telecommute" is remote. */
 type LocationType = "telecommute" | "onsite" | "hybrid";
+
+/** What an artifact records. Never rename stored values. */
+type ArtifactKind = "note" | "message" | "transcript";
+
+/** A message artifact's direction; NULL on other kinds. */
+type MessageDirection = "sent" | "received";
 
 /** resume-match `JobSalary`: published ranges, or the source's relative level. */
 type SalaryColumn =
@@ -137,7 +144,8 @@ export const jobs = schema.table(
  * <stage>_at     => when the job last moved to that stage; kept when the stage moves on.
  * archived_at set => archived; out of the inbox, kept everywhere else. Setting any stage, or none, clears it.
  * trashed_at set => in the trash; never hard-delete, or the job resurfaces.
- * deleted_at set => deleted from the trash; hidden everywhere, kept so imports do not re-add it.
+ * deleted_at set => deleted from the trash; hidden everywhere, kept so imports do not re-add it;
+ *                   its artifacts are kept too, unreachable.
  */
 export const entries = schema.table(
   "entries",
@@ -159,7 +167,6 @@ export const entries = schema.table(
     withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
     /** The resume version the user applied with (profile-owned ID, no FK); NULL when not recorded. */
     appliedResumeVersionId: text("applied_resume_version_id"),
-    note: text("note"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -243,6 +250,44 @@ export const entryLabels = schema.table(
     index("entry_labels_label_idx").on(t.profileId, t.labelId, t.jobId),
     foreignKey({
       name: "entry_labels_entry_fk",
+      columns: [t.profileId, t.jobId],
+      foreignColumns: [entries.profileId, entries.jobId],
+    }).onDelete("cascade"),
+  ],
+);
+
+// ---------- artifacts (part of the entry, not triage) ----------
+
+/**
+ * A user's artifact on one job list entry: a note, a message (with its direction) or a
+ * transcript. Hard-deleted on its own; a deleted entry's artifacts are kept, like its triage, but
+ * never read or changed.
+ */
+export const artifacts = schema.table(
+  "artifacts",
+  {
+    profileId: uuid("profile_id").notNull(),
+    /** Browser-generated UUID, unique per profile; repeated creation with it is idempotent. */
+    id: uuid("id").notNull(),
+    jobId: text("job_id").notNull(),
+    kind: text("kind").$type<ArtifactKind>().notNull(),
+    /** Set exactly on messages (app-enforced). */
+    direction: text("direction").$type<MessageDirection>(),
+    title: text("title"),
+    /** Markdown. */
+    body: text("body").notNull(),
+    /** The day it happened; NULL when unknown. */
+    date: date("date", { mode: "string" }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Per profile: another user's ID behaves exactly like an unused one.
+    primaryKey({ columns: [t.profileId, t.id] }),
+    // An entry's artifacts and the list's artifact counts.
+    index("artifacts_entry_idx").on(t.profileId, t.jobId),
+    foreignKey({
+      name: "artifacts_entry_fk",
       columns: [t.profileId, t.jobId],
       foreignColumns: [entries.profileId, entries.jobId],
     }).onDelete("cascade"),

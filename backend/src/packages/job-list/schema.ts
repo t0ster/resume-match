@@ -1,12 +1,12 @@
 /**
- * Side-effect-free job list contracts: the user's job list, triage, labels and matches as the list
- * shows them; shared by the service and HTTP clients.
+ * Side-effect-free job list contracts: the user's job list, triage, labels, artifacts and matches
+ * as the list shows them; shared by the service and HTTP clients.
  * @packageDocumentation
  */
 import { DateTime, Schema, Struct } from "effect";
 
 import { userIdSchema } from "#lib/auth";
-import { yearMonthSchema } from "#lib/dates";
+import { plainDateSchema, yearMonthSchema } from "#lib/dates";
 import {
   jobClassifierResultsSchema,
   matchClassifierResultsSchema,
@@ -222,6 +222,127 @@ export const listJobEntriesInputSchema = Schema.Struct({
 /** Which job list page to read. */
 export type ListJobEntriesInput = typeof listJobEntriesInputSchema.Type;
 
+const countSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+/** Browser-generated artifact ID; a UUID, unique per user. */
+export const artifactIdSchema = Schema.String.check(Schema.isUUID()).pipe(
+  Schema.brand("ArtifactId"),
+);
+
+/** Browser-generated artifact ID. */
+export type ArtifactId = typeof artifactIdSchema.Type;
+
+/**
+ * What an artifact records: a private note, never communicated; one message, sent or received
+ * (a cover letter, outreach, a recruiter's reply, a rejection, feedback); or a transcript of a
+ * live conversation, both sides (an interview, a call).
+ */
+export const artifactKindSchema = Schema.Literals(["note", "message", "transcript"]);
+
+/** What an artifact records. */
+export type ArtifactKind = typeof artifactKindSchema.Type;
+
+/** A message's direction: the user sent it or received it. */
+export const messageDirectionSchema = Schema.Literals(["sent", "received"]);
+
+/** A message's direction. */
+export type MessageDirection = typeof messageDirectionSchema.Type;
+
+/** An artifact's editable fields besides its kind and direction. */
+const artifactContentFields = {
+  /** Optional; trimmed, 1–200 characters. */
+  title: Schema.NullOr(Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
+  /** Markdown, 1–100,000 characters. */
+  body: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000)),
+  /** The day it happened, not the day it was entered; null when unknown. */
+  date: Schema.NullOr(plainDateSchema),
+};
+
+/** `fields` with an artifact's content: a message has a direction, other kinds have none (null). */
+function withArtifactContent<const F extends Schema.Struct.Fields>(fields: F) {
+  return Schema.Union([
+    Schema.Struct({
+      ...fields,
+      kind: artifactKindSchema.pick(["message"]),
+      direction: messageDirectionSchema,
+      ...artifactContentFields,
+    }),
+    Schema.Struct({
+      ...fields,
+      kind: artifactKindSchema.pick(["note", "transcript"]),
+      direction: Schema.Null,
+      ...artifactContentFields,
+    }),
+  ]);
+}
+
+/** An artifact's content: kind, direction, title, body and date; clients validate drafts with it. */
+export const artifactContentSchema = withArtifactContent({});
+
+/** An artifact's content. */
+export type ArtifactContent = typeof artifactContentSchema.Type;
+
+/**
+ * A record the user attaches to one job list entry: a note, a message or a transcript. Part of
+ * the entry, not its triage; every field is editable, kind and direction included.
+ */
+export const artifactSchema = withArtifactContent({
+  id: artifactIdSchema,
+  createdAt: Schema.DateTimeUtcFromString,
+  /** Last content change; equals `createdAt` until edited. */
+  updatedAt: Schema.DateTimeUtcFromString,
+});
+
+/** One artifact of a job list entry; timestamps are `DateTime.Utc`. */
+export type Artifact = typeof artifactSchema.Type;
+
+/** The day an artifact sorts and groups by: its date, else the UTC day it was created. */
+export const artifactDay = (artifact: Pick<Artifact, "date" | "createdAt">): string =>
+  artifact.date ?? DateTime.formatIsoDateUtc(artifact.createdAt);
+
+/**
+ * Artifact order, newest first: by `artifactDay`; same-day ties newest created first, then by ID.
+ * A job's conversation is its messages in this order.
+ */
+export const compareArtifacts = (
+  a: Pick<Artifact, "id" | "date" | "createdAt">,
+  b: Pick<Artifact, "id" | "date" | "createdAt">,
+): number =>
+  artifactDay(b).localeCompare(artifactDay(a)) ||
+  b.createdAt.epochMilliseconds - a.createdAt.epochMilliseconds ||
+  (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+
+/**
+ * A new artifact on one job of the user's job list, with a browser-generated ID; repeating it with
+ * the same job and content returns the stored artifact.
+ */
+export const createArtifactInputSchema = withArtifactContent({
+  userId: userIdSchema,
+  jobId: jobIdSchema,
+  id: artifactIdSchema,
+});
+
+/** A new artifact for one job of the user's job list. */
+export type CreateArtifactInput = typeof createArtifactInputSchema.Type;
+
+/** Replaces all of one artifact's content, kind and direction included; repeats are safe. */
+export const updateArtifactInputSchema = withArtifactContent({
+  userId: userIdSchema,
+  id: artifactIdSchema,
+});
+
+/** An artifact's new content. */
+export type UpdateArtifactInput = typeof updateArtifactInputSchema.Type;
+
+/** Delete one of the user's artifacts for good; deleting it again, or an unknown ID, succeeds. */
+export const deleteArtifactInputSchema = Schema.Struct({
+  userId: userIdSchema,
+  id: artifactIdSchema,
+});
+
+/** One of the user's artifacts to delete. */
+export type DeleteArtifactInput = typeof deleteArtifactInputSchema.Type;
+
 /** One resume version's match against a job in the job list, with its match classifier results. */
 export const entryMatchSchema = Schema.Struct({
   resumeId: resumeIdSchema,
@@ -258,8 +379,9 @@ export const jobEntrySchema = Schema.Struct({
    * been deleted.
    */
   appliedResumeVersionId: Schema.NullOr(resumeVersionIdSchema),
-  note: Schema.NullOr(Schema.String),
   labelIds: Schema.Array(labelSchema.fields.id),
+  /** How many artifacts the entry has. */
+  artifactCount: countSchema,
   /**
    * One per resume that is not deleted and has a match, oldest resume first: its best version's
    * match (highest `cv-relevance` score, none last; ties: original, then oldest version). Empty
@@ -270,8 +392,6 @@ export const jobEntrySchema = Schema.Struct({
 
 /** One job in the user's job list; timestamps are `DateTime.Utc`. */
 export type JobEntry = typeof jobEntrySchema.Type;
-
-const countSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 /**
  * Job counts. `folders` covers every folder, stage and label, except "any". Search, posted range,
@@ -510,28 +630,15 @@ export const deleteJobsOutputSchema = Schema.Array(getJobInputSchema.fields.jobI
 /** The jobs a deletion removed from the user's job list. */
 export type DeleteJobsOutput = typeof deleteJobsOutputSchema.Type;
 
-/** Save one job note; blank input clears it, nonblank text is preserved exactly. */
-export const setJobNoteInputSchema = Schema.Struct({
-  ...getJobInputSchema.fields,
-  note: Schema.String.check(Schema.isMaxLength(10_000)),
-});
-
-/** One job's note for the user; notes never mark a job seen. */
-export type SetJobNoteInput = typeof setJobNoteInputSchema.Type;
-
-/** One persisted job note, null when cleared. */
-export const setJobNoteOutputSchema = jobTriageSchema(["note"]);
-
-/** The job's stored note, a single object rather than a bulk response. */
-export type SetJobNoteOutput = typeof setJobNoteOutputSchema.Type;
-
-/** Full job entry: the posting with its Job Markdown, structured job, triage, note, labels, job classifiers and live resumes' matches. */
+/** Full job entry: the posting with its Job Markdown, structured job, triage, labels, artifacts, job classifiers and live resumes' matches. */
 export const jobEntryDetailSchema = Schema.Struct({
   ...jobEntrySchema.fields,
   /** The posting with its Job Markdown. */
   posting: postingSchema,
   /** The job's structured job; null until extracted. */
   structured: Schema.NullOr(structuredJobSchema),
+  /** Every artifact of the entry, in `compareArtifacts` order. */
+  artifacts: Schema.Array(artifactSchema),
   /** One per resume version with a match, oldest resume first, original first, then oldest version. */
   versionMatches: Schema.Array(entryMatchSchema),
   /**
@@ -618,5 +725,22 @@ export class LabelAlreadyExists extends Schema.TaggedError<LabelAlreadyExists>()
 export class MatchNotFound extends Schema.TaggedError<MatchNotFound>()(
   "MatchNotFound",
   { resumeVersionId: resumeVersionIdSchema, jobId: jobIdSchema },
+  { httpApiStatus: 404 },
+) {}
+
+/** Another creation request already took the artifact ID, for another job or other content. */
+export class ArtifactAlreadyExists extends Schema.TaggedError<ArtifactAlreadyExists>()(
+  "ArtifactAlreadyExists",
+  { id: artifactIdSchema },
+  { httpApiStatus: 409 },
+) {}
+
+/**
+ * The artifact is absent, not the user's, or on a job deleted from the trash; these cases are
+ * indistinguishable.
+ */
+export class ArtifactNotFound extends Schema.TaggedError<ArtifactNotFound>()(
+  "ArtifactNotFound",
+  { id: artifactIdSchema },
   { httpApiStatus: 404 },
 ) {}
