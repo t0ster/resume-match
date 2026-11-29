@@ -56,6 +56,8 @@ export type JobListItem = {
     archived: boolean
     trashed: boolean
     labelIds: JobEntry["labelIds"]
+    /** Artifacts on the entry; the row shows a paperclip with the count when any. */
+    artifactCount: JobEntry["artifactCount"]
   }
 
 /** Jobs in a folder: all of them, and those not yet seen. */
@@ -145,24 +147,28 @@ export type CriterionResult = Pick<
     }[]
   }
 
-/** Posting facts, note and job classifier scores shown regardless of the match's state. */
+/** One artifact of the open job: a note, a message or a transcript. */
+export type JobArtifact = JobEntryDetail["artifacts"][number]
+
+/** Posting facts, artifacts and job classifier scores shown regardless of the match's state. */
 export type JobDetailFacts = Pick<
   JobEntryDetail["posting"],
   "url" | "lastFetchedAt" | "employmentType" | "candidateCountries"
-> &
-  Pick<JobEntryDetail, "note"> & {
-    /** Titles of the version applied with and its resume, also once deleted; null when not recorded. */
-    appliedResumeVersion: JobEntryDetail["appliedResumeVersion"]
-    jobMarkdown: JobEntryDetail["posting"]["markdown"]
-    /** Job classifier scores; match classifier scores come from the inspected resume's list match. */
-    scores: Pick<RowScores, "jobProfessionalism">
-    /** Raw job classifier results as returned (from `jobs.classifier_results`), for debugging. */
-    jobClassifierResults: JobEntryDetail["jobClassifiers"]
-    /** Every version's match, oldest resume first, original first; the comparison table reads it. */
-    versionMatches: ResumeMatchItem[]
-    /** Criterion order of the structured job; null until extracted. */
-    criterionIds: CriterionAssessment["criterionId"][] | null
-  }
+> & {
+  /** Newest first, as `compareArtifacts` orders them. */
+  artifacts: JobEntryDetail["artifacts"]
+  /** Titles of the version applied with and its resume, also once deleted; null when not recorded. */
+  appliedResumeVersion: JobEntryDetail["appliedResumeVersion"]
+  jobMarkdown: JobEntryDetail["posting"]["markdown"]
+  /** Job classifier scores; match classifier scores come from the inspected resume's list match. */
+  scores: Pick<RowScores, "jobProfessionalism">
+  /** Raw job classifier results as returned (from `jobs.classifier_results`), for debugging. */
+  jobClassifierResults: JobEntryDetail["jobClassifiers"]
+  /** Every version's match, oldest resume first, original first; the comparison table reads it. */
+  versionMatches: ResumeMatchItem[]
+  /** Criterion order of the structured job; null until extracted. */
+  criterionIds: CriterionAssessment["criterionId"][] | null
+}
 
 /**
  * The inspected version's match as the reading pane shows it; its meter and criterion rows belong

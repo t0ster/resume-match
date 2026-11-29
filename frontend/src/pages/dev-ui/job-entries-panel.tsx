@@ -25,7 +25,6 @@ import {
   processingPollMs,
 } from "#pages/dev-ui/api/jobs.queries.ts"
 import { JobActionControls } from "#pages/dev-ui/job-action-controls"
-import { JobNoteEditor } from "#pages/dev-ui/job-note-editor"
 
 /** e.g. "14 Oct 2026", UTC. */
 function dateLabel(dateTime: DateTime.Utc) {
@@ -57,14 +56,10 @@ export function JobEntriesPanel({
   resumeId,
   selectedJobId,
   onSelect,
-  noteDraft,
-  onNoteDraftChange,
 }: {
   resumeId: string
   selectedJobId: JobEntry["jobId"] | undefined
   onSelect: (entry: Pick<JobEntry, "jobId" | "posting" | "matches">) => void
-  noteDraft: string | undefined
-  onNoteDraftChange: (draft: string | undefined) => void
 }): React.JSX.Element {
   const queryClient = useQueryClient()
   const resumes = useQuery(resumesQueryOptions).data
@@ -118,13 +113,11 @@ export function JobEntriesPanel({
     ? {
         jobId: loadedSelection.jobId,
         title: loadedSelection.posting.title,
-        note: loadedSelection.note,
       }
     : selectedJob && selectedJob.jobId === selectedJobId
       ? {
           jobId: selectedJob.jobId,
           title: selectedJob.posting.title,
-          note: selectedJob.note,
         }
       : undefined
   const allChecked = Boolean(
@@ -269,12 +262,6 @@ export function JobEntriesPanel({
           >
             <h3 className="font-semibold">Job actions: {selected.title}</h3>
             <JobActionControls jobIds={[selected.jobId]} />
-            <JobNoteEditor
-              jobId={selected.jobId}
-              note={selected.note}
-              draft={noteDraft}
-              onDraftChange={onNoteDraftChange}
-            />
           </section>
         )}
       </CardContent>
@@ -308,7 +295,6 @@ function JobEntryRow({
     entry.trashedAt && "trashed",
     entry.seenAt ? "seen" : "new",
     entry.labelIds.length > 0 && `${entry.labelIds.length} labels`,
-    entry.note && "note",
   ].filter(Boolean)
 
   return (

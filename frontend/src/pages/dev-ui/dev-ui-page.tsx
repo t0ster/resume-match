@@ -72,11 +72,6 @@ export function DevUiPage() {
   const { data: jobs } = useSuspenseQuery(jobsQueryOptions)
   const [resumeId, setResumeId] = useState(() => resumes.at(0)?.id ?? "")
   const [job, setJob] = useState<SelectedJob | null>(null)
-  // Keep failed and unsaved notes when selecting another job or resume within this page.
-  const [noteDrafts, setNoteDrafts] = useState<
-    Record<string, string | undefined>
-  >({})
-  const noteDraftKey = JSON.stringify([resumeId, job?.jobId ?? ""])
   const writing = useIsMutating({ mutationKey: jobActionMutationKey }) > 0
   const resume = resumes.find((item) => item.id === resumeId)
 
@@ -187,10 +182,6 @@ export function DevUiPage() {
               )?.resumeVersionId,
               posting: { title: posting.title, company: posting.company },
             })
-          }
-          noteDraft={noteDrafts[noteDraftKey]}
-          onNoteDraftChange={(draft) =>
-            setNoteDrafts((current) => ({ ...current, [noteDraftKey]: draft }))
           }
         />
       )}

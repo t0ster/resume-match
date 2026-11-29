@@ -131,9 +131,6 @@ export function useTriageActions(store: TriageStore, view: TriageView) {
       change([openEntry.job.id], triageChanges.seen(false))
       view.setOpenJobId(undefined)
     },
-    saveOpenNote: (note: string) => {
-      if (openEntry) change([openEntry.job.id], triageChanges.note(note))
-    },
     createLabel: (name: string, color: LabelColor) => {
       const label = store.createLabel(name, color)
       toast(`Label “${label.name}” created`)

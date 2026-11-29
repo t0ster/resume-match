@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start"
 import { Schema, Struct, Tuple } from "effect"
 import {
+  createArtifactInputSchema,
+  deleteArtifactInputSchema,
   setAppliedResumeVersionInputSchema,
   setJobLabelInputSchema,
   setJobSeenInputSchema,
@@ -9,7 +11,7 @@ import {
   setJobArchivedInputSchema,
   setJobTrashedInputSchema,
   deleteJobsInputSchema,
-  setJobNoteInputSchema,
+  updateArtifactInputSchema,
 } from "@repo/backend/job-list/schema"
 import { callBackend } from "#lib/backend-api"
 import { profileUserId } from "#lib/profile-user"
@@ -158,15 +160,47 @@ export const emptyTrash = createServerFn({ method: "POST" }).handler(async () =>
   )
 )
 
-/** Saves the development user's private note on one job. */
-export const setJobNote = createServerFn({ method: "POST" })
+/** Adds an artifact to one job of the development user's job list; repeats are safe. */
+export const createArtifact = createServerFn({ method: "POST" })
   .validator(
     Schema.toStandardSchemaV1(
-      setJobNoteInputSchema.mapFields(Struct.omit(["userId"]))
+      createArtifactInputSchema.mapMembers(Tuple.map(omitUserId))
     )
   )
   .handler(async ({ data }) =>
     callBackend((api) =>
-      api.jobList.setJobNote({ payload: { ...data, userId: profileUserId } })
+      api.jobList.createArtifact({
+        payload: { ...data, userId: profileUserId },
+      })
+    )
+  )
+
+/** Replaces one of the development user's artifacts; repeats are safe. */
+export const updateArtifact = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      updateArtifactInputSchema.mapMembers(Tuple.map(omitUserId))
+    )
+  )
+  .handler(async ({ data }) =>
+    callBackend((api) =>
+      api.jobList.updateArtifact({
+        payload: { ...data, userId: profileUserId },
+      })
+    )
+  )
+
+/** Deletes one of the development user's artifacts for good; repeats succeed. */
+export const deleteArtifact = createServerFn({ method: "POST" })
+  .validator(
+    Schema.toStandardSchemaV1(
+      deleteArtifactInputSchema.mapFields(Struct.omit(["userId"]))
+    )
+  )
+  .handler(async ({ data }) =>
+    callBackend((api) =>
+      api.jobList.deleteArtifact({
+        payload: { ...data, userId: profileUserId },
+      })
     )
   )

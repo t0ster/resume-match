@@ -111,7 +111,6 @@ export interface Triage {
   hiddenAt: DateTime.Utc | null
   starredAt: DateTime.Utc | null
   appliedAt: DateTime.Utc | null
-  note: string | null
   labelIds: Array<string>
 }
 

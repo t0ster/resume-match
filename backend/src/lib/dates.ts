@@ -3,6 +3,13 @@ import { DateTime, Option, Schema } from "effect";
 /** Calendar month in YYYY-MM form, with a four-digit year and month 01–12. */
 export const yearMonthSchema = Schema.String.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/));
 
+/** Calendar day in YYYY-MM-DD form that names a real day, e.g. "2026-11-29"; no time or zone. */
+export const plainDateSchema = Schema.String.check(
+  Schema.makeFilter((text) => Option.isSome(parsePlainDate(text)), {
+    expected: "a YYYY-MM-DD calendar date",
+  }),
+);
+
 /**
  * ISO 8601 extended format: a calendar date, then optionally a time (seconds and a 1–9 digit
  * fraction optional) and an offset ("Z", "±HH", "±HHMM" or "±HH:MM").

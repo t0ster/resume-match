@@ -51,10 +51,6 @@ const initialEntries: Array<JobListEntry> = prototypeJobs.map((job) => ({
       job.id === "fans-api"
         ? null
         : DateTime.makeUnsafe("2026-10-24T08:00:00Z"),
-    note:
-      job.id === "northstar"
-        ? "Recruiter call next week. Ask about the team's on-call rotation."
-        : null,
     labelIds:
       job.id === "northstar"
         ? ["label-salary"]

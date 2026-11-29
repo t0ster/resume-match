@@ -72,6 +72,25 @@
       "statementTarget": [
         "table",
         "job_list",
+        "artifacts"
+      ],
+      "writes": [
+        "s|tbl|job_list.artifacts",
+        "n|tbl|job_list.artifacts",
+        "e|tbl|job_list.artifacts",
+        "n|rel|job_list.artifacts",
+        "n|type|job_list.artifacts",
+        "n|rel|job_list.artifacts_pkey"
+      ],
+      "reads": [
+        "n|sch|job_list"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "job_list",
         "entries"
       ],
       "writes": [
@@ -416,6 +435,27 @@
       "statementTarget": [
         "index",
         "job_list",
+        "artifacts",
+        "artifacts_entry_idx"
+      ],
+      "writes": [
+        "s|idx|job_list.artifacts_entry_idx",
+        "n|idx|job_list.artifacts_entry_idx",
+        "e|idx|job_list.artifacts_entry_idx",
+        "n|rel|job_list.artifacts_entry_idx"
+      ],
+      "reads": [
+        "n|tbl|job_list.artifacts",
+        "n|sch|job_list",
+        "n|col|job_list.artifacts.profile_id",
+        "n|col|job_list.artifacts.job_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "job_list",
         "entries",
         "entries_listed_idx"
       ],
@@ -711,6 +751,31 @@
       "statementTarget": [
         "table",
         "job_list",
+        "artifacts"
+      ],
+      "writes": [
+        "s|fk|job_list.artifacts.artifacts_entry_fk",
+        "n|fk|job_list.artifacts.artifacts_entry_fk",
+        "e|fk|job_list.artifacts.artifacts_entry_fk",
+        "n|con|job_list.artifacts.artifacts_entry_fk"
+      ],
+      "reads": [
+        "n|tbl|job_list.artifacts",
+        "n|sch|job_list",
+        "n|tbl|job_list.entries",
+        "n|sch|job_list",
+        "n|col|job_list.artifacts.profile_id",
+        "n|col|job_list.artifacts.job_id",
+        "n|col|job_list.entries.profile_id",
+        "n|col|job_list.entries.job_id",
+        "e|uniqueness|job_list.entries.job_id.profile_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "job_list",
         "entry_labels"
       ],
       "writes": [
@@ -897,6 +962,12 @@
     },
     {
       "schema": "job_list",
+      "name": "artifacts",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "job_list",
       "name": "entries",
       "isRlsEnabled": false,
       "entityType": "tables"
@@ -1002,6 +1073,136 @@
       "name": "filled_templates",
       "isRlsEnabled": false,
       "entityType": "tables"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "profile_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "job_id",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "kind",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "direction",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "title",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "body",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "date",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "updated_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
     },
     {
       "schema": "job_list",
@@ -1202,19 +1403,6 @@
       "schema": "job_list",
       "table": "entries",
       "name": "applied_resume_version_id",
-      "type": "text",
-      "typeSchema": null,
-      "notNull": false,
-      "dimensions": 0,
-      "default": null,
-      "generated": null,
-      "identity": null,
-      "entityType": "columns"
-    },
-    {
-      "schema": "job_list",
-      "table": "entries",
-      "name": "note",
       "type": "text",
       "typeSchema": null,
       "notNull": false,
@@ -3016,6 +3204,34 @@
     },
     {
       "schema": "job_list",
+      "table": "artifacts",
+      "name": "artifacts_entry_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "profile_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "job_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "entityType": "indexes"
+    },
+    {
+      "schema": "job_list",
       "table": "entries",
       "name": "entries_listed_idx",
       "nameExplicit": true,
@@ -3415,6 +3631,25 @@
     },
     {
       "schema": "job_list",
+      "table": "artifacts",
+      "name": "artifacts_entry_fk",
+      "nameExplicit": true,
+      "columns": [
+        "profile_id",
+        "job_id"
+      ],
+      "schemaTo": "job_list",
+      "tableTo": "entries",
+      "columnsTo": [
+        "profile_id",
+        "job_id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "job_list",
       "table": "entry_labels",
       "name": "entry_labels_label_id_labels_id_fkey",
       "nameExplicit": false,
@@ -3537,6 +3772,17 @@
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "entityType": "fks"
+    },
+    {
+      "schema": "job_list",
+      "table": "artifacts",
+      "name": "artifacts_pkey",
+      "columns": [
+        "profile_id",
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
     },
     {
       "schema": "job_list",

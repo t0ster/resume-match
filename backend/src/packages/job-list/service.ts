@@ -16,7 +16,7 @@ import type { JobId } from "#packages/structured-job/schema";
 import { findJob, findJobEntries, findMatch } from "./lib/job-list";
 import { JobListStore } from "./lib/store";
 import type * as JobListSchema from "./schema";
-import { JobNotInJobList } from "./schema";
+import { ArtifactNotFound, JobNotInJobList } from "./schema";
 
 /** Operations on the user's job list and its matches. */
 export interface Interface {
@@ -83,11 +83,26 @@ export interface Interface {
   readonly emptyTrash: (
     input: JobListSchema.EmptyTrashInput,
   ) => Effect.Effect<JobListSchema.DeleteJobsOutput>;
-  /** Saves the user's note on one job without marking it seen; blank text clears it. */
-  readonly setJobNote: (
-    input: JobListSchema.SetJobNoteInput,
-  ) => Effect.Effect<JobListSchema.SetJobNoteOutput, JobListSchema.JobNotInJobList>;
-  /** One job of the user's job list with its Job Markdown, structured job, triage, labels and live resumes' matches. */
+  /**
+   * Adds an artifact to one job of the user's job list (trashed and archived ones included)
+   * without marking it seen; a repeat with the same job and content returns the stored artifact.
+   */
+  readonly createArtifact: (
+    input: JobListSchema.CreateArtifactInput,
+  ) => Effect.Effect<
+    JobListSchema.Artifact,
+    JobListSchema.JobNotInJobList | JobListSchema.ArtifactAlreadyExists
+  >;
+  /**
+   * Replaces one of the user's artifacts' content, kind and direction; last write wins. Artifacts
+   * of jobs deleted from the trash are kept but not found.
+   */
+  readonly updateArtifact: (
+    input: JobListSchema.UpdateArtifactInput,
+  ) => Effect.Effect<JobListSchema.Artifact, JobListSchema.ArtifactNotFound>;
+  /** Deletes one of the user's artifacts for good; repeats succeed. Ignores deleted jobs' artifacts. */
+  readonly deleteArtifact: (input: JobListSchema.DeleteArtifactInput) => Effect.Effect<void>;
+  /** One job of the user's job list with its Job Markdown, structured job, triage, labels, artifacts and live resumes' matches. */
   readonly getJobEntry: (
     input: JobListSchema.GetJobInput,
   ) => Effect.Effect<JobListSchema.JobEntryDetail, JobListSchema.JobNotInJobList>;
@@ -119,8 +134,8 @@ export interface Interface {
 }
 
 /**
- * Job list: a user's job list with shared triage and labels, and the matches of the user's resumes
- * against its jobs. Owns job list entries, labels and copies of postings, job classifiers and match
+ * Job list: a user's job list with shared triage, labels and artifacts, and the matches of the
+ * user's resumes against its jobs. Owns job list entries, labels, artifacts and copies of postings, job classifiers and match
  * list items, kept current from pipeline's events; resumes come from profile, postings from
  * postings, structured jobs and match details from pipeline. Its deleted, trashed and archived
  * entries are excluded from matching (read by pipeline's `JobExclusions` port); bringing jobs back
@@ -224,8 +239,17 @@ export const layer = Layer.effect(
         const profileId = yield* profile.getProfileId(input.userId);
         return profileId ? yield* store.deleteTrashedJobs(profileId, {}) : [];
       }),
-      setJobNote: Effect.fn("JobList.setJobNote")(function* (input) {
-        return yield* store.saveJobNote(yield* requireProfileId(input.userId), input);
+      createArtifact: Effect.fn("JobList.createArtifact")(function* (input) {
+        return yield* store.createArtifact(yield* requireProfileId(input.userId), input);
+      }),
+      updateArtifact: Effect.fn("JobList.updateArtifact")(function* (input) {
+        const profileId = yield* profile.getProfileId(input.userId);
+        if (!profileId) return yield* new ArtifactNotFound({ id: input.id });
+        return yield* store.updateArtifact(profileId, input);
+      }),
+      deleteArtifact: Effect.fn("JobList.deleteArtifact")(function* ({ userId, id }) {
+        const profileId = yield* profile.getProfileId(userId);
+        if (profileId) yield* store.deleteArtifact(profileId, id);
       }),
       getJobEntry: Effect.fn("JobList.getJobEntry")(({ userId, jobId }) =>
         findJob(userId, jobId).pipe(Effect.provide(context)),
