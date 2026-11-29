@@ -126,8 +126,8 @@ export function PrototypeVersionComparison({
     >
       <div className="space-y-3">
         <p className="text-xs text-muted-foreground">
-          Stars, pipeline stage, notes and labels are shared for this job across
-          every resume.
+          Stars, pipeline stage and labels are shared for this job across every
+          resume.
           {job && ` Posting quality ${job.professionalism}% is also job-level.`}
         </p>
         <div className="flex flex-wrap items-center justify-between gap-3">

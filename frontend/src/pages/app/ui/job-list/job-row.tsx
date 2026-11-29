@@ -1,5 +1,5 @@
 import { DateTime } from "effect"
-import { Star, WifiOff } from "lucide-react"
+import { Paperclip, Star, WifiOff } from "lucide-react"
 import { cn } from "cn"
 import { Checkbox } from "#components/ui/checkbox"
 import { locationTypeLabels, stageLabels } from "../../model/display"
@@ -136,6 +136,18 @@ export function JobRow({
             <span className="inline-flex items-center gap-1 text-red-600">
               <WifiOff aria-hidden="true" className="size-3" />
               Closed
+            </span>
+          )}
+          {item.artifactCount > 0 && (
+            <span
+              className="inline-flex items-center gap-1 tabular-nums"
+              title={`${item.artifactCount} ${item.artifactCount === 1 ? "artifact" : "artifacts"}`}
+            >
+              <Paperclip aria-hidden="true" className="size-3" />
+              {item.artifactCount}
+              <span className="sr-only">
+                {item.artifactCount === 1 ? " artifact" : " artifacts"}
+              </span>
             </span>
           )}
         </div>

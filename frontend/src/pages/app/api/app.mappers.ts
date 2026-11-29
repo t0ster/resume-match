@@ -66,6 +66,7 @@ export function toJobListItem(entry: JobEntry): JobListItem {
     archived: entry.archivedAt !== null,
     trashed: entry.trashedAt !== null,
     labelIds: entry.labelIds,
+    artifactCount: entry.artifactCount,
   }
 }
 

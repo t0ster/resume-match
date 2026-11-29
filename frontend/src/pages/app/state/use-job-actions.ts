@@ -56,7 +56,7 @@ const cancelReads = (client: QueryClient) =>
   ])
 
 /** Rewrites each cached copy of job rows: every loaded list page and every open-job read. */
-function patchCachedRows(
+export function patchCachedRows(
   client: QueryClient,
   patch: (item: JobListItem) => JobListItem
 ) {

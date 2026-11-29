@@ -96,7 +96,6 @@ export function DevTriagePage() {
                 labels={store.labels}
                 actions={actions.single}
                 onMarkUnseen={actions.markOpenUnseen}
-                onSaveNote={actions.saveOpenNote}
                 position={{
                   index: Math.max(openIndex, 0),
                   total: visible.length,

@@ -44,13 +44,14 @@ import { DebugMetadata } from "./debug-metadata"
 import { CriteriaSection } from "./criteria-section"
 import { AppliedVersion } from "./applied-version"
 import { JobHeader } from "./job-header"
-import { JobNoteEditor } from "./job-note-editor"
+import { ArtifactsTabLabel, JobArtifacts } from "./job-artifacts"
 import { VersionComparison } from "./version-comparison"
 import { JobActionButtons } from "../shared/job-action-buttons"
 import type { JobActions } from "../../state/use-job-actions"
 import { MarkdownContent } from "#components/ui/markdown-content"
 import { SidePanel } from "./side-panel"
 import type { ResumeCitation, SideTab } from "./side-panel"
+import type { ArtifactEditor } from "../../model/artifacts"
 
 const titleId = "job-detail-title"
 
@@ -64,7 +65,7 @@ const handlePx = 1
 
 /**
  * Reading pane for one job: row facts immediately, then the job's read and the inspected version's
- * match read. Choosing another resume, or a new best version, reloads only the match; the note
+ * match read. Choosing another resume, or a new best version, reloads only the match; the artifact
  * draft and job content stay mounted. Choosing another resume never changes the list.
  */
 export function EntryDetail({
@@ -162,7 +163,7 @@ export function EntryDetail({
     return () => observer.disconnect()
   }, [])
   // Lives here, not in the editor: docking or stacking the side panel remounts the editor.
-  const [noteDraft, setNoteDraft] = useState<string>()
+  const [artifactEditor, setArtifactEditor] = useState<ArtifactEditor>()
   const [tab, setTab] = useState<SideTab>("resume")
   const [citation, setCitation] = useState<
     { versionId: string; citation: ResumeCitation } | undefined
@@ -321,20 +322,20 @@ export function EntryDetail({
       docked={docked}
       tab={tab}
       onTabChange={setTab}
-      note={
+      artifactsLabel={<ArtifactsTabLabel count={item.artifactCount} />}
+      artifacts={
         job.kind === "loaded" ? (
-          <JobNoteEditor
+          <JobArtifacts
             jobId={item.id}
-            note={job.detail.note}
-            disabled={writing}
-            draft={noteDraft}
-            setDraft={setNoteDraft}
+            artifacts={job.detail.artifacts}
+            editor={artifactEditor}
+            onEditorChange={setArtifactEditor}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">
+          <p className="p-4 text-sm text-muted-foreground">
             {job.kind === "loading"
-              ? "Loading note…"
-              : "The note is unavailable while job details are."}
+              ? "Loading artifacts…"
+              : "Artifacts are unavailable while job details are."}
           </p>
         )
       }

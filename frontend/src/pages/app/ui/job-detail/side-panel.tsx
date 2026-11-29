@@ -31,7 +31,7 @@ export interface ResumeCitation {
   cited: ReadonlySet<string>
 }
 
-export type SideTab = "note" | "resume"
+export type SideTab = "artifacts" | "resume"
 
 /** The selected version to preview; citation is undefined when opened without one. */
 export interface ResumePreview {
@@ -49,15 +49,16 @@ export interface ResumePreview {
 }
 
 /**
- * The job pane's always-present Resume | Note panel: a column beside the content when docked, else
- * a full-width block below it. Both tabs stay mounted, so a note draft and the resume's scroll
- * survive tab switches.
+ * The job pane's always-present Resume | Artifacts panel: a column beside the content when docked,
+ * else a full-width block below it. Both tabs stay mounted, so an artifact draft and the resume's
+ * scroll survive tab switches.
  */
 export function SidePanel({
   docked,
   tab,
   onTabChange,
-  note,
+  artifacts,
+  artifactsLabel,
   resume,
   onVersionChange,
   jobId,
@@ -68,7 +69,9 @@ export function SidePanel({
   docked: boolean
   tab: SideTab
   onTabChange: (tab: SideTab) => void
-  note: ReactNode
+  /** The Artifacts tab's content; it scrolls itself. */
+  artifacts: ReactNode
+  artifactsLabel: ReactNode
   /** Undefined when no version is selected; the Resume tab is then disabled. */
   resume: ResumePreview | undefined
   /** Shows another version of the same resume, e.g. a new or the original one. */
@@ -84,8 +87,8 @@ export function SidePanel({
       )}
     >
       <Tabs
-        // Without a version the Resume tab is disabled: show Note instead.
-        value={resume ? tab : "note"}
+        // Without a version the Resume tab is disabled: show Artifacts instead.
+        value={resume ? tab : "artifacts"}
         onValueChange={(value: SideTab) => onTabChange(value)}
         className="min-h-0 flex-1 gap-0"
       >
@@ -94,11 +97,15 @@ export function SidePanel({
             <TabsTrigger value="resume" disabled={!resume}>
               Resume
             </TabsTrigger>
-            <TabsTrigger value="note">Note</TabsTrigger>
+            <TabsTrigger value="artifacts">{artifactsLabel}</TabsTrigger>
           </TabsList>
         </div>
-        <TabsContent value="note" keepMounted className="overflow-y-auto p-4">
-          {note}
+        <TabsContent
+          value="artifacts"
+          keepMounted
+          className="flex min-h-0 flex-col"
+        >
+          {artifacts}
         </TabsContent>
         <TabsContent
           value="resume"

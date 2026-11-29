@@ -6,19 +6,17 @@ import type { TriageActions } from "../../model/triage-controls"
 import { CriteriaSection } from "./criteria-section"
 import { JobDetailToolbar } from "./job-detail-toolbar"
 import { JobHeader } from "./job-header"
-import { NoteEditor } from "./note-editor"
 import { MarkdownContent } from "#components/ui/markdown-content"
 
 const titleId = "job-detail-title"
 
-/** Reading pane: triage controls, the match criterion by criterion, note and job description. */
+/** Reading pane: triage controls, the match criterion by criterion and job description. */
 export function JobDetail({
   entry,
   bucket,
   labels,
   actions,
   onMarkUnseen,
-  onSaveNote,
   position,
   onPrevious,
   onNext,
@@ -31,7 +29,6 @@ export function JobDetail({
   labels: Array<Label>
   actions: TriageActions
   onMarkUnseen: () => void
-  onSaveNote: (note: string) => void
   position: { index: number; total: number }
   onPrevious: (() => void) | undefined
   onNext: (() => void) | undefined
@@ -65,12 +62,6 @@ export function JobDetail({
             titleId={titleId}
           />
           {matchContent ?? <CriteriaSection entry={entry} bucket={bucket} />}
-          {/* Remounts per job so a draft never carries over to another job. */}
-          <NoteEditor
-            key={`${entry.resumeId}|${job.id}`}
-            note={triage.note}
-            onSave={onSaveNote}
-          />
           <section
             aria-labelledby="job-description-heading"
             className="space-y-3"

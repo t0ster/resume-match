@@ -476,7 +476,6 @@ function entry(
       hiddenAt: null,
       starredAt: null,
       appliedAt: null,
-      note: null,
       labelIds: [],
       ...triage,
     },
@@ -568,7 +567,6 @@ export const sampleJobListEntries: Array<JobListEntry> = [
     stage: "applied",
     appliedAt: ago(18),
     labelIds: ["label-salary"],
-    note: "Applied through the referral from Oleh. Recruiter call expected this week.",
     criterionAssessments: assessments(
       m("met", ["L11", "L12"], "Four years of Python at Grammarly."),
       m("met", ["L12"], "Django services behind the suggestion API."),
@@ -603,7 +601,6 @@ export const sampleJobListEntries: Array<JobListEntry> = [
     seenAt: ago(60),
     stage: "interviewing",
     starredAt: ago(50),
-    note: "Tech interview on Thursday 14:00 with the cards team.",
     criterionAssessments: assessments(
       m("not_met", ["L19"], "Go is not among the stated skills."),
       m("met", ["L6", "L11"], "40M transcripts a month and p99 < 80 ms APIs."),

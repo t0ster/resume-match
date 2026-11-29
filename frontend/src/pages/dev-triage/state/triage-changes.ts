@@ -46,9 +46,6 @@ export const triageChanges = {
           : [...triage.labelIds, labelId]
         : triage.labelIds.filter((id) => id !== labelId),
     }),
-  note:
-    (note: string): TriageChange =>
-    (triage) => ({ ...triage, note: note.trim() ? note : null }),
 }
 
 type ScalarField = Exclude<keyof Triage, "labelIds">
@@ -60,7 +57,6 @@ const scalarFields = [
   "hiddenAt",
   "starredAt",
   "appliedAt",
-  "note",
 ] as const satisfies ReadonlyArray<ScalarField>
 
 function copyField<TField extends ScalarField>(

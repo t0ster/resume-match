@@ -48,7 +48,7 @@ function useJobActionMutation<T>(save: (input: T) => Promise<unknown>) {
   })
 }
 
-/** Explicit setters for one job or a checked group; notes remain a separate single-job control. */
+/** Explicit setters for one job or a checked group. */
 export function JobActionControls({
   jobIds,
 }: {
