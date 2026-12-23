@@ -36,3 +36,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # eval data (resumes hold personal data)
 /backend/data/
+
+# local paths to external checkouts (see .external.json.example)
+/.external.json
