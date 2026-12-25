@@ -166,14 +166,14 @@ export interface Interface {
     input: RenameResumeVersionInput,
   ) => Effect.Effect<void, ResumeVersionNotFound>;
   /**
-   * Promotes an owned nondeleted matchable version; returns its identity also on a replay after
+   * Promotes an owned non-deleted matchable version; returns its identity also on a replay after
    * the write. A non-matchable version is not found.
    */
   readonly enableGlobalMatching: (
     input: ResumeVersionRef,
   ) => Effect.Effect<GlobalMatchingEnabled, ResumeVersionNotFound>;
   /**
-   * Stops or resumes an owned nondeleted version's matching; repeats succeed. An export-only
+   * Stops or resumes an owned non-deleted version's matching; repeats succeed. An export-only
    * version is not found.
    */
   readonly setMatchingStopped: (

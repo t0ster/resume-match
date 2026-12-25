@@ -135,7 +135,7 @@ export interface Interface {
 
 /**
  * Job list: a user's job list with shared triage, labels and artifacts, and the matches of the
- * user's resumes against its jobs. Owns job list entries, labels, artifacts and copies of postings, job classifiers and match
+ * user's resumes against its jobs. Owns job list entries, labels, artifacts and copies of postings, job classifier results and match
  * list items, kept current from pipeline's events; resumes come from profile, postings from
  * postings, structured jobs and match details from pipeline. Its deleted, trashed and archived
  * entries are excluded from matching (read by pipeline's `JobExclusions` port); bringing jobs back

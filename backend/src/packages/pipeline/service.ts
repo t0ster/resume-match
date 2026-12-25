@@ -34,7 +34,7 @@ export interface Interface {
   ) => Effect.Effect<void, PipelineSchema.UnsupportedImportUrls>;
   /**
    * Starts an import of submitted postings for the user and returns without waiting, as
-   * {@link Interface.startImport}; postings sharing a job ID are one seed, the first one's.
+   * `startImport`; postings sharing a job ID are one seed, the first one's.
    * Fails `SupportedSiteImportUrls`, creating nothing, when any posting's URL is on a supported
    * job site.
    */
@@ -238,9 +238,9 @@ export const layer = Layer.effect(
 ).pipe(Layer.provide([PipelineStore.layer, Profile.layer]));
 
 /**
- * Pipeline's event ports. Each is called from inside a Restate handler after the write it reports;
- * the Restate transport resolves per invocation, so the listener's calls are journaled. Provided
- * by the Restate endpoint that serves pipeline.
+ * Pipeline's event port for `JobImported`: called from inside a Restate handler after the write it reports;
+ * the Restate transport resolves per invocation, so its calls are journaled. Provided by the
+ * Restate endpoint that serves pipeline.
  */
 export interface JobImportedListenerInterface {
   readonly jobImported: (
@@ -254,6 +254,11 @@ export class JobImportedListener extends Context.Service<
   JobImportedListenerInterface
 >()("resume-match/pipeline/JobImportedListener") {}
 
+/**
+ * Pipeline's event port for `JobAnalysisChanged`: called from inside a Restate handler after the write it reports;
+ * the Restate transport resolves per invocation, so its calls are journaled. Provided by the
+ * Restate endpoint that serves pipeline.
+ */
 export interface JobAnalysisChangedListenerInterface {
   readonly jobAnalysisChanged: (
     event: PipelineSchema.JobAnalysisChanged,
@@ -266,6 +271,11 @@ export class JobAnalysisChangedListener extends Context.Service<
   JobAnalysisChangedListenerInterface
 >()("resume-match/pipeline/JobAnalysisChangedListener") {}
 
+/**
+ * Pipeline's event port for `MatchChanged`: called from inside a Restate handler after the write it reports;
+ * the Restate transport resolves per invocation, so its calls are journaled. Provided by the
+ * Restate endpoint that serves pipeline.
+ */
 export interface MatchChangedListenerInterface {
   readonly matchChanged: (
     event: PipelineSchema.MatchChanged,

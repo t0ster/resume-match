@@ -22,8 +22,8 @@ const jobProfessionalismExtendedResultSchema = Schema.Struct({
 });
 
 /**
- * Job classifier results by ID; the classifiers read only the Job Markdown and are stored with the
- * job.
+ * Job classifier results by ID; the classifiers read only the Job Markdown, and the results are
+ * stored with the job.
  */
 export const jobClassifierResultsSchema = Schema.Struct({
   "job-professionalism": Schema.optionalKey(classifierScoreSchema),
@@ -34,8 +34,8 @@ export const jobClassifierResultsSchema = Schema.Struct({
 export type JobClassifierResults = typeof jobClassifierResultsSchema.Type;
 
 /**
- * Match classifier results by ID; the classifiers read both Markdowns and are stored with the
- * match.
+ * Match classifier results by ID; the classifiers read both Markdowns, and the results are stored
+ * with the match.
  */
 export const matchClassifierResultsSchema = Schema.Struct({
   "cv-relevance": Schema.optionalKey(classifierScoreSchema),

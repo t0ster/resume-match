@@ -45,8 +45,9 @@ export interface Interface {
     ProfileSchema.ResumeNotFound | ProfileSchema.ResumeVersionAlreadyExists
   >;
   /**
-   * One-way promotion to global matching; repeats succeed, existing analysis and matches stay. An
-   * non-matchable version is not found: `updateResumeVersion` makes it matchable.
+   * One-way promotion to global matching; repeats succeed, existing analysis and matches stay. A
+   * non-matchable version is not found: `updateResumeVersion` makes an export-only one
+   * matchable, and `setMatchingStopped` resumes a stopped one.
    */
   readonly enableGlobalMatching: (
     input: ProfileSchema.ResumeVersionRef,
@@ -90,12 +91,12 @@ export interface Interface {
   readonly listResumes: (
     input: ProfileSchema.ListResumesInput,
   ) => Effect.Effect<ReadonlyArray<StoredResume>>;
-  /** Changes only the display title of an owned, nondeleted resume. */
+  /** Changes only the display title of an owned, non-deleted resume. */
   readonly renameResume: (
     input: ProfileSchema.RenameResumeInput,
   ) => Effect.Effect<void, ProfileSchema.ResumeNotFound>;
   /**
-   * Changes only the title of a version of an owned, nondeleted resume, the original included;
+   * Changes only the title of a version of an owned, non-deleted resume, the original included;
    * absent, other users' and deleted resumes' versions are not found alike.
    */
   readonly renameResumeVersion: (

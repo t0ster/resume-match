@@ -134,7 +134,7 @@ export const employmentTypeSchema = Schema.Literals([
 export const locationTypeSchema = Schema.Literals(["telecommute", "onsite", "hybrid"]);
 
 /**
- * Parses a source-independent job: posting facts and Job Markdown. Each job source converts its own vocabulary to these; source-specific fields
+ * A source-independent job: posting facts and Job Markdown. Each job source converts its own vocabulary to these; source-specific fields
  * stay with the source. Enum values are snake_case (schema.org `employmentType`); ISO codes stay as
  * published. Vocabularies are shared with profiles.
  */

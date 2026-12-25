@@ -6,7 +6,7 @@ import { Schema } from "effect";
 
 import { yearMonthSchema } from "#lib/dates";
 
-/** Id of one resume segment: "L" + its 1-based position after splitting ("L1", "L2", ...). */
+/** ID of one resume line: "L" + its 1-based position after splitting ("L1", "L2", ...). */
 export type ResumeLineId = typeof resumeLineIdSchema.Type;
 
 /** Resume line ID schema: "L" followed by a positive integer without leading zeros. */

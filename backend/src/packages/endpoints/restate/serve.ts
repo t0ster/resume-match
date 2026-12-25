@@ -1,7 +1,8 @@
 /**
  * Restate endpoint: serves the Restate contracts on `RESTATE_ENDPOINT_PORT`. Run with
  * `SERVE_RESTATE=true bun run serve` (or `bun run restate:serve` for Restate only); register it
- * with the Restate CLI (`restate deployments register http://127.0.0.1:9093`).
+ * with the Restate CLI (`restate deployments register http://127.0.0.1:<RESTATE_ENDPOINT_PORT>`,
+ * 9093 in `.env.example`).
  * See README "Recovery" before changing registrations.
  *
  * @packageDocumentation

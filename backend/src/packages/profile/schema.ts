@@ -245,7 +245,7 @@ export const renameResumeVersionInputSchema = Schema.Struct({
 export type RenameResumeVersionInput = typeof renameResumeVersionInputSchema.Type;
 
 /**
- * Replaces a non-matchable version's Markdown, shaped like creation. With `nonMatchable: false` it
+ * Replaces an export-only version's Markdown, shaped like creation. With `nonMatchable: false` it
  * also becomes matchable with `matchingScope`, one-way: it is analyzed and matched, and its text
  * is then fixed.
  */
@@ -256,7 +256,7 @@ export const updateResumeVersionInputSchema = Schema.Struct({
   nonMatchable: Schema.Boolean,
 }).check(nonMatchableGlobal);
 
-/** A non-matchable version's new Markdown, and whether it stays non-matchable. */
+/** An export-only version's new Markdown, and whether it stays non-matchable. */
 export type UpdateResumeVersionInput = typeof updateResumeVersionInputSchema.Type;
 
 /** Stops a version's matching, keeping its matches and fixing its text, or resumes it. */
@@ -291,7 +291,7 @@ const resumeVersionSummarySchema = Schema.Struct({
 });
 
 /**
- * One version as the HTTP API shows it; Markdown and structured resume exist only when ready. An
+ * One version as the HTTP API shows it; Markdown and structured resume exist only when ready. A
  * non-matchable version has no structured resume.
  */
 export const resumeVersionSchema = Schema.Union([

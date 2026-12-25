@@ -68,7 +68,7 @@ export const ResumeMatching = Restate.service("ResumeMatching", {
     error: ResumeVersionNotFound,
   }),
   /**
-   * Replaces a non-matchable version's Markdown; unless it stays non-matchable, also makes it
+   * Replaces an export-only version's Markdown; unless it stays non-matchable, also makes it
    * matchable and publishes `ResumeVersionAdded`.
    */
   updateResumeVersion: Restate.handler({

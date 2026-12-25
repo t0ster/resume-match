@@ -27,10 +27,10 @@ export const noteTagsSchema = Schema.Array(noteTagSchema).check(
   ),
 );
 
-/** Title: trimmed, 1..200 characters. */
+/** Title: trimmed, 1–200 characters. */
 export const noteTitleSchema = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 
-/** Body: Markdown, 0..20000 characters. */
+/** Body: Markdown, 0–20000 characters. */
 export const noteBodySchema = Schema.String.check(Schema.isMaxLength(20_000));
 
 /** One live note, as the editor reads it. */

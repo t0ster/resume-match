@@ -164,7 +164,7 @@ export const PairMatching = Restate.object("PairMatching", {
   }),
   /**
    * Computes the pair's criterion assessments unless stored, also retrying failed ones. Sent
-   * through ingress by `Pipeline.assessMatch`, after ownership checks. The failure stays visible
+   * through ingress by `Pipeline.assessJobMatches`, after ownership checks. The failure stays visible
    * on the stored match.
    */
   assessMissing: Restate.handler({ input: matchPairSchema, success: Schema.Void }),
