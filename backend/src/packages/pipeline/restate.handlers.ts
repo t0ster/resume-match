@@ -30,7 +30,7 @@ import { StructuredResume as StructuredResumeService } from "#packages/structure
 
 import { gatewaySemaphore } from "./lib/gateway-permit";
 
-export { gatewaySemaphore };
+export { gatewaySemaphore } from "./lib/gateway-permit";
 import {
   identifyPages,
   indexPageFailureMessages,

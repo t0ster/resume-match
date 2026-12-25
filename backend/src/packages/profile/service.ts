@@ -16,7 +16,7 @@ import { ProfileStore, type StoredResume, type StoredResumeVersion } from "./lib
 import { ProfileRestate } from "./restate";
 import type * as ProfileSchema from "./schema";
 
-export type { StoredResume, StoredResumeVersion };
+export type { StoredResume, StoredResumeVersion } from "./lib/store";
 
 export interface Interface {
   /** The user's candidate facts and preferences; null before the user's first profile write or resume. */
